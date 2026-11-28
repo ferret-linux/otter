@@ -87,11 +87,18 @@ func resolveShortName(props *ImagesProperties, name string, _ ResolveResult) (Re
 		wanted := strings.ToLower(name)
 		for _, entry := range props.Images {
 			if strings.EqualFold(entry.Name, wanted) {
-				return entryResult(entry, entry.Enabled || entry.IsReliableFallback, props)
+				return entryResult(entry, entryReliable(entry), props)
 			}
 		}
 	}
 	return ResolveResult{}, &UnknownShortNameError{Name: name}
+}
+
+func entryReliable(entry ImageEntry) bool {
+	if entry.Enabled {
+		return true
+	}
+	return entry.IsReliableFallback && entry.FallbackVendorImage != ""
 }
 
 func entryResult(entry ImageEntry, reliable bool, props *ImagesProperties) (ResolveResult, error) {
@@ -118,7 +125,7 @@ func imageForEntry(entry ImageEntry) (string, error) {
 		}
 		return officialPrefix + entry.Name + ":latest", nil
 	}
-	if entry.FallbackVendorImage != "" {
+	if entry.IsReliableFallback && entry.FallbackVendorImage != "" {
 		return entry.FallbackVendorImage, nil
 	}
 	return "", ErrUnreliableUnavailable

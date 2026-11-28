@@ -353,8 +353,7 @@ func reportUnknownImage(props *registry.ImagesProperties, err error) error {
 			t.AddSeparator()
 		}
 		first = false
-		t.AddRow([]string{display, strings.Join(names, ", ")},
-			[]func(string) string{ui.Dim, ui.Teal})
+		t.AddRow([]string{display, strings.Join(names, ", ")}, []func(string) string{ui.Dim, ui.Teal})
 	}
 	display := ""
 	for _, entry := range entries {
@@ -370,6 +369,16 @@ func reportUnknownImage(props *registry.ImagesProperties, err error) error {
 	flush(display)
 	t.Render()
 	return err
+}
+
+func displayImageRef(entry registry.ImageEntry) (string, bool) {
+	if entry.Enabled {
+		return entry.OfficialImage, true
+	}
+	if entry.IsReliableFallback && entry.FallbackVendorImage != "" {
+		return entry.FallbackVendorImage, true
+	}
+	return "", false
 }
 
 func familyKey(entry registry.ImageEntry) string {
@@ -401,6 +410,8 @@ func familyDisplayName(entry registry.ImageEntry) string {
 // when not pulled yet, otherwise the on-disk size. A LOCAL column is shown
 // for enabled entries, reflecting whether the image is pulled and, if so,
 // how it compares to the latest known remote build.
+//
+//nolint:gocognit // registry list rendering: explicit status and availability branches
 func registryList(
 	ctx context.Context,
 	cm containermanager.ContainerManager,
@@ -435,17 +446,19 @@ func registryList(
 
 		status := "enabled"
 		statusColor := ui.Green
-		imageRef := entry.OfficialImage
+		imageRef, available := displayImageRef(entry)
 
 		if !entry.Enabled {
 			status = "disabled"
 			statusColor = ui.Yellow
-			imageRef = entry.FallbackVendorImage
+			if !available {
+				status = "unavailable"
+			}
 		}
 
 		local, localColor := "", ui.Dim
 		pulled := false
-		if entry.Enabled {
+		if entry.Enabled && available {
 			local, localColor = localStatus(ctx, cm, index[imageRef], imageRef)
 			pulled = local != "not pulled"
 		}
@@ -501,9 +514,9 @@ func registryListJSON(
 
 	out := make([]registryEntryJSON, 0, len(props.Images))
 	for _, entry := range sortedEntries(props.Images, all) {
-		imageRef := entry.OfficialImage
-		if !entry.Enabled {
-			imageRef = entry.FallbackVendorImage
+		imageRef, available := displayImageRef(entry)
+		if !available {
+			imageRef = ""
 		}
 
 		row := registryEntryJSON{
@@ -517,7 +530,7 @@ func registryListJSON(
 			Image:              ui.TrimImageRef(imageRef),
 		}
 
-		if entry.Enabled {
+		if entry.Enabled && available {
 			info, pulled := cm.InspectImage(ctx, imageRef)
 			row.Pulled = pulled
 			if !pulled {
