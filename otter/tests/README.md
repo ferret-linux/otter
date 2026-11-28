@@ -1,29 +1,43 @@
 # Otter tests
 
-This directory contains end-to-end shell tests for the Otter CLI. The Go
-module's package checks are run separately from the `otter/` directory.
+The test suite has two layers: an always-local suite behind `make tests`, and
+opt-in end-to-end scripts that exercise a real container manager.
 
-## Go checks
+## Local suite
 
 From `otter/`:
 
 ```sh
-make test
+make tests
 ```
 
-`make test` runs `go vet ./...` followed by `go test -v ./...`. The repository
-CI also builds the Go module for amd64 and arm64 and runs Go lint and
-vulnerability checks; see [`ci-tests.yml`](../../.github/workflows/ci-tests.yml).
+`tests` is a phony aggregate: it runs `make test` (`go vet ./...` plus
+`go test -v ./...`) and then `tests-local`, which runs:
 
-## End-to-end tests
+| Check | What it does |
+| --- | --- |
+| `tests/golang/check.sh` | `go build ./...`, `go vet ./...`, `go mod verify`, `golangci-lint run` and standalone `staticcheck` when installed |
+| `tests/python/check.py` | Renders all **31** embedded `internal/cli/show-file/*.help` screens with `NO_COLOR=1` and compares stdout byte-for-byte |
+| `tests/shellcheck/check.sh` | Shellchecks shipped shell assets, image scripts and all test scripts |
+| `tests/e2e/cli/check.sh` | CLI smoke/negative cases using an isolated `HOME` and a fake `podman`; no real runtime, root or network |
+| `tests/e2e/images/check.sh` | Validates `images/images.json` and compares it with `otter registry list --json` |
+
+A helper built for these checks is compiled into a temporary directory, so the
+suite does not use or overwrite `bin/otter`. Set `OTTER_BIN=/path/to/otter` to
+reuse an existing binary. Missing optional tools (`golangci-lint`,
+`staticcheck`, `shellcheck`) are reported as `SKIP` instead of failing.
+
+No part of `make tests` needs sudo, a container daemon or registry access.
+
+## Container end-to-end checks
 
 The scripts in `e2e/ci/` exercise common CLI operations against a real
-container manager. The current distro scripts are:
+container manager. The distro scripts are:
 
 | Script | Test image |
 | --- | --- |
 | `alpine.sh` | Alpine |
-| `arch.sh` | Arch Linux |
+| `arch.sh` | Arch Linux (skipped on arm64) |
 | `fedora.sh` | Fedora |
 | `gentoo.sh` | Gentoo |
 | `rocky.sh` | Rocky Linux |
@@ -37,28 +51,48 @@ Each script accepts a runtime and mode:
 bash otter/tests/e2e/ci/alpine.sh podman rootless
 ```
 
-Supported runtimes are `podman`, `docker`, and `nerdctl`; modes are `rootless`
-and `rootful`. Rootless nerdctl is not supported and is skipped by the
-scripts. To run locally, first build Otter and put its binary on `PATH`:
+Runtimes are `podman`, `docker` and `nerdctl`; modes are `rootless` and
+`rootful`. Invalid values exit 2. Unsupported combinations, missing runtimes,
+a missing `otter` binary and distro/architecture mismatches print an explicit
+`SKIP` line and exit 0. nerdctl rootless is not supported.
+
+By default these scripts are **read-only**: they check `registry list`, `list`
+and a negative `inspect` case, and print `SKIP` for the mutating steps. Set
+`OTTER_E2E_MUTATE=1` to run the full create/start/clone/remove flow locally.
+CI sets `CI=true`, so the workflow jobs keep running the full flow. Rootful
+mode needs permission to run the selected container manager as root.
+
+To run locally, first build Otter and put its binary on `PATH`:
 
 ```sh
 cd otter
 make build
 cd ..
 export PATH="$PWD/otter/bin:$PATH"
+bash otter/tests/e2e/cli/check.sh
 bash otter/tests/e2e/ci/alpine.sh podman rootless
 ```
 
-The end-to-end scripts pull images and create containers named
-`otter-test-<distro>` and `otter-test-<distro>-clone`. Their cleanup handler
-force-removes those names when the script exits. Before running one, make sure
-you do not have containers with those names that you need to keep. Rootful
-mode requires permission to run the selected container manager as root.
+Mutating runs use container names like `otter-test-alpine-<pid>` (override the
+suffix with `OTTER_E2E_ID`) and remove those unique names on exit. Do not set
+`OTTER_E2E_ID` to a name you need to keep.
+
+## Other opt-in Makefile checks
+
+```sh
+make GOARCH=arm64 build   # cross-build; not part of make tests
+make version VERSION=1.2.3
+```
+
+`make version` validates `VERSION` before rewriting the embedded asset
+versions; it no longer accepts an unvalidated positional goal. The Makefile
+echo is explicit that version, commit and build time are injected at build time
+while Go's own version is reported at runtime.
 
 ## Continuous integration
 
 [`ci-tests.yml`](../../.github/workflows/ci-tests.yml) runs on pushes and pull
-requests. It builds the Go application, runs lint and security checks, and
-calls the end-to-end workflows on amd64 and arm64. The end-to-end matrix
+requests. It builds the Go application for amd64 and arm64, runs lint and
+security checks, and calls the end-to-end workflows. The end-to-end matrix
 covers Podman and Docker in rootless and rootful modes, plus nerdctl in
 rootful mode.

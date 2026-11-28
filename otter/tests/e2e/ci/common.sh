@@ -1,0 +1,198 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash
+# shellcheck disable=SC2250 # matches the existing scripts' unbraced variable style
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# This file is part of the otter project:
+#    https://github.com/ferret-linux/otter
+# Copyright (C) 2026 otter contributors
+#
+# Shared implementation for tests/e2e/ci/<distro>.sh. Distro scripts only
+# pick a distro/image and optionally set OTTER_E2E_SKIP_REASON.
+#
+# The helpers and state below are used by those sourcing scripts, not here.
+# shellcheck disable=SC2034,SC2317,SC2329
+
+E2E_OTTER=()
+E2E_ROOT_FLAGS=()
+E2E_CONTAINER=''
+E2E_CLONE=''
+E2E_FAILURES=()
+
+pass() { printf 'ok   %s\n' "$1"; }
+fail() { printf 'FAIL %s\n' "$1" >&2; }
+skip() { printf 'SKIP %s\n' "$1"; }
+die() { fail "$1"; exit 2; }
+
+is_truthy() {
+    case "${1,,}" in
+        1 | true | yes | on) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+cleanup_containers() {
+    if [[ -z "$E2E_CONTAINER" ]]; then
+        return 0
+    fi
+    if [[ -n "$E2E_CLONE" ]]; then
+        "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force "$E2E_CLONE" >/dev/null 2>&1 || true
+    fi
+    "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force "$E2E_CONTAINER" >/dev/null 2>&1 || true
+}
+
+show_output() {
+    sed 's/^/      /' "$1" "$2" >&2
+}
+
+run_step() {
+    local name="$1"
+    local expected="$2"
+    shift 2
+    local out
+    local err
+    local status
+    out="$(mktemp)"
+    err="$(mktemp)"
+    printf '  $ %s\n' "$*"
+    if "$@" >"$out" 2>"$err"; then
+        if [[ -n "$expected" ]] && ! grep -Fq -- "$expected" "$out" && ! grep -Fq -- "$expected" "$err"; then
+            fail "$name (missing expected text: $expected)"
+            show_output "$out" "$err"
+            E2E_FAILURES+=("$name")
+        else
+            pass "$name"
+        fi
+    else
+        status=$?
+        fail "$name (exit $status)"
+        show_output "$out" "$err"
+        E2E_FAILURES+=("$name")
+    fi
+    rm -f "$out" "$err"
+}
+
+expect_fail_step() {
+    local name="$1"
+    local expected="$2"
+    shift 2
+    local out
+    local err
+    out="$(mktemp)"
+    err="$(mktemp)"
+    printf '  $ %s (expected failure)\n' "$*"
+    if "$@" >"$out" 2>"$err"; then
+        fail "$name (unexpected success)"
+        show_output "$out" "$err"
+        E2E_FAILURES+=("$name")
+    elif ! grep -Fq -- "$expected" "$out" && ! grep -Fq -- "$expected" "$err"; then
+        fail "$name (missing expected error: $expected)"
+        show_output "$out" "$err"
+        E2E_FAILURES+=("$name")
+    else
+        pass "$name"
+    fi
+    rm -f "$out" "$err"
+}
+
+run_distro_e2e() {
+    if (( $# < 2 || $# > 4 )); then
+        die "usage: $(basename "$0") [runtime] [mode]"
+    fi
+
+    local distro="$1"
+    local image="$2"
+    local runtime="${3:-podman}"
+    local mode="${4:-rootless}"
+
+    case "$runtime" in
+        podman | docker | nerdctl) ;;
+        *) die "invalid runtime '$runtime' (expected podman, docker or nerdctl)" ;;
+    esac
+    case "$mode" in
+        rootless | rootful) ;;
+        *) die "invalid mode '$mode' (expected rootless or rootful)" ;;
+    esac
+
+    local suffix="${OTTER_E2E_ID:-$$}"
+    if [[ ! "$suffix" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || (( ${#suffix} > 24 )); then
+        die "invalid OTTER_E2E_ID '$suffix' (use at most 24 letters, digits, _ or -)"
+    fi
+
+    E2E_FAILURES=()
+    E2E_CONTAINER="otter-test-${distro}-${suffix}"
+    E2E_CLONE="${E2E_CONTAINER}-clone"
+    E2E_OTTER=(otter --container-manager="$runtime")
+    E2E_ROOT_FLAGS=()
+    if [[ "$mode" == "rootful" ]]; then
+        E2E_ROOT_FLAGS=(--root)
+    fi
+
+    printf '==> %s | runtime=%s | mode=%s | container=%s\n' "$distro" "$runtime" "$mode" "$E2E_CONTAINER"
+
+    if [[ -n "${OTTER_E2E_SKIP_REASON:-}" ]]; then
+        skip "OTTER_E2E_SKIP_REASON: $OTTER_E2E_SKIP_REASON"
+        return 0
+    fi
+    if [[ "$runtime" == "nerdctl" && "$mode" == "rootless" ]]; then
+        skip 'nerdctl rootless is not supported'
+        return 0
+    fi
+    if ! command -v "$runtime" >/dev/null 2>&1; then
+        skip "$runtime is not installed"
+        return 0
+    fi
+    if ! command -v otter >/dev/null 2>&1; then
+        skip 'otter is not on PATH; build it with make build and add otter/bin to PATH'
+        return 0
+    fi
+
+    local mutate=0
+    if is_truthy "${OTTER_E2E_MUTATE:-}" || is_truthy "${CI:-}"; then
+        mutate=1
+    fi
+    if (( mutate )); then
+        trap cleanup_containers EXIT
+    else
+        skip 'container-mutating steps are off by default; set OTTER_E2E_MUTATE=1 (CI enables them)'
+    fi
+
+    # Read-only checks run in both modes.
+    run_step 'registry list' '' "${E2E_OTTER[@]}" registry list
+    run_step 'list' '' "${E2E_OTTER[@]}" list "${E2E_ROOT_FLAGS[@]}" --json
+    expect_fail_step 'inspect missing container' 'not found' \
+        "${E2E_OTTER[@]}" inspect "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER-missing"
+
+    if (( mutate )); then
+        run_step 'registry pull' "$image" "${E2E_OTTER[@]}" registry pull "${E2E_ROOT_FLAGS[@]}" "$image"
+        run_step 'create' "$E2E_CONTAINER" \
+            "${E2E_OTTER[@]}" create "${E2E_ROOT_FLAGS[@]}" --image "$image" --init \
+            --additional-packages git --shell bash "$E2E_CONTAINER"
+        run_step 'start' '' "${E2E_OTTER[@]}" start "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER"
+        run_step 'list created container' "\"name\": \"$E2E_CONTAINER\"" \
+            "${E2E_OTTER[@]}" list "${E2E_ROOT_FLAGS[@]}" --json
+        run_step 'inspect' "\"name\": \"$E2E_CONTAINER\"" \
+            "${E2E_OTTER[@]}" inspect "${E2E_ROOT_FLAGS[@]}" --json "$E2E_CONTAINER"
+        run_step 'journal' '' \
+            "${E2E_OTTER[@]}" journal "${E2E_ROOT_FLAGS[@]}" --tail 20 --timestamps "$E2E_CONTAINER"
+        run_step 'restart' 'restarted' "${E2E_OTTER[@]}" restart "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER"
+        run_step 'enter' '' "${E2E_OTTER[@]}" enter "${E2E_ROOT_FLAGS[@]}" --background "$E2E_CONTAINER" -- whoami
+        run_step 'lock' 'locked' "${E2E_OTTER[@]}" lock "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER"
+        run_step 'unlock' 'unlocked' "${E2E_OTTER[@]}" unlock "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER"
+        run_step 'pause' 'paused' "${E2E_OTTER[@]}" pause "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER"
+        run_step 'stop' '' "${E2E_OTTER[@]}" stop "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER"
+        run_step 'clone' "$E2E_CLONE" \
+            "${E2E_OTTER[@]}" create "${E2E_ROOT_FLAGS[@]}" --clone "$E2E_CONTAINER" "$E2E_CLONE"
+        run_step 'remove clone' 'removed' \
+            "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force "$E2E_CLONE"
+        run_step 'remove' 'removed' \
+            "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force "$E2E_CONTAINER"
+    fi
+
+    if (( ${#E2E_FAILURES[@]} > 0 )); then
+        fail "failed steps: ${E2E_FAILURES[*]}"
+        return 1
+    fi
+    printf 'all steps passed\n'
+    return 0
+}
