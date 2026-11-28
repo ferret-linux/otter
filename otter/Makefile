@@ -8,16 +8,23 @@ VERSION ?= 0.1.0
 LDFLAGS := -X github.com/ferret-linux/otter/internal/cli.commit=$(COMMIT) -X github.com/ferret-linux/otter/internal/cli.buildTime=$(BUILD_TIME) -X github.com/ferret-linux/otter/internal/cli.version=$(VERSION)
 
 .PHONY: version
+version: export RELEASE_VERSION := $(VERSION)
 version:
-	@test -n "$(word 2, $(MAKECMDGOALS))" || { echo "usage: make version X.Y.Z" >&2; exit 1; }
-	for f in internal/insidecontainer/assets/*; do \
+	@printf '%s\n' "$$RELEASE_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$$' || { echo "usage: make version VERSION=X.Y.Z" >&2; exit 1; }
+	@set -e; for f in internal/insidecontainer/assets/*; do \
 		[ -f "$$f" ] || continue; \
-		sed -i 's/^\(VERSION[[:space:]]*=[[:space:]]*\)"[^"]*"/\1"$(word 2, $(MAKECMDGOALS))"/; s/^\(version=\)"[^"]*"/\1"$(word 2, $(MAKECMDGOALS))"/' "$$f"; \
+		tmp=$$(mktemp); \
+		if awk -v version="$$RELEASE_VERSION" \
+			'/^VERSION[[:space:]]*=[[:space:]]*"/ { sub(/"[^"]*"$$/, "\"" version "\"") } \
+			 /^version="/ { sub(/"[^"]*"$$/, "\"" version "\"") } \
+			 { print }' "$$f" > "$$tmp"; then \
+			cp "$$tmp" "$$f"; \
+		else \
+			rm -f "$$tmp"; exit 1; \
+		fi; \
+		rm -f "$$tmp"; \
 	done
-	@echo "Go version is injected at build time; build with: make build VERSION=$(word 2, $(MAKECMDGOALS))"
-
-%:
-	@:
+	@echo "Otter version, commit and build time are injected at build time; Go version is reported at runtime. Build with: make build VERSION=$$RELEASE_VERSION"
 
 .PHONY: build
 build:
@@ -50,21 +57,21 @@ ZSHCOMPLETION_DIR ?= $(PREFIX)/share/zsh/site-functions
 
 .PHONY: install
 install: build
-	install -d $(DESTDIR)$(BINDIR)
-	install -m 0755 ./bin/otter $(DESTDIR)$(BINDIR)/otter
-	install -d $(DESTDIR)$(BASHCOMPLETION_DIR)
-	install -m 0644 ./completions/otter.bash $(DESTDIR)$(BASHCOMPLETION_DIR)/otter
-	install -d $(DESTDIR)$(FISHCOMPLETION_DIR)
-	install -m 0644 ./completions/otter.fish $(DESTDIR)$(FISHCOMPLETION_DIR)/otter.fish
-	install -d $(DESTDIR)$(ZSHCOMPLETION_DIR)
-	install -m 0644 ./completions/otter.zsh $(DESTDIR)$(ZSHCOMPLETION_DIR)/_otter
+	install -d "$(DESTDIR)$(BINDIR)"
+	install -m 0755 ./bin/otter "$(DESTDIR)$(BINDIR)/otter"
+	install -d "$(DESTDIR)$(BASHCOMPLETION_DIR)"
+	install -m 0644 ./completions/otter.bash "$(DESTDIR)$(BASHCOMPLETION_DIR)/otter"
+	install -d "$(DESTDIR)$(FISHCOMPLETION_DIR)"
+	install -m 0644 ./completions/otter.fish "$(DESTDIR)$(FISHCOMPLETION_DIR)/otter.fish"
+	install -d "$(DESTDIR)$(ZSHCOMPLETION_DIR)"
+	install -m 0644 ./completions/otter.zsh "$(DESTDIR)$(ZSHCOMPLETION_DIR)/_otter"
 
 .PHONY: uninstall
 uninstall:
-	rm -f $(DESTDIR)$(BINDIR)/otter
-	rm -f $(DESTDIR)$(BASHCOMPLETION_DIR)/otter
-	rm -f $(DESTDIR)$(FISHCOMPLETION_DIR)/otter.fish
-	rm -f $(DESTDIR)$(ZSHCOMPLETION_DIR)/_otter
+	rm -f "$(DESTDIR)$(BINDIR)/otter"
+	rm -f "$(DESTDIR)$(BASHCOMPLETION_DIR)/otter"
+	rm -f "$(DESTDIR)$(FISHCOMPLETION_DIR)/otter.fish"
+	rm -f "$(DESTDIR)$(ZSHCOMPLETION_DIR)/_otter"
 
 .PHONY: clean
 clean:
@@ -86,3 +93,15 @@ newline-fix:
 		[ -s "$$f" ] || continue; \
 		perl -i -0pe 's/\n*\z/\n/' "$$f"; \
 	done
+
+# Aggregate check targets. Both are phony: tests/ is a directory, so a
+# non-phony target would be reported as up to date and never run anything.
+.PHONY: tests tests-local
+tests: test tests-local
+
+tests-local:
+	bash tests/golang/check.sh
+	python3 tests/python/check.py
+	bash tests/shellcheck/check.sh
+	bash tests/e2e/cli/check.sh
+	bash tests/e2e/images/check.sh
