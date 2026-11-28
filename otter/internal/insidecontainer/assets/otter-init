@@ -190,6 +190,8 @@ fi
 
 set -o errexit
 set -o nounset
+# shellcheck disable=SC3040 # supported by the shells used in otter images; ignored where unavailable
+set -o pipefail 2> /dev/null || :
 # set verbosity
 if [ "${verbose}" -ne 0 ]; then
 	set -o xtrace
@@ -854,6 +856,7 @@ if [ "${container_user_uid}" -ne 0 ] && [ "${rootful}" -eq 0 ]; then
 			printf "Error: unsupported container username for sudoers/doas setup: %s\n" "${container_user_name}" >&2
 			exit 1
 			;;
+		*) ;;
 	esac
 	sudo_user="$(printf '%s' "${container_user_name}" | sed 's/[\\"]/\\&/g')"
 	printf '"%s" ALL = (root) NOPASSWD:ALL\n' "${sudo_user}" >> /etc/sudoers.d/sudoers

@@ -240,9 +240,12 @@ setup_pacman()
 
 	# In case the locale is not available, install it
 	# will ensure we don't fallback to C.UTF-8
-	if ! locale -a | grep -qi en_us.utf8 || ! locale -a | grep -qi "$(echo "${HOST_LOCALE}" | tr -d '-')"; then
+	# shellcheck disable=SC2154 # assigned by otter-init before sourcing this file
+	# shellcheck disable=SC2016 # sed replacement uses literal backslashes
+	host_locale_pattern="$(printf '%s' "${HOST_LOCALE}" | sed 's/[][\.*^$()+{}|\\&/]/\\&/g')"
+	if ! locale -a | grep -qi en_us.utf8 || ! locale -a | grep -Fqi "$(echo "${HOST_LOCALE}" | tr -d '-')"; then
 		sed -i "s|#.*en_US.UTF-8|en_US.UTF-8|g" /etc/locale.gen
-		sed -i "s|#.*${HOST_LOCALE}|${HOST_LOCALE}|g" /etc/locale.gen
+		sed -i "s|#.*${host_locale_pattern}|${host_locale_pattern}|g" /etc/locale.gen
 		locale-gen -a
 	fi
 

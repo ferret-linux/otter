@@ -58,6 +58,7 @@ setup_initsystem()
 					console_pts="${target}"
 					break 2
 					;;
+				*) ;;
 			esac
 		done
 		for child in /proc/"${console_script_pid}"/task/*/children; do
@@ -69,6 +70,7 @@ setup_initsystem()
 							console_pts="${target}"
 							break 3
 							;;
+						*) ;;
 					esac
 				done
 			done

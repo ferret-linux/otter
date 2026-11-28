@@ -10,6 +10,8 @@
 # /usr/bin/python3 that resolves and execs the installed python3.X
 # binary at call time.
 
+set -eu
+
 if command -v python3 >/dev/null 2>&1; then
     exit 0
 fi

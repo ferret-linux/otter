@@ -8,6 +8,8 @@
 # Usage: ./setup-common.sh
 # it's used to setup common settings/defaults that are generic across distros
 
+set -eu
+
 # Make common otter specific dir's
 # (only remove+recreate a path if it's not already a directory,
 # e.g. some images ship broken dir-files instead of real dirs)

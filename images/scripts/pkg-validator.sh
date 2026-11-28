@@ -9,9 +9,15 @@
 # Validates packages exist in repos, prints valid list to stdout.
 # Warns to stderr for any missing packages.
 
-set -e
+set -eu
 
 pkgmgr=""
+
+escape_regex()
+{
+    # shellcheck disable=SC2016 # sed replacement uses literal backslashes
+    printf '%s' "$1" | sed 's/[][\.*^$()+{}|\\]/\\&/g'
+}
 
 # Parse options before --, then leave the package list in the positional
 # parameters so it stays an array of distinct arguments.
@@ -24,6 +30,10 @@ while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
                 exit 1
             fi
             pkgmgr="$1"
+            ;;
+        *)
+            echo "ERROR: unknown option: $1" >&2
+            exit 1
             ;;
     esac
     shift
@@ -70,7 +80,7 @@ case "${pkgmgr}" in
     brew)
         pattern=""
         for pkg in "$@"; do
-            pattern="${pattern}|${pkg}"
+            pattern="${pattern}|$(escape_regex "${pkg}")"
         done
         pattern="${pattern#|}"
         found="$(brew formulae 2>/dev/null | grep -E "^(${pattern})$" | tr '\n' ' ')"
@@ -84,7 +94,7 @@ case "${pkgmgr}" in
     dnf)
         found="$(dnf list -q "$@" 2>/dev/null | \
             grep -v "Packages" | \
-            grep "$(uname -m)\|noarch" | \
+            grep -E "$(uname -m)|noarch" | \
             cut -d' ' -f1 | \
             sed 's/\.[^.]*$//' | \
             tr '\n' ' ')"
@@ -98,7 +108,7 @@ case "${pkgmgr}" in
     pacman)
         pattern=""
         for pkg in "$@"; do
-            pattern="${pattern}|${pkg}"
+            pattern="${pattern}|$(escape_regex "${pkg}")"
         done
         pattern="${pattern#|}"
         valid="$(pacman -Ssq 2>/dev/null | grep -E "^(${pattern})$" | tr '\n' ' ')"

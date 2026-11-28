@@ -262,7 +262,7 @@ setup_slackpkg()
 	# In case the locale is not available, install it
 	# will ensure we don't fallback to C.UTF-8
 	# shellcheck disable=SC2154 # HOST_LOCALE, HOST_LOCALE_LANG, HOST_LOCALE_ENCODING assigned by otter-init before sourcing this file
-	if ! locale -a | grep -qi en_us.utf8 || ! locale -a | grep -qi "$(echo "${HOST_LOCALE}" | tr -d '-')"; then
+	if ! locale -a | grep -qi en_us.utf8 || ! locale -a | grep -Fqi "$(echo "${HOST_LOCALE}" | tr -d '-')"; then
 		LANG="${HOST_LOCALE}" localedef -i "${HOST_LOCALE_LANG}" -f "${HOST_LOCALE_ENCODING}" "${HOST_LOCALE}" || true
 	fi
 
