@@ -31,8 +31,9 @@ type AssembleOptions struct {
 	// If specified, the Assemble command will only assemble the given boxes.
 	// If empty, the command will assemble all boxes defined in the manifest.
 	BoxNames []string
-	// Delete indicates whether to delete the existing box before assembling.
-	// true=delete, false=create or update.
+	// Delete indicates whether to delete the named boxes.
+	// Replace permits replacing boxes that already exist; without it, create
+	// leaves existing boxes untouched by failing before setup or locking.
 	Delete  bool
 	Replace bool
 }
@@ -187,6 +188,15 @@ func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item) e
 	initSystem := ac.cfg.DefaultInitSystem
 	if item.Settings.InitSystem != nil {
 		initSystem = *item.Settings.InitSystem
+	}
+
+	cm := ac.containerManager
+	if rootful {
+		cm = ac.containerManagerRoot
+	}
+	if cm.Exists(ctx, item.Name) {
+		ac.progress.Fail()
+		return fmt.Errorf("box %q already exists; use --replace to replace it", item.Name)
 	}
 
 	opts := CreateOptions{
