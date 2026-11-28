@@ -465,6 +465,7 @@ func (c *CreateCommand) makeContainerImage(ctx context.Context, opts *CreateOpti
 				Reliable: true,
 			}, nil
 		}
+		_ = reportUnknownImage(props, err)
 		return nil, fmt.Errorf("failed to resolve image '%s': %w", effective, err)
 	}
 	return &res, nil

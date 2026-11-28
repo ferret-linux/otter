@@ -2,6 +2,7 @@ package registry
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -11,6 +12,16 @@ import (
 //
 //nolint:revive,staticcheck // exact user-facing message is part of the CLI contract
 var ErrUnreliableUnavailable = errors.New("image is currently unavailable and has no reliable fallback; please wait for the distro to return.")
+
+// UnknownShortNameError is returned when a bare image name is not in the live
+// registry catalog. The CLI renders the available choices as a table.
+type UnknownShortNameError struct {
+	Name string
+}
+
+func (e *UnknownShortNameError) Error() string {
+	return fmt.Sprintf("unknown image %q", e.Name)
+}
 
 // canonical variants. "generic" is runtime-only and never appears in props.
 const (
@@ -56,27 +67,31 @@ func ResolveEntry(props *ImagesProperties, name string) (ResolveResult, error) {
 func resolveFullRef(props *ImagesProperties, name string, generic ResolveResult) (ResolveResult, error) {
 	if props != nil {
 		for _, entry := range props.Images {
-			if entry.OfficialImage == name {
+			if entry.OfficialImage != name {
+				continue
+			}
+			// Exact official refs are used as written; a disabled entry must not
+			// redirect an explicit ref to a vendor fallback.
+			if entry.Enabled {
 				return entryResult(entry, true, props)
 			}
+			break
 		}
 	}
 	generic.Image = name
 	return generic, nil
 }
 
-func resolveShortName(props *ImagesProperties, name string, generic ResolveResult) (ResolveResult, error) {
+func resolveShortName(props *ImagesProperties, name string, _ ResolveResult) (ResolveResult, error) {
 	if props != nil {
 		wanted := strings.ToLower(name)
 		for _, entry := range props.Images {
-			if entry.Name == wanted {
+			if strings.EqualFold(entry.Name, wanted) {
 				return entryResult(entry, entry.Enabled || entry.IsReliableFallback, props)
 			}
 		}
 	}
-	// Unknown short names are valid generic image references too.
-	generic.Image = name
-	return generic, nil
+	return ResolveResult{}, &UnknownShortNameError{Name: name}
 }
 
 func entryResult(entry ImageEntry, reliable bool, props *ImagesProperties) (ResolveResult, error) {

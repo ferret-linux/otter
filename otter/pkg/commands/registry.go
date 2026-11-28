@@ -332,6 +332,46 @@ func sortedEntries(images []registry.ImageEntry, all bool) []registry.ImageEntry
 	return entries
 }
 
+// reportUnknownImage renders the available short names when a bare image name
+// is not in the live catalog. The table mirrors `otter registry list` but keeps
+// only the family and image columns, which are the useful choices here.
+func reportUnknownImage(props *registry.ImagesProperties, err error) error {
+	var unknown *registry.UnknownShortNameError
+	if !errors.As(err, &unknown) || props == nil {
+		return err
+	}
+	entries := sortedEntries(props.Images, true)
+	t := ui.NewTable(os.Stdout, "FAMILY", "IMAGES")
+	lastKey := ""
+	first := true
+	var names []string
+	flush := func(display string) {
+		if lastKey == "" {
+			return
+		}
+		if !first {
+			t.AddSeparator()
+		}
+		first = false
+		t.AddRow([]string{display, strings.Join(names, ", ")},
+			[]func(string) string{ui.Dim, ui.Teal})
+	}
+	display := ""
+	for _, entry := range entries {
+		key := familyKey(entry)
+		if key != lastKey {
+			flush(display)
+			lastKey = key
+			display = familyDisplayName(entry)
+			names = nil
+		}
+		names = append(names, entry.Name)
+	}
+	flush(display)
+	t.Render()
+	return err
+}
+
 func familyKey(entry registry.ImageEntry) string {
 	if entry.Family == "" {
 		return "-"
@@ -612,7 +652,7 @@ func resolvePullCandidates(props *registry.ImagesProperties, names []string, all
 	for _, name := range names {
 		ref, err := registry.Resolve(props, name)
 		if err != nil {
-			return nil, fmt.Errorf("failed to resolve image '%s': %w", name, err)
+			return nil, fmt.Errorf("failed to resolve image '%s': %w", name, reportUnknownImage(props, err))
 		}
 		candidates = append(candidates, ref)
 	}
@@ -687,7 +727,7 @@ func resolveRemoveTargets(
 	for _, name := range names {
 		ref, err := registry.Resolve(props, name)
 		if err != nil {
-			return nil, fmt.Errorf("failed to resolve image '%s': %w", name, err)
+			return nil, fmt.Errorf("failed to resolve image '%s': %w", name, reportUnknownImage(props, err))
 		}
 		refs = append(refs, ref)
 	}
