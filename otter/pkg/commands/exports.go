@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/ferret-linux/otter/internal/userenv"
+	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
@@ -83,14 +84,97 @@ func newExportPaths(ctx context.Context) (*exportPaths, error) {
 	}
 	dataRoot := filepath.Join(env.Home, ".local", "share")
 	otterRoot := filepath.Join(dataRoot, "otter")
-	return &exportPaths{
+	paths := &exportPaths{
 		home:      env.Home,
 		indexRoot: filepath.Join(otterRoot, "exports", "index"),
 		lockPath:  filepath.Join(otterRoot, "exports", ".lock"),
 		appsDir:   filepath.Join(dataRoot, "applications"),
 		iconsDir:  filepath.Join(otterRoot, "icons", "apps"),
 		binDir:    filepath.Join(env.Home, ".local", "bin"),
-	}, nil
+	}
+	for _, path := range []string{paths.indexRoot, paths.lockPath, paths.appsDir, paths.iconsDir, paths.binDir} {
+		if _, err := paths.safePath(path); err != nil {
+			return nil, fmt.Errorf("unsafe export path %s: %w", path, err)
+		}
+	}
+	return paths, nil
+}
+
+// safePath resolves a path inside the target user's home without following a
+// final symlink or a symlinked ancestor out of the home. Missing trailing
+// components are allowed because export directories are created on demand.
+func (p *exportPaths) safePath(path string) (string, error) {
+	if path == "" {
+		return "", errors.New("empty export path")
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", fmt.Errorf("resolve export path: %w", err)
+	}
+	clean := filepath.Clean(abs)
+	if !pathWithin(p.home, clean) {
+		return "", errors.New("path is outside the target user's home")
+	}
+	realHome, err := filepath.EvalSymlinks(p.home)
+	if err != nil {
+		return "", fmt.Errorf("resolve target home: %w", err)
+	}
+
+	probe := clean
+	var tail []string
+	for {
+		info, statErr := os.Lstat(probe)
+		if statErr == nil {
+			if info.Mode()&os.ModeSymlink != 0 {
+				return "", fmt.Errorf("refusing symlinked export path %s", clean)
+			}
+			break
+		}
+		if !errors.Is(statErr, fs.ErrNotExist) {
+			return "", fmt.Errorf("inspect export path: %w", statErr)
+		}
+		parent := filepath.Dir(probe)
+		if parent == probe {
+			return "", fmt.Errorf("cannot resolve export path %s", clean)
+		}
+		tail = append([]string{filepath.Base(probe)}, tail...)
+		probe = parent
+	}
+	realProbe, err := filepath.EvalSymlinks(probe)
+	if err != nil {
+		return "", fmt.Errorf("resolve export parent: %w", err)
+	}
+	resolved := filepath.Join(append([]string{realProbe}, tail...)...)
+	if !pathWithin(realHome, resolved) {
+		return "", errors.New("path resolves outside the target user's home")
+	}
+	return clean, nil
+}
+
+func (p *exportPaths) safePaths(paths []string) ([]string, error) {
+	result := make([]string, 0, len(paths))
+	for _, path := range paths {
+		if path == "" {
+			continue
+		}
+		safe, err := p.safePath(path)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, safe)
+	}
+	return result, nil
+}
+
+func (p *exportPaths) validIconPath(icon string) bool {
+	if icon == "" {
+		return false
+	}
+	safe, err := p.safePath(icon)
+	if err != nil {
+		return false
+	}
+	return pathWithin(filepath.Clean(p.iconsDir), safe)
 }
 
 func (p *exportPaths) ownerDir(owner ExportOwner) string {
@@ -139,15 +223,29 @@ func nowExportTimestamp() string {
 // host user. A single flock covers the whole operation so a concurrent export
 // cannot observe a half-written file or a record that points at one.
 func (p *exportPaths) withExportLock(fn func() error) error {
-	if err := os.MkdirAll(filepath.Dir(p.lockPath), 0o750); err != nil {
+	lockPath, err := p.safePath(p.lockPath)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(lockPath), 0o750); err != nil {
 		return fmt.Errorf("failed to create export index directory: %w", err)
 	}
-	file, err := os.OpenFile(p.lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	if info, err := os.Lstat(lockPath); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("refusing to use symlinked export lock %s", lockPath)
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("failed to inspect export lock: %w", err)
+	}
+	file, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return fmt.Errorf("failed to open export lock: %w", err)
 	}
 	defer file.Close()
 
+	if uid, gid, ok := config.EscalatedTargetOwner(); ok {
+		if err := syscall.Fchown(int(file.Fd()), uid, gid); err != nil {
+			return fmt.Errorf("failed to hand export lock to target user: %w", err)
+		}
+	}
 	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
 		return fmt.Errorf("failed to lock export index: %w", err)
 	}
@@ -197,15 +295,71 @@ func (p *exportPaths) writeRecord(record ExportRecord) error {
 		return fmt.Errorf("encode export record: %w", err)
 	}
 	data = append(data, '\n')
-	return writeFileAtomic(p.recordFile(record.Owner, record.Path), data, 0o644)
+	recordPath, err := p.safePath(p.recordFile(record.Owner, record.Path))
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(recordPath, data, 0o644)
 }
 
+//nolint:gocognit // stale-record cleanup: explicit canonical and legacy branches
 func (p *exportPaths) removeRecord(owner ExportOwner, exportPath string) error {
-	err := os.Remove(p.recordFile(owner, exportPath))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	recordPath, err := p.safePath(p.recordFile(owner, exportPath))
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(recordPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("remove export record: %w", err)
 	}
+
+	// Older writers used non-canonical record filenames. Those records still
+	// load, so remove them here too instead of leaving stale index entries.
+	ownerDir, err := p.safePath(p.ownerDir(owner))
+	if err != nil {
+		return err
+	}
+	canonical := filepath.Base(recordPath)
+	entries, err := os.ReadDir(ownerDir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("read export index: %w", err)
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || entry.Name() == canonical || !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		filePath, err := p.safePath(filepath.Join(ownerDir, entry.Name()))
+		if err != nil {
+			continue
+		}
+		data, err := os.ReadFile(filePath)
+		if err != nil {
+			continue
+		}
+		var record ExportRecord
+		if err := json.Unmarshal(data, &record); err != nil || !sameExportOwner(record.Owner, owner) {
+			continue
+		}
+		if !filepath.IsAbs(record.Path) {
+			record.Path = filepath.Join(p.home, record.Path)
+		}
+		if safe, err := p.safePath(record.Path); err != nil || safe != p.cleanExportPath(exportPath) {
+			continue
+		}
+		if err := os.Remove(filePath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("remove stale export record: %w", err)
+		}
+	}
 	return nil
+}
+
+func (p *exportPaths) cleanExportPath(path string) string {
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(p.home, path)
+	}
+	return filepath.Clean(path)
 }
 
 func (p *exportPaths) loadRecordsInDir(dir string) []ExportRecord {
@@ -229,6 +383,14 @@ func (p *exportPaths) loadRecordsInDir(dir string) []ExportRecord {
 		if record.Path == "" || !record.Owner.valid() {
 			continue
 		}
+		if !filepath.IsAbs(record.Path) {
+			record.Path = filepath.Join(p.home, record.Path)
+		}
+		safePath, err := p.safePath(record.Path)
+		if err != nil {
+			continue
+		}
+		record.Path = safePath
 		records = append(records, record)
 	}
 	return records
@@ -440,16 +602,15 @@ func removeFileIfExists(path string) bool {
 }
 
 func (p *exportPaths) deleteRecordArtifacts(record ExportRecord) {
-	if p.underHome(record.Path) {
-		removeFileIfExists(record.Path)
-		cleanupOtterArtifacts(record.Path)
+	if safe, err := p.safePath(record.Path); err == nil {
+		removeFileIfExists(safe)
+		cleanupOtterArtifacts(safe)
 	} else if record.Path != "" {
-		ui.DefaultLogger.Warn("skipping export cleanup outside home", "path", record.Path)
+		ui.DefaultLogger.Warn("skipping unsafe export cleanup", "path", record.Path, "err", err)
 	}
-	if record.Kind == exportKindApp && p.underHome(record.Icon) &&
-		strings.HasPrefix(filepath.Clean(record.Icon), filepath.Clean(p.iconsDir)+string(os.PathSeparator)) {
-		removeFileIfExists(record.Icon)
-		cleanupOtterArtifacts(record.Icon)
+	if record.Kind == exportKindApp && p.validIconPath(record.Icon) {
+		removeFileIfExists(filepath.Clean(record.Icon))
+		cleanupOtterArtifacts(filepath.Clean(record.Icon))
 	}
 }
 

@@ -22,14 +22,19 @@ func WithConfigLock(fn func() error) error {
 		return fmt.Errorf("failed to create config directory: %w", err)
 	}
 	lockPath := filepath.Join(dir, ".otter-settings.lock")
-	file, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	if info, err := os.Lstat(lockPath); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("refusing to use symlinked config lock %s", lockPath)
+	} else if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("failed to inspect config lock: %w", err)
+	}
+	file, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return fmt.Errorf("failed to open config lock: %w", err)
 	}
 	defer func() { _ = file.Close() }()
 
 	if uid, gid, ok := escalatedTargetOwner(); ok {
-		if err := os.Chown(lockPath, uid, gid); err != nil {
+		if err := syscall.Fchown(int(file.Fd()), uid, gid); err != nil {
 			return fmt.Errorf("failed to hand config lock to target user: %w", err)
 		}
 	}

@@ -94,9 +94,14 @@ func ownedBy(info os.FileInfo, uid, gid int) bool {
 	return ok && int(stat.Uid) == uid && int(stat.Gid) == gid
 }
 
-// escalatedTargetOwner returns the uid/gid of the user otter is acting on
+// EscalatedTargetOwner returns the uid/gid of the user otter is acting on
 // behalf of, when running root with an escalator (sudo/doas/pkexec). It
 // returns ok=false for ordinary invocations and for real root.
+func EscalatedTargetOwner() (int, int, bool) {
+	return escalatedTargetOwner()
+}
+
+// escalatedTargetOwner is the implementation behind EscalatedTargetOwner.
 func escalatedTargetOwner() (int, int, bool) {
 	if os.Geteuid() != 0 {
 		return 0, 0, false
