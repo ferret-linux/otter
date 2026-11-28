@@ -11,7 +11,7 @@ is the currently supported installation path.
 
 ## Requirements
 
-- Go 1.27.3 or newer
+- Go 1.27.4 or newer
 - GNU Make
 - A working installation of Podman, Docker, or nerdctl
 

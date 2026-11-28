@@ -18,7 +18,7 @@ The repository is organized into a few related parts:
 ## Start using Otter
 
 Otter is not yet published through a package repository; building from source
-is the supported installation path at this time. You need Go 1.27.3 or newer,
+is the supported installation path at this time. You need Go 1.27.4 or newer,
 GNU Make, and a working Podman, Docker, or nerdctl installation.
 
 ```sh
