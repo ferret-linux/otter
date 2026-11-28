@@ -455,31 +455,6 @@
       "build_number": 588
     },
     {
-      "name": "ubuntu-nonfree",
-      "official_image": "ghcr.io/ferret-linux/ubuntu-otr:latest-nonfree",
-      "family": "ubuntu",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-11-28T01:22:03Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 568461362,
-          "disk_size": 1603433580
-        },
-        "arm64": {
-          "compressed_size": 547312375,
-          "disk_size": 1625939579
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/ubuntu:latest",
-      "build_number": 17
-    },
-    {
       "name": "alma",
       "official_image": "ghcr.io/ferret-linux/alma-otr:stable",
       "family": "alma",
@@ -1412,6 +1387,31 @@
       },
       "fallback_vendor_image": "docker.io/kalilinux/kali-bleeding-edge:latest",
       "build_number": 577
+    },
+    {
+      "name": "ubuntu-nonfree",
+      "official_image": "ghcr.io/ferret-linux/ubuntu-otr:latest-nonfree",
+      "family": "ubuntu",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-11-28T21:07:22Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 597649121,
+          "disk_size": 1644785579
+        },
+        "arm64": {
+          "compressed_size": 576793465,
+          "disk_size": 1667796407
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/ubuntu:latest",
+      "build_number": 18
     }
   ]
 }
