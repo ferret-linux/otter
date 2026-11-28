@@ -46,22 +46,37 @@ jobs:
         id: broken-amd64
         if: inputs.image_amd64_old_digest != ''
         run: |
-          digest=$(skopeo inspect --format '{{.Digest}}' docker://ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}-amd64 2>/dev/null || true)
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          set -eu
+          ref="docker://ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}-amd64"
+          digest="$(skopeo inspect --format '{{.Digest}}' "${ref}")"
+          case "${digest}" in
+            sha256:*) echo "digest=${digest}" >> "$GITHUB_OUTPUT" ;;
+            *) echo "ERROR: could not resolve current amd64 digest" >&2; exit 1 ;;
+          esac
 
       - name: Capture broken arm64 digest
         id: broken-arm64
         if: inputs.image_arm64_old_digest != ''
         run: |
-          digest=$(skopeo inspect --format '{{.Digest}}' docker://ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}-arm64 2>/dev/null || true)
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          set -eu
+          ref="docker://ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}-arm64"
+          digest="$(skopeo inspect --format '{{.Digest}}' "${ref}")"
+          case "${digest}" in
+            sha256:*) echo "digest=${digest}" >> "$GITHUB_OUTPUT" ;;
+            *) echo "ERROR: could not resolve current arm64 digest" >&2; exit 1 ;;
+          esac
 
       - name: Capture broken merged digest
         id: broken-merge
         if: inputs.merge_old_digest != ''
         run: |
-          digest=$(skopeo inspect --format '{{.Digest}}' docker://ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }} 2>/dev/null || true)
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          set -eu
+          ref="docker://ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}"
+          digest="$(skopeo inspect --format '{{.Digest}}' "${ref}")"
+          case "${digest}" in
+            sha256:*) echo "digest=${digest}" >> "$GITHUB_OUTPUT" ;;
+            *) echo "ERROR: could not resolve current merged digest" >&2; exit 1 ;;
+          esac
 
       - name: Delete broken versions by digest
         if: inputs.image_amd64_old_digest != '' || inputs.image_arm64_old_digest != '' || inputs.merge_old_digest != ''
@@ -74,23 +89,30 @@ jobs:
           OLD_ARM64: ${{ inputs.image_arm64_old_digest }}
           OLD_MERGE: ${{ inputs.merge_old_digest }}
         run: |
+          set -euo pipefail
           delete_broken() {
-            suffix=$1
+            label=$1
             broken=$2
             old=$3
-            [ -n "$broken" ] || return 0
+            if [ -z "${broken}" ] && [ -z "${old}" ]; then
+              return 0
+            fi
+            case "${broken}" in
+              sha256:*) ;;
+              *) echo "ERROR: missing broken digest for ${label}" >&2; exit 1 ;;
+            esac
             [ "$broken" != "$old" ] || return 0
 
-            tagname="${{ inputs.tag }}${suffix}"
             version_id=$(gh api "/orgs/ferret-linux/packages/container/${{ inputs.name }}/versions" \
-              --paginate | jq -r --arg digest "$broken" --arg tag "$tagname" \
-              '(.[] | select(.name == $digest or .metadata.container.digest == $digest) | .id),
-               (.[] | select(.metadata.container.tags[]? == $tag) | .id)' \
-              | head -n1)
-            if [ -n "$version_id" ]; then
-              gh api --method DELETE \
-                "/orgs/ferret-linux/packages/container/${{ inputs.name }}/versions/${version_id}" || true
+              --paginate | jq -r --arg digest "$broken" \
+              '.[] | select(.name == $digest or .metadata.container.digest == $digest) | .id' \
+              | sed -n '1p')
+            if [ -z "$version_id" ]; then
+              echo "ERROR: no GHCR version found for digest ${broken}" >&2
+              exit 1
             fi
+            gh api --method DELETE \
+              "/orgs/ferret-linux/packages/container/${{ inputs.name }}/versions/${version_id}"
           }
 
           delete_broken "-amd64" "$BROKEN_AMD64" "$OLD_AMD64"
