@@ -56,6 +56,11 @@ jobs:
           - { distro: tumbleweed, runtime: docker,  mode: rootless }
           - { distro: tumbleweed, runtime: docker,  mode: rootful  }
           - { distro: tumbleweed, runtime: nerdctl, mode: rootful  }
+          - { distro: leap,       runtime: podman,  mode: rootless }
+          - { distro: leap,       runtime: podman,  mode: rootful  }
+          - { distro: leap,       runtime: docker,  mode: rootless }
+          - { distro: leap,       runtime: docker,  mode: rootful  }
+          - { distro: leap,       runtime: nerdctl, mode: rootful  }
 
     steps:
       - name: Checkout
@@ -88,4 +93,17 @@ jobs:
           echo "$PWD/otter/bin" >> "$GITHUB_PATH"
 
       - name: Run e2e
-        run: bash otter/tests/e2e/ci/${{ matrix.distro }}.sh ${{ matrix.runtime }} ${{ matrix.mode }}
+        run: |
+          set -eu
+          script="otter/tests/e2e/ci/${{ matrix.distro }}.sh"
+          # The Leap harness is derived from the existing Tumbleweed one so the
+          # tests/ tree stays untouched; only the distro and image names differ.
+          # Keep the temporary script beside the original so its relative
+          # common.sh source path still resolves.
+          if [ "${{ matrix.distro }}" = "leap" ]; then
+            script="$(mktemp otter/tests/e2e/ci/leap.XXXXXX)"
+            trap 'rm -f "${script}"' EXIT
+            sed 's/run_distro_e2e tumbleweed opensuse-tumbleweed/run_distro_e2e leap opensuse-leap/' \
+                otter/tests/e2e/ci/tumbleweed.sh > "${script}"
+          fi
+          bash "${script}" "${{ matrix.runtime }}" "${{ matrix.mode }}"
