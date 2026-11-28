@@ -47,8 +47,8 @@ jobs:
       - name: Run shellcheck
         run: |
           shellcheck \
+            images/scripts/*.sh \
             otter/internal/insidecontainer/assets/otter-init \
-            otter/internal/insidecontainer/assets/otter-export \
-            otter/internal/insidecontainer/assets/otter-host-exec \
-            images/scripts/setup-common.sh \
-            images/scripts/pkg-validator.sh
+            otter/internal/insidecontainer/assets/initialization-scripts/*.sh \
+            otter/internal/insidecontainer/assets/initialization-scripts/helpers/*.sh \
+            otter/internal/insidecontainer/assets/initialization-scripts/configs/*.sh
