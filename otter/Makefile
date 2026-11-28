@@ -1,5 +1,6 @@
 GOOS ?= $(shell go env GOOS)
-GO_BUILD_ENV := CGO_ENABLED=0 GOOS=$(GOOS)
+GOARCH ?= $(shell go env GOARCH)
+GO_BUILD_ENV := CGO_ENABLED=0 GOOS=$(GOOS) GOARCH=$(GOARCH)
 
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 BUILD_TIME ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
