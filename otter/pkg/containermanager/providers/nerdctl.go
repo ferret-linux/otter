@@ -435,19 +435,45 @@ func (n *Nerdctl) Exists(ctx context.Context, containerName string) bool {
 	return err == nil
 }
 
+// decodeNerdctlImageInspect accepts nerdctl's literal json format. Depending
+// on the version it emits either one object, a JSON array, or JSON lines.
+func decodeNerdctlImageInspect[T any](output string) (*T, error) {
+	trimmed := strings.TrimSpace(output)
+	if trimmed == "" {
+		return nil, errors.New("empty image inspect output")
+	}
+	if strings.HasPrefix(trimmed, "[") {
+		var entries []T
+		if err := json.Unmarshal([]byte(trimmed), &entries); err != nil || len(entries) == 0 {
+			return nil, errors.New("failed to parse image inspect output")
+		}
+		return &entries[0], nil
+	}
+	var single T
+	if err := json.Unmarshal([]byte(trimmed), &single); err == nil {
+		return &single, nil
+	}
+	for _, line := range strings.Split(trimmed, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || !strings.HasPrefix(line, "{") {
+			continue
+		}
+		var candidate T
+		if err := json.Unmarshal([]byte(line), &candidate); err == nil {
+			return &candidate, nil
+		}
+	}
+	return nil, errors.New("failed to parse image inspect output")
+}
+
 func (n *Nerdctl) ImageExists(ctx context.Context, imageName string) bool {
 	args := []string{"image", "inspect", "--format", "json", imageName}
 	output, err := n.run(ctx, args, runOptions{})
 	if err != nil {
 		return false
 	}
-
-	var inspects []inspectOutput
-	if err := json.Unmarshal([]byte(output), &inspects); err != nil {
-		return false
-	}
-
-	return len(inspects) > 0
+	_, err = decodeNerdctlImageInspect[inspectOutput](output)
+	return err == nil
 }
 
 func (n *Nerdctl) inspectImage(ctx context.Context, imageID string) (*InspectImageOutput, error) {
@@ -455,11 +481,7 @@ func (n *Nerdctl) inspectImage(ctx context.Context, imageID string) (*InspectIma
 	if err != nil {
 		return nil, err
 	}
-	var images []InspectImageOutput
-	if err := json.Unmarshal([]byte(out), &images); err != nil || len(images) == 0 {
-		return nil, errors.New("failed to parse image inspect output")
-	}
-	return &images[0], nil
+	return decodeNerdctlImageInspect[InspectImageOutput](out)
 }
 
 func (n *Nerdctl) ImageLabel(ctx context.Context, imageName, key string) (string, bool) {
