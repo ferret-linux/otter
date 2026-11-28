@@ -41,10 +41,10 @@ var (
 	validationCache = make(map[string]validationResult)
 )
 
-// Validate ensures that the given privilege escalation program is available
-// and, for known programs, that the user can elevate privileges.
-// Known programs (sudo, sudo-rs, doas, run0, pkexec) are checked specifically.
-// Unknown programs trigger a warning and proceed without validation.
+// Validate checks that the given privilege escalation program is available.
+// It does not probe whether the current user can actually elevate privileges:
+// known programs (sudo, sudo-rs, doas, run0, pkexec) get a program-specific
+// availability check, while unknown programs trigger a warning and proceed.
 // Each distinct sudoCommand is checked at most once per process; later calls
 // with a different escalator get its own cached result instead of a mismatch
 // error. Returns the resolved program name (useful for "autodetect").
