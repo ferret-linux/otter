@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -33,6 +34,14 @@ const (
 )
 
 var errExportNotManaged = errors.New("not an otter-managed export")
+
+// Only artifact names matching otter-export's generated suffixes are removed;
+// unrelated files that merely contain .otter.tmp. or .otter.bak. are left alone.
+var otterArtifactSuffix = regexp.MustCompile(`\.otter\.(tmp\.\d+\.[0-9a-f]{8}|bak\.\d+\.\d+)$`)
+
+func isOtterArtifactName(name string) bool {
+	return otterArtifactSuffix.MatchString(name)
+}
 
 // ExportOwner identities who owns an export: the container name, the runtime
 // that created it, and whether that runtime was running as root. The tuple is
@@ -636,6 +645,9 @@ func cleanupOtterArtifacts(path string) {
 			!strings.HasPrefix(name, ".otter.tmp.") {
 			continue
 		}
+		if !isOtterArtifactName(name) {
+			continue
+		}
 		_ = removeFileIfExists(filepath.Join(dir, name))
 	}
 }
@@ -653,7 +665,7 @@ func cleanupTempArtifacts(root string, includeRootful bool) int {
 		if !includeRootful && strings.HasPrefix(name, exportRootfulPrefix) {
 			return nil
 		}
-		if strings.Contains(name, ".otter.tmp.") || strings.Contains(name, ".otter.bak.") {
+		if isOtterArtifactName(name) {
 			if removeFileIfExists(path) {
 				removed++
 			}
@@ -738,12 +750,16 @@ func (c *ExportsRebuildCommand) Execute(ctx context.Context, opts ExportsRebuild
 	if err != nil {
 		return nil, err
 	}
+	scanPaths, err := paths.safePaths(opts.ScanPaths)
+	if err != nil {
+		return nil, fmt.Errorf("unsafe export scan path: %w", err)
+	}
 
 	result := &ExportsRebuildResult{}
 	err = paths.withExportLock(func() error {
 		// Scan while holding the lock so records cannot change between the
 		// candidate scan and the index updates below.
-		candidates, err := collectExportCandidates(append([]string{paths.binDir, paths.appsDir}, opts.ScanPaths...))
+		candidates, err := collectExportCandidates(append([]string{paths.binDir, paths.appsDir}, scanPaths...))
 		if err != nil {
 			return err
 		}
@@ -815,7 +831,11 @@ func collectExportCandidates(roots []string) ([]string, error) {
 		if root == "" {
 			continue
 		}
-		root = filepath.Clean(root)
+		absRoot, err := filepath.Abs(root)
+		if err != nil {
+			return nil, fmt.Errorf("failed to resolve export path %s: %w", root, err)
+		}
+		root = filepath.Clean(absRoot)
 		info, err := os.Lstat(root)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
@@ -883,6 +903,10 @@ func (c *ExportsPruneCommand) Execute(ctx context.Context, opts ExportsPruneOpti
 	if err != nil {
 		return nil, err
 	}
+	scanPaths, err := paths.safePaths(opts.ScanPaths)
+	if err != nil {
+		return nil, fmt.Errorf("unsafe export scan path: %w", err)
+	}
 
 	result := &ExportsPruneResult{}
 	err = paths.withExportLock(func() error {
@@ -905,7 +929,7 @@ func (c *ExportsPruneCommand) Execute(ctx context.Context, opts ExportsPruneOpti
 			validRecords[record.Path] = record
 		}
 
-		candidates, err := collectExportCandidates(append([]string{paths.binDir, paths.appsDir}, opts.ScanPaths...))
+		candidates, err := collectExportCandidates(append([]string{paths.binDir, paths.appsDir}, scanPaths...))
 		if err != nil {
 			return err
 		}
@@ -923,21 +947,20 @@ func (c *ExportsPruneCommand) Execute(ctx context.Context, opts ExportsPruneOpti
 			if removeFileIfExists(candidate) {
 				result.RemovedFiles++
 			}
-			if metadata.Kind == exportKindApp && paths.underHome(metadata.Icon) &&
-				strings.HasPrefix(filepath.Clean(metadata.Icon), filepath.Clean(paths.iconsDir)+string(os.PathSeparator)) {
-				if removeFileIfExists(metadata.Icon) {
+			if metadata.Kind == exportKindApp && paths.validIconPath(metadata.Icon) {
+				if removeFileIfExists(filepath.Clean(metadata.Icon)) {
 					result.RemovedIcons++
 				}
 			}
 			cleanupOtterArtifacts(candidate)
-			if metadata.Icon != "" {
-				cleanupOtterArtifacts(metadata.Icon)
+			if paths.validIconPath(metadata.Icon) {
+				cleanupOtterArtifacts(filepath.Clean(metadata.Icon))
 			}
 		}
 
 		referencedIcons := make(map[string]struct{})
 		for _, record := range paths.loadAllRecords() {
-			if record.Icon != "" {
+			if paths.validIconPath(record.Icon) {
 				referencedIcons[filepath.Clean(record.Icon)] = struct{}{}
 			}
 		}
@@ -979,7 +1002,7 @@ func removeOrphanIcons(iconsDir string, referenced map[string]struct{}, includeR
 		if !includeRootful && strings.HasPrefix(entry.Name(), exportRootfulPrefix) {
 			return nil
 		}
-		if strings.Contains(entry.Name(), ".otter.tmp.") || strings.Contains(entry.Name(), ".otter.bak.") {
+		if isOtterArtifactName(entry.Name()) {
 			return nil
 		}
 		if removeFileIfExists(path) {
@@ -1035,13 +1058,9 @@ func (c *ExportsDeleteCommand) Execute(ctx context.Context, opts ExportsDeleteOp
 		return err
 	}
 
-	exportPath, err := filepath.Abs(opts.Path)
+	exportPath, err := paths.safePath(opts.Path)
 	if err != nil {
-		return fmt.Errorf("failed to resolve export path: %w", err)
-	}
-	exportPath = filepath.Clean(exportPath)
-	if !paths.underHome(exportPath) {
-		return fmt.Errorf("refusing to delete %s: it is outside the target user's home", exportPath)
+		return fmt.Errorf("refusing to delete %s: %w", opts.Path, err)
 	}
 
 	return paths.withExportLock(func() error {
@@ -1134,16 +1153,20 @@ func CleanupContainerExports(ctx context.Context, manager, container string, roo
 			if removeFileIfExists(candidate) {
 				ui.DefaultLogger.Info("removed export", "path", candidate)
 			}
-			if metadata.Kind == exportKindApp && paths.underHome(metadata.Icon) &&
-				strings.HasPrefix(filepath.Clean(metadata.Icon), filepath.Clean(paths.iconsDir)+string(os.PathSeparator)) {
-				removeFileIfExists(metadata.Icon)
-				cleanupOtterArtifacts(metadata.Icon)
+			if metadata.Kind == exportKindApp && paths.validIconPath(metadata.Icon) {
+				removeFileIfExists(filepath.Clean(metadata.Icon))
+				cleanupOtterArtifacts(filepath.Clean(metadata.Icon))
 			}
 			cleanupOtterArtifacts(candidate)
 		}
 
 		if prune {
-			_ = os.RemoveAll(paths.ownerDir(owner))
+			ownerPath, err := paths.safePath(paths.ownerDir(owner))
+			if err == nil {
+				_ = os.RemoveAll(ownerPath)
+			} else {
+				ui.DefaultLogger.Warn("skipping unsafe owner cleanup", "path", paths.ownerDir(owner), "err", err)
+			}
 			removeEmptyDirs(paths.indexRoot)
 		}
 		return nil
