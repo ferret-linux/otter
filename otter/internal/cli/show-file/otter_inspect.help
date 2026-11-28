@@ -17,7 +17,7 @@
 {2}├────────────────────────────────────────────┤{R}
 {2}│{R}{3}▸ Extras:{R}                                   {2}│{R}
 {2}│{R} {4}--help{R}    {2}┆{R} {4}-h{R}  {5}Show this help message{R}     {2}│{R}
-{2}├─────────┴──────────────────────────────────┤{R}
+{2}├───────────┴────────────────────────────────┤{R}
 {2}│{R}{3}▸ Notes:{R}                                    {2}│{R}
 {2}│{R}{5}Alias: 'otter info' behaves identically.{R}    {2}│{R}
 {2}│{R}{5}Shows a table of details from create time:{R}  {2}│{R}
