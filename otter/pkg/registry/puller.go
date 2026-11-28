@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -225,7 +226,7 @@ func Pull(
 
 	if hadOld {
 		if newID, ok := cm.ImageID(ctx, imageRef); ok && newID != oldID {
-			cleanupDanglingImage(ctx, cm, oldID)
+			cleanupDanglingImage(ctx, cm, oldID, imageRef)
 		}
 	}
 
@@ -296,13 +297,73 @@ func runPull(ctx context.Context, cm containermanager.ContainerManager, imageRef
 	return pm.pullErr
 }
 
+const otterImageBuildKey = "otter.image_build"
+
+func pullerImageIDsEqual(a, b string) bool {
+	a = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(a), "sha256:"))
+	b = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(b), "sha256:"))
+	if a == "" || b == "" {
+		return false
+	}
+	if a == b {
+		return true
+	}
+	if len(a) < 12 || len(b) < 12 {
+		return false
+	}
+	return strings.HasPrefix(a, b) || strings.HasPrefix(b, a)
+}
+
+// oldImageSafeToRemove refuses to delete an old image that still carries an
+// extra tag or lacks otter's build label. The refreshed otter ref no longer
+// points at it, so any remaining tag is user-owned.
+func oldImageSafeToRemove(
+	ctx context.Context,
+	cm containermanager.ContainerManager,
+	oldID, imageRef string,
+) bool {
+	images, err := cm.ListImages(ctx)
+	if err != nil {
+		return false
+	}
+	var found *containermanager.ImageSummary
+	for i := range images {
+		if pullerImageIDsEqual(images[i].ID, oldID) {
+			found = &images[i]
+			break
+		}
+	}
+	if found == nil {
+		return false
+	}
+	for _, tag := range found.RepoTags {
+		if tag != imageRef {
+			return false
+		}
+	}
+	info, ok := cm.InspectImage(ctx, oldID)
+	if !ok || info.ID == "" || info.Labels == nil {
+		return false
+	}
+	_, builtByOtter := info.Labels[otterImageBuildKey]
+	return builtByOtter
+}
+
 // cleanupDanglingImage removes oldID if no otter container references it.
 // Only called after a pull has already replaced oldID's tag with a new
 // build, so any failure here is logged as a warning rather than returned.
 // Uses ContainerImageID (each container's frozen image binding) rather than
 // resolving Container.Image through ImageID, since oldID by definition is
 // no longer what the tag currently resolves to.
-func cleanupDanglingImage(ctx context.Context, cm containermanager.ContainerManager, oldID string) {
+func cleanupDanglingImage(
+	ctx context.Context,
+	cm containermanager.ContainerManager,
+	oldID, imageRef string,
+) {
+	if !oldImageSafeToRemove(ctx, cm, oldID, imageRef) {
+		ui.DefaultLogger.Info("leaving old image in place; it has extra tags or is not otter-managed", "image", oldID)
+		return
+	}
 	containers, err := cm.ListContainers(ctx)
 	if err != nil {
 		ui.DefaultLogger.Warn("failed to list containers, leaving old image in place", "image", oldID, "error", err)
