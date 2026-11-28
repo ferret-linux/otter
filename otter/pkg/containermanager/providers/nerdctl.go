@@ -78,11 +78,8 @@ func (n *Nerdctl) Create(
 		return fmt.Errorf("failed to provision scripts: %w", err)
 	}
 
-	if opts.ContainerUserCustomHome != "" && !containermanager.PathExists(opts.ContainerUserCustomHome) {
-		//nolint:gosec // 0755 is the same as from distrobox v1, let's keep it for compatibility
-		if err := os.MkdirAll(opts.ContainerUserCustomHome, 0755); err != nil {
-			return fmt.Errorf("failed to create custom home directory: %w", err)
-		}
+	if err := containermanager.EnsureCustomHome(opts.ContainerUserCustomHome, opts.ContainerName, userEnv.Home); err != nil {
+		return fmt.Errorf("prepare custom home: %w", err)
 	}
 
 	userEnv.Shell = opts.ContainerShell

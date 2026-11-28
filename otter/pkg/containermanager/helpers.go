@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
@@ -40,6 +41,78 @@ func ReadOnlyBindPropagation() string {
 func PathExists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
+}
+
+const customHomeMarkerName = ".otter-custom-home"
+
+// EnsureCustomHome creates a custom home directory and records ownership when
+// the path resolves inside the target user's home. Paths outside the home are
+// still usable for containers, but are never marked and therefore never
+// eligible for --rm-home.
+func EnsureCustomHome(path, containerName, userHome string) error {
+	if path == "" || !resolvedPathWithin(userHome, path) {
+		return nil
+	}
+	//nolint:gosec // 0755 matches distrobox custom-home compatibility.
+	if err := os.MkdirAll(path, 0o755); err != nil {
+		return fmt.Errorf("failed to create custom home directory: %w", err)
+	}
+	marker := filepath.Join(path, customHomeMarkerName)
+	if err := os.WriteFile(marker, []byte(containerName+"\n"), 0o600); err != nil {
+		return fmt.Errorf("failed to mark custom home directory: %w", err)
+	}
+	return nil
+}
+
+// CustomHomeRemovalAllowed reports whether --rm-home may remove path. The path
+// must resolve inside the target user's home and carry a marker for the same
+// container, so a raw --home value or symlink cannot redirect deletion.
+func CustomHomeRemovalAllowed(path, containerName, userHome string) bool {
+	if path == "" || !filepath.IsAbs(path) || !resolvedPathWithin(userHome, path) {
+		return false
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return false
+	}
+	switch resolved {
+	case "/", "/home", "/root", "/usr", "/etc", "/var", "/opt", "/srv", "/boot", "/dev", "/proc", "/sys":
+		return false
+	}
+	data, err := os.ReadFile(filepath.Join(resolved, customHomeMarkerName))
+	if err != nil {
+		return false
+	}
+	return strings.TrimSpace(string(data)) == strings.TrimSpace(containerName)
+}
+
+func resolvedPathWithin(base, path string) bool {
+	if base == "" || path == "" || !filepath.IsAbs(base) || !filepath.IsAbs(path) {
+		return false
+	}
+	realBase, err := filepath.EvalSymlinks(base)
+	if err != nil {
+		return false
+	}
+	clean := filepath.Clean(path)
+	var target string
+	if _, err := os.Lstat(clean); err == nil {
+		target, err = filepath.EvalSymlinks(clean)
+		if err != nil {
+			return false
+		}
+	} else {
+		realParent, err := filepath.EvalSymlinks(filepath.Dir(clean))
+		if err != nil {
+			return false
+		}
+		target = filepath.Join(realParent, filepath.Base(clean))
+	}
+	rel, err := filepath.Rel(realBase, target)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return false
+	}
+	return !filepath.IsAbs(rel)
 }
 
 // NvidiaToolkitAvailable reports whether the NVIDIA Container Toolkit is

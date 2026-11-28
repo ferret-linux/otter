@@ -196,17 +196,9 @@ func (c *RmCommand) removeContainer(
 		homeToRemove = inspectOutput.ContainerCustomHomeSource
 	}
 
-	removeHome := options.RemoveHome
-	// Hard safety guard: never allow removing home if it is empty,
-	// equals the host home, or is a known dangerous path.
-	dangerousPaths := []string{"/", "/home", "/root", "/usr"}
-	if homeToRemove == "" ||
-		homeToRemove == userHome ||
-		slices.Contains(dangerousPaths, homeToRemove) {
-		if removeHome {
-			ui.DefaultLogger.Warn("refusing to remove home, unsafe path", "path", homeToRemove)
-		}
-		removeHome = false
+	removeHome := options.RemoveHome && containermanager.CustomHomeRemovalAllowed(homeToRemove, container.Name, userHome)
+	if options.RemoveHome && !removeHome {
+		ui.DefaultLogger.Warn("refusing to remove home, path is not an otter-managed custom home", "path", homeToRemove)
 	}
 
 	cmOptions := containermanager.RmOptions{
