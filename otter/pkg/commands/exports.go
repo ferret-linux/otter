@@ -498,7 +498,7 @@ func readExportMetadata(path string) (*exportMetadata, error) {
 	}
 
 	if strings.Contains(text, exportDesktopMarker) {
-		values := parsePrefixedLines(text, map[string]string{
+		values := parseLastPrefixedLines(text, map[string]string{
 			containerValue:  "X-Otter-Container=",
 			managerValue:    "X-Otter-Manager=",
 			rootfulValue:    "X-Otter-Rootful=",
@@ -518,17 +518,36 @@ func readExportMetadata(path string) (*exportMetadata, error) {
 	return nil, errExportNotManaged
 }
 
-// parsePrefixedLines extracts values from lines starting with one of the
-// supplied prefixes. Both wrapper markers and desktop-file keys use it.
+// parsePrefixedLines extracts the first value for each supplied prefix. This
+// matches the container script's regex search for wrapper markers.
 func parsePrefixedLines(text string, keys map[string]string) map[string]string {
 	values := make(map[string]string, len(keys))
 	scanner := bufio.NewScanner(strings.NewReader(text))
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		for key, prefix := range keys {
-			if strings.HasPrefix(line, prefix) {
-				values[key] = strings.TrimSpace(strings.TrimPrefix(line, prefix))
+			if _, found := values[key]; found || !strings.HasPrefix(line, prefix) {
+				continue
 			}
+			values[key] = strings.TrimSpace(strings.TrimPrefix(line, prefix))
+		}
+	}
+	return values
+}
+
+// parseLastPrefixedLines extracts the last value for each supplied prefix.
+// Desktop files are key/value documents, so a later duplicate key is
+// authoritative, matching the container script's desktop-metadata parser.
+func parseLastPrefixedLines(text string, keys map[string]string) map[string]string {
+	values := make(map[string]string, len(keys))
+	scanner := bufio.NewScanner(strings.NewReader(text))
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		for key, prefix := range keys {
+			if !strings.HasPrefix(line, prefix) {
+				continue
+			}
+			values[key] = strings.TrimSpace(strings.TrimPrefix(line, prefix))
 		}
 	}
 	return values
