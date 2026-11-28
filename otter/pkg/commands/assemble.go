@@ -152,6 +152,7 @@ func (ac *AssembleCommand) deleteItem(ctx context.Context, item manifest.Item) e
 	opts := RmOptions{
 		Force:          true,
 		All:            false,
+		Root:           rootful,
 		ContainerNames: []string{item.Name},
 	}
 
@@ -281,11 +282,12 @@ func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item) e
 func (ac *AssembleCommand) joinHooks(hooks []string) string {
 	// A hook that already ends in its own terminator (`;` or `&&`) keeps
 	// it; otherwise insert ` && ` so consecutive hooks don't run together.
-	selfTerminated := regexp.MustCompile(`(;|&&)[[:space:]]?$`)
+	selfTerminated := regexp.MustCompile(`(;|&&)\s*$`)
 
 	sb := strings.Builder{}
 
 	for i, hook := range hooks {
+		hook = strings.TrimRight(hook, " \t")
 		sb.WriteString(hook)
 		if i == len(hooks)-1 {
 			continue
@@ -363,15 +365,15 @@ var (
 func validateExports(item manifest.Item) error {
 	for _, app := range item.Exported.Apps {
 		if !validAppName.MatchString(app) {
-			return fmt.Errorf("invalid app name '%s' for item '%s': must be alphanumeric (with dots, underscores, hyphens)", app, item.Name)
+			return fmt.Errorf("invalid app name '%s' for item '%s': must be alphanumeric (with dots, underscores, hyphens, plus signs)", app, item.Name)
 		}
 	}
 	if len(item.Exported.Bins) > 0 && !validBinPath.MatchString(item.Exported.Path) {
-		return fmt.Errorf("invalid exported bins path '%s' for item '%s': must be an absolute path with alphanumeric characters, dots, underscores, or hyphens", item.Exported.Path, item.Name)
+		return fmt.Errorf("invalid exported bins path '%s' for item '%s': must be an absolute path with alphanumeric characters, dots, underscores, hyphens, or plus signs", item.Exported.Path, item.Name)
 	}
 	for _, bin := range item.Exported.Bins {
 		if !validBinPath.MatchString(bin) {
-			return fmt.Errorf("invalid bin path '%s' for item '%s': must be an absolute path with alphanumeric characters, dots, underscores, or hyphens", bin, item.Name)
+			return fmt.Errorf("invalid bin path '%s' for item '%s': must be an absolute path with alphanumeric characters, dots, underscores, hyphens, or plus signs", bin, item.Name)
 		}
 	}
 	return nil
