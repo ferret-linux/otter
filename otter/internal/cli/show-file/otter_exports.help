@@ -18,7 +18,7 @@
 {2}│{R} {0}rebuild{R}     {2}┆{R}     {5}Rebuild index from markers{R}                {2}│{R}
 {2}├─────────────────────────────────────────────────────────────┤{R}
 {2}│{R}{3}▸ Subcommand options:{R}                                        {2}│{R}
-{2}│{R} {4}--root{R}      {2}┆{R} {4}-r{R}  {5}Include rootful owners (prune only){R}       {2}│{R}
+{2}│{R} {4}--root{R}      {2}┆{R} {4}-r{R}  {5}Include rootful owners{R}                    {2}│{R}
 {2}│{R} {4}--scan-path{R} {2}┆{R}     {5}Extra export path to scan{R}                 {2}│{R}
 {2}├─────────────────────────────────────────────────────────────┤{R}
 {2}│{R}{3}▸ Extras:{R}                                                    {2}│{R}
