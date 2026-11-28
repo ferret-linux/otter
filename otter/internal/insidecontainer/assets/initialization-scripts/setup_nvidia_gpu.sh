@@ -192,7 +192,7 @@ mkdir -p "${nvidia_libdir}/lib64" "${nvidia_libdir}/lib32"
 # Native library root of the guest for each ELF class. 64-bit is probed
 # directly; the 32-bit root is derived from the distro convention
 guest_lib64="/usr/lib"
-for libroot in /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib; do
+for libroot in /usr/lib/x86_64-linux-gnu /usr/lib/aarch64-linux-gnu /usr/lib64 /usr/lib; do
 	[ -d "${libroot}" ] && {
 		guest_lib64="${libroot}"
 		break
@@ -200,6 +200,7 @@ for libroot in /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib; do
 done
 case "${guest_lib64}" in
 	*/x86_64-linux-gnu) guest_lib32="/usr/lib/i386-linux-gnu" ;; # Debian/Ubuntu multiarch
+	*/aarch64-linux-gnu) guest_lib32="/usr/lib/arm-linux-gnueabihf" ;; # Debian/Ubuntu arm64 multiarch
 	*/lib64)
 		# Fedora/SUSE keep 32-bit in /usr/lib; on Arch /usr/lib64 is a
 		# symlink to the 64-bit /usr/lib, so its 32-bit tree is /usr/lib32.
