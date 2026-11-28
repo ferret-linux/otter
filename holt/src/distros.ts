@@ -56,7 +56,9 @@ export const DISTRO_NAMES: Record<string, string> = {
   'void-musl-nonfree': 'Void (musl, nonfree)',
   amazonlinux: 'Amazon Linux',
   'opensuse-leap': 'openSUSE Leap',
+  'opensuse-leap-nonfree': 'openSUSE Leap (nonfree)',
   'opensuse-tumbleweed': 'Tumbleweed',
+  'opensuse-tumbleweed-nonfree': 'Tumbleweed (nonfree)',
 };
 
 export function prettyName(name: string): string {

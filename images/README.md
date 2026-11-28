@@ -4,10 +4,12 @@ This directory contains the Containerfiles and catalog data for Otter's
 curated, Otter-ready container images. The images add a consistent base
 configuration and packages to upstream distribution images. They are built
 and published to GitHub Container Registry by the repository's image
-workflows. The current catalog has 58 entries across families such as Fedora,
-Debian, Ubuntu, the RHEL family, Void, and Kali, including free, nonfree, and
-negativo17 variants. NixOS remains a supported host, but no NixOS image is
-published in this catalog.
+workflows. The current catalog has 60 entries across families such as Fedora,
+Debian, Ubuntu, the RHEL family, openSUSE, Void, and Kali, including free,
+nonfree, and negativo17 variants. The openSUSE family has free Leap and
+Tumbleweed builds (amd64 and arm64) plus `*-nonfree` builds (amd64 only;
+arm64 is withheld because upstream VideoLAN has no aarch64 repo). NixOS
+remains a supported host, but no NixOS image is published in this catalog.
 
 ## Files
 
@@ -64,8 +66,11 @@ Each catalog entry has a `family` used to group registry output, an
 `image_variant` (`free`, `nonfree`, or `negativo17`), and an
 `is_reliable_fallback` flag. The `generic` variant exists only at runtime for
 images outside the catalog; it is never written to either JSON file. Users pick
-a variant through the short name (for example `fedora-nonfree` or
-`alma-negativo17`), not through an environment variable.
+a variant through the short name (for example `fedora-nonfree`,
+`opensuse-tumbleweed-nonfree`, or `alma-negativo17`), not through an
+environment variable. The openSUSE nonfree entries use the same
+`opensuse.Containerfile` recipe as their free counterparts and are
+currently published for amd64 only.
 
 When an Otter build is disabled upstream, entries with a reliable fallback use
 the plain vendor image instead. Only `homebrew` and `guix` are marked
@@ -74,4 +79,5 @@ back and reports `ErrUnreliableUnavailable` (the exact message is shown in
 the [image documentation](../otter/pkg/commands/assets/docs/04.Concepts/01.Images.md)).
 
 For the runtime meaning of image short names, fallback images, and custom
-image references, see Otter's [image documentation](../otter/pkg/commands/assets/docs/04.Concepts/01.Images.md).
+image references, see Otter's
+[image documentation](../otter/pkg/commands/assets/docs/04.Concepts/01.Images.md).
