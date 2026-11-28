@@ -111,11 +111,15 @@ const enforceRootlessArgs = (command: string, args: string[]): string[] => {
   );
   if (hasRootFlag) return args;
   const [sub, maybeRegSub] = args;
-  const needsRootless =
-    ROOTLESS_COMMANDS.has(sub) ||
-    (sub === 'reg' && maybeRegSub !== undefined && ROOTLESS_REG_SUBCOMMANDS.has(maybeRegSub));
-  if (!needsRootless) return args;
-  return [sub, '--root=false', ...args.slice(1)];
+  if (ROOTLESS_COMMANDS.has(sub)) return [sub, '--root=false', ...args.slice(1)];
+  if (
+    (sub === 'reg' || sub === 'registry') &&
+    maybeRegSub !== undefined &&
+    ROOTLESS_REG_SUBCOMMANDS.has(maybeRegSub)
+  ) {
+    return [sub, maybeRegSub, '--root=false', ...args.slice(2)];
+  }
+  return args;
 };
 
 const runCommand = (options: RunOptions): Promise<{ stdout: string; stderr: string }> => {
