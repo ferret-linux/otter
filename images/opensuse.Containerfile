@@ -31,11 +31,16 @@ RUN zypper al parallel-printer-support
 # default repos omit; VideoLAN is the only source of libdvdcss2. URLs are
 # derived from /etc/os-release so the dynamic base tags keep working without
 # pinning Leap or Tumbleweed. VideoLAN gets a lower priority so Packman wins
-# for packages both repos provide.
+# for packages both repos provide. VideoLAN currently has no aarch64 repo, so
+# nonfree arm64 builds fail early rather than silently producing a subset.
 RUN set -eu; \
     case "${TAG:-}" in \
         *-nonfree) \
             . /etc/os-release; \
+            case "$(uname -m)" in \
+                x86_64) ;; \
+                *) echo "ERROR: openSUSE nonfree repositories do not support $(uname -m)" >&2; exit 1 ;; \
+            esac; \
             case "${ID}" in \
                 opensuse-leap) \
                     packman_url="https://ftp.gwdg.de/pub/linux/misc/packman/suse/openSUSE_Leap_${VERSION_ID}"; \
@@ -50,9 +55,14 @@ RUN set -eu; \
                     exit 1; \
                     ;; \
             esac; \
+            zypper -n install -y gnupg2; \
             rpm --import "${packman_url}/repodata/repomd.xml.key"; \
             zypper -n ar -f -c -p 90 "${packman_url}" packman; \
-            rpm --import "${videolan_url}/repodata/repomd.xml.key"; \
+            curl -fsSL -o /tmp/videolan.key "${videolan_url}/repodata/repomd.xml.key"; \
+            gpg --show-keys --with-colons /tmp/videolan.key \
+                | grep -q '^fpr:::::::::BC8D780DE3308581B2E0708533DE8FB7C8DA93D2:$'; \
+            rpm --import /tmp/videolan.key; \
+            rm -f /tmp/videolan.key; \
             zypper -n ar -f -c -p 95 "${videolan_url}" videolan; \
             ;; \
     esac
@@ -72,9 +82,10 @@ RUN if rpm -q patterns-base-fips >/dev/null 2>&1; then \
 # Run package install script
 COPY images/scripts/pkg-validator.sh /tmp/pkg-validator.sh
 
-# Install the requested packages, update the system, remove orphaned
-# packages, and clean Zypper metadata in the same layer. Nonfree builds
-# add the Packman codec/media stack and VideoLAN's DVD CSS library.
+# Install the requested packages, update the system, remove unneeded packages
+# while preserving locked/protected packages, and clean Zypper metadata in the
+# same layer. Nonfree builds add the Packman codec/media stack and VideoLAN's
+# DVD CSS library.
 RUN set -eu; \
     case "${TAG:-}" in \
         *-nonfree) extra_packages="gstreamer-plugins-bad-codecs gstreamer-plugins-ugly-codecs libx264-165 libfdk-aac2 libaacs0 libdvdcss2 vlc vlc-codecs" ;; \
@@ -88,9 +99,7 @@ RUN set -eu; \
         *) python_pkg="python3" ;; \
     esac; \
     [ -n "${python_pkg}" ] || { echo "ERROR: no python3 package found in repos" >&2; exit 1; }; \
-    zypper -n install --auto-agree-with-licenses -y \
-    --allow-downgrade --allow-vendor-change \
-    $(sh /tmp/pkg-validator.sh --pkgmgr zypper -- \
+    package_list="$(sh /tmp/pkg-validator.sh --pkgmgr zypper -- \
     bc \
     zsh \
     man \
@@ -175,13 +184,21 @@ RUN set -eu; \
     gstreamer-plugins-good \
     gstreamer-plugins-ugly \
     gstreamer-plugins-libav \
-    ${extra_packages}) || { rc=${?}; [ "${rc}" -ge 100 ] && [ "${rc}" -lt 200 ] && [ "${rc}" -ne 105 ]; } && \
+    ${extra_packages})"; \
+    [ -n "${package_list}" ] || { echo "ERROR: no valid packages to install" >&2; exit 1; }; \
+    zypper -n install --auto-agree-with-licenses -y \
+    --allow-downgrade --allow-vendor-change \
+    ${package_list} || { rc=${?}; [ "${rc}" -ge 100 ] && [ "${rc}" -lt 200 ] && [ "${rc}" -ne 105 ]; } && \
     zypper --non-interactive update -y --auto-agree-with-licenses && \
-    orphans="$(zypper --non-interactive packages --orphaned -i | awk -F'|' '/^i/{print $3}')" && \
-    if [ -n "$orphans" ]; then \
-        zypper --non-interactive rm -y $orphans; \
+    protected_packages="zypper rpm bash glibc ${python_pkg} ${package_list}"; \
+    locked_packages="$(zypper --non-interactive locks | awk -F'|' '/^[0-9]+/ {gsub(/^[ \t]+|[ \t]+$/, "", $2); print $2}')"; \
+    protected_packages="${protected_packages} ${locked_packages}"; \
+    unneeded="$(zypper --non-interactive packages --unneeded -i | awk -F'|' '/^i/ {gsub(/^[ \t]+|[ \t]+$/, "", $3); print $3}')"; \
+    orphans="$(printf '%s\n' ${unneeded} | awk -v protected="${protected_packages}" 'BEGIN {n = split(protected, list, /[[:space:]]+/); for (i = 1; i <= n; i++) if (list[i] != "") keep[list[i]] = 1} $0 != "" && !($0 in keep)')"; \
+    if [ -n "${orphans}" ]; then \
+        zypper --non-interactive rm -y ${orphans}; \
     else \
-        echo "No orphaned packages to remove."; \
+        echo "No unneeded packages to remove."; \
     fi && \
     zypper --non-interactive clean && \
     zypper clean --all \

@@ -12,11 +12,19 @@
 # Enable the full Packman repo and VideoLAN for nonfree fallback containers.
 # Packman carries the patent-encumbered codecs and media tools that the vendor
 # repos omit; VideoLAN is the only source of libdvdcss2. VideoLAN gets a lower
-# priority so Packman wins for packages both repos provide.
+# priority so Packman wins for packages both repos provide. VideoLAN has no
+# aarch64 repo yet, so nonfree setup fails loudly on unsupported architectures.
 setup_zypper_nonfree_repos()
 {
 	# shellcheck disable=SC1091 # provided by the base image
 	. /etc/os-release || return 1
+	case "$(uname -m)" in
+		x86_64) ;;
+		*)
+			printf "Error: openSUSE nonfree repositories do not support %s.\n" "$(uname -m)" >&2
+			return 1
+			;;
+	esac
 	case "${ID}" in
 		opensuse-leap)
 			packman_url="https://ftp.gwdg.de/pub/linux/misc/packman/suse/openSUSE_Leap_${VERSION_ID}"
@@ -33,7 +41,18 @@ setup_zypper_nonfree_repos()
 	esac
 	rpm --import "${packman_url}/repodata/repomd.xml.key" || return 1
 	zypper -n ar -f -c -p 90 "${packman_url}" packman || return 1
-	rpm --import "${videolan_url}/repodata/repomd.xml.key" || return 1
+
+	videolan_key="$(mktemp)" || return 1
+	if ! curl -fsSL -o "${videolan_key}" "${videolan_url}/repodata/repomd.xml.key" ||
+	   ! gpg --show-keys --with-colons "${videolan_key}" |
+	       grep -q '^fpr:::::::::BC8D780DE3308581B2E0708533DE8FB7C8DA93D2:$' ||
+	   ! rpm --import "${videolan_key}"; then
+		rm -f "${videolan_key}"
+		printf "Error: could not verify the VideoLAN repository key.\n" >&2
+		return 1
+	fi
+	rm -f "${videolan_key}"
+
 	zypper -n ar -f -c -p 95 "${videolan_url}" videolan || return 1
 	zypper -n refresh || return 1
 }

@@ -51,8 +51,8 @@ RUN set -eu; \
     case "${TAG:-}" in \
         *-nonfree) \
             installed=0; \
-            for attempt in 1 2 3; do \
-                echo "Installing ttf-mscorefonts-installer (attempt ${attempt}/3)"; \
+            for attempt in 1 2 3 4; do \
+                echo "Installing ttf-mscorefonts-installer (attempt ${attempt}, retry $((attempt - 1))/3)"; \
                 if apt-get install -y --no-install-recommends ttf-mscorefonts-installer && \
                    dpkg-query -W -f='${Status}' ttf-mscorefonts-installer 2>/dev/null | grep -q 'install ok installed'; then \
                     installed=1; \
@@ -65,7 +65,7 @@ RUN set -eu; \
                 rm -rf /var/lib/update-notifier/package-data-downloads/partial/*; \
             done; \
             if [ "${installed}" -ne 1 ]; then \
-                echo "ERROR: failed to install ttf-mscorefonts-installer after 3 attempts" >&2; \
+                echo "ERROR: failed to install ttf-mscorefonts-installer after 3 retries" >&2; \
                 exit 1; \
             fi; \
             ;; \
