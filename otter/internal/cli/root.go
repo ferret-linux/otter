@@ -83,6 +83,11 @@ func NewRootCommand(cfg *config.Values) *cli.Command {
 		Usage:                 "Use any Linux distribution inside your terminal",
 		Version:               version,
 		EnableShellCompletion: true,
+		ConfigureShellCompletionCommand: func(c *cli.Command) {
+			// urfave hides the built-in completion command by default, but otter
+			// documents and installs it as a normal command.
+			c.Hidden = false
+		},
 		Flags: []cli.Flag{
 			&cli.StringFlag{
 				Name:    "sudo-command",
@@ -381,6 +386,28 @@ func withContainerManager(_ *config.Values, cmd *cli.Command) *cli.Command {
 	return cmd
 }
 
+func completingFlagValue(c *cli.Command, args []string) bool {
+	if len(args) < 2 {
+		return false
+	}
+	previous := args[len(args)-2]
+	if !strings.HasPrefix(previous, "-") || strings.Contains(previous, "=") {
+		return false
+	}
+	name := strings.TrimLeft(previous, "-")
+	for _, flag := range append(append([]cli.Flag{}, c.Flags...), c.Root().Flags...) {
+		if _, isBool := flag.(*cli.BoolFlag); isBool {
+			continue
+		}
+		for _, flagName := range flag.Names() {
+			if flagName == name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func withContainerNameCompletion(_ *config.Values, cmd *cli.Command) *cli.Command {
 	cmd.ShellComplete = func(ctx context.Context, c *cli.Command) {
 		args := c.Args().Slice()
@@ -388,7 +415,7 @@ func withContainerNameCompletion(_ *config.Values, cmd *cli.Command) *cli.Comman
 		if len(args) > 0 {
 			token = args[len(args)-1]
 		}
-		if strings.HasPrefix(token, "-") {
+		if strings.HasPrefix(token, "-") || completingFlagValue(c, args) {
 			cli.DefaultCompleteWithFlags(ctx, c)
 			return
 		}
