@@ -133,6 +133,18 @@ expect_fail 'inspect arity' 'too many arguments' "$OTTER" inspect a b
 expect_fail 'registry pull without target' 'specify at least one image name' "$OTTER" registry pull
 expect_fail 'assemble without manifest' 'manifest path is required' "$OTTER" assemble create
 
+# A symlinked data directory that still resolves inside the home must not
+# break export paths; H4 must only reject symlinks that escape the home or
+# appear as the final path component.
+SYMLINK_HOME="$SCRATCH/symlink-home"
+mkdir -p "$SYMLINK_HOME/.data" "$SYMLINK_HOME/.local"
+ln -s "$SYMLINK_HOME/.data" "$SYMLINK_HOME/.local/share"
+(
+    export HOME="$SYMLINK_HOME"
+    export XDG_CONFIG_HOME="$SYMLINK_HOME/.config"
+    expect_ok 'exports with in-home symlinked data dir' 'no exports found' "$OTTER" exports list
+)
+
 if [[ -e "$XDG_DIR/otter" ]]; then
     fail 'checks unexpectedly wrote to the isolated otter config directory'
 fi

@@ -109,6 +109,47 @@ func newExportPaths(ctx context.Context) (*exportPaths, error) {
 	return paths, nil
 }
 
+// resolveExportParent finds the nearest existing component of path and returns
+// its real location plus the missing components below it. The final component
+// must never be a symlink because export files are opened without following
+// one. An ancestor symlink is allowed; its resolved target is checked against
+// the target home by safePath.
+func (p *exportPaths) resolveExportParent(path string) (string, []string, error) {
+	probe := path
+	var tail []string
+	for {
+		info, statErr := os.Lstat(probe)
+		if statErr != nil {
+			if !errors.Is(statErr, fs.ErrNotExist) {
+				return "", nil, fmt.Errorf("inspect export path: %w", statErr)
+			}
+			parent := filepath.Dir(probe)
+			if parent == probe {
+				return "", nil, fmt.Errorf("cannot resolve export path %s", path)
+			}
+			tail = append([]string{filepath.Base(probe)}, tail...)
+			probe = parent
+			continue
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			break
+		}
+		if len(tail) == 0 {
+			return "", nil, fmt.Errorf("refusing symlinked export path %s", path)
+		}
+		resolved, err := filepath.EvalSymlinks(probe)
+		if err != nil {
+			return "", nil, fmt.Errorf("resolve export parent: %w", err)
+		}
+		return resolved, tail, nil
+	}
+	realProbe, err := filepath.EvalSymlinks(probe)
+	if err != nil {
+		return "", nil, fmt.Errorf("resolve export parent: %w", err)
+	}
+	return realProbe, tail, nil
+}
+
 // safePath resolves a path inside the target user's home without following a
 // final symlink or a symlinked ancestor out of the home. Missing trailing
 // components are allowed because export directories are created on demand.
@@ -128,32 +169,11 @@ func (p *exportPaths) safePath(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolve target home: %w", err)
 	}
-
-	probe := clean
-	var tail []string
-	for {
-		info, statErr := os.Lstat(probe)
-		if statErr == nil {
-			if info.Mode()&os.ModeSymlink != 0 {
-				return "", fmt.Errorf("refusing symlinked export path %s", clean)
-			}
-			break
-		}
-		if !errors.Is(statErr, fs.ErrNotExist) {
-			return "", fmt.Errorf("inspect export path: %w", statErr)
-		}
-		parent := filepath.Dir(probe)
-		if parent == probe {
-			return "", fmt.Errorf("cannot resolve export path %s", clean)
-		}
-		tail = append([]string{filepath.Base(probe)}, tail...)
-		probe = parent
-	}
-	realProbe, err := filepath.EvalSymlinks(probe)
+	realParent, tail, err := p.resolveExportParent(clean)
 	if err != nil {
-		return "", fmt.Errorf("resolve export parent: %w", err)
+		return "", err
 	}
-	resolved := filepath.Join(append([]string{realProbe}, tail...)...)
+	resolved := filepath.Join(append([]string{realParent}, tail...)...)
 	if !pathWithin(realHome, resolved) {
 		return "", errors.New("path resolves outside the target user's home")
 	}
