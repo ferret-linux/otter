@@ -518,6 +518,28 @@ func TestActionResultEnvelopeContract(t *testing.T) {
 	}
 }
 
+func TestSettingsActionResultShape(t *testing.T) {
+	results := []ActionResult{
+		{Name: "shell", Status: ActionChanged, Action: "settings set"},
+		{Name: "init-system", Status: ActionUnchanged, Action: "settings set"},
+	}
+	envelope := NewActionEnvelope("settings set", false, results, nil)
+	var buf bytes.Buffer
+	if err := WriteActionEnvelope(&buf, envelope); err != nil {
+		t.Fatal(err)
+	}
+	raw := buf.String()
+	if strings.Contains(raw, `"manager"`) || strings.Contains(raw, `"rootful"`) {
+		t.Fatal("field-scoped settings rows must omit manager and rootful:\n" + raw)
+	}
+	if !strings.Contains(raw, `"name": "shell"`) || !strings.Contains(raw, `"action": "settings set"`) {
+		t.Fatal("settings rows lost their required fields:\n" + raw)
+	}
+	if envelope.Summary != (ActionSummary{Targets: 2, Changed: 1, Unchanged: 1}) {
+		t.Fatalf("unexpected settings summary: %+v", envelope.Summary)
+	}
+}
+
 func TestActionResultEnvelopeRejectsMalformedRows(t *testing.T) {
 	envelope := NewActionEnvelope("remove", true, []ActionResult{
 		{Name: "dev", Manager: "podman", Status: ActionWouldChange, StatusCode: StatusCodeLocked, Action: "remove"},
@@ -659,7 +681,7 @@ import sys
 
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
-run 'action result probe' go test -overlay="$tmp/action-result-overlay.json" ./pkg/commands -run 'TestActionResult|TestPlanExportsPrune|TestPlanReaderSurface' -count=1
+run 'action result probe' go test -overlay="$tmp/action-result-overlay.json" ./pkg/commands -run 'TestActionResult|TestSettingsActionResultShape|TestPlanExportsPrune|TestPlanReaderSurface' -count=1
 
 # Instrument config lock/save calls through the overlay so the settings CLI
 # foundation probe can assert one critical section and one whole-file write.

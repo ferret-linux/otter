@@ -180,6 +180,59 @@ expect_fail() {
     fi
 }
 
+expect_pre_envelope_fail() {
+    local name="$1"
+    local needle="$2"
+    shift 2
+    printf '  $ %s (expected pre-envelope failure)\n' "$*"
+    if "$@" >"$OUT" 2>"$ERR"; then
+        fail "$name (unexpected success)"
+    fi
+    if [[ -s "$OUT" ]]; then
+        fail "$name (stdout must stay empty before an envelope)"
+    fi
+    if grep -Fq -- "$needle" "$ERR"; then
+        pass "$name"
+    else
+        printf 'FAIL %s (missing expected error: %s)\n' "$name" "$needle" >&2
+        show_output
+        return 1
+    fi
+}
+
+expect_apply_json() {
+    local name="$1"
+    shift
+    printf '  $ %s\n' "$*"
+    if ! "$@" >"$OUT" 2>"$ERR"; then
+        fail "$name (unexpected failure)"
+    fi
+    python3 - "$OUT" "$ERR" <<'PY'
+import json
+import sys
+
+out = open(sys.argv[1], encoding="utf-8").read()
+err = open(sys.argv[2], encoding="utf-8").read()
+if "\x1b" in out:
+    sys.exit("ANSI escape in JSON stdout")
+if err:
+    sys.exit("unexpected stderr for successful JSON apply: " + err)
+data = json.loads(out)
+required = {"ok", "dry_run", "command", "summary", "results", "errors"}
+if set(data) != required:
+    sys.exit("unexpected envelope keys: " + repr(sorted(data)))
+summary = data["summary"]
+expected = {"targets", "would_change", "changed", "unchanged", "skipped", "failed"}
+if set(summary) != expected:
+    sys.exit("unexpected summary keys: " + repr(sorted(summary)))
+if data["dry_run"] is not False or data["errors"] != []:
+    sys.exit("invalid apply envelope")
+if summary["targets"] != len(data["results"]):
+    sys.exit("target count mismatch")
+PY
+    pass "$name"
+}
+
 expect_action_json() {
     local name="$1"
     shift
@@ -305,6 +358,96 @@ expect_fail 'unknown flag' 'flag provided but not defined' "$OTTER" --not-a-real
 expect_fail 'inspect arity' 'too many arguments' "$OTTER" inspect a b
 expect_fail 'registry pull without target' 'specify at least one image name' "$OTTER" registry pull
 expect_fail 'assemble without manifest' 'manifest path is required' "$OTTER" assemble create
+
+# Settings CLI checks use their own config dir so the global
+# "no configuration written" assertion below stays meaningful.
+SETTINGS_HOME="$SCRATCH/settings-home"
+SETTINGS_CONFIG="$SCRATCH/settings-config"
+mkdir -p "$SETTINGS_HOME" "$SETTINGS_CONFIG"
+ORIGINAL_HOME="$HOME"
+ORIGINAL_XDG_CONFIG_HOME="$XDG_CONFIG_HOME"
+export HOME="$SETTINGS_HOME"
+export XDG_CONFIG_HOME="$SETTINGS_CONFIG"
+
+expect_ok 'conf list' 'shell=' "$OTTER" conf list
+expect_ok 'settings get' 'shell=' "$OTTER" settings get shell
+expect_ok 'conf get parity' 'shell=' "$OTTER" conf get shell
+expect_ok 'settings list --json' '"field": "shell"' "$OTTER" settings list --json
+
+"$OTTER" settings list --json > "$SCRATCH/settings-list.json"
+"$OTTER" settings --list-json > "$SCRATCH/settings-bridge.json"
+cmp -s "$SCRATCH/settings-list.json" "$SCRATCH/settings-bridge.json" ||
+    fail 'settings list --json changed the bridge byte shape'
+pass 'settings list --json preserves the frozen JSON bytes'
+
+"$OTTER" settings get shell --json > "$SCRATCH/settings-get.json"
+python3 - "$SCRATCH/settings-get.json" <<'PY'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+want = {"section", "field", "kind", "value", "description", "options"}
+if set(data) != want:
+    sys.exit("unexpected settings get shape: " + repr(sorted(data)))
+if data["field"] != "shell" or data["kind"] != "text":
+    sys.exit("unexpected settings get field: " + repr(data))
+PY
+pass 'settings get --json is one bare object'
+
+expect_pre_envelope_fail 'settings get arity' 'expected exactly one settings field' \
+    "$OTTER" settings get
+expect_pre_envelope_fail 'settings get extra argument' 'expected exactly one settings field' \
+    "$OTTER" settings get shell zsh
+expect_pre_envelope_fail 'settings set arity' 'expected one or more field value pairs' \
+    "$OTTER" settings set shell
+expect_pre_envelope_fail 'settings set unknown field' 'unknown settings field "nope"' \
+    "$OTTER" settings set hostname my-box nope value
+expect_pre_envelope_fail 'settings set duplicate field' 'duplicate settings field "shell"' \
+    "$OTTER" settings set shell zsh shell fish
+expect_pre_envelope_fail 'settings set invalid value' 'must be one of: bash, zsh, fish, nu' \
+    "$OTTER" settings set shell bogus
+expect_pre_envelope_fail 'settings set invalid toggle' 'expects true or false' \
+    "$OTTER" settings set init-system True
+expect_pre_envelope_fail 'settings set empty numeric' 'must be a whole number' \
+    "$OTTER" settings set staleness-warn-threshold ''
+
+expect_ok 'settings set human output' 'changed shell=zsh' \
+    "$OTTER" settings set shell zsh init-system true
+expect_ok 'settings set unchanged output' 'unchanged shell=zsh' \
+    "$OTTER" conf set shell zsh
+expect_ok 'settings set empty text accepted' 'changed hostname=' \
+    "$OTTER" settings set hostname ''
+expect_ok 'settings get empty text' 'hostname=' "$OTTER" settings get hostname
+
+expect_apply_json 'settings set --json' "$OTTER" settings set name probe-box no-entry false --json
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+if data["command"] != "settings set":
+    sys.exit("unexpected settings set command: " + data["command"])
+if data["summary"] != {
+    "targets": 2,
+    "would_change": 0,
+    "changed": 1,
+    "unchanged": 1,
+    "skipped": 0,
+    "failed": 0,
+}:
+    sys.exit("unexpected settings set summary: " + repr(data["summary"]))
+if [row["action"] for row in data["results"]] != ["settings set", "settings set"]:
+    sys.exit("unexpected settings set actions")
+if [row["name"] for row in data["results"]] != ["name", "no-entry"]:
+    sys.exit("settings set rows are not in argv order")
+for row in data["results"]:
+    if "manager" in row or "rootful" in row:
+        sys.exit("field-scoped settings rows must omit manager/rootful")
+PY
+pass 'settings set --json rows omit manager and rootful'
+
+export HOME="$ORIGINAL_HOME"
+export XDG_CONFIG_HOME="$ORIGINAL_XDG_CONFIG_HOME"
 
 # A symlinked data directory that still resolves inside the home must not
 # break export paths; H4 must only reject symlinks that escape the home or

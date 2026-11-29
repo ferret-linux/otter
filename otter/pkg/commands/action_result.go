@@ -81,6 +81,49 @@ type ActionResult struct {
 	SourceName   string `json:"source_name,omitempty"`
 }
 
+// MarshalJSON keeps container rows' manager/rootful fields mandatory while
+// omitting both from field-scoped settings rows.
+func (r ActionResult) MarshalJSON() ([]byte, error) {
+	var manager *string
+	var rootful *bool
+	if r.Action != "settings set" {
+		manager = &r.Manager
+		rootful = &r.Rootful
+	}
+	data, err := json.Marshal(struct {
+		Name         string  `json:"name"`
+		Manager      *string `json:"manager,omitempty"`
+		Rootful      *bool   `json:"rootful,omitempty"`
+		Status       string  `json:"status"`
+		StatusCode   string  `json:"status_code,omitempty"`
+		Detail       string  `json:"detail,omitempty"`
+		Action       string  `json:"action"`
+		RemoveHome   bool    `json:"remove_home,omitempty"`
+		PruneExports bool    `json:"prune_exports,omitempty"`
+		Home         string  `json:"home,omitempty"`
+		Exports      int     `json:"exports,omitempty"`
+		Image        string  `json:"image,omitempty"`
+		Replaced     bool    `json:"replaced,omitempty"`
+		Created      bool    `json:"created,omitempty"`
+		WouldCreate  bool    `json:"would_create,omitempty"`
+		Archive      string  `json:"archive,omitempty"`
+		HomeIncluded bool    `json:"home_included,omitempty"`
+		TargetName   string  `json:"target_name,omitempty"`
+		SourceName   string  `json:"source_name,omitempty"`
+	}{
+		Name: r.Name, Manager: manager, Rootful: rootful, Status: r.Status,
+		StatusCode: r.StatusCode, Detail: r.Detail, Action: r.Action,
+		RemoveHome: r.RemoveHome, PruneExports: r.PruneExports, Home: r.Home,
+		Exports: r.Exports, Image: r.Image, Replaced: r.Replaced, Created: r.Created,
+		WouldCreate: r.WouldCreate, Archive: r.Archive, HomeIncluded: r.HomeIncluded,
+		TargetName: r.TargetName, SourceName: r.SourceName,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal action result: %w", err)
+	}
+	return data, nil
+}
+
 // ActionEnvelope is the fixed top-level shape for action-result JSON.
 type ActionEnvelope struct {
 	OK      bool           `json:"ok"`
@@ -166,8 +209,12 @@ func validActionStatusCode(code string) bool {
 }
 
 func validateActionResult(result ActionResult) error {
-	if result.Name == "" || result.Manager == "" || result.Action == "" {
-		return errors.New("action row name, manager, and action are required")
+	if result.Name == "" || result.Action == "" {
+		return errors.New("action row name and action are required")
+	}
+	// Settings rows are field-scoped and have no container-manager identity.
+	if result.Action != "settings set" && result.Manager == "" {
+		return errors.New("action row manager is required")
 	}
 	if !validActionStatus(result.Status) {
 		return fmt.Errorf("invalid action status %q", result.Status)

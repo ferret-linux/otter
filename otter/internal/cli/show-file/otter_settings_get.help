@@ -1,0 +1,24 @@
+{2}╭────────────────────────────────────────────╮{R}
+{2}│{R}{1}⦿ Get one setting                           {R}{2}│{R}
+{2}├────────────────────────────────────────────┤{R}
+{2}│{R}{3}▸ Usage:                                    {R}{2}│{R}
+{2}│{R}  {5}otter settings get [options] <field>      {R}{2}│{R}
+{2}├────────────────────────────────────────────┤{R}
+{2}│{R}{3}▸ Examples:                                 {R}{2}│{R}
+{2}│{R}  {5}otter settings get shell                  {R}{2}│{R}
+{2}│{R}  {5}otter settings get shell --json           {R}{2}│{R}
+{2}├────────────────────────────────────────────┤{R}
+{2}│{R}{3}▸ Options:                                  {R}{2}│{R}
+{2}│{R} --json     {2}┆{R}     {5}Output as JSON            {R}{2}│{R}
+{2}├────────────────────────────────────────────┤{R}
+{2}│{R}{3}▸ Extras:                                   {R}{2}│{R}
+{2}│{R} --help     {2}┆{R} -h  {5}Show this help message    {R}{2}│{R}
+{2}├────────────────────────────────────────────┤{R}
+{2}│{R}{3}▸ Notes:                                    {R}{2}│{R}
+{2}│{R}{5}Exactly one field name is required.         {R}{2}│{R}
+{2}│{R}{5}Unknown fields fail before any output.      {R}{2}│{R}
+{2}├────────────────────────────────────────────┤{R}
+{2}│{R}{3}▸ See also:                                 {R}{2}│{R}
+{2}│{R}{5}See "Commands › settings" in documentation. {R}{2}│{R}
+{2}│{R}{5}Run 'otter docs' to browse the docs offline.{R}{2}│{R}
+{2}╰────────────────────────────────────────────╯{R}

@@ -20,7 +20,7 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 HELP_DIR = ROOT / "internal" / "cli" / "show-file"
-EXPECTED_HELP_FILES = 31
+EXPECTED_HELP_FILES = 34
 COLOR_TOKEN = re.compile(r"\{[0-5R]\}")
 
 
