@@ -65,6 +65,10 @@ type CreateOptions struct {
 	UnshareIpc bool
 	// UnshareProcess if true, do not share host process namespace
 	UnshareProcess bool
+	// UnshareHostFs if true, do not mount the host root filesystem at
+	// /run/host. This is an opt-out of otter's bridge, not a security
+	// boundary: user volumes and additional flags can reintroduce access.
+	UnshareHostFs bool
 
 	AdditionalFlags      []string
 	AdditionalVolumes    []string
@@ -133,6 +137,9 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 	}
 	if err := validateCPUThreads(opts.CPUThreads); err != nil {
 		return nil, fmt.Errorf("cpu-threads validation failed: %w", err)
+	}
+	if err := validateUnshareHostFs(opts); err != nil {
+		return nil, err
 	}
 
 	effectiveImage := opts.ContainerImage
@@ -233,6 +240,7 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 			UnshareIPC:                opts.UnshareIpc,
 			UnshareNetNS:              opts.UnshareNetNs,
 			UnshareProcess:            opts.UnshareProcess,
+			UnshareHostFs:             opts.UnshareHostFs,
 			AdditionalFlags:           opts.AdditionalFlags,
 			AdditionalVolumes:         opts.AdditionalVolumes,
 			AdditionalPackages:        opts.AdditionalPackages,
@@ -314,6 +322,38 @@ func validateShell(shell string) error {
 	default:
 		return fmt.Errorf("invalid shell %q, must be one of: bash, zsh, fish, nu", shell)
 	}
+}
+
+// validateUnshareHostFs rejects host-env tokens that would reintroduce the
+// marker env, plus env files whose contents cannot be inspected. Rejection is
+// deliberate: duplicate --env precedence is engine-specific, so an override
+// cannot be safely appended after the user's flags.
+func validateUnshareHostFs(opts CreateOptions) error {
+	if !opts.UnshareHostFs {
+		return nil
+	}
+	for i, flag := range opts.AdditionalFlags {
+		key, value, hasValue := strings.Cut(flag, "=")
+		switch key {
+		case "--env", "-e":
+			if hasValue && strings.HasPrefix(value, "OTTER_UNSHARE_HOST_FS=") {
+				return errors.New(
+					"--unshare-host-fs cannot be combined with an OTTER_UNSHARE_HOST_FS override in --additional-flags",
+				)
+			}
+			if !hasValue && i+1 < len(opts.AdditionalFlags) &&
+				strings.HasPrefix(opts.AdditionalFlags[i+1], "OTTER_UNSHARE_HOST_FS=") {
+				return errors.New(
+					"--unshare-host-fs cannot be combined with an OTTER_UNSHARE_HOST_FS override in --additional-flags",
+				)
+			}
+		case "--env-file", "--envfile":
+			return errors.New(
+				"--unshare-host-fs cannot be combined with --env-file in --additional-flags",
+			)
+		}
+	}
+	return nil
 }
 
 func validateGpu(gpu string) error {

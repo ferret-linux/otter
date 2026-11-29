@@ -133,6 +133,11 @@ func newCreateCommand(cfg *config.Values) *cli.Command {
 				Usage:   "Do not share process namespace with host",
 			},
 			&cli.BoolFlag{
+				Name:    "unshare-host-fs",
+				Aliases: []string{"uh"},
+				Usage:   "Do not share the host root filesystem at /run/host",
+			},
+			&cli.BoolFlag{
 				Name:    "unshare-all",
 				Aliases: []string{"ua"},
 				Usage:   "Activate all unshare flags",
@@ -177,6 +182,7 @@ func createAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) err
 		UnshareGroups:           cmd.Bool("unshare-groups") || cmd.Bool("unshare-all") || cmd.Bool("init"),
 		UnshareIpc:              cmd.Bool("unshare-ipc") || cmd.Bool("unshare-all"),
 		UnshareProcess:          cmd.Bool("unshare-process") || cmd.Bool("unshare-all") || cmd.Bool("init"),
+		UnshareHostFs:           cmd.Bool("unshare-host-fs") || cmd.Bool("unshare-all"),
 		AdditionalFlags:         cmd.StringSlice("additional-flags"),
 		AdditionalVolumes:       cmd.StringSlice("volume"),
 		AdditionalPackages:      cmd.StringSlice("additional-packages"),

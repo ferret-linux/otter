@@ -76,7 +76,7 @@ case "${1:-}" in
                 ;;
         esac
         ;;
-    start|stop|pause|pull|rmi)
+    start|stop|pause|pull|rmi|create)
         ;;
     cp)
         ;;
@@ -99,7 +99,7 @@ case "${1:-}" in
         ;;
     inspect)
         name="${@: -1}"
-        if [[ "$name" == "planned-box" ]]; then
+        if [[ "$name" == "planned-box" || "$name" == phase5-* ]]; then
             exit 1
         fi
         printf '%s\n' '[{"Id":"cid","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"running"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{}}]'
@@ -1061,6 +1061,113 @@ for row in data["results"]:
         sys.exit("field-scoped settings rows must omit manager/rootful")
 PY
 pass 'settings set --json rows omit manager and rootful'
+
+export HOME="$ORIGINAL_HOME"
+export XDG_CONFIG_HOME="$ORIGINAL_XDG_CONFIG_HOME"
+
+# Phase 5 create-time plumbing. Use isolated HOME/XDG so create cannot affect
+# the export fixtures above, and inspect the fake engine's argv log for the
+# label/env/mount contract.
+PHASE5_HOME="$SCRATCH/phase5-home"
+PHASE5_CONFIG="$SCRATCH/phase5-config"
+mkdir -p "$PHASE5_HOME" "$PHASE5_CONFIG"
+export HOME="$PHASE5_HOME"
+export XDG_CONFIG_HOME="$PHASE5_CONFIG"
+
+phase5_expect_create_argv() {
+    local name="$1"
+    local expected_label="$2"
+    local expected_env="$3"
+    local expect_host_mount="$4"
+    python3 - "$OTTER_FAKE_MANAGER_LOG" "$name" "$expected_label" "$expected_env" "$expect_host_mount" <<'PY'
+import sys
+
+log, name, label, env, host_mount = sys.argv[1:]
+lines = [line for line in open(log, encoding="utf-8").read().splitlines() if line.startswith("create ")]
+if len(lines) != 1:
+    sys.exit("expected exactly one create call, got " + repr(lines))
+line = lines[0]
+expected_name = "--name " + name
+if expected_name not in line:
+    sys.exit("create call did not target " + name + ": " + line)
+if label not in line:
+    sys.exit("missing label " + label + " in " + line)
+if env == "yes" and "OTTER_UNSHARE_HOST_FS=1" not in line:
+    sys.exit("missing marker env in " + line)
+if env == "no" and "OTTER_UNSHARE_HOST_FS" in line:
+    sys.exit("unexpected marker env in " + line)
+has_host_root = ":/run/host" in line
+if host_mount == "yes" and not has_host_root:
+    sys.exit("missing otter-generated /run/host mount in " + line)
+if host_mount == "no" and has_host_root:
+    sys.exit("otter-generated /run/host mount was not removed in " + line)
+PY
+    pass "phase5 create argv for $name"
+}
+
+: > "$OTTER_FAKE_MANAGER_LOG"
+expect_ok 'create keeps host bridge by default' 'successfully created' \
+    "$OTTER" --container-manager=podman create --image=alpine --no-entry phase5-shared
+phase5_expect_create_argv phase5-shared otter.unshare_host_fs=0 no yes
+
+: > "$OTTER_FAKE_MANAGER_LOG"
+expect_ok 'create --unshare-host-fs' 'successfully created' \
+    "$OTTER" --container-manager=podman create --unshare-host-fs --image=alpine --no-entry phase5-unshared
+phase5_expect_create_argv phase5-unshared otter.unshare_host_fs=1 yes no
+
+: > "$OTTER_FAKE_MANAGER_LOG"
+expect_ok 'create -uh alias' 'successfully created' \
+    "$OTTER" --container-manager=podman create -uh --image=alpine --no-entry phase5-alias
+phase5_expect_create_argv phase5-alias otter.unshare_host_fs=1 yes no
+
+: > "$OTTER_FAKE_MANAGER_LOG"
+expect_ok 'create --unshare-all implies host-fs' 'successfully created' \
+    "$OTTER" --container-manager=podman create --unshare-all --image=alpine --no-entry phase5-all
+phase5_expect_create_argv phase5-all otter.unshare_host_fs=1 yes no
+
+for value in 0 1; do
+    : > "$OTTER_FAKE_MANAGER_LOG"
+    expect_fail "reject joined forged marker env=$value" \
+        'OTTER_UNSHARE_HOST_FS override' \
+        "$OTTER" --container-manager=podman create --unshare-host-fs --image=alpine \
+            --no-entry --additional-flags="--env=OTTER_UNSHARE_HOST_FS=$value" phase5-forged
+    python3 - "$OTTER_FAKE_MANAGER_LOG" <<'PY'
+import sys
+
+lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+if any(line.startswith("create ") for line in lines):
+    sys.exit("forbidden create call after rejected marker env: " + repr(lines))
+PY
+done
+
+for value in 0 1; do
+    : > "$OTTER_FAKE_MANAGER_LOG"
+    expect_fail "reject split forged marker env=$value" \
+        'OTTER_UNSHARE_HOST_FS override' \
+        "$OTTER" --container-manager=podman create --unshare-host-fs --image=alpine \
+            --no-entry --additional-flags=--env \
+            --additional-flags="OTTER_UNSHARE_HOST_FS=$value" phase5-forged
+    python3 - "$OTTER_FAKE_MANAGER_LOG" <<'PY'
+import sys
+
+lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+if any(line.startswith("create ") for line in lines):
+    sys.exit("forbidden create call after rejected marker env: " + repr(lines))
+PY
+done
+
+: > "$OTTER_FAKE_MANAGER_LOG"
+expect_fail 'reject --env-file with --unshare-host-fs' \
+    '--unshare-host-fs cannot be combined with --env-file' \
+    "$OTTER" --container-manager=podman create --unshare-host-fs --image=alpine \
+        --no-entry --additional-flags=--env-file=/tmp/otter.env phase5-forged-file
+python3 - "$OTTER_FAKE_MANAGER_LOG" <<'PY'
+import sys
+
+lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+if any(line.startswith("create ") for line in lines):
+    sys.exit("forbidden create call after rejected env file: " + repr(lines))
+PY
 
 export HOME="$ORIGINAL_HOME"
 export XDG_CONFIG_HOME="$ORIGINAL_XDG_CONFIG_HOME"

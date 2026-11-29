@@ -37,6 +37,7 @@
 {2}│{R} {4}--unshare-groups{R}      {2}┆{R} {4}-ug{R}  {5}Do not forward user's additional groups into container{R} {2}│{R}
 {2}│{R} {4}--unshare-devsys{R}      {2}┆{R} {4}-ud{R}  {5}Do not share host devices and sysfs dirs{R}               {2}│{R}
 {2}│{R} {4}--unshare-process{R}     {2}┆{R} {4}-up{R}  {5}Do not share process namespace with host{R}               {2}│{R}
+{2}│{R} {4}--unshare-host-fs{R}     {2}┆{R} {4}-uh{R}  {5}Do not share the host root filesystem at /run/host{R}     {2}│{R}
 {2}│{R}{3}▸ Image & Platform:{R}                                                                  {2}│{R}
 {2}│{R} {4}--platform{R}            {2}┆{R} {4}-P{R}   {5}Specify the target platform, e.g. linux/arm64{R}          {2}│{R}
 {2}│{R} {4}--always-pull{R}         {2}┆{R} {4}-p{R}   {5}Pull image even if it exists locally{R}                   {2}│{R}

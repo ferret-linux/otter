@@ -177,6 +177,7 @@ func (p *Podman) makeCreateCommand(
 	unshareIPC := opts.UnshareIPC
 	unshareNetNS := opts.UnshareNetNS
 	unshareProcess := opts.UnshareProcess
+	unshareHostFs := opts.UnshareHostFs
 
 	containerUserName := userEnv.User
 	containerUserUID := userEnv.UserID
@@ -258,6 +259,7 @@ func (p *Podman) makeCreateCommand(
 	options = append(options, "--label", fmt.Sprintf("otter.unshare_netns=%d", containermanager.Btoi(unshareNetNS)))
 	options = append(options, "--label", fmt.Sprintf("otter.unshare_process=%d", containermanager.Btoi(unshareProcess)))
 	options = append(options, "--label", fmt.Sprintf("otter.unshare_devsys=%d", containermanager.Btoi(unshareDevsys)))
+	options = append(options, "--label", fmt.Sprintf("otter.unshare_host_fs=%d", containermanager.Btoi(unshareHostFs)))
 	options = append(options, "--label", fmt.Sprintf("otter.init=%d", containermanager.Btoi(init)))
 	options = append(options, "--label", "otter.gpu="+gpu)
 	options = append(options, "--label", fmt.Sprintf("otter.rootful=%d", containermanager.Btoi(p.root)))
@@ -267,11 +269,12 @@ func (p *Podman) makeCreateCommand(
 	options = append(options, "--env", fmt.Sprintf("OTTER_HOST_HOME=%s", hostHome))
 	options = append(options, "--env", fmt.Sprintf("OTTER_HOST_PATH=%s", os.Getenv("PATH")))
 	options = append(options, "--env", "container=podman")
-	options = append(
-		options,
-		"--env",
-		"TERMINFO_DIRS=/usr/share/terminfo:/run/host/usr/share/terminfo",
-	)
+	terminfoDirs := "/usr/share/terminfo:/run/host/usr/share/terminfo"
+	if unshareHostFs {
+		terminfoDirs = "/usr/share/terminfo"
+		options = append(options, "--env", "OTTER_UNSHARE_HOST_FS=1")
+	}
+	options = append(options, "--env", "TERMINFO_DIRS="+terminfoDirs)
 	options = append(options, "--env", fmt.Sprintf("CONTAINER_ID=%s", containerName))
 	options = append(options, "--env", fmt.Sprintf("OTTER_HOST_UID=%s", containerUserUID))
 	options = append(options, "--env", fmt.Sprintf("OTTER_IMAGE_VARIANT=%s", imageVariant))
@@ -328,10 +331,12 @@ func (p *Podman) makeCreateCommand(
 	// Podman+runc container at /run/host/data — the container must be recreated to
 	// pick it up. Docker/nerdctl/Podman-without-runc, which use a single
 	// /:/run/host mount, don't have this limitation.
-	if p.usesRunc(ctx) {
-		options = append(options, hostRootMountsForRunc(ctx)...)
-	} else {
-		options = append(options, "--volume", "/:/run/host/"+containermanager.BindPropagation())
+	if !unshareHostFs {
+		if p.usesRunc(ctx) {
+			options = append(options, hostRootMountsForRunc(ctx)...)
+		} else {
+			options = append(options, "--volume", "/:/run/host/"+containermanager.BindPropagation())
+		}
 	}
 
 	if !unshareDevsys {
@@ -1004,6 +1009,7 @@ func (p *Podman) InspectContainer(ctx context.Context, containerName string) (*c
 	config.UnshareNetNS = labels["otter.unshare_netns"] == "1"
 	config.UnshareProcess = labels["otter.unshare_process"] == "1"
 	config.UnshareDevsys = labels["otter.unshare_devsys"] == "1"
+	config.UnshareHostFs = labels["otter.unshare_host_fs"] == "1"
 	config.Init = labels["otter.init"] == "1"
 	config.GPU = labels["otter.gpu"]
 	if config.GPU == "" {
@@ -1077,7 +1083,7 @@ func (p *Podman) generateEnterCommand(
 	if containerConfig.ContainerCustomHomeSource != "" {
 		hostHome = containerConfig.ContainerCustomHomeSource
 	}
-	workdir, err := containermanager.GetWorkDir(hostHome, containerConfig.ContainerHome, noWorkDir)
+	workdir, err := containermanager.GetWorkDir(hostHome, containerConfig.ContainerHome, noWorkDir, containerConfig.UnshareHostFs)
 	if err != nil {
 		return nil, fmt.Errorf("error getting the workdir: %w", err)
 	}

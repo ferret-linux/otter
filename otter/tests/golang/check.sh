@@ -1130,3 +1130,178 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'exports list JSON probe' go test -overlay="$tmp/exports-list-overlay.json" ./pkg/commands -run TestExportsListJSONProbe -count=1
+
+cat > "$tmp/zz_host_fs_helpers_probe_test.go" <<'EOF'
+package containermanager
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestHostFsWorkDirProbe(t *testing.T) {
+	base := t.TempDir()
+	home := filepath.Join(base, "home")
+	outside := filepath.Join(base, "outside")
+	nested := filepath.Join(home, "nested")
+	for _, dir := range []string{home, outside, nested} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := os.Chdir(old); err != nil {
+			t.Error(err)
+		}
+	}()
+
+	if err := os.Chdir(outside); err != nil {
+		t.Fatal(err)
+	}
+	got, err := GetWorkDir(home, "/home/box", false, true)
+	if err != nil || got != "/home/box" {
+		t.Fatalf("unshared outside-home workdir = %q, %v", got, err)
+	}
+	got, err = GetWorkDir(home, "/home/box", false, false)
+	if err != nil || got != "/run/host"+outside {
+		t.Fatalf("shared outside-home workdir = %q, %v", got, err)
+	}
+
+	if err := os.Chdir(nested); err != nil {
+		t.Fatal(err)
+	}
+	got, err = GetWorkDir(home, "/home/box", false, true)
+	if err != nil || got != "/home/box/nested" {
+		t.Fatalf("unshared in-home workdir = %q, %v", got, err)
+	}
+	got, err = GetWorkDir(home, "/home/box", true, true)
+	if err != nil || got != "/home/box" {
+		t.Fatalf("no-workdir mapping changed: %q, %v", got, err)
+	}
+}
+
+func TestHostFsEnvFilterProbe(t *testing.T) {
+	t.Setenv("OTTER_UNSHARE_HOST_FS", "0")
+	for _, env := range FilterEnvVars() {
+		if strings.HasPrefix(env, "OTTER_UNSHARE_HOST_FS=") {
+			t.Fatalf("host env leaked through FilterEnvVars: %q", env)
+		}
+	}
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/containermanager/zz_host_fs_helpers_probe_test.go" "$tmp/zz_host_fs_helpers_probe_test.go" > "$tmp/host-fs-helpers-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'host-fs workdir and env filter probe' go test -overlay="$tmp/host-fs-helpers-overlay.json" ./pkg/containermanager \
+    -run 'TestHostFs(WorkDir|EnvFilter)Probe' -count=1
+
+cat > "$tmp/zz_provider_host_fs_probe_test.go" <<'EOF'
+package providers
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+func TestProviderHostFsCreateArgvProbe(t *testing.T) {
+	base := t.TempDir()
+	home := filepath.Join(base, "home")
+	scripts := filepath.Join(base, "scripts")
+	bin := filepath.Join(base, "bin")
+	for _, dir := range []string{home, scripts, bin} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("USER", "tester")
+
+	cases := []struct {
+		name    string
+		binary  string
+		manager containermanager.ContainerManager
+	}{
+		{name: "podman", binary: filepath.Join(bin, "podman")},
+		{name: "docker", binary: filepath.Join(bin, "docker")},
+		{name: "nerdctl", binary: filepath.Join(bin, "nerdctl")},
+	}
+	for i := range cases {
+		log := filepath.Join(base, cases[i].name+".argv")
+		if err := os.WriteFile(cases[i].binary, []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$PROBE_ENGINE_LOG\"\nexit 0\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PROBE_ENGINE_LOG", log)
+		switch cases[i].name {
+		case "podman":
+			cases[i].manager = &Podman{command: podmanCommand("podman"), binary: cases[i].binary}
+		case "docker":
+			cases[i].manager = &Docker{binary: cases[i].binary}
+		case "nerdctl":
+			cases[i].manager = &Nerdctl{binary: cases[i].binary}
+		}
+
+		opts := containermanager.CreateOptions{
+			ContainerName:    "box",
+			ContainerImage:   "example/image",
+			ContainerShell:   "/bin/bash",
+			ImageVariant:     "generic",
+			UnshareHostFs:    true,
+			ScriptsDir:       scripts,
+			TargetUserHome:   home,
+		}
+		if err := cases[i].manager.Create(context.Background(), opts); err != nil {
+			t.Fatalf("%s Create: %v", cases[i].name, err)
+		}
+		raw, err := os.ReadFile(log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var createLine string
+		for _, line := range strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n") {
+			if strings.HasPrefix(line, "create ") {
+				createLine = line
+				break
+			}
+		}
+		if createLine == "" {
+			t.Fatalf("%s did not log a create call: %q", cases[i].name, raw)
+		}
+		for _, want := range []string{
+			"--label otter.unshare_host_fs=1",
+			"--env OTTER_UNSHARE_HOST_FS=1",
+			"--env TERMINFO_DIRS=/usr/share/terminfo",
+		} {
+			if !strings.Contains(createLine, want) {
+				t.Errorf("%s create argv missing %s: %s", cases[i].name, want, createLine)
+			}
+		}
+		if strings.Contains(createLine, ":/run/host") {
+			t.Errorf("%s create argv still contains /run/host: %s", cases[i].name, createLine)
+		}
+	}
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/containermanager/providers/zz_provider_host_fs_probe_test.go" "$tmp/zz_provider_host_fs_probe_test.go" > "$tmp/host-fs-provider-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'provider host-fs create argv probe' go test -overlay="$tmp/host-fs-provider-overlay.json" ./pkg/containermanager/providers \
+    -run TestProviderHostFsCreateArgvProbe -count=1

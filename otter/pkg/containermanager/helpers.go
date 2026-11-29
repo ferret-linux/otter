@@ -298,6 +298,7 @@ func FilterEnvVars() []string {
 		"OTTER_CUSTOM_HOME",
 		"OTTER_IMAGE_VARIANT",
 		"OTTER_HOSTNAME_EXPLICIT",
+		"OTTER_UNSHARE_HOST_FS",
 		// Host loader/runtime vars would reinterpret binaries inside the
 		// container or make non-interactive shells source host files.
 		// LD_* is covered by the prefix rule above.
@@ -356,7 +357,7 @@ func FilterEnvVars() []string {
 	return result
 }
 
-func GetWorkDir(hostHome, containerHome string, noWorkDir bool) (string, error) {
+func GetWorkDir(hostHome, containerHome string, noWorkDir, unshareHostFs bool) (string, error) {
 	workDir, err := os.Getwd()
 	if err != nil {
 		return "", fmt.Errorf("error getting working dir: %w", err)
@@ -372,6 +373,10 @@ func GetWorkDir(hostHome, containerHome string, noWorkDir bool) (string, error) 
 
 	if prefix := hostHome + "/"; strings.HasPrefix(workDir, prefix) {
 		return containerHome + "/" + strings.TrimPrefix(workDir, prefix), nil
+	}
+
+	if unshareHostFs {
+		return containerHome, nil
 	}
 
 	return "/run/host" + workDir, nil
