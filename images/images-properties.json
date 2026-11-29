@@ -26,26 +26,6 @@
       "fallback_vendor_image": "docker.io/gentoo/stage3:latest"
     },
     {
-      "name": "opensuse-tumbleweed-nonfree",
-      "official_image": "ghcr.io/ferret-linux/opensuse-otr:tumbleweed-nonfree",
-      "family": "opensuse",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-11-28T20:49:13Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 571814506,
-          "disk_size": 1625554356
-        }
-      },
-      "build_number": 1,
-      "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest"
-    },
-    {
       "name": "steamos",
       "official_image": "ghcr.io/ferret-linux/steamos-otr:latest",
       "family": "steamos",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
       "build_number": 595
+    },
+    {
+      "name": "opensuse-tumbleweed-nonfree",
+      "official_image": "ghcr.io/ferret-linux/opensuse-otr:tumbleweed-nonfree",
+      "family": "opensuse",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-11-29T16:39:26Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 571859588,
+          "disk_size": 1626373731
+        }
+      },
+      "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest",
+      "build_number": 2
     }
   ]
 }
