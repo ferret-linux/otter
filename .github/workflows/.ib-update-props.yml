@@ -49,9 +49,12 @@ jobs:
       packages: read
     # Serialize with .ib-regenerate-props.yml: both writers push to the same
     # ref, and the push retry loops cannot undo a lost build_number update.
+    # queue: max is required because the default single pending slot makes a
+    # newer writer replace an older successful image's timestamp update.
     concurrency:
       group: otter-props-write-${{ github.ref }}
       cancel-in-progress: false
+      queue: max
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

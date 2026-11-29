@@ -188,4 +188,30 @@ for script in setup_apt.sh setup_dnf.sh setup_emerge.sh setup_pacman.sh setup_sl
 done
 pass 'locale presence checks survive pipefail'
 
+printf '==> image pipeline properties-writer checks\n'
+
+# Both properties writers share one concurrency group. GitHub's default queue
+# keeps only one pending job, so later successful image builds replace earlier
+# pending timestamp updates and leave images-properties.json stale.
+for workflow in ../.github/workflows/.ib-update-props.yml ../.github/workflows/.ib-regenerate-props.yml; do
+    if ! grep -Fq 'group: otter-props-write-${{ github.ref }}' "$workflow"; then
+        fail "properties writer does not join the shared group ($workflow)"
+    fi
+    if ! awk '
+        /^[[:space:]]*concurrency:/ { block = 1; next }
+        block && /^[[:space:]]*cancel-in-progress: false/ { cancel = 1 }
+        block && /^[[:space:]]*queue: max/ { queue = 1 }
+        END { exit !(cancel && queue) }
+    ' "$workflow"; then
+        fail "properties writer does not queue pending jobs ($workflow)"
+    fi
+done
+pass 'properties writers queue every pending job'
+
+enabled="$(jq '[.[] | select(.enabled == true)] | length' ../images/images.json)"
+if [ "$enabled" -gt 100 ]; then
+    fail "props-write queue cannot hold all $enabled enabled images"
+fi
+pass 'enabled image count fits the props-write queue'
+
 printf 'all script regression checks passed\n'
