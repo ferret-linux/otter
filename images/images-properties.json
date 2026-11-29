@@ -46,31 +46,6 @@
       "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest"
     },
     {
-      "name": "void-musl-nonfree",
-      "official_image": "ghcr.io/ferret-linux/void-otr:musl-nonfree",
-      "family": "void",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-11-29T14:38:48Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 395386702,
-          "disk_size": 1131255512
-        },
-        "arm64": {
-          "compressed_size": 378789323,
-          "disk_size": 1103685846
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
-      "build_number": 22
-    },
-    {
       "name": "devuan-unstable-nonfree",
       "official_image": "ghcr.io/ferret-linux/devuan-otr:unstable-nonfree",
       "family": "devuan",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/kalilinux/kali-bleeding-edge:latest",
       "build_number": 580
+    },
+    {
+      "name": "void-musl-nonfree",
+      "official_image": "ghcr.io/ferret-linux/void-otr:musl-nonfree",
+      "family": "void",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-11-29T16:31:17Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 395391160,
+          "disk_size": 1131258577
+        },
+        "arm64": {
+          "compressed_size": 378793329,
+          "disk_size": 1103689940
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
+      "build_number": 23
     }
   ]
 }
