@@ -46,31 +46,6 @@
       "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest"
     },
     {
-      "name": "rocky-negativo17",
-      "official_image": "ghcr.io/ferret-linux/rocky-otr:negativo17",
-      "family": "rocky",
-      "image_variant": "negativo17",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-11-29T14:49:48Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 580453458,
-          "disk_size": 1802793057
-        },
-        "arm64": {
-          "compressed_size": 542974053,
-          "disk_size": 1729070192
-        }
-      },
-      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
-      "build_number": 23
-    },
-    {
       "name": "steamos",
       "official_image": "ghcr.io/ferret-linux/steamos-otr:latest",
       "family": "steamos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:testing",
       "build_number": 598
+    },
+    {
+      "name": "rocky-negativo17",
+      "official_image": "ghcr.io/ferret-linux/rocky-otr:negativo17",
+      "family": "rocky",
+      "image_variant": "negativo17",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-11-29T16:35:35Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 580453051,
+          "disk_size": 1802793054
+        },
+        "arm64": {
+          "compressed_size": 542971147,
+          "disk_size": 1729070191
+        }
+      },
+      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
+      "build_number": 24
     }
   ]
 }
