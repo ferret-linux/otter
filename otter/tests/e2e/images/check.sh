@@ -199,6 +199,7 @@ export PATH="$FAKE_BIN:$PATH"
 
 OUT="$SCRATCH/registry.json"
 ERR="$SCRATCH/registry.err"
+export OTTER_REGISTRY_PROPERTIES_FILE="$IMAGES_PROPS"
 printf '  $ %s registry list --json\n' "$OTTER"
 if ! "$OTTER" registry list --json >"$OUT" 2>"$ERR"; then
     printf 'FAIL registry list --json\n' >&2

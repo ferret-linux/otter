@@ -16,6 +16,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$ROOT_DIR"
+export OTTER_REGISTRY_PROPERTIES_FILE="$ROOT_DIR/../images/images-properties.json"
 
 pass() { printf 'ok   %s\n' "$1"; }
 fail() {

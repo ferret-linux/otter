@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"time"
 )
 
@@ -37,7 +38,22 @@ type ImagesProperties struct {
 }
 
 // Fetch retrieves and parses images-properties.json from the upstream repository.
+// A local file override keeps offline test suites able to exercise the same
+// parsing path without contacting the registry; it is not a user-facing setting.
 func Fetch(ctx context.Context) (*ImagesProperties, error) {
+	if path := os.Getenv("OTTER_REGISTRY_PROPERTIES_FILE"); path != "" {
+		//nolint:gosec // Hidden test-only override; the path is supplied by the local suite, not by users.
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read local image properties: %w", err)
+		}
+		var props ImagesProperties
+		if err := json.Unmarshal(data, &props); err != nil {
+			return nil, fmt.Errorf("failed to parse image properties: %w", err)
+		}
+		return &props, nil
+	}
+
 	client := &http.Client{Timeout: 10 * time.Second}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, propertiesURL, nil)
