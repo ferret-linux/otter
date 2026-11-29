@@ -76,7 +76,7 @@ case "${1:-}" in
                 ;;
         esac
         ;;
-    start|stop|pause)
+    start|stop|pause|pull|rmi)
         ;;
     cp)
         ;;
@@ -538,6 +538,61 @@ fi
 pass 'all-managers isolates failed scopes and emits a complete envelope'
 
 expect_ok 'registry list --json' '"name": "ubuntu-lts"' "$OTTER" registry list --json
+
+expect_apply_json 'registry pull --json apply' "$OTTER" --container-manager=podman registry pull --json ubuntu-lts
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+if data["command"] != "registry pull" or data["dry_run"] is not False:
+    sys.exit("unexpected registry pull envelope: " + repr(data))
+if len(data["results"]) != 1:
+    sys.exit("registry pull apply must emit one row")
+row = data["results"][0]
+if row["action"] != "registry pull" or row["status"] != "changed":
+    sys.exit("unexpected registry pull row: " + repr(row))
+if row["manager"] != "podman" or row["rootful"] is not False:
+    sys.exit("registry pull row must carry owner scope: " + repr(row))
+PY
+pass 'registry pull --json apply emits the envelope'
+
+expect_apply_json 'registry remove --json apply' "$OTTER" --container-manager=podman registry remove --force --json ubuntu-lts
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+if data["command"] != "registry remove" or data["dry_run"] is not False:
+    sys.exit("unexpected registry remove envelope: " + repr(data))
+if len(data["results"]) != 1:
+    sys.exit("registry remove apply must emit one row")
+row = data["results"][0]
+if row["action"] != "registry remove" or row["status"] != "changed":
+    sys.exit("unexpected registry remove row: " + repr(row))
+if row["manager"] != "podman" or row["rootful"] is not False:
+    sys.exit("registry remove row must carry owner scope: " + repr(row))
+PY
+pass 'registry remove --json apply emits the envelope'
+
+printf '  $ %s (expected failed envelope)\n' "$OTTER --container-manager=podman registry remove --json ubuntu-lts"
+if "$OTTER" --container-manager=podman registry remove --json ubuntu-lts >"$OUT" 2>"$ERR"; then
+    fail 'registry remove image_in_use unexpectedly succeeded'
+fi
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+if data["ok"] is not False or data["command"] != "registry remove":
+    sys.exit("unexpected blocked-image envelope: " + repr(data))
+if len(data["results"]) != 1 or data["summary"]["failed"] != 1:
+    sys.exit("blocked image must fail one row: " + repr(data))
+row = data["results"][0]
+if row["status"] != "failed" or row["status_code"] != "image_in_use":
+    sys.exit("unexpected blocked-image row: " + repr(row))
+PY
+pass 'registry remove --json reports image_in_use per target'
 
 : > "$OTTER_FAKE_MANAGER_LOG"
 snapshot_tree > "$SCRATCH/fs.before"

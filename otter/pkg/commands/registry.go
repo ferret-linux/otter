@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"runtime"
 	"slices"
@@ -130,9 +131,16 @@ func (c *RegistryListCommand) Execute(ctx context.Context, opts RegistryListOpti
 }
 
 type RegistryPullOptions struct {
-	Names []string
-	All   bool
-	Force bool
+	Names   []string
+	All     bool
+	Force   bool
+	Rootful bool
+	JSON    bool
+}
+
+// RegistryPullResult carries per-image rows from an apply-mode pull.
+type RegistryPullResult struct {
+	Results []ActionResult
 }
 
 type RegistryPullCommand struct {
@@ -147,28 +155,54 @@ func NewRegistryPullCommand(cm containermanager.ContainerManager) *RegistryPullC
 	}
 }
 
-func (c *RegistryPullCommand) Execute(ctx context.Context, opts RegistryPullOptions) error {
+func (c *RegistryPullCommand) Execute(ctx context.Context, opts RegistryPullOptions) (*RegistryPullResult, error) {
 	props, err := registry.Fetch(ctx)
 	if err != nil {
-		return fmt.Errorf("failed to fetch registry: %w", err)
+		return nil, fmt.Errorf("failed to fetch registry: %w", err)
 	}
 	index := registry.IndexByOfficialImage(props)
 	targets, err := resolvePullTargets(ctx, c.containerManager, props, index, opts.Names, opts.All, opts.Force)
 	if err != nil {
-		return fmt.Errorf("failed to resolve pull targets: %w", err)
+		return nil, fmt.Errorf("failed to resolve pull targets: %w", err)
 	}
-	for _, ref := range targets {
-		if err := registry.Pull(ctx, c.containerManager, ref, "", c.progress); err != nil {
-			return fmt.Errorf("failed to pull image '%s': %w", ref, err)
+
+	if !opts.JSON {
+		for _, ref := range targets {
+			if err := registry.Pull(ctx, c.containerManager, ref, "", c.progress); err != nil {
+				return nil, fmt.Errorf("failed to pull image '%s': %w", ref, err)
+			}
 		}
+		return &RegistryPullResult{Results: []ActionResult{}}, nil
 	}
-	return nil
+
+	c.progress = ui.NewProgress(io.Discard)
+	results := make([]ActionResult, 0, len(targets))
+	for _, ref := range targets {
+		result := batchActionResult(ref, "registry pull", c.containerManager, opts.Rootful)
+		if err := registry.Pull(ctx, c.containerManager, ref, "", c.progress); err != nil {
+			result.Status = ActionFailed
+			result.StatusCode = StatusCodeManagerError
+			result.Detail = SanitizeDetail(err.Error())
+		} else {
+			result.Status = ActionChanged
+			result.Detail = "pulled"
+		}
+		results = append(results, result)
+	}
+	return &RegistryPullResult{Results: results}, nil
 }
 
 type RegistryRemoveOptions struct {
-	Names []string
-	All   bool
-	Force bool
+	Names   []string
+	All     bool
+	Force   bool
+	Rootful bool
+	JSON    bool
+}
+
+// RegistryRemoveResult carries per-image rows from an apply-mode remove.
+type RegistryRemoveResult struct {
+	Results []ActionResult
 }
 
 type RegistryRemoveCommand struct {
@@ -181,37 +215,127 @@ func NewRegistryRemoveCommand(cm containermanager.ContainerManager) *RegistryRem
 	}
 }
 
-func (c *RegistryRemoveCommand) Execute(ctx context.Context, opts RegistryRemoveOptions) error {
+func (c *RegistryRemoveCommand) Execute(ctx context.Context, opts RegistryRemoveOptions) (*RegistryRemoveResult, error) {
 	props, err := registry.Fetch(ctx)
 	if err != nil {
-		return fmt.Errorf("failed to fetch registry: %w", err)
+		return nil, fmt.Errorf("failed to fetch registry: %w", err)
 	}
 	targets, err := resolveRemoveTargets(ctx, c.containerManager, props, opts.Names, opts.All)
 	if err != nil {
-		return fmt.Errorf("failed to resolve remove targets: %w", err)
+		return nil, fmt.Errorf("failed to resolve remove targets: %w", err)
 	}
+
+	if opts.JSON {
+		results, err := c.removeTargetsApply(ctx, opts, targets)
+		if err != nil {
+			return nil, err
+		}
+		return &RegistryRemoveResult{Results: results}, nil
+	}
+
 	if opts.Force {
-		return c.removeTargets(ctx, targets, opts.Force)
+		return nil, c.removeTargets(ctx, targets, opts.Force)
 	}
 
 	containers, err := c.containerManager.ListContainers(ctx)
 	if err != nil {
-		return fmt.Errorf("failed to list containers: %w", err)
+		return nil, fmt.Errorf("failed to list containers: %w", err)
 	}
 
 	removable, blocked, err := c.partitionRemoveTargets(ctx, targets, containers)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(blocked) == len(targets) && len(targets) > 0 {
-		return allTargetsBlockedError(targets, blocked)
+		return nil, allTargetsBlockedError(targets, blocked)
 	}
 	for _, ref := range targets {
 		if names, ok := blocked[ref]; ok {
 			ui.DefaultLogger.Warn("image in use, skipping", "image", ref, "containers", strings.Join(names, ", "))
 		}
 	}
-	return c.removeTargets(ctx, removable, opts.Force)
+	return nil, c.removeTargets(ctx, removable, opts.Force)
+}
+
+// blockedImages reports every target that is still in use by an otter
+// container. Images that vanished while being checked are ignored.
+func (c *RegistryRemoveCommand) blockedImages(
+	ctx context.Context,
+	targets []string,
+) (map[string][]string, error) {
+	containers, err := c.containerManager.ListContainers(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list containers: %w", err)
+	}
+	blocked := make(map[string][]string)
+	for _, ref := range targets {
+		if !c.containerManager.ImageExists(ctx, ref) {
+			continue
+		}
+		names, err := blockingContainers(ctx, c.containerManager, containers, ref)
+		if err != nil {
+			if !c.containerManager.ImageExists(ctx, ref) {
+				continue
+			}
+			return nil, fmt.Errorf("failed to check image usage for '%s': %w", ref, err)
+		}
+		if len(names) > 0 {
+			blocked[ref] = names
+		}
+	}
+	return blocked, nil
+}
+
+// removeTargetsApply resolves block reasons once and emits one row per target
+// in target order. Partial blocks are skipped; an all-blocked request fails
+// every row with image_in_use instead of a scope-level error.
+func (c *RegistryRemoveCommand) removeTargetsApply(
+	ctx context.Context,
+	opts RegistryRemoveOptions,
+	targets []string,
+) ([]ActionResult, error) {
+	blocked := make(map[string][]string)
+	if !opts.Force {
+		var err error
+		blocked, err = c.blockedImages(ctx, targets)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	allBlocked := !opts.Force && len(targets) > 0 && len(blocked) == len(targets)
+	results := make([]ActionResult, 0, len(targets))
+	for _, ref := range targets {
+		result := batchActionResult(ref, "registry remove", c.containerManager, opts.Rootful)
+		if !c.containerManager.ImageExists(ctx, ref) {
+			result.Status = ActionSkipped
+			result.StatusCode = StatusCodeNotFound
+			result.Detail = "image not found locally"
+			results = append(results, result)
+			continue
+		}
+		if names, ok := blocked[ref]; ok {
+			if allBlocked {
+				result.Status = ActionFailed
+			} else {
+				result.Status = ActionSkipped
+			}
+			result.StatusCode = StatusCodeImageInUse
+			result.Detail = "in use by: " + strings.Join(names, ", ")
+			results = append(results, result)
+			continue
+		}
+		if err := c.containerManager.RemoveImage(ctx, ref, opts.Force); err != nil {
+			result.Status = ActionFailed
+			result.StatusCode = StatusCodeManagerError
+			result.Detail = SanitizeDetail(err.Error())
+		} else {
+			result.Status = ActionChanged
+			result.Detail = "removed"
+		}
+		results = append(results, result)
+	}
+	return results, nil
 }
 
 func (c *RegistryRemoveCommand) partitionRemoveTargets(
