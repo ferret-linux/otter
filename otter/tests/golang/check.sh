@@ -187,3 +187,64 @@ print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2], sys.argv[3]: sys.argv[4]
 EOF
 run 'home root custom-home probe' go test -overlay="$tmp/go-overlay.json" ./pkg/containermanager -run TestHomeRootIsNotOtterManaged -count=1
 run 'provider target-home marker probe' go test -overlay="$tmp/go-overlay.json" ./pkg/containermanager/providers -run TestProviderMarkerUsesTargetHome -count=1
+
+cat > "$tmp/zz_dangling_probe_test.go" <<'EOF'
+package registry
+
+import (
+	"context"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+type danglingProbeManager struct {
+	containermanager.ContainerManager
+	images  []containermanager.ImageSummary
+	info    containermanager.ImageInfo
+	removed []string
+}
+
+func (m *danglingProbeManager) ListImages(context.Context) ([]containermanager.ImageSummary, error) {
+	return m.images, nil
+}
+
+func (m *danglingProbeManager) InspectImage(context.Context, string) (containermanager.ImageInfo, bool) {
+	return m.info, true
+}
+
+func (m *danglingProbeManager) ListContainers(context.Context) ([]containermanager.Container, error) {
+	return nil, nil
+}
+
+func (m *danglingProbeManager) RemoveImage(_ context.Context, id string, _ bool) error {
+	m.removed = append(m.removed, id)
+	return nil
+}
+
+func TestCleanupRemovesUntaggedOtterImage(t *testing.T) {
+	const oldID = "sha256:aaaaaaaaaaaaaaaa"
+	manager := &danglingProbeManager{
+		images: []containermanager.ImageSummary{{
+			ID:       oldID,
+			RepoTags: []string{"<none>"},
+		}},
+		info: containermanager.ImageInfo{
+			ID:     oldID,
+			Labels: map[string]string{otterImageBuildKey: "true"},
+		},
+	}
+	cleanupDanglingImage(context.Background(), manager, oldID, "ghcr.io/ferret-linux/alpine-otr:latest")
+	if len(manager.removed) != 1 || manager.removed[0] != oldID {
+		t.Fatalf("untagged otter image was not removed: %v", manager.removed)
+	}
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/registry/zz_dangling_probe_test.go" "$tmp/zz_dangling_probe_test.go" > "$tmp/dangling-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'dangling image cleanup probe' go test -overlay="$tmp/dangling-overlay.json" ./pkg/registry -run TestCleanupRemovesUntaggedOtterImage -count=1

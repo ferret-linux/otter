@@ -314,9 +314,21 @@ func pullerImageIDsEqual(a, b string) bool {
 	return strings.HasPrefix(a, b) || strings.HasPrefix(b, a)
 }
 
+// isDanglingImageTag reports whether an engine-provided tag is the sentinel
+// used for an untagged image rather than a real user-owned reference.
+func isDanglingImageTag(tag string) bool {
+	switch strings.TrimSpace(tag) {
+	case "", "<none>", "<none>:<none>":
+		return true
+	default:
+		return false
+	}
+}
+
 // oldImageSafeToRemove refuses to delete an old image that still carries an
 // extra tag or lacks otter's build label. The refreshed otter ref no longer
-// points at it, so any remaining tag is user-owned.
+// points at it, so any remaining tag is user-owned. Untagged images have only
+// an engine sentinel, which is not a user-owned reference.
 func oldImageSafeToRemove(
 	ctx context.Context,
 	cm containermanager.ContainerManager,
@@ -337,6 +349,9 @@ func oldImageSafeToRemove(
 		return false
 	}
 	for _, tag := range found.RepoTags {
+		if isDanglingImageTag(tag) {
+			continue
+		}
 		if tag != imageRef {
 			return false
 		}
