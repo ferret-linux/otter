@@ -43,6 +43,11 @@ func isOtterArtifactName(name string) bool {
 	return otterArtifactSuffix.MatchString(name)
 }
 
+func regularFileExists(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode().IsRegular()
+}
+
 // ExportOwner identities who owns an export: the container name, the runtime
 // that created it, and whether that runtime was running as root. The tuple is
 // absolute: a different owner can never overwrite or delete an export.
@@ -1024,6 +1029,297 @@ func (c *ExportsPruneCommand) Execute(ctx context.Context, opts ExportsPruneOpti
 		"artifacts", result.RemovedTemps,
 	)
 	return result, nil
+}
+
+// PlanExportsPrune mirrors the prune decision tree without taking the export
+// lock or removing anything. It reports one host-scope row whose detail carries
+// the individual counters used by the apply path.
+//
+//nolint:cyclop,funlen,gocognit,gocyclo // prune planning mirrors the apply decision tree explicitly
+func PlanExportsPrune(ctx context.Context, opts ExportsPruneOptions) (ActionEnvelope, error) {
+	paths, err := newExportPaths(ctx)
+	if err != nil {
+		return ActionEnvelope{}, err
+	}
+	scanPaths, err := paths.safePaths(opts.ScanPaths)
+	if err != nil {
+		return ActionEnvelope{}, fmt.Errorf("unsafe export scan path: %w", err)
+	}
+
+	records := paths.loadAllRecords()
+	validRecords := make(map[string]ExportRecord, len(records))
+	staleExportPaths := make(map[string]struct{})
+	removedPaths := make(map[string]struct{})
+	staleRecords := 0
+	for _, record := range records {
+		if record.Owner.Rootful && !opts.Root {
+			validRecords[record.Path] = record
+			continue
+		}
+		metadata, err := readExportMetadata(record.Path)
+		if err == nil && metadataMatchesRecord(metadata, record) {
+			validRecords[record.Path] = record
+			continue
+		}
+		staleRecords++
+		staleExportPaths[record.Path] = struct{}{}
+		for _, file := range plannedRecordFiles(paths, record) {
+			removedPaths[file] = struct{}{}
+		}
+	}
+
+	roots := append([]string{paths.binDir, paths.appsDir}, scanPaths...)
+	candidates, err := collectExportCandidates(roots)
+	if err != nil {
+		return ActionEnvelope{}, err
+	}
+	orphanFiles := make(map[string]struct{})
+	orphanIcons := make(map[string]struct{})
+	for _, candidate := range candidates {
+		if _, ok := validRecords[candidate]; ok {
+			continue
+		}
+		metadata, err := readExportMetadata(candidate)
+		if err != nil {
+			continue
+		}
+		if metadata.Owner.Rootful && !opts.Root {
+			continue
+		}
+		orphanFiles[candidate] = struct{}{}
+		if metadata.Kind == exportKindApp && paths.validIconPath(metadata.Icon) {
+			icon := filepath.Clean(metadata.Icon)
+			if regularFileExists(icon) {
+				orphanIcons[icon] = struct{}{}
+			}
+		}
+	}
+
+	artifactPaths := make(map[string]struct{})
+	for _, path := range append(pathKeys(orphanFiles), pathKeys(orphanIcons)...) {
+		for _, artifact := range plannedSiblingArtifacts(path) {
+			artifactPaths[artifact] = struct{}{}
+		}
+	}
+
+	referencedIcons := make(map[string]struct{})
+	for _, record := range records {
+		if _, stale := staleExportPaths[record.Path]; stale {
+			continue
+		}
+		if paths.validIconPath(record.Icon) {
+			referencedIcons[filepath.Clean(record.Icon)] = struct{}{}
+		}
+	}
+	for _, icon := range plannedOrphanIcons(paths.iconsDir, referencedIcons, opts.Root) {
+		orphanIcons[icon] = struct{}{}
+		for _, artifact := range plannedSiblingArtifacts(icon) {
+			artifactPaths[artifact] = struct{}{}
+		}
+	}
+
+	tempArtifacts := make(map[string]struct{})
+	for _, root := range []string{paths.binDir, paths.appsDir, paths.iconsDir, paths.indexRoot} {
+		for _, artifact := range plannedTempArtifacts(root, opts.Root) {
+			tempArtifacts[artifact] = struct{}{}
+		}
+	}
+	for path := range tempArtifacts {
+		removedPaths[path] = struct{}{}
+	}
+	for path := range artifactPaths {
+		removedPaths[path] = struct{}{}
+	}
+	for path := range orphanIcons {
+		removedPaths[path] = struct{}{}
+	}
+	emptyDirs := plannedEmptyIndexDirs(paths.indexRoot, removedPaths)
+
+	detail := fmt.Sprintf(
+		"stale_records=%d orphan_files=%d orphan_icons=%d temp_artifacts=%d empty_dirs=%d",
+		staleRecords, len(orphanFiles), len(orphanIcons), len(tempArtifacts), len(emptyDirs),
+	)
+	status := ActionWouldChange
+	if staleRecords+len(orphanFiles)+len(orphanIcons)+len(tempArtifacts)+len(emptyDirs) == 0 {
+		status = ActionUnchanged
+		detail = "no stale exports or leftovers found"
+	}
+	result := ActionResult{
+		Name:    "exports",
+		Manager: "host",
+		Status:  status,
+		Detail:  detail,
+		Action:  "prune",
+		Exports: staleRecords + len(orphanFiles),
+	}
+	return NewActionEnvelope("exports prune", true, []ActionResult{result}, nil), nil
+}
+
+func pathKeys(set map[string]struct{}) []string {
+	paths := make([]string, 0, len(set))
+	for path := range set {
+		paths = append(paths, path)
+	}
+	slices.Sort(paths)
+	return paths
+}
+
+func plannedRecordFiles(paths *exportPaths, record ExportRecord) []string {
+	canonical := paths.recordFile(record.Owner, record.Path)
+	files := []string{canonical}
+	ownerDir := paths.ownerDir(record.Owner)
+	entries, err := os.ReadDir(ownerDir)
+	if err != nil {
+		return files
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || entry.Name() == filepath.Base(canonical) ||
+			!strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		path := filepath.Join(ownerDir, entry.Name())
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		var candidate ExportRecord
+		if err := json.Unmarshal(data, &candidate); err != nil ||
+			!sameExportOwner(candidate.Owner, record.Owner) {
+			continue
+		}
+		if !filepath.IsAbs(candidate.Path) {
+			candidate.Path = filepath.Join(paths.home, candidate.Path)
+		}
+		if safe, err := paths.safePath(candidate.Path); err != nil ||
+			safe != paths.cleanExportPath(record.Path) {
+			continue
+		}
+		files = append(files, path)
+	}
+	return files
+}
+
+func plannedSiblingArtifacts(path string) []string {
+	if path == "" {
+		return nil
+	}
+	dir := filepath.Dir(path)
+	base := filepath.Base(path)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var artifacts []string
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if !strings.HasPrefix(name, base+".otter.tmp.") &&
+			!strings.HasPrefix(name, base+".otter.bak.") &&
+			!strings.HasPrefix(name, ".otter.tmp.") {
+			continue
+		}
+		if !isOtterArtifactName(name) {
+			continue
+		}
+		artifact := filepath.Join(dir, name)
+		if regularFileExists(artifact) {
+			artifacts = append(artifacts, artifact)
+		}
+	}
+	return artifacts
+}
+
+func plannedOrphanIcons(iconsDir string, referenced map[string]struct{}, includeRootful bool) []string {
+	var icons []string
+	err := filepath.WalkDir(iconsDir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return nil //nolint:nilerr // best-effort scan: skip unreadable entries
+		}
+		if entry.IsDir() || entry.Type()&os.ModeSymlink != 0 || !entry.Type().IsRegular() {
+			return nil
+		}
+		if _, ok := referenced[filepath.Clean(path)]; ok {
+			return nil
+		}
+		if !includeRootful && strings.HasPrefix(entry.Name(), exportRootfulPrefix) {
+			return nil
+		}
+		if isOtterArtifactName(entry.Name()) {
+			return nil
+		}
+		icons = append(icons, path)
+		return nil
+	})
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return icons
+}
+
+func plannedTempArtifacts(root string, includeRootful bool) []string {
+	var artifacts []string
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return nil //nolint:nilerr // best-effort scan: skip unreadable entries
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		name := entry.Name()
+		if !includeRootful && strings.HasPrefix(name, exportRootfulPrefix) {
+			return nil
+		}
+		if isOtterArtifactName(name) && regularFileExists(path) {
+			artifacts = append(artifacts, path)
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return artifacts
+}
+
+func plannedEmptyIndexDirs(root string, removed map[string]struct{}) []string {
+	var dirs []string
+	_ = filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err == nil && entry.IsDir() && path != root {
+			dirs = append(dirs, path)
+		}
+		return nil
+	})
+	slices.SortFunc(dirs, func(a, b string) int {
+		return len(b) - len(a)
+	})
+
+	var empty []string
+	for _, dir := range dirs {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		removable := true
+		for _, entry := range entries {
+			path := filepath.Join(dir, entry.Name())
+			if _, ok := removed[path]; ok {
+				continue
+			}
+			if entry.IsDir() {
+				if slices.Contains(empty, path) {
+					continue
+				}
+			}
+			removable = false
+			break
+		}
+		if removable {
+			removed[dir] = struct{}{}
+			empty = append(empty, dir)
+		}
+	}
+	return empty
 }
 
 func removeOrphanIcons(iconsDir string, referenced map[string]struct{}, includeRootful bool) int {

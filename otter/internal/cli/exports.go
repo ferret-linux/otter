@@ -63,8 +63,8 @@ func newExportsRebuildCommand(_ *config.Values) *cli.Command {
 	}
 }
 
-func newExportsPruneCommand(_ *config.Values) *cli.Command {
-	return &cli.Command{
+func newExportsPruneCommand(cfg *config.Values) *cli.Command {
+	prune := &cli.Command{
 		Name:  "prune",
 		Usage: "Drop stale records and orphans",
 		Flags: []cli.Flag{
@@ -79,15 +79,39 @@ func newExportsPruneCommand(_ *config.Values) *cli.Command {
 			},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
-			if _, err := commands.NewExportsPruneCommand().Execute(ctx, commands.ExportsPruneOptions{
+			opts := commands.ExportsPruneOptions{
 				ScanPaths: cmd.StringSlice("scan-path"),
 				Root:      cmd.Bool("root"),
-			}); err != nil {
+			}
+			if cmd.Bool("no-apply") {
+				return runExportsPrunePlan(ctx, cmd, opts)
+			}
+			if _, err := commands.NewExportsPruneCommand().Execute(ctx, opts); err != nil {
 				return fmt.Errorf("failed to prune exports: %w", err)
 			}
 			return nil
 		},
 	}
+	return withPlanMode(cfg, withPlanFlags(cfg, prune))
+}
+
+func runExportsPrunePlan(ctx context.Context, cmd *cli.Command, opts commands.ExportsPruneOptions) error {
+	envelope, err := commands.PlanExportsPrune(ctx, opts)
+	if err != nil {
+		return fmt.Errorf("failed to plan exports prune: %w", err)
+	}
+	if cmd.Bool(flagJSON) {
+		if err := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); err != nil {
+			return fmt.Errorf("failed to write exports prune plan: %w", err)
+		}
+	} else {
+		result := envelope.Results[0]
+		fmt.Fprintf(cmd.Root().Writer, "Would prune exports: %s\n", result.Detail)
+	}
+	if !envelope.OK {
+		return fmt.Errorf("exports prune plan failed: %d target(s)", envelope.Summary.Failed)
+	}
+	return nil
 }
 
 func newExportsDeleteCommand(_ *config.Values) *cli.Command {

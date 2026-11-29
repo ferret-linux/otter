@@ -115,6 +115,35 @@ name = "otter-smoke"
 image = "alpine"
 settings = { rootful = false }
 TOML
+
+EXPORT_BIN="$HOME_DIR/.local/bin"
+EXPORT_INDEX="$HOME_DIR/.local/share/otter/exports/index"
+EXPORT_ICONS="$HOME_DIR/.local/share/otter/icons/apps"
+mkdir -p "$EXPORT_BIN" "$EXPORT_ICONS"
+python3 - "$EXPORT_INDEX" "$HOME_DIR" <<'PY'
+import hashlib
+import json
+import os
+import sys
+
+index_root, home = sys.argv[1:]
+owner = {"container": "planned-box", "manager": "podman", "rootful": False}
+export_path = os.path.join(home, ".local", "bin", "missing-export")
+digest = hashlib.sha256(export_path.encode()).hexdigest()[:16]
+record_dir = os.path.join(index_root, "podman", "rootless", "planned-box")
+os.makedirs(record_dir)
+with open(os.path.join(record_dir, digest + ".json"), "w", encoding="utf-8") as handle:
+    json.dump({"version": 1, "kind": "binary", "owner": owner, "path": export_path, "source": "/usr/bin/true"}, handle)
+PY
+cat > "$EXPORT_BIN/orphan-export" <<'MARKER'
+# otter_binary
+# otter-container: planned-box
+# otter-manager: podman
+# otter-rootful: false
+# otter-source: /usr/bin/true
+MARKER
+: > "$EXPORT_BIN/orphan-export.otter.tmp.123.abcdef12"
+: > "$EXPORT_ICONS/orphan.desktop"
 show_output() { sed 's/^/      /' "$OUT" "$ERR" >&2; }
 
 expect_ok() {
@@ -246,6 +275,30 @@ assert_manager_readonly 'assemble remove plan uses only read-only manager calls'
 snapshot_tree > "$SCRATCH/fs.after"
 diff -u "$SCRATCH/fs.before" "$SCRATCH/fs.after" >/dev/null || fail 'assemble remove plan changed the filesystem'
 pass 'assemble remove plan made no filesystem changes'
+
+: > "$OTTER_FAKE_MANAGER_LOG"
+snapshot_tree > "$SCRATCH/fs.before"
+expect_action_json 'exports prune --no-apply --json' "$OTTER" exports prune --no-apply --json
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+if data["command"] != "exports prune":
+    sys.exit("unexpected exports prune command: " + data["command"])
+if len(data["results"]) != 1:
+    sys.exit("exports prune must emit one host-scope row")
+result = data["results"][0]
+want = "stale_records=1 orphan_files=1 orphan_icons=1 temp_artifacts=1 empty_dirs=3"
+if result["detail"] != want:
+    sys.exit("unexpected prune detail: " + result["detail"])
+PY
+pass 'exports prune plan reports every prune counter'
+assert_manager_readonly 'exports prune plan makes no manager calls'
+snapshot_tree > "$SCRATCH/fs.after"
+diff -u "$SCRATCH/fs.before" "$SCRATCH/fs.after" >/dev/null || fail 'exports prune plan changed the filesystem'
+pass 'exports prune plan made no filesystem changes'
+expect_fail 'exports prune apply-mode --json rejected' '--json requires --no-apply' "$OTTER" exports prune --json
 
 expect_fail 'unknown command' "No help topic for 'frobnicate'" "$OTTER" frobnicate
 expect_fail 'unknown flag' 'flag provided but not defined' "$OTTER" --not-a-real-flag

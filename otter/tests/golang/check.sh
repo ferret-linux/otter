@@ -467,7 +467,13 @@ package commands
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -528,6 +534,102 @@ func TestActionResultEnvelopeRejectsMalformedRows(t *testing.T) {
 	}
 }
 
+func TestPlanExportsPruneReadOnly(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USER", "tester")
+	t.Setenv("SUDO_UID", "")
+	t.Setenv("PKEXEC_UID", "")
+	t.Setenv("DOAS_USER", "")
+
+	binDir := filepath.Join(home, ".local", "bin")
+	iconsDir := filepath.Join(home, ".local", "share", "otter", "icons", "apps")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(iconsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	paths, err := newExportPaths(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	stalePath := filepath.Join(binDir, "stale-export")
+	record := ExportRecord{
+		Version: 1,
+		Kind:    exportKindBinary,
+		Owner:   ExportOwner{Container: "probe", Manager: "podman", Rootful: false},
+		Path:    stalePath,
+		Source:  "/usr/bin/true",
+	}
+	if err := paths.writeRecord(record); err != nil {
+		t.Fatal(err)
+	}
+
+	orphanPath := filepath.Join(binDir, "orphan-export")
+	marker := "# otter_binary\n# otter-container: probe\n# otter-manager: podman\n# otter-rootful: false\n# otter-source: /usr/bin/true\n"
+	if err := os.WriteFile(orphanPath, []byte(marker), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{
+		orphanPath + ".otter.tmp.123.abcdef12",
+		filepath.Join(binDir, "rootful-orphan.otter.tmp.456.abcdef"),
+		filepath.Join(iconsDir, "orphan.desktop"),
+	} {
+		if err := os.WriteFile(path, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	before := snapshotHome(t, home)
+	envelope, err := PlanExportsPrune(context.Background(), ExportsPruneOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !envelope.OK || envelope.DryRun != true || envelope.Command != "exports prune" {
+		t.Fatalf("unexpected prune envelope: %+v", envelope)
+	}
+	if len(envelope.Results) != 1 {
+		t.Fatalf("expected one host-scope row, got %d", len(envelope.Results))
+	}
+	want := "stale_records=1 orphan_files=1 orphan_icons=1 temp_artifacts=1 empty_dirs=3"
+	if got := envelope.Results[0].Detail; got != want {
+		t.Fatalf("prune detail mismatch:\ngot:  %q\nwant: %q", got, want)
+	}
+	if after := snapshotHome(t, home); !reflect.DeepEqual(before, after) {
+		t.Fatalf("planner changed the filesystem:\nbefore: %q\nafter:  %q", before, after)
+	}
+	lockPath := filepath.Join(home, ".local", "share", "otter", "exports", ".lock")
+	if _, err := os.Lstat(lockPath); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("planner created export lock: %v", err)
+	}
+}
+
+func snapshotHome(t *testing.T, root string) []string {
+	t.Helper()
+	var entries []string
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		entries = append(entries, fmt.Sprintf("%s %s %d %d", rel, info.Mode(), info.Size(), info.ModTime().UnixNano()))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entries
+}
+
 func TestPlanReaderSurfaceIsNarrow(t *testing.T) {
 	typ := reflect.TypeOf((*PlanReader)(nil)).Elem()
 	got := make([]string, 0, typ.NumMethod())
@@ -557,4 +659,4 @@ import sys
 
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
-run 'action result probe' go test -overlay="$tmp/action-result-overlay.json" ./pkg/commands -run 'TestActionResult|TestPlanReaderSurface' -count=1
+run 'action result probe' go test -overlay="$tmp/action-result-overlay.json" ./pkg/commands -run 'TestActionResult|TestPlanExportsPrune|TestPlanReaderSurface' -count=1
