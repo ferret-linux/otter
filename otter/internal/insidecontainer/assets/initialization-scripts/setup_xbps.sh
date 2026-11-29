@@ -151,8 +151,10 @@ setup_xbps()
 	# shellcheck disable=SC2154 # assigned by otter-init before sourcing this file
 	# shellcheck disable=SC2016 # sed replacement uses literal backslashes
 	host_locale_pattern="$(printf '%s' "${HOST_LOCALE}" | sed 's/[][\.*^$()+{}|\\&/]/\\&/g')"
+	available_locales="$(locale -a 2>/dev/null || :)"
 	if command -v locale && {
-		! locale -a | grep -qi en_us.utf8 || ! locale -a | grep -Fqi "$(echo "${HOST_LOCALE}" | tr -d '-')"
+		! printf '%s\n' "$available_locales" | grep -i en_us.utf8 >/dev/null ||
+		! printf '%s\n' "$available_locales" | grep -Fi "$(printf '%s' "${HOST_LOCALE}" | tr -d '-')" >/dev/null
 	}; then
 		sed -i "s|#.*en_US.UTF-8|en_US.UTF-8|g" /etc/default/libc-locales
 		sed -i "s|#.*${host_locale_pattern}|${host_locale_pattern}|g" /etc/default/libc-locales

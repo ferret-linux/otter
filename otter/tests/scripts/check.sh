@@ -121,4 +121,36 @@ case "$output" in
     *) fail "VideoLAN key check regressed under pipefail: $output" ;;
 esac
 
+# The locale presence checks must consume locale -a before grepping it. With
+# grep -q on a live producer, a matching early line closes the pipe and the
+# producer gets SIGPIPE, which pipefail turns into a false "missing locale".
+for script in setup_apt.sh setup_emerge.sh setup_pacman.sh setup_slackpkg.sh setup_xbps.sh setup_zypper.sh; do
+    conds="$(awk '
+        /! printf .*available_locales/ || /! locale -a \| grep/ {
+            sub(/; then$/, "")
+            if (n == 0) { sub(/^[[:space:]]*if[[:space:]]+/, ""); print }
+            else print $0 ";"
+            n++
+        }
+        n == 2 { exit }
+    ' "$ROOT_DIR/internal/insidecontainer/assets/initialization-scripts/$script")"
+    [ -n "$conds" ] || fail "missing locale presence check in $script"
+
+    probe="$tmp/locale-probe.sh"
+    {
+        printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' 'HOST_LOCALE=en_US.UTF-8'
+        printf '%s\n' 'locale() { printf "%s\n" C C.utf8 POSIX en_US.utf8; for i in $(seq 1 50000); do printf "loc%s\n" "$i"; done; }'
+        printf '%s\n' 'available_locales="$(locale -a 2>/dev/null || :)"'
+        printf '%s\n' 'if {'
+        printf '%s\n' "$conds"
+        printf '%s\n' '}; then echo WOULD_INSTALL; else echo OK; fi'
+    } > "$probe"
+    output="$(bash "$probe" 2>&1 || :)"
+    case "$output" in
+        *OK*) ;;
+        *) fail "locale presence check regressed under pipefail ($script): $output" ;;
+    esac
+done
+pass 'locale presence checks survive pipefail'
+
 printf 'all script regression checks passed\n'
