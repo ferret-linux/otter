@@ -354,6 +354,41 @@ cmp -s "$OUT" "$SCRATCH/default-list-expected.json" ||
     fail 'default list --json changed'
 pass 'default list --json stays byte-identical'
 
+"$OTTER" exports list --json > "$OUT" 2> "$ERR"
+python3 - "$OUT" "$ERR" "$HOME_DIR" <<'PY'
+import json
+import os
+import sys
+
+out = open(sys.argv[1], encoding="utf-8").read()
+err = open(sys.argv[2], encoding="utf-8").read()
+home = sys.argv[3]
+if "\x1b" in out:
+    sys.exit("ANSI escape in exports list JSON stdout")
+if err:
+    sys.exit("unexpected stderr for exports list --json: " + err)
+if not out.endswith("\n") or out.endswith("\n\n"):
+    sys.exit("exports list JSON must end with exactly one newline")
+records = json.loads(out)
+if not isinstance(records, list) or len(records) != 1:
+    sys.exit("exports list --json must be one bare array with one record")
+record = records[0]
+if list(record) != ["version", "path", "source", "kind", "owner"]:
+    sys.exit("unexpected exports list record key order: " + repr(list(record)))
+if list(record["owner"]) != ["container", "manager", "rootful"]:
+    sys.exit("unexpected exports list owner key order: " + repr(list(record["owner"])))
+expected_path = os.path.join(home, ".local", "bin", "missing-export")
+if record != {
+    "version": 1,
+    "path": expected_path,
+    "source": "/usr/bin/true",
+    "kind": "binary",
+    "owner": {"container": "planned-box", "manager": "podman", "rootful": False},
+}:
+    sys.exit("unexpected exports list record: " + repr(record))
+PY
+pass 'exports list --json has the frozen bare-array shape'
+
 expect_ok 'list --all-managers' 'MANAGER' "$OTTER" list --all-managers
 cat > "$SCRATCH/all-managers-expected.json" <<'JSON'
 {

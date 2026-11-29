@@ -33,9 +33,23 @@ func newExportsListCommand(_ *config.Values) *cli.Command {
 		Name:    "list",
 		Aliases: []string{"ls"},
 		Usage:   "List all recorded exports",
-		Action: func(ctx context.Context, _ *cli.Command) error {
-			if _, err := commands.NewExportsListCommand().Execute(ctx, commands.ExportsListOptions{}); err != nil {
+		Flags: []cli.Flag{
+			&cli.BoolFlag{
+				Name:  flagJSON,
+				Usage: flagJSONUsage,
+			},
+		},
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			result, err := commands.NewExportsListCommand().Execute(ctx, commands.ExportsListOptions{
+				JSON: cmd.Bool(flagJSON),
+			})
+			if err != nil {
 				return fmt.Errorf("failed to list exports: %w", err)
+			}
+			if cmd.Bool(flagJSON) {
+				if err := commands.WriteExportsListJSON(cmd.Root().Writer, result.Exports); err != nil {
+					return fmt.Errorf("failed to write exports list JSON: %w", err)
+				}
 			}
 			return nil
 		},

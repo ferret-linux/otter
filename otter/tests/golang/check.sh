@@ -1015,3 +1015,118 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'all-managers listing probe' go test -overlay="$tmp/all-managers-overlay.json" ./pkg/commands -run TestListAllManagersProbe -count=1
+
+cat > "$tmp/zz_exports_list_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func writeExportsListProbeRecord(t *testing.T, index, home, container, file, path string) {
+	t.Helper()
+	dir := filepath.Join(index, "podman", rootlessValue, container)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	record := ExportRecord{
+		Version: exportIndexVersion,
+		Kind:    exportKindBinary,
+		Owner:   ExportOwner{Container: container, Manager: "podman"},
+		Path:    path,
+		Source:  "/usr/bin/true",
+	}
+	data, err := json.Marshal(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, file+".json"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestExportsListJSONProbe(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, "home")
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	index := filepath.Join(root, "index")
+	if err := os.MkdirAll(index, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	writeExportsListProbeRecord(t, index, home, "zeta", "a", filepath.Join(home, "bin", "a"))
+	writeExportsListProbeRecord(t, index, home, "alpha", "b", filepath.Join(home, "bin", "z"))
+	writeExportsListProbeRecord(t, index, home, "alpha", "c", filepath.Join(home, "bin", "b"))
+
+	paths := exportPaths{home: home, indexRoot: index}
+	records := paths.loadAllRecords()
+	got := make([]string, 0, len(records))
+	for _, record := range records {
+		got = append(got, record.Owner.Container+"|"+record.Path)
+	}
+	want := []string{
+		"alpha|" + filepath.Join(home, "bin", "b"),
+		"alpha|" + filepath.Join(home, "bin", "z"),
+		"zeta|" + filepath.Join(home, "bin", "a"),
+	}
+	if len(got) != len(want) {
+		t.Fatalf("unexpected records: %+v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("row %d mismatch: got %q, want %q", i, got[i], want[i])
+		}
+	}
+
+	var buf bytes.Buffer
+	if err := WriteExportsListJSON(&buf, records); err != nil {
+		t.Fatal(err)
+	}
+	raw := buf.String()
+	if !strings.HasSuffix(raw, "\n") || strings.HasSuffix(raw, "\n\n") {
+		t.Fatalf("JSON must end with exactly one newline: %q", raw)
+	}
+	keyOrder := []string{
+		`"version"`, `"path"`, `"source"`, `"kind"`, `"owner"`,
+		`"container"`, `"manager"`, `"rootful"`,
+	}
+	offset := 0
+	for _, key := range keyOrder {
+		index := strings.Index(raw[offset:], key)
+		if index < 0 {
+			t.Fatalf("missing or out-of-order key %s in %s", key, raw)
+		}
+		offset += index + len(key)
+	}
+	var decoded []ExportsListJSONRecord
+	if err := json.Unmarshal([]byte(raw), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if len(decoded) != 3 {
+		t.Fatalf("round trip lost records: %+v", decoded)
+	}
+
+	buf.Reset()
+	if err := WriteExportsListJSON(&buf, nil); err != nil {
+		t.Fatal(err)
+	}
+	if buf.String() != "[]\n" {
+		t.Fatalf("empty list JSON mismatch: %q", buf.String())
+	}
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/commands/zz_exports_list_probe_test.go" "$tmp/zz_exports_list_probe_test.go" > "$tmp/exports-list-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'exports list JSON probe' go test -overlay="$tmp/exports-list-overlay.json" ./pkg/commands -run TestExportsListJSONProbe -count=1

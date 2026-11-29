@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -492,6 +493,9 @@ func (p *exportPaths) loadAllRecords() []ExportRecord {
 		records = append(records, record)
 	}
 	slices.SortFunc(records, func(a, b ExportRecord) int {
+		if ownerOrder := strings.Compare(a.Owner.Container, b.Owner.Container); ownerOrder != 0 {
+			return ownerOrder
+		}
 		return strings.Compare(a.Path, b.Path)
 	})
 	return records
@@ -726,22 +730,60 @@ func cleanupTempArtifacts(root string, includeRootful bool) int {
 // across every container, manager, and mode.
 type ExportsListCommand struct{}
 
-type ExportsListOptions struct{}
+type ExportsListOptions struct {
+	JSON bool
+}
 
 type ExportsListResult struct {
 	Exports []ExportRecord
+}
+
+// ExportsListJSONRecord is the stable machine-readable export record. Its
+// field order is part of the public `exports list --json` contract.
+type ExportsListJSONRecord struct {
+	Version int         `json:"version"`
+	Path    string      `json:"path"`
+	Source  string      `json:"source"`
+	Kind    string      `json:"kind"`
+	Owner   ExportOwner `json:"owner"`
 }
 
 func NewExportsListCommand() *ExportsListCommand {
 	return &ExportsListCommand{}
 }
 
-func (c *ExportsListCommand) Execute(ctx context.Context, _ ExportsListOptions) (*ExportsListResult, error) {
+// WriteExportsListJSON writes one bare JSON array and exactly one newline.
+func WriteExportsListJSON(w io.Writer, exports []ExportRecord) error {
+	records := make([]ExportsListJSONRecord, 0, len(exports))
+	for _, export := range exports {
+		records = append(records, ExportsListJSONRecord{
+			Version: export.Version,
+			Path:    export.Path,
+			Source:  export.Source,
+			Kind:    export.Kind,
+			Owner:   export.Owner,
+		})
+	}
+	data, err := json.MarshalIndent(records, "", "  ")
+	if err != nil {
+		return fmt.Errorf("failed to marshal exports list JSON: %w", err)
+	}
+	data = append(data, '\n')
+	if _, err := w.Write(data); err != nil {
+		return fmt.Errorf("failed to write exports list JSON: %w", err)
+	}
+	return nil
+}
+
+func (c *ExportsListCommand) Execute(ctx context.Context, opts ExportsListOptions) (*ExportsListResult, error) {
 	paths, err := newExportPaths(ctx)
 	if err != nil {
 		return nil, err
 	}
 	records := paths.loadAllRecords()
+	if opts.JSON {
+		return &ExportsListResult{Exports: records}, nil
+	}
 	if len(records) == 0 {
 		ui.DefaultLogger.Info("no exports found")
 		return &ExportsListResult{}, nil
