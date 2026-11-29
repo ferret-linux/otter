@@ -688,9 +688,10 @@ fi
 # This won't work well on very old distros with su version from util-linux
 # before version 2.34 or other su implementations but will give an usable
 # shell nonetheless
+su_version="$(su --version 2>/dev/null || :)"
 if [ ! -e /usr/local/bin/su ] && {
-	! su --version | grep -q util-linux ||
-		su --version | awk '{printf  "%s\n%s", $4, 2.34}' | sort --check=quiet --version-sort
+	! printf '%s\n' "${su_version}" | grep -F util-linux >/dev/null ||
+		printf '%s\n' "${su_version}" | awk '{printf  "%s\n%s", $4, 2.34}' | sort --check=quiet --version-sort
 }; then
 	cp /usr/lib/otter/scripts/initialization-scripts/configs/su-pty-wrapper.sh /usr/local/bin/su
 	chmod +x /usr/local/bin/su

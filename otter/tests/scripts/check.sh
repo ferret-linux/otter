@@ -68,6 +68,36 @@ for source in /run/host/etc/locale.conf /run/host/etc/default/locale; do
 done
 pass 'HOST_LOCALE fallback survives pipefail'
 
+# A noisy `su --version` must not make grep -q die of SIGPIPE: under pipefail
+# that false positive would install the wrapper on modern util-linux releases.
+su_expr="$(awk '
+    /^if \[ ! -e \/usr\/local\/bin\/su \]/ { capture=1 }
+    capture { print }
+    capture && /^\}; then$/ { exit }
+' "$init")"
+[ -n "$su_expr" ] || fail 'missing su --pty version check'
+su_expr="${su_expr//\/usr\/local\/bin\/su/$tmp/no-su-wrapper}"
+
+probe="$tmp/su-probe.sh"
+cat > "$probe" <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+su() { printf 'su from util-linux 2.40.1\n'; for i in \$(seq 1 50000); do printf 'noise\n'; done; }
+cp() { :; }
+chmod() { :; }
+su_version="\$(su --version 2>/dev/null || :)"
+RESULT=NO_WRAPPER
+$su_expr
+    RESULT=WRAPPER
+fi
+printf 'RESULT=%s\n' "\$RESULT"
+EOF
+output="$(bash "$probe" 2>&1 || :)"
+case "$output" in
+    *NO_WRAPPER*) pass 'modern su skips the --pty wrapper under pipefail' ;;
+    *) fail "su version check regressed under pipefail: $output" ;;
+esac
+
 docker_expr="$(awk '
     /id="\$\(curl -s --unix-socket/ { capture=1 }
     capture { print }
