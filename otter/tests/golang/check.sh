@@ -94,3 +94,38 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'custom home creation probe' go test -overlay="$tmp/overlay.json" ./pkg/containermanager -run TestEnsureCustomHomeProbe -count=1
+
+cat > "$tmp/zz_home_root_probe_test.go" <<'EOF'
+package containermanager
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestHomeRootIsNotOtterManaged(t *testing.T) {
+	base := t.TempDir()
+	home := filepath.Join(base, "home")
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureCustomHome(home, "box", home); err != nil {
+		t.Fatalf("EnsureCustomHome(home): %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".otter-custom-home")); err == nil {
+		t.Error("home root was marked as an otter-managed custom home")
+	}
+	if CustomHomeRemovalAllowed(home, "box", home) {
+		t.Error("home root is eligible for --rm-home")
+	}
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/containermanager/zz_home_root_probe_test.go" "$tmp/zz_home_root_probe_test.go" > "$tmp/go-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'home root custom-home probe' go test -overlay="$tmp/go-overlay.json" ./pkg/containermanager -run TestHomeRootIsNotOtterManaged -count=1

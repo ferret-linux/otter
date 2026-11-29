@@ -196,7 +196,8 @@ func (c *RmCommand) removeContainer(
 		homeToRemove = inspectOutput.ContainerCustomHomeSource
 	}
 
-	removeHome := options.RemoveHome && containermanager.CustomHomeRemovalAllowed(homeToRemove, container.Name, userHome)
+	removeHome := options.RemoveHome && homeToRemove != "" && homeToRemove != userHome &&
+		containermanager.CustomHomeRemovalAllowed(homeToRemove, container.Name, userHome)
 	if options.RemoveHome && !removeHome {
 		ui.DefaultLogger.Warn("refusing to remove home, path is not an otter-managed custom home", "path", homeToRemove)
 	}

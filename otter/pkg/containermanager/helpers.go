@@ -48,9 +48,9 @@ func PathExists(path string) bool {
 const customHomeMarkerName = ".otter-custom-home"
 
 // EnsureCustomHome creates a custom home directory and records ownership when
-// the path resolves inside the target user's home. Paths outside the home are
-// still created and usable for containers, but are never marked and therefore
-// never eligible for --rm-home.
+// the path resolves inside the target user's home and is not the home itself.
+// Paths outside the home are still created and usable for containers, but are
+// never marked and therefore never eligible for --rm-home.
 func EnsureCustomHome(path, containerName, userHome string) error {
 	if path == "" {
 		return nil
@@ -59,7 +59,8 @@ func EnsureCustomHome(path, containerName, userHome string) error {
 	if err := os.MkdirAll(path, 0o755); err != nil {
 		return fmt.Errorf("failed to create custom home directory: %w", err)
 	}
-	if !resolvedPathWithin(userHome, path) {
+	realHome, realPath, ok := resolvedCustomHomePath(userHome, path)
+	if !ok || realPath == realHome {
 		return nil
 	}
 	marker := filepath.Join(path, customHomeMarkerName)
@@ -70,14 +71,15 @@ func EnsureCustomHome(path, containerName, userHome string) error {
 }
 
 // CustomHomeRemovalAllowed reports whether --rm-home may remove path. The path
-// must resolve inside the target user's home and carry a marker for the same
-// container, so a raw --home value or symlink cannot redirect deletion.
+// must resolve inside the target user's home, must not be the home itself, and
+// must carry a marker for the same container, so a raw --home value or symlink
+// cannot redirect deletion.
 func CustomHomeRemovalAllowed(path, containerName, userHome string) bool {
-	if path == "" || !filepath.IsAbs(path) || !resolvedPathWithin(userHome, path) {
+	if path == "" || !filepath.IsAbs(path) {
 		return false
 	}
-	resolved, err := filepath.EvalSymlinks(path)
-	if err != nil {
+	realHome, resolved, ok := resolvedCustomHomePath(userHome, path)
+	if !ok || resolved == realHome {
 		return false
 	}
 	switch resolved {
@@ -91,33 +93,36 @@ func CustomHomeRemovalAllowed(path, containerName, userHome string) bool {
 	return strings.TrimSpace(string(data)) == strings.TrimSpace(containerName)
 }
 
-func resolvedPathWithin(base, path string) bool {
+// resolvedCustomHomePath resolves both the target home and a custom-home path,
+// allowing missing trailing components so a directory can be created on
+// demand. It reports false when either path is unusable or escapes the home.
+func resolvedCustomHomePath(base, path string) (string, string, bool) {
 	if base == "" || path == "" || !filepath.IsAbs(base) || !filepath.IsAbs(path) {
-		return false
+		return "", "", false
 	}
 	realBase, err := filepath.EvalSymlinks(base)
 	if err != nil {
-		return false
+		return "", "", false
 	}
 	clean := filepath.Clean(path)
 	var target string
 	if _, err := os.Lstat(clean); err == nil {
 		target, err = filepath.EvalSymlinks(clean)
 		if err != nil {
-			return false
+			return "", "", false
 		}
 	} else {
 		realParent, err := filepath.EvalSymlinks(filepath.Dir(clean))
 		if err != nil {
-			return false
+			return "", "", false
 		}
 		target = filepath.Join(realParent, filepath.Base(clean))
 	}
 	rel, err := filepath.Rel(realBase, target)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
-		return false
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) || filepath.IsAbs(rel) {
+		return "", "", false
 	}
-	return !filepath.IsAbs(rel)
+	return realBase, target, true
 }
 
 // NvidiaToolkitAvailable reports whether the NVIDIA Container Toolkit is
