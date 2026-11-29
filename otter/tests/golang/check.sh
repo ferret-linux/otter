@@ -852,3 +852,166 @@ print(json.dumps({"Replace": {
 EOF
 run 'settings CLI foundation probe' go test -overlay="$tmp/settings-overlay.json" ./pkg/commands \
     -run 'TestSettingsValidatorMatrix|TestSettingsSetOneLockOneSave' -count=1
+
+cat > "$tmp/zz_all_managers_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+type allManagersProbeManager struct {
+	containermanager.ContainerManager
+	containers []containermanager.Container
+	err        error
+}
+
+func (m *allManagersProbeManager) ListContainers(context.Context) ([]containermanager.Container, error) {
+	return m.containers, m.err
+}
+
+func TestListAllManagersProbe(t *testing.T) {
+	type call struct {
+		manager string
+		root    bool
+		sudo    string
+	}
+	var calls []call
+	factory := func(manager string, root bool, sudo string) (containermanager.ContainerManager, error) {
+		calls = append(calls, call{manager, root, sudo})
+		switch {
+		case manager == "docker":
+			return nil, errors.New("engine unavailable")
+		case manager == "podman" && root:
+			return nil, errors.New("root scope unavailable")
+		case manager == "podman":
+			return &allManagersProbeManager{containers: []containermanager.Container{
+				{
+					ID:     "podman-id",
+					Name:   "zeta",
+					Status: "Up 2 minutes",
+					Image:  "alpine",
+					Labels: map[string]string{"otter.managed_container": "1"},
+				},
+				{
+					ID:     "foreign-id",
+					Name:   "foreign",
+					Status: "Up now",
+					Image:  "busybox",
+					Labels: map[string]string{},
+				},
+			}}, nil
+		default:
+			return &allManagersProbeManager{containers: []containermanager.Container{
+				{
+					ID:     "nerdctl-id-" + map[bool]string{false: "r", true: "w"}[root],
+					Name:   "alpha",
+					Status: "Up 1 minute",
+					Image:  "ubuntu",
+					Labels: map[string]string{"otter.managed_container": "1"},
+				},
+			}}, nil
+		}
+	}
+
+	envelope := ListAllManagers(context.Background(), ListAllManagersOptions{
+		Root:      true,
+		Escalator: "probe-escalator",
+	}, []string{"podman", "nerdctl", "docker"}, factory)
+
+	if envelope.OK {
+		t.Fatal("scope failures must set ok=false")
+	}
+	if envelope.DryRun || envelope.Command != "list" {
+		t.Fatalf("unexpected envelope header: %+v", envelope)
+	}
+	if len(envelope.Results) != 3 {
+		t.Fatalf("expected three otter rows, got %+v", envelope.Results)
+	}
+	wantRows := []string{
+		"nerdctl-id-r|alpha|nerdctl|false|Up 1 minute|ubuntu",
+		"nerdctl-id-w|alpha|nerdctl|true|Up 1 minute|ubuntu",
+		"podman-id|zeta|podman|false|Up 2 minutes|alpine",
+	}
+	for i, want := range wantRows {
+		row := envelope.Results[i]
+		got := strings.Join([]string{row.ID, row.Name, row.Manager, map[bool]string{false: "false", true: "true"}[row.Rootful], row.Status, row.Image}, "|")
+		if got != want {
+			t.Fatalf("row %d mismatch:\ngot:  %s\nwant: %s", i, got, want)
+		}
+	}
+	if len(envelope.Errors) != 3 {
+		t.Fatalf("expected three scope errors, got %+v", envelope.Errors)
+	}
+	wantErrors := []string{
+		"podman|true|manager_error|failed while listing containers: root scope unavailable",
+		"docker|false|manager_error|failed while listing containers: engine unavailable",
+		"docker|true|manager_error|failed while listing containers: engine unavailable",
+	}
+	for i, want := range wantErrors {
+		scopeErr := envelope.Errors[i]
+		got := strings.Join([]string{scopeErr.Manager, map[bool]string{false: "false", true: "true"}[scopeErr.Rootful], scopeErr.StatusCode, scopeErr.Detail}, "|")
+		if got != want {
+			t.Fatalf("error %d mismatch:\ngot:  %s\nwant: %s", i, got, want)
+		}
+	}
+
+	wantCalls := []string{
+		"podman|false|",
+		"podman|true|probe-escalator",
+		"nerdctl|false|",
+		"nerdctl|true|probe-escalator",
+		"docker|false|",
+		"docker|true|probe-escalator",
+	}
+	if len(calls) != len(wantCalls) {
+		t.Fatalf("unexpected factory calls: %+v", calls)
+	}
+	for i, want := range wantCalls {
+		got := strings.Join([]string{calls[i].manager, map[bool]string{false: "false", true: "true"}[calls[i].root], calls[i].sudo}, "|")
+		if got != want {
+			t.Fatalf("call %d mismatch:\ngot:  %s\nwant: %s", i, got, want)
+		}
+	}
+
+	var buf bytes.Buffer
+	if err := WriteAllManagersListJSON(&buf, envelope); err != nil {
+		t.Fatal(err)
+	}
+	raw := buf.String()
+	if !strings.HasSuffix(raw, "\n") || strings.HasSuffix(raw, "\n\n") {
+		t.Fatalf("JSON must end with exactly one newline: %q", raw)
+	}
+	headerOrder := []string{`"ok"`, `"dry_run"`, `"command"`, `"results"`, `"errors"`}
+	offset := 0
+	for _, key := range headerOrder {
+		index := strings.Index(raw[offset:], key)
+		if index < 0 {
+			t.Fatalf("missing envelope key %s in %s", key, raw)
+		}
+		offset += index + len(key)
+	}
+	var decoded AllManagersListEnvelope
+	if err := json.Unmarshal([]byte(raw), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if len(decoded.Results) != 3 || len(decoded.Errors) != 3 {
+		t.Fatal("round trip lost rows or errors")
+	}
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/commands/zz_all_managers_probe_test.go" "$tmp/zz_all_managers_probe_test.go" > "$tmp/all-managers-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'all-managers listing probe' go test -overlay="$tmp/all-managers-overlay.json" ./pkg/commands -run TestListAllManagersProbe -count=1

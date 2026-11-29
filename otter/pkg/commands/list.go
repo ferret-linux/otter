@@ -1,9 +1,12 @@
 package commands
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"strings"
@@ -13,6 +16,10 @@ import (
 )
 
 const containerIDDisplayLength = 12
+
+// ErrAllManagersScopeFailures is returned after a complete listing envelope
+// has been written when one or more manager scopes could not be queried.
+var ErrAllManagersScopeFailures = errors.New("one or more manager scopes failed")
 
 type ListOptions struct{}
 
@@ -91,18 +98,219 @@ func PrintList(result *ListResult) {
 		if len(id) > containerIDDisplayLength {
 			id = id[:containerIDDisplayLength]
 		}
-		status := "○ " + c.Status
-		statusColor := ui.Yellow
-		if c.IsRunning() {
-			status = "● " + c.Status
-			statusColor = ui.Green
-		} else if strings.Contains(strings.ToLower(c.Status), "exited") {
-			statusColor = ui.Red
-		}
+		status, statusColor := formatListStatus(c.Status, c.IsRunning())
 		t.AddRow(
 			[]string{id, c.Name, status, ui.TrimImageRef(c.Image)},
 			[]func(string) string{ui.Dim, ui.Teal, statusColor, ui.Dim},
 		)
 	}
 	t.Render()
+}
+
+func formatListStatus(status string, running bool) (string, func(string) string) {
+	display := "○ " + status
+	color := ui.Yellow
+	if running {
+		display = "● " + status
+		color = ui.Green
+	} else if strings.Contains(strings.ToLower(status), "exited") {
+		color = ui.Red
+	}
+	return display, color
+}
+
+func listStatusLooksRunning(status string) bool {
+	lower := strings.ToLower(status)
+	if strings.Contains(lower, "paused") {
+		return false
+	}
+	return strings.Contains(lower, "up") || strings.Contains(lower, "running")
+}
+
+// ManagerFactory builds a concrete manager for one engine and scope. The CLI
+// passes providers.NewByType after filtering installed engines; tests inject
+// deterministic fakes.
+type ManagerFactory func(managerType string, root bool, sudoCommand string) (containermanager.ContainerManager, error)
+
+// ListAllManagersOptions carries the already-resolved root scope and the
+// escalator program to use for rootful reads. It never triggers validation.
+type ListAllManagersOptions struct {
+	Root      bool
+	Escalator string
+}
+
+// AllManagersListRow is the distinct row shape used only by --all-managers.
+// Declaration order is the public JSON field order.
+type AllManagersListRow struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Manager string `json:"manager"`
+	Rootful bool   `json:"rootful"`
+	Status  string `json:"status"`
+	Image   string `json:"image"`
+}
+
+// AllManagersListError is the explicit error shape used only by --all-managers.
+// Rootful stays mandatory so rootless failures are distinguishable in JSON.
+type AllManagersListError struct {
+	Manager    string `json:"manager"`
+	Rootful    bool   `json:"rootful"`
+	StatusCode string `json:"status_code"`
+	Detail     string `json:"detail"`
+}
+
+// AllManagersListEnvelope is a listing envelope with no summary, matching the
+// documented ok,dry_run,command,results,errors order.
+type AllManagersListEnvelope struct {
+	OK      bool                   `json:"ok"`
+	DryRun  bool                   `json:"dry_run"`
+	Command string                 `json:"command"`
+	Results []AllManagersListRow   `json:"results"`
+	Errors  []AllManagersListError `json:"errors"`
+}
+
+// ListAllManagers queries each supplied manager type in rootless scope and,
+// when requested, rootful scope. A failed scope contributes only its own
+// error row; other scopes and managers still produce results.
+func ListAllManagers(
+	ctx context.Context,
+	opts ListAllManagersOptions,
+	managerTypes []string,
+	factory ManagerFactory,
+) AllManagersListEnvelope {
+	envelope := AllManagersListEnvelope{
+		DryRun:  false,
+		Command: "list",
+		Results: []AllManagersListRow{},
+		Errors:  []AllManagersListError{},
+	}
+	if factory == nil {
+		envelope.Errors = append(envelope.Errors, AllManagersListError{
+			StatusCode: StatusCodeManagerError,
+			Detail:     "failed while listing containers: no manager factory available",
+		})
+		return envelope
+	}
+
+	scopes := []bool{false}
+	if opts.Root {
+		scopes = append(scopes, true)
+	}
+	for _, managerType := range managerTypes {
+		for _, rootful := range scopes {
+			sudoCommand := ""
+			if rootful {
+				sudoCommand = opts.Escalator
+			}
+			rows, err := listManagerScope(ctx, managerType, rootful, sudoCommand, factory)
+			if err != nil {
+				envelope.Errors = appendScopeError(envelope.Errors, managerType, rootful, err)
+				continue
+			}
+			envelope.Results = append(envelope.Results, rows...)
+		}
+	}
+
+	slices.SortStableFunc(envelope.Results, func(a, b AllManagersListRow) int {
+		for _, compare := range []int{
+			strings.Compare(a.Manager, b.Manager),
+			strings.Compare(a.Name, b.Name),
+			strings.Compare(a.ID, b.ID),
+			compareBool(a.Rootful, b.Rootful),
+			strings.Compare(a.Status, b.Status),
+			strings.Compare(a.Image, b.Image),
+		} {
+			if compare != 0 {
+				return compare
+			}
+		}
+		return 0
+	})
+	envelope.OK = len(envelope.Errors) == 0
+	return envelope
+}
+
+func listManagerScope(
+	ctx context.Context,
+	managerType string,
+	rootful bool,
+	sudoCommand string,
+	factory ManagerFactory,
+) ([]AllManagersListRow, error) {
+	cm, err := factory(managerType, rootful, sudoCommand)
+	if err != nil {
+		return nil, err
+	}
+	result, err := NewListCommand(cm).Execute(ctx, ListOptions{})
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]AllManagersListRow, 0, len(result.Containers))
+	for _, container := range result.Containers {
+		rows = append(rows, AllManagersListRow{
+			ID:      container.ID,
+			Name:    container.Name,
+			Manager: managerType,
+			Rootful: rootful,
+			Status:  container.Status,
+			Image:   container.Image,
+		})
+	}
+	return rows, nil
+}
+
+func appendScopeError(errs []AllManagersListError, manager string, rootful bool, err error) []AllManagersListError {
+	return append(errs, AllManagersListError{
+		Manager:    manager,
+		Rootful:    rootful,
+		StatusCode: StatusCodeManagerError,
+		Detail:     SanitizeDetail("failed while listing containers: " + err.Error()),
+	})
+}
+
+func compareBool(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return 1
+	default:
+		return -1
+	}
+}
+
+// PrintAllManagersList renders the all-managers table. The manager column is
+// appended after image; rootful remains JSON-only.
+func PrintAllManagersList(envelope AllManagersListEnvelope) {
+	if len(envelope.Results) == 0 {
+		ui.DefaultLogger.Warn("no containers found")
+		return
+	}
+
+	t := ui.NewTable(os.Stdout, "ID", "NAME", "STATUS", "IMAGE", "MANAGER")
+	for _, row := range envelope.Results {
+		id := row.ID
+		if len(id) > containerIDDisplayLength {
+			id = id[:containerIDDisplayLength]
+		}
+		status, statusColor := formatListStatus(row.Status, listStatusLooksRunning(row.Status))
+		t.AddRow(
+			[]string{id, row.Name, status, ui.TrimImageRef(row.Image), row.Manager},
+			[]func(string) string{ui.Dim, ui.Teal, statusColor, ui.Dim, ui.Dim},
+		)
+	}
+	t.Render()
+}
+
+// WriteAllManagersListJSON writes one indented, ANSI-free listing envelope.
+func WriteAllManagersListJSON(w io.Writer, envelope AllManagersListEnvelope) error {
+	data, err := json.MarshalIndent(envelope, "", "  ")
+	if err != nil {
+		return fmt.Errorf("failed to marshal all-managers list output: %w", err)
+	}
+	data = append(data, '\n')
+	if _, err := io.Copy(w, bytes.NewReader(data)); err != nil {
+		return fmt.Errorf("failed to write all-managers list output: %w", err)
+	}
+	return nil
 }

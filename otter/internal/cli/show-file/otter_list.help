@@ -1,32 +1,38 @@
-{2}╭────────────────────────────────────────────╮{R}
-{2}│{R}{1}⦿ List all otter managed containers{R}         {2}│{R}
-{2}├────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Usage:{R}                                    {2}│{R}
-{2}│{R}  {5}otter ls   [options]{R}                      {2}│{R}
-{2}│{R}  {5}otter list [options]{R}                      {2}│{R}
-{2}├────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Examples:{R}                                 {2}│{R}
-{2}│{R}  {5}otter ls --root{R}                           {2}│{R}
-{2}│{R}  {5}NO_COLOR=1 otter ls{R}                       {2}│{R}
-{2}│{R}  {5}otter list --root --json{R}                  {2}│{R}
-{2}│{R}  {5}NO_COLOR=1 otter list --root{R}              {2}│{R}
-{2}├────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Options:{R}                                  {2}│{R}
-{2}│{R} {4}--root{R}     {2}┆{R} {4}-r{R}  {5}Use rootful containers{R}    {2}│{R}
-{2}│{R} {4}--json{R}     {2}┆{R} {4}-j{R}  {5}Output as JSON{R}            {2}│{R}
-{2}├────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Extras:{R}                                   {2}│{R}
-{2}│{R} {4}--help{R}    {2}┆{R} {4}-h{R}  {5}Show this help message{R}     {2}│{R}
-{2}├───────────┴────────────────────────────────┤{R}
-{2}│{R}{3}▸ Notes:{R}                                    {2}│{R}
-{2}│{R}{4}--root{R}{5}  Prefer '--root' over sudo.{R}          {2}│{R}
-{2}│{R}{5}        Set 'preferences.sudo-program'{R}      {2}│{R}
-{2}│{R}{5}        for another escalator.{R}              {2}│{R}
-{2}│{R}{5}Default follows settings.rootful;{R}           {2}│{R}
-{2}│{R}{5}rootless unless set; --root overrides.{R}      {2}│{R}
-{2}│{R}{5}NO_COLOR=1  Disable color output.{R}           {2}│{R}
-{2}├────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ See also:{R}                                 {2}│{R}
-{2}│{R}{5}See "Commands › {R}{3}list{R}{5}" in documentation.{R}     {2}│{R}
-{2}│{R}{5}Run 'otter docs' to browse the docs offline.{R}{2}│{R}
-{2}╰────────────────────────────────────────────╯{R}
+{2}╭──────────────────────────────────────────────────────────╮{R}
+{2}│{R}{1}⦿ List all otter managed containers{R}                       {2}│{R}
+{2}├──────────────────────────────────────────────────────────┤{R}
+{2}│{R}{3}▸ Usage:{R}                                                  {2}│{R}
+{2}│{R}{5}  otter ls   [options]{R}                                    {2}│{R}
+{2}│{R}{5}  otter list [options]{R}                                    {2}│{R}
+{2}├──────────────────────────────────────────────────────────┤{R}
+{2}│{R}{3}▸ Examples:{R}                                               {2}│{R}
+{2}│{R}{5}  otter ls --root{R}                                         {2}│{R}
+{2}│{R}{5}  NO_COLOR=1 otter ls{R}                                     {2}│{R}
+{2}│{R}{5}  otter list --root --json{R}                                {2}│{R}
+{2}│{R}{5}  otter list --all-managers --json{R}                        {2}│{R}
+{2}├──────────────────────────────────────────────────────────┤{R}
+{2}│{R}{3}▸ Options:{R}                                                {2}│{R}
+{2}│{R} {4}--root{R}            {2}┆{R} {4}-r{R}   {5}Use rootful containers{R}          {2}│{R}
+{2}│{R} {4}--json{R}            {2}┆{R} {4}-j{R}   {5}Output as JSON{R}                  {2}│{R}
+{2}│{R} {4}--all-managers{R}    {2}┆{R} {4}{R}     {5}Query all installed engines{R}     {2}│{R}
+{2}├──────────────────────────────────────────────────────────┤{R}
+{2}│{R}{3}▸ Extras:{R}                                                 {2}│{R}
+{2}│{R} {4}--help{R}            {2}┆{R} {4}-h{R}   {5}Show this help message{R}          {2}│{R}
+{2}├───────────────────┴──────────────────────────────────────┤{R}
+{2}│{R}{3}▸ Notes:{R}                                                  {2}│{R}
+{2}│{R}{4}--root{R}{5}  Prefer '--root' over sudo.{R}                        {2}│{R}
+{2}│{R}{5}      Set 'preferences.sudo-program'{R}                      {2}│{R}
+{2}│{R}{5}      for another escalator.{R}                              {2}│{R}
+{2}│{R}{5}Default follows settings.rootful;{R}                         {2}│{R}
+{2}│{R}{5}rootless unless set; --root overrides.{R}                    {2}│{R}
+{2}│{R}{4}--all-managers{R}{5} queries every installed engine.{R}            {2}│{R}
+{2}│{R}{5}Cannot be combined with --container-manager.{R}              {2}│{R}
+{2}│{R}{5}Read-only, but --root validation still runs;{R}              {2}│{R}
+{2}│{R}{5}bounded rootful reads may prompt; use --root=false{R}        {2}│{R}
+{2}│{R}{5}or a noninteractive escalator.{R}                            {2}│{R}
+{2}│{R}{5}NO_COLOR=1  Disable color output.{R}                         {2}│{R}
+{2}├──────────────────────────────────────────────────────────┤{R}
+{2}│{R}{3}▸ See also:{R}                                               {2}│{R}
+{2}│{R}{5}See "Commands › list" in documentation.{R}                   {2}│{R}
+{2}│{R}{5}Run 'otter docs' to browse the docs offline.{R}              {2}│{R}
+{2}╰──────────────────────────────────────────────────────────╯{R}

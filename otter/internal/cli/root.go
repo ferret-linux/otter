@@ -30,6 +30,7 @@ const (
 	rootUsageRootful    = "Use rootful containers"
 	flagJSON            = "json"
 	flagJSONUsage       = "Output as JSON"
+	flagAllManagers     = "all-managers"
 )
 
 // WithErrorReportFlag attaches a flag that the root ExitErrHandler sets when
@@ -204,8 +205,9 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		withContainerManager,
 		withContainerNameCompletion,
 	}
-	rootfulOpts := []func(*config.Values, *cli.Command) *cli.Command{
+	allManagersOpts := []func(*config.Values, *cli.Command) *cli.Command{
 		withUsageErrorHandler,
+		withAllManagersConflict,
 		withRootRootful,
 		withContainerManager,
 	}
@@ -253,7 +255,7 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		{newGenerateEntryCommand, rootfulContainerNameOpts},
 		{newInspectCommand, rootfulContainerNameOpts},
 		{newJournalCommand, rootfulContainerNameOpts},
-		{newListCommand, rootfulOpts},
+		{newListCommand, allManagersOpts},
 		{newLockCommand, rootfulContainerNameOpts},
 		{newPauseCommand, rootfulContainerNameOpts},
 		{newRegistryCommand, nil},
@@ -454,6 +456,11 @@ func withContainerManager(_ *config.Values, cmd *cli.Command) *cli.Command {
 		}
 		if planModeFromContext(ctx) {
 			return buildPlanReaderContext(ctx, c)
+		}
+		if c.Bool(flagAllManagers) {
+			// --all-managers builds one manager per installed engine in the
+			// action; a single context manager would hide the other scopes.
+			return ctx, nil
 		}
 		sudoCommand := c.Root().String("sudo-command")
 		if resolved := escalatorFromContext(ctx); resolved != "" {

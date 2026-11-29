@@ -98,7 +98,44 @@ case "${1:-}" in
 esac
 STUB
 chmod 0755 "$FAKE_BIN/podman"
+
+# Additional deterministic engines for `list --all-managers`. The duplicate
+# otter-smoke name verifies that rows are not deduplicated across managers,
+# and the foreign nerdctl container verifies the otter-only filter.
+cat > "$FAKE_BIN/nerdctl" <<'STUB'
+#!/bin/bash
+# shellcheck shell=bash
+set -euo pipefail
+if [[ "${1:-}" == "ps" ]]; then
+    printf '%s\n' '{"ID":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","Image":"docker.io/library/ubuntu:latest","Names":"otter-smoke","Status":"Up 3 minutes","Labels":"otter.managed_container=1"}' '{"ID":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","Image":"docker.io/library/busybox:latest","Names":"foreign","Status":"Up 4 minutes","Labels":""}'
+    exit 0
+fi
+printf 'unexpected fake nerdctl call: %s\n' "$*" >&2
+exit 1
+STUB
+cat > "$FAKE_BIN/docker" <<'STUB'
+#!/bin/bash
+# shellcheck shell=bash
+set -euo pipefail
+if [[ -n "${OTTER_FAKE_DOCKER_FAIL:-}" ]]; then
+    printf 'engine unavailable\n' >&2
+    exit 1
+fi
+if [[ "${1:-}" == "ps" ]]; then
+    printf '%s\n' '{"ID":"cccccccccccccccccccccccccccccccccccccccc","Image":"docker.io/library/postgres:latest","Names":"db","Status":"Exited 1 hour ago","Labels":"otter.managed_container=1"}'
+    exit 0
+fi
+printf 'unexpected fake docker call: %s\n' "$*" >&2
+exit 1
+STUB
+cat > "$FAKE_BIN/otter-fake-escalator" <<'STUB'
+#!/bin/bash
+# shellcheck shell=bash
+exec "$@"
+STUB
+chmod 0755 "$FAKE_BIN/nerdctl" "$FAKE_BIN/docker" "$FAKE_BIN/otter-fake-escalator"
 export PATH="$FAKE_BIN:$PATH"
+FAKE_ESCALATOR="$FAKE_BIN/otter-fake-escalator"
 export OTTER_FAKE_MANAGER_LOG="$SCRATCH/fake-manager.log"
 
 OUT="$SCRATCH/stdout"
@@ -301,6 +338,154 @@ expect_ok 'zsh completion' '#compdef otter' "$OTTER" completion zsh
 
 expect_ok 'list --json' '"name": "otter-smoke"' "$OTTER" --container-manager=podman list --json
 expect_ok 'list alias --json' '"status": "Up 5 minutes"' "$OTTER" --container-manager=podman ls --json
+
+cat > "$SCRATCH/default-list-expected.json" <<'JSON'
+[
+  {
+    "id": "0123456789abcdef0123456789abcdef01234567",
+    "name": "otter-smoke",
+    "status": "Up 5 minutes",
+    "image": "docker.io/library/alpine:latest"
+  }
+]
+JSON
+"$OTTER" --container-manager=podman list --json > "$OUT"
+cmp -s "$OUT" "$SCRATCH/default-list-expected.json" ||
+    fail 'default list --json changed'
+pass 'default list --json stays byte-identical'
+
+expect_ok 'list --all-managers' 'MANAGER' "$OTTER" list --all-managers
+cat > "$SCRATCH/all-managers-expected.json" <<'JSON'
+{
+  "ok": true,
+  "dry_run": false,
+  "command": "list",
+  "results": [
+    {
+      "id": "cccccccccccccccccccccccccccccccccccccccc",
+      "name": "db",
+      "manager": "docker",
+      "rootful": false,
+      "status": "Exited 1 hour ago",
+      "image": "docker.io/library/postgres:latest"
+    },
+    {
+      "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "name": "otter-smoke",
+      "manager": "nerdctl",
+      "rootful": false,
+      "status": "Up 3 minutes",
+      "image": "docker.io/library/ubuntu:latest"
+    },
+    {
+      "id": "0123456789abcdef0123456789abcdef01234567",
+      "name": "otter-smoke",
+      "manager": "podman",
+      "rootful": false,
+      "status": "Up 5 minutes",
+      "image": "docker.io/library/alpine:latest"
+    }
+  ],
+  "errors": []
+}
+JSON
+"$OTTER" list --all-managers --json > "$OUT" 2> "$ERR"
+cmp -s "$OUT" "$SCRATCH/all-managers-expected.json" ||
+    fail 'list --all-managers --json changed'
+[[ ! -s "$ERR" ]] || fail 'successful all-managers JSON wrote to stderr'
+pass 'list --all-managers --json has the frozen envelope shape'
+
+expect_pre_envelope_fail 'all-managers hidden manager conflict' \
+    '--all-managers cannot be combined with --container-manager' \
+    "$OTTER" --container-manager=podman list --all-managers --json
+
+ROOTFUL_CONFIG="$SCRATCH/rootful-config"
+mkdir -p "$ROOTFUL_CONFIG/otter"
+cat > "$ROOTFUL_CONFIG/otter/otter.conf" <<'CONF'
+[settings]
+rootful = true
+CONF
+XDG_CONFIG_HOME="$ROOTFUL_CONFIG" "$OTTER" --sudo-command="$FAKE_ESCALATOR" \
+    list --all-managers --json > "$OUT" 2> "$ERR"
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+if any(row["rootful"] for row in data["results"]):
+    raise SystemExit(0)
+sys.exit("settings.rootful was not applied to all-manager scopes")
+PY
+XDG_CONFIG_HOME="$ROOTFUL_CONFIG" "$OTTER" --sudo-command="$FAKE_ESCALATOR" \
+    list --all-managers --root=false --json > "$OUT" 2> "$ERR"
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+if data["results"] and not any(row["rootful"] for row in data["results"]):
+    raise SystemExit(0)
+sys.exit("--root=false did not override settings.rootful")
+PY
+pass 'all-managers honors settings.rootful and --root=false'
+
+SPARSE_BIN="$SCRATCH/sparse-bin"
+mkdir -p "$SPARSE_BIN"
+for engine in podman nerdctl; do
+    sed '1s|.*|#!/bin/bash|' "$FAKE_BIN/$engine" > "$SPARSE_BIN/$engine"
+    chmod 0755 "$SPARSE_BIN/$engine"
+done
+(
+    export PATH="$SPARSE_BIN"
+    output="$("$OTTER" list --all-managers --json 2> "$ERR")"
+    case "$output" in
+        *'"manager": "docker"'*) fail 'uninstalled docker was queried' ;;
+        *) ;;
+    esac
+    case "$output" in
+        *'"manager": "podman"'*) ;;
+        *) fail 'installed podman was skipped' ;;
+    esac
+    case "$output" in
+        *'"manager": "nerdctl"'*) ;;
+        *) fail 'installed nerdctl was skipped' ;;
+    esac
+)
+pass 'all-managers skips uninstalled engines'
+
+if OTTER_FAKE_DOCKER_FAIL=1 "$OTTER" list --all-managers --json > "$OUT" 2> "$ERR"; then
+    fail 'erroring manager scope unexpectedly succeeded'
+fi
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+if set(data) != {"ok", "dry_run", "command", "results", "errors"}:
+    sys.exit("unexpected all-managers error envelope keys")
+if data["ok"] is not False or data["dry_run"] is not False:
+    sys.exit("failed listing must be ok:false and dry_run:false")
+if not data["results"]:
+    sys.exit("healthy scopes contributed no rows")
+if len(data["errors"]) != 1:
+    sys.exit("expected one failed scope error")
+scope = data["errors"][0]
+if set(scope) != {"manager", "rootful", "status_code", "detail"}:
+    sys.exit("unexpected scope error shape")
+if scope["manager"] != "docker" or scope["rootful"] is not False:
+    sys.exit("wrong failed scope")
+if scope["status_code"] != "manager_error":
+    sys.exit("wrong scope status code")
+if not scope["detail"].startswith("failed while listing containers: "):
+    sys.exit("wrong scope detail prefix")
+PY
+grep -Fq 'one or more manager scopes failed' "$ERR" ||
+    fail 'all-managers failure did not emit one aggregate diagnostic'
+if grep -Fq 'engine unavailable' "$ERR"; then
+    fail 'all-managers wrote a per-scope diagnostic to stderr'
+fi
+pass 'all-managers isolates failed scopes and emits a complete envelope'
+
 expect_ok 'registry list --json' '"name": "ubuntu-lts"' "$OTTER" registry list --json
 
 : > "$OTTER_FAKE_MANAGER_LOG"
