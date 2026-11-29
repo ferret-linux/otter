@@ -3,8 +3,9 @@
 # shellcheck disable=SC2250,SC2292 # matches the repository's shell style
 # SPDX-License-Identifier: GPL-3.0-only
 #
-# Regression checks for release-version validation and the pipefail-guarded
-# fallbacks in otter-init. No root, network or container manager is needed.
+# Regression checks for release-version validation and pipefail-sensitive code
+# in otter-init and the setup scripts. No root, network or container manager is
+# needed.
 #
 # Usage: bash tests/scripts/check.sh
 
@@ -80,5 +81,44 @@ if ! bash "$probe" >/dev/null 2>&1; then
     fail 'docker container ID fallback aborts under pipefail'
 fi
 pass 'docker container ID fallback survives pipefail'
+
+# setup_zypper.sh must not use grep -q against a live gpg process: grep exits
+# on the first fingerprint and gpg can then die of SIGPIPE under pipefail.
+bin="$tmp/bin"
+mkdir -p "$bin"
+cat > "$bin/curl" <<'STUB'
+#!/usr/bin/env bash
+exit 0
+STUB
+cat > "$bin/gpg" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' 'fpr:::::::::BC8D780DE3308581B2E0708533DE8FB7C8DA93D2:'
+for i in $(seq 1 50000); do printf 'extra:%s\n' "$i"; done
+STUB
+cat > "$bin/rpm" <<'STUB'
+#!/usr/bin/env bash
+exit 0
+STUB
+chmod 0755 "$bin/curl" "$bin/gpg" "$bin/rpm"
+
+videolan_expr="$(awk '
+    /videolan_key="\$\(mktemp\)"/ { capture=1 }
+    capture { print }
+    capture && /zypper -n ar -f -c -p 95/ { exit }
+' "$ROOT_DIR/internal/insidecontainer/assets/initialization-scripts/setup_zypper.sh" | sed '$d')"
+[ -n "$videolan_expr" ] || fail 'missing VideoLAN key verification fragment'
+
+probe="$tmp/videolan-probe.sh"
+{
+    printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail'
+    printf '%s\n' 'videolan_url=https://example.invalid' 'verify_videolan_key() {'
+    printf '%s\n' "$videolan_expr"
+    printf '%s\n' '}' 'verify_videolan_key' 'echo VERIFIED'
+} > "$probe"
+output="$(TMPDIR="$tmp" PATH="$bin:$PATH" bash "$probe" 2>&1 || :)"
+case "$output" in
+    *VERIFIED*) pass 'VideoLAN key check survives pipefail' ;;
+    *) fail "VideoLAN key check regressed under pipefail: $output" ;;
+esac
 
 printf 'all script regression checks passed\n'

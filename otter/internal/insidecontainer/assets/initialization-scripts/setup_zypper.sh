@@ -43,9 +43,21 @@ setup_zypper_nonfree_repos()
 	zypper -n ar -f -c -p 90 "${packman_url}" packman || return 1
 
 	videolan_key="$(mktemp)" || return 1
-	if ! curl -fsSL -o "${videolan_key}" "${videolan_url}/repodata/repomd.xml.key" ||
-	   ! gpg --show-keys --with-colons "${videolan_key}" |
-	       grep -q '^fpr:::::::::BC8D780DE3308581B2E0708533DE8FB7C8DA93D2:$' ||
+	if ! curl -fsSL -o "${videolan_key}" "${videolan_url}/repodata/repomd.xml.key"; then
+		rm -f "${videolan_key}"
+		printf "Error: could not verify the VideoLAN repository key.\n" >&2
+		return 1
+	fi
+	# Read the full key listing before grepping. Under pipefail, grep -q can
+	# make gpg die of SIGPIPE on a valid key and turn verification into a
+	# false failure.
+	videolan_fprs="$(gpg --show-keys --with-colons "${videolan_key}")" || {
+		rm -f "${videolan_key}"
+		printf "Error: could not verify the VideoLAN repository key.\n" >&2
+		return 1
+	}
+	if ! printf '%s\n' "$videolan_fprs" |
+		grep -Fx 'fpr:::::::::BC8D780DE3308581B2E0708533DE8FB7C8DA93D2:' >/dev/null ||
 	   ! rpm --import "${videolan_key}"; then
 		rm -f "${videolan_key}"
 		printf "Error: could not verify the VideoLAN repository key.\n" >&2
