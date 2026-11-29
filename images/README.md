@@ -7,9 +7,11 @@ and published to GitHub Container Registry by the repository's image
 workflows. The current catalog has 60 entries across families such as Fedora,
 Debian, Ubuntu, the RHEL family, openSUSE, Void, and Kali, including free,
 nonfree, and negativo17 variants. The openSUSE family has free Leap and
-Tumbleweed builds (amd64 and arm64) plus `*-nonfree` builds (amd64 only;
-arm64 is withheld because upstream VideoLAN has no aarch64 repo). NixOS
-remains a supported host, but no NixOS image is published in this catalog.
+Tumbleweed builds (amd64 and arm64); `opensuse-tumbleweed-nonfree` is
+published for amd64 only (arm64 is withheld because upstream VideoLAN has
+no aarch64 repo), while `opensuse-leap-nonfree` is disabled and resolves to
+the plain Leap image. NixOS remains a supported host, but no NixOS image is
+published in this catalog.
 
 ## Files
 
@@ -68,9 +70,10 @@ Each catalog entry has a `family` used to group registry output, an
 images outside the catalog; it is never written to either JSON file. Users pick
 a variant through the short name (for example `fedora-nonfree`,
 `opensuse-tumbleweed-nonfree`, or `alma-negativo17`), not through an
-environment variable. The openSUSE nonfree entries use the same
-`opensuse.Containerfile` recipe as their free counterparts and are
-currently published for amd64 only.
+environment variable. The published openSUSE nonfree entry uses the same
+`opensuse.Containerfile` recipe as its free counterpart and is available
+for amd64 only; `opensuse-leap-nonfree` is disabled and falls back to
+`registry.opensuse.org/opensuse/leap:latest`.
 
 When an Otter build is disabled upstream, entries with a reliable fallback use
 the plain vendor image instead. Only `homebrew` and `guix` are marked
