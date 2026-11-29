@@ -629,6 +629,31 @@
       "fallback_vendor_image": "docker.io/gentoo/stage3:latest"
     },
     {
+      "name": "alma",
+      "official_image": "ghcr.io/ferret-linux/alma-otr:stable",
+      "family": "alma",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-11-29T14:14:55Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 467552169,
+          "disk_size": 1423557193
+        },
+        "arm64": {
+          "compressed_size": 456284112,
+          "disk_size": 1448385629
+        }
+      },
+      "build_number": 591,
+      "fallback_vendor_image": "docker.io/library/almalinux:latest"
+    },
+    {
       "name": "alma-nonfree",
       "official_image": "ghcr.io/ferret-linux/alma-otr:nonfree",
       "family": "alma",
@@ -904,6 +929,56 @@
       "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10"
     },
     {
+      "name": "rhel",
+      "official_image": "ghcr.io/ferret-linux/rhel-otr:stable",
+      "family": "rhel",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-11-29T14:22:44Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 382636322,
+          "disk_size": 1277480565
+        },
+        "arm64": {
+          "compressed_size": 341793683,
+          "disk_size": 1128934537
+        }
+      },
+      "build_number": 601,
+      "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest"
+    },
+    {
+      "name": "opensuse-leap",
+      "official_image": "ghcr.io/ferret-linux/opensuse-otr:leap",
+      "family": "opensuse",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-11-29T14:16:39Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 443013545,
+          "disk_size": 1291734332
+        },
+        "arm64": {
+          "compressed_size": 422612726,
+          "disk_size": 1271488320
+        }
+      },
+      "build_number": 546,
+      "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest"
+    },
+    {
       "name": "opensuse-tumbleweed",
       "official_image": "ghcr.io/ferret-linux/opensuse-otr:tumbleweed",
       "family": "opensuse",
@@ -927,21 +1002,6 @@
       },
       "build_number": 527,
       "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest"
-    },
-    {
-      "name": "opensuse-leap-nonfree",
-      "official_image": "ghcr.io/ferret-linux/opensuse-otr:leap-nonfree",
-      "family": "opensuse",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": false,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "",
-      "sizes": {},
-      "build_number": 0,
-      "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest"
     },
     {
       "name": "opensuse-tumbleweed-nonfree",
@@ -1036,6 +1096,56 @@
         }
       },
       "build_number": 580,
+      "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest"
+    },
+    {
+      "name": "kali-edge",
+      "official_image": "ghcr.io/ferret-linux/kali-otr:edge",
+      "family": "kali",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-11-29T14:23:31Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 634978151,
+          "disk_size": 1715783550
+        },
+        "arm64": {
+          "compressed_size": 611001666,
+          "disk_size": 1727162239
+        }
+      },
+      "build_number": 579,
+      "fallback_vendor_image": "docker.io/kalilinux/kali-bleeding-edge:latest"
+    },
+    {
+      "name": "kali-nonfree",
+      "official_image": "ghcr.io/ferret-linux/kali-otr:rolling-nonfree",
+      "family": "kali",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-11-29T14:18:10Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 648590413,
+          "disk_size": 1763535207
+        },
+        "arm64": {
+          "compressed_size": 611210634,
+          "disk_size": 1727581540
+        }
+      },
+      "build_number": 25,
       "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest"
     },
     {
@@ -1299,129 +1409,24 @@
       "fallback_vendor_image": "docker.io/aclemons/slackware:latest"
     },
     {
-      "name": "alma",
-      "official_image": "ghcr.io/ferret-linux/alma-otr:stable",
-      "family": "alma",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-11-29T14:14:55Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 467552169,
-          "disk_size": 1423557193
-        },
-        "arm64": {
-          "compressed_size": 456284112,
-          "disk_size": 1448385629
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/almalinux:latest",
-      "build_number": 591
-    },
-    {
-      "name": "opensuse-leap",
-      "official_image": "ghcr.io/ferret-linux/opensuse-otr:leap",
+      "name": "opensuse-leap-nonfree",
+      "official_image": "ghcr.io/ferret-linux/opensuse-otr:leap-nonfree",
       "family": "opensuse",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-11-29T14:16:39Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 443013545,
-          "disk_size": 1291734332
-        },
-        "arm64": {
-          "compressed_size": 422612726,
-          "disk_size": 1271488320
-        }
-      },
-      "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
-      "build_number": 546
-    },
-    {
-      "name": "kali-nonfree",
-      "official_image": "ghcr.io/ferret-linux/kali-otr:rolling-nonfree",
-      "family": "kali",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
       "enabled": true,
       "architecture": [
-        "amd64",
-        "arm64"
+        "amd64"
       ],
-      "built_at": "2026-11-29T14:18:10Z",
+      "built_at": "2026-11-29T14:31:03Z",
       "sizes": {
         "amd64": {
-          "compressed_size": 648590413,
-          "disk_size": 1763535207
-        },
-        "arm64": {
-          "compressed_size": 611210634,
-          "disk_size": 1727581540
+          "compressed_size": 1535085663,
+          "disk_size": 1535116830
         }
       },
-      "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
-      "build_number": 25
-    },
-    {
-      "name": "rhel",
-      "official_image": "ghcr.io/ferret-linux/rhel-otr:stable",
-      "family": "rhel",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-11-29T14:22:44Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 382636322,
-          "disk_size": 1277480565
-        },
-        "arm64": {
-          "compressed_size": 341793683,
-          "disk_size": 1128934537
-        }
-      },
-      "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest",
-      "build_number": 601
-    },
-    {
-      "name": "kali-edge",
-      "official_image": "ghcr.io/ferret-linux/kali-otr:edge",
-      "family": "kali",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-11-29T14:23:31Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 634978151,
-          "disk_size": 1715783550
-        },
-        "arm64": {
-          "compressed_size": 611001666,
-          "disk_size": 1727162239
-        }
-      },
-      "fallback_vendor_image": "docker.io/kalilinux/kali-bleeding-edge:latest",
-      "build_number": 579
+      "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
+      "build_number": 1
     }
   ]
 }

@@ -55,7 +55,7 @@ RUN set -eu; \
                     exit 1; \
                     ;; \
             esac; \
-            zypper -n install -y gnupg2; \
+            zypper -n install -y gpg2; \
             rpm --import "${packman_url}/repodata/repomd.xml.key"; \
             zypper -n ar -f -c -p 90 "${packman_url}" packman; \
             curl -fsSL -o /tmp/videolan.key "${videolan_url}/repodata/repomd.xml.key"; \
@@ -119,7 +119,7 @@ RUN set -eu; \
     wget \
     Mesa \
     bzip2 \
-    gnupg \
+    gpg2 \
     glibc \
     rsync \
     unzip \

@@ -90,6 +90,17 @@ if not any(e.get("is_reliable_fallback") and e.get("enabled") for e in entries i
     errors.append("no enabled reliable fallback image")
 if ("ubuntu-otr", "lts") not in name_tags:
     errors.append("default image ubuntu-otr:lts is not described in images.json")
+leap_nonfree = next(
+    (e for e in entries if isinstance(e, dict) and e.get("display_name") == "opensuse-leap-nonfree"),
+    None,
+)
+if leap_nonfree is None:
+    errors.append("opensuse-leap-nonfree is missing from images.json")
+else:
+    if not leap_nonfree.get("enabled"):
+        errors.append("opensuse-leap-nonfree is disabled")
+    if leap_nonfree.get("arches") != ["amd64"]:
+        errors.append(f"opensuse-leap-nonfree arches are {leap_nonfree.get('arches')}, expected ['amd64']")
 
 for error in errors:
     print(f"FAIL images.json: {error}", file=sys.stderr)
@@ -224,7 +235,15 @@ if len(names) != len(set(names)):
 unknown = sorted(set(names) - known)
 if unknown:
     errors.append(f"unknown registry names: {', '.join(unknown)}")
-for expected in ("ubuntu-lts", "alpine", "arch", "fedora", "rocky", "void-glibc"):
+for expected in (
+    "ubuntu-lts",
+    "alpine",
+    "arch",
+    "fedora",
+    "rocky",
+    "void-glibc",
+    "opensuse-leap-nonfree",
+):
     if expected not in names:
         errors.append(f"missing registry image {expected}")
 for error in errors:
