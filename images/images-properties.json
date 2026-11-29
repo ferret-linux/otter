@@ -141,26 +141,6 @@
       "build_number": 583
     },
     {
-      "name": "slackware-current",
-      "official_image": "ghcr.io/ferret-linux/slackware-otr:current",
-      "family": "slackware",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-11-29T17:22:17Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1521345553,
-          "disk_size": 5726372464
-        }
-      },
-      "fallback_vendor_image": "docker.io/aclemons/slackware:current",
-      "build_number": 466
-    },
-    {
       "name": "steamos",
       "official_image": "ghcr.io/ferret-linux/steamos-otr:latest",
       "family": "steamos",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/devuan/devuan:testing",
       "build_number": 583
+    },
+    {
+      "name": "slackware-current",
+      "official_image": "ghcr.io/ferret-linux/slackware-otr:current",
+      "family": "slackware",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-11-29T21:32:15Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1521345620,
+          "disk_size": 5726372469
+        }
+      },
+      "fallback_vendor_image": "docker.io/aclemons/slackware:current",
+      "build_number": 467
     }
   ]
 }
