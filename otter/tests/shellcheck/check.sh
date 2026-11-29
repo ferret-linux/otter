@@ -9,9 +9,9 @@
 #
 # Usage: bash tests/shellcheck/check.sh
 # Lint every shell script shipped by otter plus the repository's shared
-# image scripts. --rcfile=/dev/null matches the repository-root CI invocation
-# so optional checks do not differ based on the caller's working directory;
-# info-level advisories are reported by CI but do not gate this local suite.
+# image scripts and all test scripts. Running from the module root picks up
+# the same .shellcheckrc as CI; only SC2016 literal-expression advisories
+# are excluded, so style regressions are gated locally too.
 
 set -euo pipefail
 
@@ -31,23 +31,17 @@ if ! command -v shellcheck >/dev/null 2>&1; then
 fi
 
 FILES=(
+    ../images/scripts/*.sh
     internal/insidecontainer/assets/otter-init
     internal/insidecontainer/assets/otter-export
     internal/insidecontainer/assets/otter-host-exec
-    ../images/scripts/setup-common.sh
-    ../images/scripts/pkg-validator.sh
+    internal/insidecontainer/assets/initialization-scripts/*.sh
+    internal/insidecontainer/assets/initialization-scripts/helpers/*.sh
+    internal/insidecontainer/assets/initialization-scripts/configs/*.sh
     tests/golang/check.sh
     tests/scripts/check.sh
     tests/shellcheck/check.sh
-    tests/e2e/ci/common.sh
-    tests/e2e/ci/alpine.sh
-    tests/e2e/ci/arch.sh
-    tests/e2e/ci/fedora.sh
-    tests/e2e/ci/gentoo.sh
-    tests/e2e/ci/rocky.sh
-    tests/e2e/ci/tumbleweed.sh
-    tests/e2e/ci/ubuntu.sh
-    tests/e2e/ci/void.sh
+    tests/e2e/ci/*.sh
     tests/e2e/cli/check.sh
     tests/e2e/images/check.sh
 )
@@ -56,8 +50,8 @@ for file in "${FILES[@]}"; do
     [[ -f "$file" ]] || fail "missing shell script: $file"
 done
 
-printf '  $ shellcheck --severity=warning %d files\n' "${#FILES[@]}"
-if shellcheck --rcfile=/dev/null --severity=warning "${FILES[@]}"; then
+printf '  $ shellcheck --exclude=SC2016 %d files\n' "${#FILES[@]}"
+if shellcheck --exclude=SC2016 "${FILES[@]}"; then
     pass "shellcheck (${#FILES[@]} files)"
 else
     fail 'shellcheck'
