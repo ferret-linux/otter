@@ -334,14 +334,15 @@ func sortedEntries(images []registry.ImageEntry, all bool) []registry.ImageEntry
 
 // reportUnknownImage renders the available short names when a bare image name
 // is not in the live catalog. The table mirrors `otter registry list` but keeps
-// only the family and image columns, which are the useful choices here.
+// only the family and image columns, which are the useful choices here. It is
+// a diagnostic, so it belongs on stderr and must not pollute --json stdout.
 func reportUnknownImage(props *registry.ImagesProperties, err error) error {
 	var unknown *registry.UnknownShortNameError
 	if !errors.As(err, &unknown) || props == nil {
 		return err
 	}
 	entries := sortedEntries(props.Images, true)
-	t := ui.NewTable(os.Stdout, "FAMILY", "IMAGES")
+	t := ui.NewTable(os.Stderr, "FAMILY", "IMAGES")
 	lastKey := ""
 	first := true
 	var names []string

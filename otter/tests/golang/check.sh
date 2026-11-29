@@ -248,3 +248,73 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'dangling image cleanup probe' go test -overlay="$tmp/dangling-overlay.json" ./pkg/registry -run TestCleanupRemovesUntaggedOtterImage -count=1
+
+cat > "$tmp/zz_unknown_json_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/registry"
+)
+
+func TestUnknownShortNameKeepsJSONStdoutClean(t *testing.T) {
+	dir := t.TempDir()
+	stdoutPath := filepath.Join(dir, "stdout")
+	stderrPath := filepath.Join(dir, "stderr")
+	stdout, err := os.Create(stdoutPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stderr, err := os.Create(stderrPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldStdout, oldStderr := os.Stdout, os.Stderr
+	os.Stdout, os.Stderr = stdout, stderr
+	defer func() {
+		os.Stdout, os.Stderr = oldStdout, oldStderr
+	}()
+
+	err = reportUnknownImage(&registry.ImagesProperties{Images: []registry.ImageEntry{{
+		Name:               "alpine",
+		Family:             "Alpine",
+		IsReliableFallback: true,
+		Enabled:            true,
+	}}}, &registry.UnknownShortNameError{Name: "bogus"})
+	if err == nil || !strings.Contains(err.Error(), `unknown image "bogus"`) {
+		t.Errorf("unexpected error: %v", err)
+	}
+	if closeErr := stdout.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if closeErr := stderr.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	out, err := os.ReadFile(stdoutPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out) != 0 {
+		t.Errorf("table leaked to stdout: %q", out)
+	}
+	errOut, err := os.ReadFile(stderrPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(errOut), "FAMILY") || !strings.Contains(string(errOut), "IMAGES") {
+		t.Errorf("choices missing from stderr: %q", errOut)
+	}
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/commands/zz_unknown_json_probe_test.go" "$tmp/zz_unknown_json_probe_test.go" > "$tmp/unknown-json-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'unknown image JSON stdout probe' go test -overlay="$tmp/unknown-json-overlay.json" ./pkg/commands -run TestUnknownShortNameKeepsJSONStdoutClean -count=1
