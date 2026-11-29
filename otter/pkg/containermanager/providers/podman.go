@@ -1313,6 +1313,14 @@ func (p *Podman) waitForSetup(
 	}
 }
 
+func (p *Podman) FileExistsInContainer(ctx context.Context, containerName string, path string) (bool, error) {
+	exists, err := containermanager.ProbeFileExistsInContainer(ctx, p.binary, p.root, p.sudoCommand, containerName, path)
+	if err != nil {
+		return false, fmt.Errorf("podman file probe: %w", err)
+	}
+	return exists, nil
+}
+
 func (p *Podman) IsSetupDone(ctx context.Context, containerName string) bool {
 	// A borked container must never be reported as ready, even if a stale
 	// ready marker survived a failed marker removal during init.

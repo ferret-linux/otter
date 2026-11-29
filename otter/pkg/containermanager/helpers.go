@@ -1,6 +1,9 @@
 package containermanager
 
 import (
+	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -44,6 +47,83 @@ func ReadOnlyBindPropagation() string {
 func PathExists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
+}
+
+const (
+	containerFileExistsScript = `if [ -f "$1" ]; then printf '%s\n' OTTER_FILE_PRESENT; else printf '%s\n' OTTER_FILE_ABSENT; fi`
+	filePresentSentinel       = "OTTER_FILE_PRESENT"
+	fileAbsentSentinel        = "OTTER_FILE_ABSENT"
+)
+
+// ProbeFileExistsInContainer runs one strictly read-only file test inside a
+// container. It deliberately bypasses provider run(), which collapses stderr
+// into error strings and hides exit-code classification. Any error, empty or
+// ambiguous output, non-empty stderr, or nonzero exit is reported as unknown.
+func ProbeFileExistsInContainer(
+	ctx context.Context,
+	binary string,
+	root bool,
+	sudoCommand string,
+	containerName string,
+	path string,
+) (bool, error) {
+	if !validContainerProbePath(path) {
+		return false, errors.New("container file probe path must be an absolute POSIX path")
+	}
+	if binary == "" {
+		return false, errors.New("container file probe engine is not configured")
+	}
+
+	args := []string{"exec", containerName, "sh", "-c", containerFileExistsScript, "sh", path}
+	program := binary
+	if root {
+		if sudoCommand == "" || sudoCommand == "autodetect" {
+			return false, errors.New("root container file probe requires a resolved escalator")
+		}
+		args = append([]string{binary}, args...)
+		program = sudoCommand
+	}
+
+	cmd := exec.CommandContext(ctx, program, args...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return false, fmt.Errorf("container file probe failed: %w; stderr: %q", err, sanitizeProbeText(stderr.String()))
+	}
+	if strings.TrimSpace(stderr.String()) != "" {
+		return false, fmt.Errorf("container file probe wrote to stderr: %q", sanitizeProbeText(stderr.String()))
+	}
+
+	lines := strings.Split(strings.TrimSuffix(stdout.String(), "\n"), "\n")
+	if len(lines) != 1 {
+		return false, errors.New("container file probe returned ambiguous stdout")
+	}
+	switch lines[0] {
+	case filePresentSentinel:
+		return true, nil
+	case fileAbsentSentinel:
+		return false, nil
+	default:
+		return false, fmt.Errorf("container file probe returned unexpected sentinel %q", sanitizeProbeText(lines[0]))
+	}
+}
+
+func validContainerProbePath(path string) bool {
+	if path == "" || !filepath.IsAbs(path) || strings.ContainsAny(path, "\x00\r\n") {
+		return false
+	}
+	return filepath.Clean(path) == path
+}
+
+func sanitizeProbeText(value string) string {
+	value = strings.TrimSpace(value)
+	value = strings.ReplaceAll(value, "\r", " ")
+	value = strings.ReplaceAll(value, "\n", " ")
+	if len(value) > 120 {
+		return value[:120]
+	}
+	return value
 }
 
 const customHomeMarkerName = ".otter-custom-home"

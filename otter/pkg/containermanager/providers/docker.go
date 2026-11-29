@@ -1427,6 +1427,14 @@ func (d *Docker) waitForSetup(
 	}
 }
 
+func (d *Docker) FileExistsInContainer(ctx context.Context, containerName string, path string) (bool, error) {
+	exists, err := containermanager.ProbeFileExistsInContainer(ctx, d.binary, d.root, d.sudoCommand, containerName, path)
+	if err != nil {
+		return false, fmt.Errorf("docker file probe: %w", err)
+	}
+	return exists, nil
+}
+
 func (d *Docker) IsSetupDone(ctx context.Context, containerName string) bool {
 	// A borked container must never be reported as ready, even if a stale
 	// ready marker survived a failed marker removal during init.

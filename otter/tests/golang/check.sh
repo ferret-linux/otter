@@ -359,3 +359,105 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'unknown image JSON stdout probe' go test -overlay="$tmp/unknown-json-overlay.json" ./pkg/commands -run TestUnknownShortNameKeepsJSONStdoutClean -count=1
+
+cat > "$tmp/zz_file_probe_test.go" <<'EOF'
+package containermanager
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func writeProbeEngine(t *testing.T, path string, body string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFileExistsInContainerProbeContract(t *testing.T) {
+	dir := t.TempDir()
+	engine := filepath.Join(dir, "fake-podman")
+	engineLog := filepath.Join(dir, "engine-argv")
+	writeProbeEngine(t, engine, `printf '%s\n' "$@" > "$PROBE_ENGINE_LOG"
+printf 'OTTER_FILE_PRESENT\n'
+`)
+	t.Setenv("PROBE_ENGINE_LOG", engineLog)
+
+	ok, err := ProbeFileExistsInContainer(context.Background(), engine, false, "", "demo", "/usr/lib/otter/container.lock")
+	if err != nil || !ok {
+		t.Fatalf("probe failed: ok=%v err=%v", ok, err)
+	}
+	raw, err := os.ReadFile(engineLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
+	want := []string{"exec", "demo", "sh", "-c", containerFileExistsScript, "sh", "/usr/lib/otter/container.lock"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("argv mismatch:\ngot:  %q\nwant: %q", got, want)
+	}
+}
+
+func TestFileExistsInContainerProbeRootPrefix(t *testing.T) {
+	dir := t.TempDir()
+	engine := filepath.Join(dir, "fake-podman")
+	engineLog := filepath.Join(dir, "engine-argv")
+	sudo := filepath.Join(dir, "fake-sudo")
+	sudoLog := filepath.Join(dir, "sudo-argv")
+	writeProbeEngine(t, engine, `printf '%s\n' "$@" > "$PROBE_ENGINE_LOG"
+printf 'OTTER_FILE_ABSENT\n'
+`)
+	writeProbeEngine(t, sudo, `printf '%s\n' "$@" > "$PROBE_SUDO_LOG"
+exec "$@"
+`)
+	t.Setenv("PROBE_ENGINE_LOG", engineLog)
+	t.Setenv("PROBE_SUDO_LOG", sudoLog)
+
+	ok, err := ProbeFileExistsInContainer(context.Background(), engine, true, sudo, "demo", "/usr/lib/otter/container.lock")
+	if err != nil || ok {
+		t.Fatalf("probe failed: ok=%v err=%v", ok, err)
+	}
+	engineRaw, err := os.ReadFile(engineLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotEngine := strings.Split(strings.TrimSuffix(string(engineRaw), "\n"), "\n")
+	wantEngine := []string{"exec", "demo", "sh", "-c", containerFileExistsScript, "sh", "/usr/lib/otter/container.lock"}
+	if !reflect.DeepEqual(gotEngine, wantEngine) {
+		t.Fatalf("stripped argv mismatch:\ngot:  %q\nwant: %q", gotEngine, wantEngine)
+	}
+	sudoRaw, err := os.ReadFile(sudoLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotSudo := strings.Split(strings.TrimSuffix(string(sudoRaw), "\n"), "\n")
+	if gotSudo[0] != engine || gotSudo[1] != "exec" {
+		t.Fatalf("escalator prefix mismatch: %q", gotSudo)
+	}
+}
+
+func TestFileExistsInContainerProbeNonzeroOverridesSentinel(t *testing.T) {
+	dir := t.TempDir()
+	engine := filepath.Join(dir, "fake-podman")
+	writeProbeEngine(t, engine, `printf 'OTTER_FILE_PRESENT\n'
+exit 7
+`)
+	ok, err := ProbeFileExistsInContainer(context.Background(), engine, false, "", "demo", "/usr/lib/otter/container.lock")
+	if err == nil || ok {
+		t.Fatalf("nonzero exit must override sentinel: ok=%v err=%v", ok, err)
+	}
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/containermanager/zz_file_probe_test.go" "$tmp/zz_file_probe_test.go" > "$tmp/file-probe-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'file probe contract probe' go test -overlay="$tmp/file-probe-overlay.json" ./pkg/containermanager -run TestFileExistsInContainerProbe -count=1
