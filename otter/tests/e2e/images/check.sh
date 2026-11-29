@@ -128,6 +128,29 @@ then
 fi
 pass 'enabled entries have build metadata'
 
+if ! python3 - "$IMAGES_PROPS" <<'PY'
+import json
+import pathlib
+import sys
+
+data = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+errors = []
+for entry in data.get("images", []):
+    if not entry.get("built_at"):
+        continue
+    arches = sorted(entry.get("architecture", []))
+    sizes = sorted(entry.get("sizes", {}))
+    if arches != sizes:
+        errors.append(f"{entry.get('name')}: architectures {arches} but sizes {sizes}")
+for error in errors:
+    print(f"FAIL images-properties.json: {error}", file=sys.stderr)
+sys.exit(1 if errors else 0)
+PY
+then
+    fail 'published entries only have size data for advertised architectures'
+fi
+pass 'published entries only have size data for advertised architectures'
+
 if [[ -n "${OTTER_BIN:-}" ]]; then
     OTTER="$OTTER_BIN"
     [[ "$OTTER" == /* ]] || OTTER="$ROOT_DIR/$OTTER"

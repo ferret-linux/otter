@@ -1033,10 +1033,6 @@
         "amd64": {
           "compressed_size": 571814506,
           "disk_size": 1625554356
-        },
-        "arm64": {
-          "compressed_size": 540844529,
-          "disk_size": 1602645441
         }
       },
       "build_number": 1,

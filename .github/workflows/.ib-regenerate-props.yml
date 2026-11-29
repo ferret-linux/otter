@@ -45,7 +45,7 @@ jobs:
                        enabled: $c.enabled,
                        architecture: $c.arches,
                        built_at: ($prev.built_at // ""),
-                       sizes: ($prev.sizes // {}),
+                       sizes: (($prev.sizes // {}) | with_entries(select(.key as $k | $c.arches | index($k)))),
                        build_number: ($prev.build_number // 0)
                      }
                      + (if $c.is_reliable_fallback then {fallback_vendor_image: $c.image} else {} end)
