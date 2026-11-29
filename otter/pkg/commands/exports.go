@@ -818,6 +818,7 @@ type ExportsRebuildCommand struct{}
 
 type ExportsRebuildOptions struct {
 	ScanPaths []string
+	JSON      bool
 }
 
 type ExportsRebuildResult struct {
@@ -900,12 +901,14 @@ func (c *ExportsRebuildCommand) Execute(ctx context.Context, opts ExportsRebuild
 		return nil, err
 	}
 
-	ui.DefaultLogger.Info(
-		"export index rebuilt",
-		"added", result.Added,
-		"updated", result.Updated,
-		"skipped", result.Skipped,
-	)
+	if !opts.JSON {
+		ui.DefaultLogger.Info(
+			"export index rebuilt",
+			"added", result.Added,
+			"updated", result.Updated,
+			"skipped", result.Skipped,
+		)
+	}
 	return result, nil
 }
 
@@ -1421,26 +1424,38 @@ type ExportsDeleteOptions struct {
 	Path string
 }
 
+type ExportsDeleteResult struct {
+	Name    string
+	Path    string
+	Owner   ExportOwner
+	Changed bool
+	Detail  string
+}
+
 func NewExportsDeleteCommand() *ExportsDeleteCommand {
 	return &ExportsDeleteCommand{}
 }
 
 //nolint:gocognit // delete flow: explicit validation and cleanup steps
-func (c *ExportsDeleteCommand) Execute(ctx context.Context, opts ExportsDeleteOptions) error {
+func (c *ExportsDeleteCommand) Execute(ctx context.Context, opts ExportsDeleteOptions) (*ExportsDeleteResult, error) {
 	if strings.TrimSpace(opts.Path) == "" {
-		return errors.New("export path is required")
+		return nil, errors.New("export path is required")
 	}
 	paths, err := newExportPaths(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	exportPath, err := paths.safePath(opts.Path)
 	if err != nil {
-		return fmt.Errorf("refusing to delete %s: %w", opts.Path, err)
+		return nil, fmt.Errorf("refusing to delete %s: %w", opts.Path, err)
+	}
+	result := &ExportsDeleteResult{
+		Name: filepath.Base(exportPath),
+		Path: exportPath,
 	}
 
-	return paths.withExportLock(func() error {
+	err = paths.withExportLock(func() error {
 		var record *ExportRecord
 		for _, candidate := range paths.loadAllRecords() {
 			if candidate.Path == exportPath {
@@ -1454,9 +1469,13 @@ func (c *ExportsDeleteCommand) Execute(ctx context.Context, opts ExportsDeleteOp
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
 				if record != nil {
+					result.Owner = record.Owner
+					result.Changed = true
+					result.Detail = "stale export record removed"
 					paths.deleteRecordArtifacts(*record)
 					return paths.removeRecord(record.Owner, record.Path)
 				}
+				result.Detail = "no export found"
 				return nil
 			}
 			return fmt.Errorf("failed to inspect export: %w", err)
@@ -1481,9 +1500,16 @@ func (c *ExportsDeleteCommand) Execute(ctx context.Context, opts ExportsDeleteOp
 		if record != nil {
 			recordToDelete = *record
 		}
+		result.Owner = metadata.Owner
+		result.Changed = true
+		result.Detail = "export removed"
 		paths.deleteRecordArtifacts(recordToDelete)
 		return paths.removeRecord(metadata.Owner, exportPath)
 	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 // CleanupContainerExports removes every export belonging to one owner. It is

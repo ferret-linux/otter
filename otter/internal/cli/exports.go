@@ -65,12 +65,41 @@ func newExportsRebuildCommand(_ *config.Values) *cli.Command {
 				Name:  "scan-path",
 				Usage: "Extra export path to scan",
 			},
+			&cli.BoolFlag{
+				Name:  flagJSON,
+				Usage: flagJSONUsage,
+			},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
-			if _, err := commands.NewExportsRebuildCommand().Execute(ctx, commands.ExportsRebuildOptions{
+			jsonOutput := cmd.Bool(flagJSON)
+			result, err := commands.NewExportsRebuildCommand().Execute(ctx, commands.ExportsRebuildOptions{
 				ScanPaths: cmd.StringSlice("scan-path"),
-			}); err != nil {
+				JSON:      jsonOutput,
+			})
+			if err != nil {
 				return fmt.Errorf("failed to rebuild export index: %w", err)
+			}
+			if !jsonOutput {
+				return nil
+			}
+			status := commands.ActionUnchanged
+			if result.Added+result.Updated > 0 {
+				status = commands.ActionChanged
+			}
+			detail := fmt.Sprintf("added=%d updated=%d skipped=%d", result.Added, result.Updated, result.Skipped)
+			envelope := commands.NewActionEnvelope("exports rebuild", false, []commands.ActionResult{{
+				Name:    "exports",
+				Manager: "host",
+				Status:  status,
+				Detail:  detail,
+				Action:  "rebuild",
+				Exports: result.Added + result.Updated,
+			}}, nil)
+			if err := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); err != nil {
+				return fmt.Errorf("failed to write exports rebuild JSON: %w", err)
+			}
+			if !envelope.OK {
+				return fmt.Errorf("exports rebuild failed: %d target(s)", envelope.Summary.Failed)
 			}
 			return nil
 		},
@@ -134,14 +163,46 @@ func newExportsDeleteCommand(_ *config.Values) *cli.Command {
 		Aliases:   []string{"rm"},
 		Usage:     "Delete one export by path",
 		ArgsUsage: "<path>",
+		Flags: []cli.Flag{
+			&cli.BoolFlag{
+				Name:  flagJSON,
+				Usage: flagJSONUsage,
+			},
+		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			if cmd.Args().Len() != 1 {
 				return errors.New("expected exactly one export path")
 			}
-			if err := commands.NewExportsDeleteCommand().Execute(ctx, commands.ExportsDeleteOptions{
+			result, err := commands.NewExportsDeleteCommand().Execute(ctx, commands.ExportsDeleteOptions{
 				Path: cmd.Args().First(),
-			}); err != nil {
+			})
+			if err != nil {
 				return fmt.Errorf("failed to delete export: %w", err)
+			}
+			if !cmd.Bool(flagJSON) {
+				return nil
+			}
+			status := commands.ActionUnchanged
+			if result.Changed {
+				status = commands.ActionChanged
+			}
+			manager := result.Owner.Manager
+			if manager == "" {
+				manager = "host"
+			}
+			envelope := commands.NewActionEnvelope("exports delete", false, []commands.ActionResult{{
+				Name:    result.Name,
+				Manager: manager,
+				Rootful: result.Owner.Rootful,
+				Status:  status,
+				Detail:  result.Detail,
+				Action:  "delete",
+			}}, nil)
+			if err := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); err != nil {
+				return fmt.Errorf("failed to write exports delete JSON: %w", err)
+			}
+			if !envelope.OK {
+				return fmt.Errorf("exports delete failed: %d target(s)", envelope.Summary.Failed)
 			}
 			return nil
 		},

@@ -579,6 +579,59 @@ expect_fail 'inspect arity' 'too many arguments' "$OTTER" inspect a b
 expect_fail 'registry pull without target' 'specify at least one image name' "$OTTER" registry pull
 expect_fail 'assemble without manifest' 'manifest path is required' "$OTTER" assemble create
 
+expect_apply_json 'exports rebuild --json' "$OTTER" exports rebuild --json
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+if data["command"] != "exports rebuild":
+    sys.exit("unexpected exports rebuild command: " + data["command"])
+if len(data["results"]) != 1:
+    sys.exit("exports rebuild must emit one host-scope row")
+row = data["results"][0]
+if row["name"] != "exports" or row["manager"] != "host":
+    sys.exit("unexpected exports rebuild row identity: " + repr(row))
+if row["action"] != "rebuild":
+    sys.exit("unexpected exports rebuild action: " + row["action"])
+if row["status"] not in ("changed", "unchanged"):
+    sys.exit("unexpected exports rebuild status: " + row["status"])
+if not row["detail"].startswith("added="):
+    sys.exit("unexpected exports rebuild detail: " + row["detail"])
+PY
+pass 'exports rebuild --json emits the apply envelope'
+
+expect_apply_json 'exports delete --json' "$OTTER" exports delete --json "$EXPORT_BIN/orphan-export"
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+if data["command"] != "exports delete":
+    sys.exit("unexpected exports delete command: " + data["command"])
+if len(data["results"]) != 1:
+    sys.exit("exports delete must emit one row")
+row = data["results"][0]
+if row["name"] != "orphan-export" or row["action"] != "delete":
+    sys.exit("unexpected exports delete row: " + repr(row))
+if row["status"] != "changed":
+    sys.exit("exports delete must report changed: " + repr(row))
+if row["manager"] != "podman" or row["rootful"] is not False:
+    sys.exit("exports delete must report the export owner: " + repr(row))
+PY
+pass 'exports delete --json emits the apply envelope'
+
+expect_apply_json 'exports delete --json absent' "$OTTER" exports delete --json "$HOME_DIR/.local/bin/not-an-export"
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+if len(data["results"]) != 1 or data["results"][0]["status"] != "unchanged":
+    sys.exit("absent exports delete must report unchanged: " + repr(data["results"]))
+PY
+pass 'exports delete --json reports absent export as unchanged'
+
 # Settings CLI checks use their own config dir so the global
 # "no configuration written" assertion below stays meaningful.
 SETTINGS_HOME="$SCRATCH/settings-home"
