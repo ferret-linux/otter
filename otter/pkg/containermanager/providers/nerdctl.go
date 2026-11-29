@@ -78,7 +78,11 @@ func (n *Nerdctl) Create(
 		return fmt.Errorf("failed to provision scripts: %w", err)
 	}
 
-	if err := containermanager.EnsureCustomHome(opts.ContainerUserCustomHome, opts.ContainerName, userEnv.Home); err != nil {
+	markerHome := opts.TargetUserHome
+	if markerHome == "" {
+		markerHome = userenv.LoadTargetUserEnvironment(ctx).Home
+	}
+	if err := containermanager.EnsureCustomHome(opts.ContainerUserCustomHome, opts.ContainerName, markerHome); err != nil {
 		return fmt.Errorf("prepare custom home: %w", err)
 	}
 

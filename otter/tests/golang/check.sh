@@ -122,10 +122,68 @@ func TestHomeRootIsNotOtterManaged(t *testing.T) {
 }
 EOF
 
-python3 - "$ROOT_DIR/pkg/containermanager/zz_home_root_probe_test.go" "$tmp/zz_home_root_probe_test.go" > "$tmp/go-overlay.json" <<'EOF'
+cat > "$tmp/zz_provider_marker_probe_test.go" <<'EOF'
+package providers
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+func TestProviderMarkerUsesTargetHome(t *testing.T) {
+	base := t.TempDir()
+	createHome := filepath.Join(base, "create-home")
+	targetHome := filepath.Join(base, "target-home")
+	for _, dir := range []string{createHome, targetHome, filepath.Join(base, "bin")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	custom := filepath.Join(targetHome, "box")
+	t.Setenv("HOME", createHome)
+	t.Setenv("USER", "tester")
+
+	stub := filepath.Join(base, "bin", "docker")
+	if err := os.WriteFile(stub, []byte("#!/usr/bin/env bash\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	opts := containermanager.CreateOptions{
+		ContainerName:           "box",
+		ContainerImage:          "example/image",
+		ContainerUserCustomHome: custom,
+		ContainerUserHome:       "/home/box",
+		ContainerShell:          "/bin/bash",
+		ScriptsDir:              filepath.Join(base, "scripts"),
+	}
+	// Compile against both the old and new option structs: the field did not
+	// exist before the fix, so the pre-fix provider ignores the target home.
+	if field := reflect.ValueOf(&opts).Elem().FieldByName("TargetUserHome"); field.IsValid() && field.CanSet() {
+		field.SetString(targetHome)
+	}
+
+	manager := &Docker{binary: stub, sudoCommand: "", root: false}
+	if err := manager.Create(context.Background(), opts); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if !containermanager.CustomHomeRemovalAllowed(custom, "box", targetHome) {
+		t.Error("custom home was not marked for the target user's home")
+	}
+}
+EOF
+
+python3 - \
+    "$ROOT_DIR/pkg/containermanager/zz_home_root_probe_test.go" "$tmp/zz_home_root_probe_test.go" \
+    "$ROOT_DIR/pkg/containermanager/providers/zz_provider_marker_probe_test.go" "$tmp/zz_provider_marker_probe_test.go" \
+    > "$tmp/go-overlay.json" <<'EOF'
 import json
 import sys
 
-print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2], sys.argv[3]: sys.argv[4]}}))
 EOF
 run 'home root custom-home probe' go test -overlay="$tmp/go-overlay.json" ./pkg/containermanager -run TestHomeRootIsNotOtterManaged -count=1
+run 'provider target-home marker probe' go test -overlay="$tmp/go-overlay.json" ./pkg/containermanager/providers -run TestProviderMarkerUsesTargetHome -count=1

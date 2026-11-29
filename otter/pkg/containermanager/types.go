@@ -64,7 +64,11 @@ type CreateOptions struct {
 	ContainerImage          string
 	ContainerClone          string
 	ContainerUserCustomHome string
-	ContainerHostname       string
+	// TargetUserHome is the home of the user on whose behalf otter is acting.
+	// It is the base for the otter-managed custom-home marker, which must use
+	// the same home that remove checks rather than the escalator's own HOME.
+	TargetUserHome    string
+	ContainerHostname string
 	// ContainerHostnameExplicit is true when the user explicitly passed
 	// --hostname, as opposed to ContainerHostname being a computed default.
 	// This is the real signal for "is this hostname custom", instead of

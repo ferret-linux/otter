@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ferret-linux/otter/internal/userenv"
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/registry"
@@ -155,6 +156,7 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 	containerHostnameExplicit := opts.ContainerHostname != "" || c.cfg.DefaultHostname != ""
 
 	containerUserCustomHome := c.makeContainerUserCustomHome(&opts, containerName)
+	targetUserHome := userenv.LoadTargetUserEnvironment(ctx).Home
 
 	imageResolution, err := c.makeContainerImage(ctx, &opts)
 	if err != nil {
@@ -218,6 +220,7 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 			ContainerImage:            containerImage,
 			ContainerClone:            opts.ContainerClone,
 			ContainerUserCustomHome:   containerUserCustomHome,
+			TargetUserHome:            targetUserHome,
 			ContainerHostname:         containerHostname,
 			ContainerHostnameExplicit: containerHostnameExplicit,
 			ContainerShell:            opts.ContainerShell,
