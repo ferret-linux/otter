@@ -216,13 +216,13 @@ export HOME
 
 # Get host $LANG
 if [ -f "/run/host/etc/locale.conf" ]; then
-	HOST_LOCALE=$(grep -e '^LANG=' /run/host/etc/locale.conf | sed 's/LANG=//' | sed 's/"//g' | sed "s/'//g")
+	HOST_LOCALE=$(grep -e '^LANG=' /run/host/etc/locale.conf | sed 's/LANG=//' | sed 's/"//g' | sed "s/'//g" || :)
 	# shellcheck disable=SC2034 # consumed downstream (locale setup)
 	HOST_LOCALE_ENCODING=$(echo "${HOST_LOCALE}" | sed -n 's/^[^.]*\.\(.*\)$/\1/p')
 	# shellcheck disable=SC2034 # consumed downstream (locale setup)
 	HOST_LOCALE_LANG=$(echo "${HOST_LOCALE}" | sed -n 's/^\([^.]*\)\..*$/\1/p')
 elif [ -f "/run/host/etc/default/locale" ]; then
-	HOST_LOCALE=$(grep -e '^LANG=' /run/host/etc/default/locale | sed 's/LANG=//' | sed 's/"//g')
+	HOST_LOCALE=$(grep -e '^LANG=' /run/host/etc/default/locale | sed 's/LANG=//' | sed 's/"//g' || :)
 	HOST_LOCALE_ENCODING=$(echo "${HOST_LOCALE}" | sed -n 's/^[^.]*\.\(.*\)$/\1/p')
 	HOST_LOCALE_LANG=$(echo "${HOST_LOCALE}" | sed -n 's/^\([^.]*\)\..*$/\1/p')
 fi
@@ -943,7 +943,7 @@ if [ -e /run/.containerenv ]; then
 	. /run/.containerenv
 elif [ -e /.dockerenv ]; then
 	id="$(curl -s --unix-socket /run/docker.sock http://docker/containers/"${CONTAINER_ID:-$(hostname | cut -d'.' -f1)}"/json |
-		grep -Eo '"Id":"[a-zA-Z0-9]{64}",' | cut -d '"' -f4)"
+		grep -Eo '"Id":"[a-zA-Z0-9]{64}",' | cut -d '"' -f4 || :)"
 fi
 
 ###############################################################################

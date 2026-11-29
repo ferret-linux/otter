@@ -103,5 +103,6 @@ tests-local:
 	bash tests/golang/check.sh
 	python3 tests/python/check.py
 	bash tests/shellcheck/check.sh
+	bash tests/scripts/check.sh
 	bash tests/e2e/cli/check.sh
 	bash tests/e2e/images/check.sh

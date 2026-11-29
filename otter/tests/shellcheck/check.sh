@@ -37,6 +37,7 @@ FILES=(
     ../images/scripts/setup-common.sh
     ../images/scripts/pkg-validator.sh
     tests/golang/check.sh
+    tests/scripts/check.sh
     tests/shellcheck/check.sh
     tests/e2e/ci/common.sh
     tests/e2e/ci/alpine.sh
