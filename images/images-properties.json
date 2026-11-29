@@ -181,31 +181,6 @@
       "build_number": 466
     },
     {
-      "name": "ubuntu",
-      "official_image": "ghcr.io/ferret-linux/ubuntu-otr:stable",
-      "family": "ubuntu",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-11-29T17:44:21Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 584848411,
-          "disk_size": 1610476301
-        },
-        "arm64": {
-          "compressed_size": 564108193,
-          "disk_size": 1631993115
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/ubuntu:latest",
-      "build_number": 594
-    },
-    {
       "name": "steamos",
       "official_image": "ghcr.io/ferret-linux/steamos-otr:latest",
       "family": "steamos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
       "build_number": 23
+    },
+    {
+      "name": "ubuntu",
+      "official_image": "ghcr.io/ferret-linux/ubuntu-otr:stable",
+      "family": "ubuntu",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-11-29T21:30:46Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 584843764,
+          "disk_size": 1610476300
+        },
+        "arm64": {
+          "compressed_size": 564109343,
+          "disk_size": 1631993114
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/ubuntu:latest",
+      "build_number": 595
     }
   ]
 }
