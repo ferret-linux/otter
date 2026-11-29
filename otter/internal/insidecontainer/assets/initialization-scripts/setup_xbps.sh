@@ -153,8 +153,8 @@ setup_xbps()
 	host_locale_pattern="$(printf '%s' "${HOST_LOCALE}" | sed 's/[][\.*^$()+{}|\\&/]/\\&/g')"
 	available_locales="$(locale -a 2>/dev/null || :)"
 	if command -v locale && {
-		! printf '%s\n' "$available_locales" | grep -i en_us.utf8 >/dev/null ||
-		! printf '%s\n' "$available_locales" | grep -Fi "$(printf '%s' "${HOST_LOCALE}" | tr -d '-')" >/dev/null
+		! printf '%s\n' "${available_locales}" | grep -i en_us.utf8 >/dev/null ||
+		! printf '%s\n' "${available_locales}" | grep -Fi "$(printf '%s' "${HOST_LOCALE}" | tr -d '-')" >/dev/null
 	}; then
 		sed -i "s|#.*en_US.UTF-8|en_US.UTF-8|g" /etc/default/libc-locales
 		sed -i "s|#.*${host_locale_pattern}|${host_locale_pattern}|g" /etc/default/libc-locales

@@ -256,8 +256,8 @@ setup_apt()
 	host_locale_pattern="$(printf '%s' "${HOST_LOCALE}" | sed 's/[][\.*^$()+{}|\\&/]/\\&/g')"
 	available_locales="$(locale -a 2>/dev/null || :)"
 	if [ -e /etc/locale.gen ] && {
-		! printf '%s\n' "$available_locales" | grep -i en_us.utf8 >/dev/null ||
-		! printf '%s\n' "$available_locales" | grep -Fi "$(printf '%s' "${HOST_LOCALE}" | tr -d '-')" >/dev/null
+		! printf '%s\n' "${available_locales}" | grep -i en_us.utf8 >/dev/null ||
+		! printf '%s\n' "${available_locales}" | grep -Fi "$(printf '%s' "${HOST_LOCALE}" | tr -d '-')" >/dev/null
 	}; then
 		sed -i "s|#.*en_US.UTF-8|en_US.UTF-8|g" /etc/locale.gen
 		sed -i "s|#.*${host_locale_pattern}|${host_locale_pattern}|g" /etc/locale.gen
