@@ -2,8 +2,8 @@
 {2}│{R}{1}⦿ Enter into an otter managed container environment{R}              {2}│{R}
 {2}├─────────────────────────────────────────────────────────────────┤{R}
 {2}│{R}{3}▸ Usage:{R}                                                         {2}│{R}
-{2}│{R}  {5}otter sh    [options] [container] [-- command]{R}                 {2}│{R}
-{2}│{R}  {5}otter enter [options] [container] [-- command]{R}                 {2}│{R}
+{2}│{R}  {5}otter sh    [options] <container> [-- command]{R}                 {2}│{R}
+{2}│{R}  {5}otter enter [options] <container> [-- command]{R}                 {2}│{R}
 {2}├─────────────────────────────────────────────────────────────────┤{R}
 {2}│{R}{3}▸ Examples:{R}                                                      {2}│{R}
 {2}│{R}  {5}otter sh my-box --root{R}                                         {2}│{R}
