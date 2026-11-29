@@ -660,3 +660,173 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'action result probe' go test -overlay="$tmp/action-result-overlay.json" ./pkg/commands -run 'TestActionResult|TestPlanExportsPrune|TestPlanReaderSurface' -count=1
+
+# Instrument config lock/save calls through the overlay so the settings CLI
+# foundation probe can assert one critical section and one whole-file write.
+python3 - "$ROOT_DIR/pkg/config/writer.go" "$tmp/writer-instrumented.go" \
+    "$ROOT_DIR/pkg/config/lock.go" "$tmp/lock-instrumented.go" <<'EOF'
+import sys
+
+writer_src, writer_dst, lock_src, lock_dst = sys.argv[1:]
+writer = open(writer_src, encoding="utf-8").read()
+writer = writer.replace(
+    "func SaveFileConfig(cfg *FileConfig) error {\n",
+    "func SaveFileConfig(cfg *FileConfig) error {\n\tprobeSaveCalls++\n",
+    1,
+)
+writer += "\nvar probeSaveCalls int\n\nfunc ProbeSaveCalls() int { return probeSaveCalls }\n"
+open(writer_dst, "w", encoding="utf-8").write(writer)
+
+lock = open(lock_src, encoding="utf-8").read()
+lock = lock.replace(
+    "func WithConfigLock(fn func() error) error {\n",
+    "func WithConfigLock(fn func() error) error {\n\tprobeLockCalls++\n",
+    1,
+)
+lock += "\nvar probeLockCalls int\n\nfunc ProbeLockCalls() int { return probeLockCalls }\n"
+open(lock_dst, "w", encoding="utf-8").write(lock)
+EOF
+
+cat > "$tmp/zz_settings_cli_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/config"
+)
+
+func TestSettingsValidatorMatrix(t *testing.T) {
+	for _, value := range []string{"true", "false"} {
+		if _, err := parseSettingsToggle(value); err != nil {
+			t.Fatalf("parseSettingsToggle(%q): %v", value, err)
+		}
+	}
+	for _, value := range []string{"True", "TRUE", "1", "0", "yes", ""} {
+		if _, err := parseSettingsToggle(value); err == nil {
+			t.Fatalf("parseSettingsToggle(%q) unexpectedly succeeded", value)
+		}
+	}
+
+	cases := []struct {
+		field string
+		value string
+		valid bool
+	}{
+		{"hostname", "", true},
+		{"shell", "", false},
+		{"shell", "zsh", true},
+		{"container-manager", "bogus", false},
+		{"staleness-warn-threshold", "", false},
+		{"staleness-warn-threshold", "7", true},
+		{"staleness-warn-threshold", "x", false},
+		{"init-system", "true", true},
+		{"init-system", "True", false},
+	}
+	byField := make(map[string]settingsEntry)
+	for _, entry := range buildSettingsEntries() {
+		if !entry.isSection {
+			byField[entry.field] = entry
+		}
+	}
+	for _, tc := range cases {
+		entry, ok := byField[tc.field]
+		if !ok {
+			t.Fatalf("unknown probe field %q", tc.field)
+		}
+		err := validateSettingsValue(entry, tc.value)
+		if tc.valid && err != nil {
+			t.Fatalf("%s=%q should be valid: %v", tc.field, tc.value, err)
+		}
+		if !tc.valid && err == nil {
+			t.Fatalf("%s=%q should be invalid", tc.field, tc.value)
+		}
+	}
+}
+
+func TestSettingsSetOneLockOneSave(t *testing.T) {
+	configHome := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", configHome)
+	t.Setenv("HOME", t.TempDir())
+
+	configPath := filepath.Join(configHome, "otter", "otter.conf")
+	if err := os.MkdirAll(filepath.Dir(configPath), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configPath, []byte("# preserved comment\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	lockBefore, saveBefore := config.ProbeLockCalls(), config.ProbeSaveCalls()
+	results, err := SettingsSet([]SettingsPair{
+		{Field: "hostname", Value: "probe-host"},
+		{Field: "init-system", Value: "true"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := config.ProbeLockCalls() - lockBefore; got != 1 {
+		t.Fatalf("expected one config lock, got %d", got)
+	}
+	if got := config.ProbeSaveCalls() - saveBefore; got != 1 {
+		t.Fatalf("expected one config save, got %d", got)
+	}
+	if len(results) != 2 || results[0].Status != "changed" || results[1].Status != "changed" {
+		t.Fatalf("unexpected set results: %+v", results)
+	}
+	data, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	if strings.Contains(text, "preserved comment") {
+		t.Fatal("settings set must persist the effective config, not patch the user file")
+	}
+	if !strings.Contains(text, `hostname = "probe-host"`) || !strings.Contains(text, "init-system = true") {
+		t.Fatalf("written config is missing the applied pairs:\n%s", text)
+	}
+
+	for _, tc := range []struct {
+		name  string
+		pairs []SettingsPair
+	}{
+		{"duplicate", []SettingsPair{{Field: "hostname", Value: "a"}, {Field: "hostname", Value: "b"}}},
+		{"unknown", []SettingsPair{{Field: "hostname", Value: "a"}, {Field: "nope", Value: "b"}}},
+		{"invalid", []SettingsPair{{Field: "hostname", Value: "a"}, {Field: "shell", Value: "bogus"}}},
+	} {
+		saveBefore := config.ProbeSaveCalls()
+		if _, err := SettingsSet(tc.pairs); err == nil {
+			t.Fatalf("%s pairs should be rejected", tc.name)
+		}
+		if got := config.ProbeSaveCalls() - saveBefore; got != 0 {
+			t.Fatalf("%s pairs triggered %d saves", tc.name, got)
+		}
+		data, err := os.ReadFile(configPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), `hostname = "probe-host"`) {
+			t.Fatalf("%s pairs mutated the config before rejection", tc.name)
+		}
+	}
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/commands/zz_settings_cli_probe_test.go" "$tmp/zz_settings_cli_probe_test.go" \
+    "$ROOT_DIR/pkg/config/writer.go" "$tmp/writer-instrumented.go" \
+    "$ROOT_DIR/pkg/config/lock.go" "$tmp/lock-instrumented.go" > "$tmp/settings-overlay.json" <<'EOF'
+import json
+import sys
+
+source, probe, writer, writer_probe, lock, lock_probe = sys.argv[1:]
+print(json.dumps({"Replace": {
+    source: probe,
+    writer: writer_probe,
+    lock: lock_probe,
+}}))
+EOF
+run 'settings CLI foundation probe' go test -overlay="$tmp/settings-overlay.json" ./pkg/commands \
+    -run 'TestSettingsValidatorMatrix|TestSettingsSetOneLockOneSave' -count=1

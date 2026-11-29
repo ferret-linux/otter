@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"reflect"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -562,13 +561,7 @@ func (m SettingsModel) commitEdit() (tea.Model, tea.Cmd) {
 	e := sel.entry
 	val := m.editor.Value()
 
-	if e.numeric {
-		if _, err := strconv.Atoi(val); err != nil {
-			m.editError = "invalid value"
-			return m, nil
-		}
-	}
-	if len(e.options) > 0 && !slices.Contains(e.options, val) {
+	if err := validateSettingsValue(e, val); err != nil {
 		m.editError = "invalid value"
 		return m, nil
 	}
