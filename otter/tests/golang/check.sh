@@ -461,3 +461,100 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'file probe contract probe' go test -overlay="$tmp/file-probe-overlay.json" ./pkg/containermanager -run TestFileExistsInContainerProbe -count=1
+
+cat > "$tmp/zz_action_result_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"bytes"
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestActionResultEnvelopeContract(t *testing.T) {
+	results := []ActionResult{
+		{Name: "dev", Manager: "podman", Status: ActionWouldChange, Action: "remove", RemoveHome: true, PruneExports: true},
+		{Name: "locked-box", Manager: "podman", Status: ActionSkipped, StatusCode: StatusCodeLockStateUnknown, Detail: "lock state could not be verified with read-only queries", Action: "remove"},
+		{Name: "rootful-box", Manager: "podman", Rootful: true, Status: ActionFailed, StatusCode: StatusCodeRootfulUnverified, Detail: "rootful query failed or escalator could not be resolved", Action: "remove"},
+		{Name: "broken-box", Manager: "podman", Status: ActionFailed, StatusCode: StatusCodeManagerError, Detail: "failed to inspect target", Action: "remove"},
+	}
+	envelope := NewActionEnvelope("remove", true, results, nil)
+	if envelope.OK {
+		t.Fatal("canonical failure envelope must not be ok")
+	}
+	if envelope.Summary != (ActionSummary{Targets: 4, WouldChange: 1, Skipped: 1, Failed: 2}) {
+		t.Fatalf("unexpected summary: %+v", envelope.Summary)
+	}
+	if got := SanitizeDetail(" first\r\nsecond "); got != "first  second" {
+		t.Fatalf("sanitized detail mismatch: %q", got)
+	}
+
+	var buf bytes.Buffer
+	if err := WriteActionEnvelope(&buf, envelope); err != nil {
+		t.Fatal(err)
+	}
+	raw := buf.String()
+	if !strings.HasSuffix(raw, "\n") || strings.HasSuffix(raw, "\n\n") {
+		t.Fatal("envelope must end with exactly one newline")
+	}
+	if !strings.Contains(raw, `"rootful": false`) || !strings.Contains(raw, `"errors": []`) {
+		t.Fatal("envelope omitted mandatory fields")
+	}
+
+	var decoded ActionEnvelope
+	if err := json.Unmarshal(buf.Bytes(), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded.Errors == nil || len(decoded.Results) != 4 {
+		t.Fatal("envelope slices decoded incorrectly")
+	}
+}
+
+func TestActionResultEnvelopeRejectsMalformedRows(t *testing.T) {
+	envelope := NewActionEnvelope("remove", true, []ActionResult{
+		{Name: "dev", Manager: "podman", Status: ActionWouldChange, StatusCode: StatusCodeLocked, Action: "remove"},
+	}, nil)
+	if err := envelope.Validate(); err == nil {
+		t.Fatal("status code on a would_change row must be rejected")
+	}
+
+	envelope = NewActionEnvelope("remove", true, []ActionResult{
+		{Name: "dev", Manager: "podman", Status: ActionSkipped, StatusCode: "unknown_code", Action: "remove"},
+	}, nil)
+	if err := envelope.Validate(); err == nil {
+		t.Fatal("unknown status code must be rejected")
+	}
+}
+
+func TestPlanReaderSurfaceIsNarrow(t *testing.T) {
+	typ := reflect.TypeOf((*PlanReader)(nil)).Elem()
+	got := make([]string, 0, typ.NumMethod())
+	for i := range typ.NumMethod() {
+		got = append(got, typ.Method(i).Name)
+	}
+	want := []string{
+		"ContainerImageID",
+		"Exists",
+		"FileExistsInContainer",
+		"ImageExists",
+		"InspectContainer",
+		"InspectImage",
+		"ListContainers",
+		"ListImages",
+		"Name",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("PlanReader surface mismatch:\ngot:  %q\nwant: %q", got, want)
+	}
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/commands/zz_action_result_probe_test.go" "$tmp/zz_action_result_probe_test.go" > "$tmp/action-result-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'action result probe' go test -overlay="$tmp/action-result-overlay.json" ./pkg/commands -run 'TestActionResult|TestPlanReaderSurface' -count=1
