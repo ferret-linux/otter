@@ -557,8 +557,6 @@ assert_manager_readonly 'assemble create plan uses only read-only manager calls'
 snapshot_tree > "$SCRATCH/fs.after"
 diff -u "$SCRATCH/fs.before" "$SCRATCH/fs.after" >/dev/null || fail 'assemble create plan changed the filesystem'
 pass 'assemble create plan made no filesystem changes'
-expect_fail 'assemble create apply-mode --json rejected' '--json requires --no-apply' "$OTTER" --container-manager=podman assemble create --json --file "$MANIFEST" planned-box
-
 : > "$OTTER_FAKE_MANAGER_LOG"
 snapshot_tree > "$SCRATCH/fs.before"
 expect_action_json 'assemble remove --no-apply --json' "$OTTER" --container-manager=podman assemble remove --no-apply --json --file "$MANIFEST" otter-smoke
@@ -663,6 +661,50 @@ if row["status"] not in ("changed", "unchanged"):
     sys.exit("unexpected exports prune apply status: " + row["status"])
 PY
 pass 'exports prune --json apply emits the envelope'
+
+printf '  $ %s\n' "$OTTER --container-manager=podman assemble create --json --file $MANIFEST otter-smoke"
+if "$OTTER" --container-manager=podman assemble create --json --file "$MANIFEST" otter-smoke >"$OUT" 2>"$ERR"; then
+    fail 'assemble create apply envelope should report the existing box'
+fi
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+out = open(sys.argv[1], encoding="utf-8").read()
+if "\x1b" in out:
+    sys.exit("ANSI escape in assemble create JSON stdout")
+data = json.loads(out)
+if data["command"] != "assemble create" or data["dry_run"] is not False:
+    sys.exit("unexpected assemble create apply envelope: " + repr(data))
+if len(data["results"]) != 1:
+    sys.exit("assemble create apply must emit one row")
+row = data["results"][0]
+if row["name"] != "otter-smoke" or row["action"] != "create":
+    sys.exit("unexpected assemble create apply row: " + repr(row))
+if row["status"] != "failed" or row["status_code"] != "invalid_state":
+    sys.exit("existing box must fail with invalid_state: " + repr(row))
+PY
+pass 'assemble create --json apply emits the failure envelope'
+
+expect_apply_json 'assemble remove --json apply' "$OTTER" --container-manager=podman assemble remove --json --file "$MANIFEST" planned-box
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+if data["command"] != "assemble remove" or data["dry_run"] is not False:
+    sys.exit("unexpected assemble remove apply envelope: " + repr(data))
+if len(data["results"]) != 1:
+    sys.exit("assemble remove apply must emit one row")
+row = data["results"][0]
+if row["name"] != "planned-box" or row["action"] != "remove":
+    sys.exit("unexpected assemble remove apply row: " + repr(row))
+if row["status"] != "changed":
+    sys.exit("missing box cleanup must report changed: " + repr(row))
+if row["manager"] != "podman" or row["rootful"] is not False:
+    sys.exit("assemble remove row must carry owner scope: " + repr(row))
+PY
+pass 'assemble remove --json apply emits the envelope'
 
 # Settings CLI checks use their own config dir so the global
 # "no configuration written" assertion below stays meaningful.

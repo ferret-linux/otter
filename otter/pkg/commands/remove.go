@@ -198,7 +198,7 @@ func (c *RmCommand) Execute(ctx context.Context, options RmOptions) (*RmResult, 
 
 	if !options.JSON {
 		err = summarizeBatch(outcome, batchSummaryConfig{
-			PastVerb:          "removed",
+			PastVerb:          cleanupVerbRemoved,
 			BaseVerb:          cleanupActionRemove,
 			AllSkippedMessage: "all requested containers are locked, run 'otter unlock' first",
 			AllSkippedIsError: true,

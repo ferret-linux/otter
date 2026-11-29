@@ -35,7 +35,7 @@ func newAssembleCommand(cfg *config.Values) *cli.Command {
 			return assembleAction(ctx, cmd, cfg, false)
 		},
 	}
-	create = withPlanMode(cfg, withPlanFlags(cfg, create))
+	create = withPlanMode(cfg, withPlanFlags(cfg, withApplyJSONOK(cfg, create)))
 
 	remove := &cli.Command{
 		Name:    "remove",
@@ -52,7 +52,7 @@ func newAssembleCommand(cfg *config.Values) *cli.Command {
 			return assembleAction(ctx, cmd, cfg, true)
 		},
 	}
-	remove = withPlanMode(cfg, withPlanFlags(cfg, remove))
+	remove = withPlanMode(cfg, withPlanFlags(cfg, withApplyJSONOK(cfg, remove)))
 
 	return &cli.Command{
 		Name:     "assemble",
@@ -62,6 +62,7 @@ func newAssembleCommand(cfg *config.Values) *cli.Command {
 	}
 }
 
+//nolint:gocognit,funlen // apply and plan branches stay explicit for auditability
 func assembleAction(ctx context.Context, cmd *cli.Command, cfg *config.Values, deleteFlag bool) error {
 	names, err := splitNames(cmd.Args().Slice())
 	if err != nil {
@@ -102,6 +103,7 @@ func assembleAction(ctx context.Context, cmd *cli.Command, cfg *config.Values, d
 			Delete:       deleteFlag,
 			Replace:      cmd.Bool("replace"),
 			DryRun:       true,
+			JSON:         cmd.Bool(flagJSON),
 		}
 		return runAssemblePlan(ctx, cmd, cfg, reader, opts)
 	}
@@ -124,6 +126,7 @@ func assembleAction(ctx context.Context, cmd *cli.Command, cfg *config.Values, d
 		Items:        items,
 		SudoCommand:  sudoCommand,
 		BoxNames:     names,
+		JSON:         cmd.Bool(flagJSON),
 	}
 	if deleteFlag {
 		opts.Delete = true
@@ -143,9 +146,34 @@ func assembleAction(ctx context.Context, cmd *cli.Command, cfg *config.Values, d
 
 	assembleCmd := commands.NewAssembleCommand(cfg, containerManager)
 
-	err = assembleCmd.Execute(ctx, opts)
+	result, err := assembleCmd.Execute(ctx, opts)
+	if !cmd.Bool(flagJSON) {
+		if err != nil {
+			return fmt.Errorf("failed to execute assemble command: %w", err)
+		}
+		return nil
+	}
+	command := "assemble create"
+	if deleteFlag {
+		command = "assemble remove"
+	}
+	var results []commands.ActionResult
+	var scopeErrors []commands.ActionError
+	if result != nil {
+		results = result.Results
+	}
 	if err != nil {
-		return fmt.Errorf("failed to execute assemble command: %w", err)
+		scopeErrors = append(scopeErrors, commands.ActionError{
+			StatusCode: commands.StatusCodeManagerError,
+			Detail:     commands.SanitizeDetail(err.Error()),
+		})
+	}
+	envelope := commands.NewActionEnvelope(command, false, results, scopeErrors)
+	if err := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); err != nil {
+		return fmt.Errorf("failed to write assemble JSON: %w", err)
+	}
+	if !envelope.OK {
+		return fmt.Errorf("assemble failed: %d target(s)", envelope.Summary.Failed)
 	}
 	return nil
 }

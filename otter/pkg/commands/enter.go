@@ -21,6 +21,8 @@ type EnterOptions struct {
 	CleanPath       bool
 	EmptyEnv        bool
 	NoWorkDir       bool
+	// JSON suppresses human log output when assemble wraps enter.
+	JSON bool
 }
 
 type EnterCommand struct {
@@ -45,7 +47,9 @@ func (c *EnterCommand) Execute(ctx context.Context, opts EnterOptions) (*EnterRe
 		return nil, fmt.Errorf("container '%s' not found", opts.ContainerName)
 	}
 	if inspectResult.ContainerStatus != containermanager.RunningStatus {
-		ui.DefaultLogger.Info("starting...", containerValue, opts.ContainerName)
+		if !opts.JSON {
+			ui.DefaultLogger.Info("starting...", containerValue, opts.ContainerName)
+		}
 		if err := c.containerManager.Start(ctx, opts.ContainerName); err != nil {
 			return nil, fmt.Errorf("failed to start container '%s': %w", opts.ContainerName, err)
 		}
@@ -67,7 +71,7 @@ func (c *EnterCommand) Execute(ctx context.Context, opts EnterOptions) (*EnterRe
 		NoWorkDir:       opts.NoWorkDir,
 	}
 
-	if !opts.Background {
+	if !opts.Background && !opts.JSON {
 		ui.DefaultLogger.Info("entering...", containerValue, opts.ContainerName)
 	}
 
@@ -76,7 +80,7 @@ func (c *EnterCommand) Execute(ctx context.Context, opts EnterOptions) (*EnterRe
 		return nil, fmt.Errorf("failed to enter the container: %w", err)
 	}
 
-	if !opts.Background {
+	if !opts.Background && !opts.JSON {
 		fmt.Println() //nolint:forbidigo // blank line separator after interactive session output
 		ui.DefaultLogger.Info("container still running — use 'otter stop' to stop it", containerValue, opts.ContainerName)
 	}

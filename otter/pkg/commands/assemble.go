@@ -41,6 +41,14 @@ type AssembleOptions struct {
 	// DryRun skips privilege validation; planners use rootcheck.Resolve in the
 	// CLI instead and never perform mutating validation or state changes.
 	DryRun bool
+	// JSON suppresses human progress/log output and enables result collection
+	// for callers that emit one apply envelope.
+	JSON bool
+}
+
+// AssembleResult carries the per-box outcome of an apply-mode assemble run.
+type AssembleResult struct {
+	Results []ActionResult
 }
 
 type AssembleCommand struct {
@@ -79,9 +87,10 @@ func NewAssembleCommand(
 	}
 }
 
-func (ac *AssembleCommand) Execute(ctx context.Context, opts AssembleOptions) error {
+//nolint:gocognit,funlen // manifest apply flow: explicit per-box branches are clearer than helpers
+func (ac *AssembleCommand) Execute(ctx context.Context, opts AssembleOptions) (*AssembleResult, error) {
 	if opts.ManifestPath == "" {
-		return errors.New("manifest path is required, use --file to specify it")
+		return nil, errors.New("manifest path is required, use --file to specify it")
 	}
 
 	items := opts.Items
@@ -89,7 +98,7 @@ func (ac *AssembleCommand) Execute(ctx context.Context, opts AssembleOptions) er
 		var err error
 		items, err = manifest.Parse(ctx, opts.ManifestPath)
 		if err != nil {
-			return fmt.Errorf("failed to parse manifest file: %w", err)
+			return nil, fmt.Errorf("failed to parse manifest file: %w", err)
 		}
 	}
 
@@ -108,56 +117,123 @@ func (ac *AssembleCommand) Execute(ctx context.Context, opts AssembleOptions) er
 
 	needsRoot, err := manifest.RequiresRoot(items, boxNames, ac.cfg.DefaultRootful)
 	if err != nil {
-		return fmt.Errorf("invalid box selection: %w", err)
+		return nil, fmt.Errorf("invalid box selection: %w", err)
 	}
 	if needsRoot && !opts.DryRun {
 		if _, err := rootcheck.Validate(ctx, opts.SudoCommand); err != nil {
-			return fmt.Errorf("cannot run in root mode: %w", err)
+			return nil, fmt.Errorf("cannot run in root mode: %w", err)
 		}
 	}
 
-	pastVerb, baseVerb := "created", "create"
+	if opts.JSON {
+		ac.progress = ui.NewDevNullProgress()
+	} else {
+		ac.progress = ui.NewProgress(os.Stderr)
+	}
+
+	pastVerb, baseVerb := "created", cleanupActionCreate
 	switch {
 	case opts.Delete:
-		pastVerb, baseVerb = "removed", cleanupActionRemove
+		pastVerb, baseVerb = cleanupVerbRemoved, cleanupActionRemove
 	case opts.Replace:
-		pastVerb, baseVerb = "replaced", "replace"
+		pastVerb, baseVerb = "replaced", cleanupActionReplace
 	}
 
+	results := make([]ActionResult, 0, len(boxNames))
 	outcome := runBatch(ctx, boxNames, func(ctx context.Context, name string) (bool, error) {
 		item := itemsByName[name]
-		var err error
+		rootful := assembleItemRootful(item, ac.cfg.DefaultRootful)
+		manager := ac.containerManager.Name()
+		if rootful {
+			manager = ac.containerManagerRoot.Name()
+		}
+		action := cleanupActionCreate
+		detail := "created"
 		switch {
 		case opts.Delete:
-			err = ac.deleteItem(ctx, item)
+			action, detail = cleanupActionRemove, cleanupVerbRemoved
 		case opts.Replace:
-			err = ac.replaceItem(ctx, item)
+			action, detail = cleanupActionReplace, "replaced"
+		}
+		result := ActionResult{
+			Name:    name,
+			Manager: manager,
+			Rootful: rootful,
+			Action:  action,
+		}
+
+		var itemErr error
+		switch {
+		case opts.Delete:
+			itemErr = ac.deleteItem(ctx, item, opts.JSON)
+		case opts.Replace:
+			itemErr = ac.replaceItem(ctx, item, opts.JSON)
 		default:
-			err = ac.createItem(ctx, item)
+			itemErr = ac.createItem(ctx, item, opts.JSON)
 		}
-		if err != nil {
-			ui.DefaultLogger.Error(fmt.Sprintf("failed to %s item", baseVerb), "name", name, "err", err)
-			return false, err
+		if itemErr != nil {
+			result.Status = ActionFailed
+			result.StatusCode = assembleStatusCode(itemErr)
+			result.Detail = SanitizeDetail(itemErr.Error())
+			results = append(results, result)
+			if !opts.JSON {
+				ui.DefaultLogger.Error(fmt.Sprintf("failed to %s item", baseVerb), "name", name, "err", itemErr)
+			}
+			return false, itemErr
 		}
+
+		result.Status = ActionChanged
+		result.Detail = detail
+		if !opts.Delete {
+			result.Image = item.Image
+			if item.Home != "" {
+				result.Home = item.Home
+			}
+		}
+		if opts.Replace {
+			result.Replaced = true
+		}
+		results = append(results, result)
 		return false, nil
 	})
 
-	return summarizeBatch(outcome, batchSummaryConfig{
-		PastVerb: pastVerb,
-		BaseVerb: baseVerb,
-	})
+	var summaryErr error
+	if !opts.JSON {
+		summaryErr = summarizeBatch(outcome, batchSummaryConfig{
+			PastVerb: pastVerb,
+			BaseVerb: baseVerb,
+		})
+	}
+	return &AssembleResult{Results: results}, summaryErr
 }
 
-func (ac *AssembleCommand) deleteItem(ctx context.Context, item manifest.Item) error {
-	ac.progress.Next("deleting %s...", item.Name)
-	rootful := ac.cfg.DefaultRootful
+func assembleItemRootful(item manifest.Item, defaultRootful bool) bool {
 	if item.Settings.Rootful != nil {
-		rootful = *item.Settings.Rootful
+		return *item.Settings.Rootful
 	}
+	return defaultRootful
+}
+
+func assembleStatusCode(err error) string {
+	detail := err.Error()
+	switch {
+	case strings.Contains(detail, "already exists"):
+		return StatusCodeInvalidState
+	case strings.Contains(detail, "not found"):
+		return StatusCodeNotFound
+	default:
+		return StatusCodeManagerError
+	}
+}
+
+func (ac *AssembleCommand) deleteItem(ctx context.Context, item manifest.Item, jsonOutput bool) error {
+	ac.progress.Next("deleting %s...", item.Name)
+	rootful := assembleItemRootful(item, ac.cfg.DefaultRootful)
 	opts := RmOptions{
 		Force:          true,
 		All:            false,
 		Root:           rootful,
+		JSON:           jsonOutput,
 		ContainerNames: []string{item.Name},
 	}
 
@@ -175,22 +251,19 @@ func (ac *AssembleCommand) deleteItem(ctx context.Context, item manifest.Item) e
 	return nil
 }
 
-func (ac *AssembleCommand) replaceItem(ctx context.Context, item manifest.Item) error {
-	err := ac.deleteItem(ctx, item)
+func (ac *AssembleCommand) replaceItem(ctx context.Context, item manifest.Item, jsonOutput bool) error {
+	err := ac.deleteItem(ctx, item, jsonOutput)
 	if err != nil {
 		return err
 	}
 
-	return ac.createItem(ctx, item)
+	return ac.createItem(ctx, item, jsonOutput)
 }
 
 //nolint:gocognit // manifest item assembly: explicit per-field branches are clearer than helpers
-func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item) error {
+func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item, jsonOutput bool) error {
 	ac.progress.Next("creating %s...", item.Name)
-	rootful := ac.cfg.DefaultRootful
-	if item.Settings.Rootful != nil {
-		rootful = *item.Settings.Rootful
-	}
+	rootful := assembleItemRootful(item, ac.cfg.DefaultRootful)
 	initSystem := ac.cfg.DefaultInitSystem
 	if item.Settings.InitSystem != nil {
 		initSystem = *item.Settings.InitSystem
@@ -230,6 +303,7 @@ func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item) e
 		Rootful:                 rootful,
 		ContainerAlwaysPull:     *item.ForcePull,
 		ContainerShell:          item.Settings.Shell,
+		JSON:                    jsonOutput,
 	}
 
 	createCmd := ac.createCmd
@@ -256,13 +330,14 @@ func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item) e
 		if _, rmErr := rmCmd.Execute(cleanupCtx, RmOptions{
 			Force:          true,
 			Root:           rootful,
+			JSON:           jsonOutput,
 			ContainerNames: []string{item.Name},
-		}); rmErr != nil {
+		}); rmErr != nil && !jsonOutput {
 			ui.DefaultLogger.Warn("failed to remove item", "name", item.Name, "err", rmErr)
 		}
 	}()
 
-	err = ac.setupBox(ctx, item)
+	err = ac.setupBox(ctx, item, jsonOutput)
 	if err != nil {
 		ac.progress.Fail()
 		return err
@@ -306,7 +381,7 @@ func (ac *AssembleCommand) joinHooks(hooks []string) string {
 	return sb.String()
 }
 
-func (ac *AssembleCommand) setupBox(ctx context.Context, item manifest.Item) error {
+func (ac *AssembleCommand) setupBox(ctx context.Context, item manifest.Item, jsonOutput bool) error {
 	if err := validateExports(item); err != nil {
 		return err
 	}
@@ -335,6 +410,7 @@ func (ac *AssembleCommand) setupBox(ctx context.Context, item manifest.Item) err
 			ContainerName: item.Name,
 			Background:    true,
 			CustomCommand: []string{"true"}, // we just want to run the init hooks, so we can skip the shell
+			JSON:          jsonOutput,
 		})
 		if err != nil {
 			return fmt.Errorf("failed to execute init hooks for item '%s': %w", item.Name, err)

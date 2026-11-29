@@ -85,6 +85,8 @@ type CreateOptions struct {
 	Rootful       bool
 
 	ContainerAlwaysPull bool
+	// JSON suppresses human progress/log output when assemble wraps create.
+	JSON bool
 }
 
 type CreateResult struct {
@@ -141,7 +143,7 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 	opts.ContainerName = containerName
 
 	if c.containerManager.Exists(ctx, containerName) {
-		printContainerAlreadyExists(c.progress, containerName, opts.Rootful)
+		printContainerAlreadyExists(c.progress, containerName, opts.Rootful, opts.JSON)
 		return &CreateResult{ContainerName: containerName, AlreadyExisted: true}, nil
 	}
 
@@ -259,6 +261,7 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 			&GenerateEntryOptions{
 				ContainerNames: []string{containerName},
 				Root:           opts.Rootful,
+				JSON:           opts.JSON,
 			},
 		)
 		if err != nil {
@@ -272,29 +275,33 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 		ContainerHostname: containerHostname,
 	}
 
-	printCreateCompleted(c.progress, result.ContainerName, opts.Rootful)
+	printCreateCompleted(c.progress, result.ContainerName, opts.Rootful, opts.JSON)
 
 	return result, nil
 }
 
-func printCreateCompleted(progress *ui.Progress, containerName string, rootful bool) {
+func printCreateCompleted(progress *ui.Progress, containerName string, rootful, jsonOutput bool) {
 	rootFlag := ""
 	if rootful {
 		rootFlag = "--root "
 	}
 
 	progress.Finalize("'%s' successfully created", containerName)
-	ui.DefaultLogger.Info(fmt.Sprintf("to enter, run: otter enter %s%s", rootFlag, containerName))
+	if !jsonOutput {
+		ui.DefaultLogger.Info(fmt.Sprintf("to enter, run: otter enter %s%s", rootFlag, containerName))
+	}
 }
 
-func printContainerAlreadyExists(progress *ui.Progress, containerName string, rootful bool) {
+func printContainerAlreadyExists(progress *ui.Progress, containerName string, rootful, jsonOutput bool) {
 	rootFlag := ""
 	if rootful {
 		rootFlag = "--root "
 	}
 
 	progress.Finalize("container named '%s' already exists", containerName)
-	ui.DefaultLogger.Info(fmt.Sprintf("to enter, run: otter enter %s%s", rootFlag, containerName))
+	if !jsonOutput {
+		ui.DefaultLogger.Info(fmt.Sprintf("to enter, run: otter enter %s%s", rootFlag, containerName))
+	}
 }
 
 func validateShell(shell string) error {
@@ -493,11 +500,13 @@ func (c *CreateCommand) checkImageStaleness(
 			if err := registry.Pull(ctx, c.containerManager, containerImage, opts.ContainerPlatform, c.progress); err != nil {
 				return fmt.Errorf("failed to pull image '%s': %w", containerImage, err)
 			}
-		case c.cfg.StalenessWarnThreshold > 0 && st.Diff >= c.cfg.StalenessWarnThreshold:
+		case c.cfg.StalenessWarnThreshold > 0 && st.Diff >= c.cfg.StalenessWarnThreshold && !opts.JSON:
 			ui.DefaultLogger.Warn("image is behind upstream", "image", ui.TrimImageRef(containerImage), "local", st.LocalBuild, "latest", st.RemoteBuild)
 		}
 	case registry.StalenessAhead:
-		ui.DefaultLogger.Warn("image is ahead of upstream", "image", ui.TrimImageRef(containerImage), "local", st.LocalBuild, "latest", st.RemoteBuild)
+		if !opts.JSON {
+			ui.DefaultLogger.Warn("image is ahead of upstream", "image", ui.TrimImageRef(containerImage), "local", st.LocalBuild, "latest", st.RemoteBuild)
+		}
 	case registry.StalenessUnknown:
 		// Local build label missing or unreadable — treat like a missing
 		// image and pull to heal, no special-casing for pre-feature images.
