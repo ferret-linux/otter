@@ -159,7 +159,7 @@ esac
 # The locale presence checks must consume locale -a before grepping it. With
 # grep -q on a live producer, a matching early line closes the pipe and the
 # producer gets SIGPIPE, which pipefail turns into a false "missing locale".
-for script in setup_apt.sh setup_emerge.sh setup_pacman.sh setup_slackpkg.sh setup_xbps.sh setup_zypper.sh; do
+for script in setup_apt.sh setup_dnf.sh setup_emerge.sh setup_pacman.sh setup_slackpkg.sh setup_xbps.sh setup_zypper.sh; do
     conds="$(awk '
         /! printf .*available_locales/ || /! locale -a \| grep/ {
             sub(/; then$/, "")
