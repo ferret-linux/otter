@@ -375,10 +375,123 @@ expect_ok 'conf get parity' 'shell=' "$OTTER" conf get shell
 expect_ok 'settings list --json' '"field": "shell"' "$OTTER" settings list --json
 
 "$OTTER" settings list --json > "$SCRATCH/settings-list.json"
-"$OTTER" settings --list-json > "$SCRATCH/settings-bridge.json"
-cmp -s "$SCRATCH/settings-list.json" "$SCRATCH/settings-bridge.json" ||
-    fail 'settings list --json changed the bridge byte shape'
+cat > "$SCRATCH/settings-list-expected.json" <<'JSON'
+[
+  {
+    "section": "container",
+    "field": "hostname",
+    "kind": "text",
+    "value": "",
+    "description": "Default hostname for newly created containers, if --hostname isn't passed."
+  },
+  {
+    "section": "container",
+    "field": "name",
+    "kind": "text",
+    "value": "my-container",
+    "description": "Default container name used when neither a name nor --image is given to otter create."
+  },
+  {
+    "section": "images",
+    "field": "default",
+    "kind": "text",
+    "value": "ghcr.io/ferret-linux/ubuntu-otr:lts",
+    "description": "Image used by otter create when --image isn't passed. Accepts a short registry name (see otter registry list) or a full image reference."
+  },
+  {
+    "section": "images",
+    "field": "staleness-warn-threshold",
+    "kind": "text",
+    "value": "5",
+    "description": "Build-count difference behind upstream at which otter warns about a stale local image. 0 disables warning.",
+    "numeric": true
+  },
+  {
+    "section": "images",
+    "field": "staleness-autopull-threshold",
+    "kind": "text",
+    "value": "10",
+    "description": "Build-count difference behind upstream at which otter auto-pulls instead of just warning. 0 disables auto-pull.",
+    "numeric": true
+  },
+  {
+    "section": "settings",
+    "field": "shell",
+    "kind": "text",
+    "value": "",
+    "description": "Default shell inside new containers: bash, zsh, fish, or nu.",
+    "options": [
+      "bash",
+      "zsh",
+      "fish",
+      "nu"
+    ]
+  },
+  {
+    "section": "settings",
+    "field": "init-system",
+    "kind": "toggle",
+    "value": false,
+    "description": "Enable an init system (systemd) by default, as if --init were always passed."
+  },
+  {
+    "section": "settings",
+    "field": "rootful",
+    "kind": "toggle",
+    "value": false,
+    "description": "Run containers as root by default, as if --root were always passed."
+  },
+  {
+    "section": "settings",
+    "field": "userns-nolimit",
+    "kind": "toggle",
+    "value": false,
+    "description": "Disable the rootless uid/gid range limit for user namespaces by default."
+  },
+  {
+    "section": "settings",
+    "field": "scripts-dir",
+    "kind": "text",
+    "value": "",
+    "description": "Host directory where otter's provisioned helper scripts (otter-init, otter-export, otter-host-exec) are stored."
+  },
+  {
+    "section": "preferences",
+    "field": "container-manager",
+    "kind": "text",
+    "value": "autodetect",
+    "description": "Which container manager to use: autodetect, podman, docker, or nerdctl.",
+    "options": [
+      "autodetect",
+      "podman",
+      "docker",
+      "nerdctl"
+    ]
+  },
+  {
+    "section": "preferences",
+    "field": "sudo-program",
+    "kind": "text",
+    "value": "autodetect",
+    "description": "Privilege-escalation program used for --root operations. autodetect tries sudo, sudo-rs, doas, run0, then pkexec, in that order."
+  },
+  {
+    "section": "preferences",
+    "field": "no-entry",
+    "kind": "toggle",
+    "value": false,
+    "description": "Skip desktop entry generation by default, as if --no-entry were always passed to otter create."
+  }
+]
+JSON
+cmp -s "$SCRATCH/settings-list.json" "$SCRATCH/settings-list-expected.json" ||
+    fail 'settings list --json changed the frozen bridge bytes'
 pass 'settings list --json preserves the frozen JSON bytes'
+
+expect_fail 'settings --list-json removed' 'flag provided but not defined' \
+    "$OTTER" settings --list-json
+expect_fail 'settings --apply-json removed' 'flag provided but not defined' \
+    "$OTTER" settings --apply-json
 
 "$OTTER" settings get shell --json > "$SCRATCH/settings-get.json"
 python3 - "$SCRATCH/settings-get.json" <<'PY'

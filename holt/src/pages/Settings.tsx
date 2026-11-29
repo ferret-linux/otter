@@ -31,7 +31,7 @@ export default function Settings() {
   const load = async () => {
     setLoading(true);
     try {
-      const { stdout, stderr } = await window.otter.run('otter', ['settings', '--list-json']);
+      const { stdout, stderr } = await window.otter.run('otter', ['settings', 'list', '--json']);
       if (stderr) notify('warning', 'otter reported', stderr.trim());
       const list = JSON.parse(stdout) as SettingsEntry[];
       const vals: Record<string, FieldValue> = {};
@@ -61,16 +61,18 @@ export default function Settings() {
 
   const save = async () => {
     setBusy(true);
-    const payload: Record<string, FieldValue> = {};
+    const argv: string[] = [];
     for (const e of entries) {
-      if (e.field !== 'rootful') payload[e.field] = values[e.field];
+      if (e.field === 'rootful') continue;
+      if (values[e.field] === initial[e.field]) continue;
+      argv.push(e.field, String(values[e.field]));
+    }
+    if (argv.length === 0) {
+      setBusy(false);
+      return;
     }
     try {
-      const { stderr } = await window.otter.run(
-        'otter',
-        ['settings', '--apply-json'],
-        JSON.stringify(payload),
-      );
+      const { stderr } = await window.otter.run('otter', ['settings', 'set', ...argv]);
       if (stderr) {
         notify('error', 'otter reported while saving', stderr.trim());
       } else {

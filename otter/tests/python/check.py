@@ -66,6 +66,30 @@ def command_args(help_file: pathlib.Path) -> list[str]:
     return stem.removeprefix("otter_").split("_")
 
 
+def check_holt_settings_migration() -> None:
+    source = (ROOT.parent / "holt" / "src" / "pages" / "Settings.tsx").read_text(encoding="utf-8")
+    main_source = (ROOT.parent / "holt" / "electron" / "main.ts").read_text(encoding="utf-8")
+
+    expected = [
+        "['settings', 'list', '--json']",
+        "['settings', 'set', ...argv]",
+        "String(values[e.field])",
+        "if (e.field === 'rootful') continue;",
+        "if (values[e.field] === initial[e.field]) continue;",
+        "setInitial({ ...values });",
+    ]
+    for needle in expected:
+        if needle not in source:
+            raise SystemExit(f"Holt settings migration is missing: {needle}")
+    for forbidden in ("--list-json", "--apply-json", "JSON.stringify(payload)"):
+        if forbidden in source:
+            raise SystemExit(f"Holt still uses the removed settings bridge: {forbidden}")
+
+    rootless = main_source.split("const ROOTLESS_COMMANDS", 1)[1].split("]);", 1)[0]
+    if "'settings'" in rootless:
+        raise SystemExit("settings must not be added to Holt ROOTLESS_COMMANDS")
+
+
 def main() -> int:
     help_files = sorted(HELP_DIR.glob("*.help"))
     if len(help_files) != EXPECTED_HELP_FILES:
@@ -119,6 +143,8 @@ def main() -> int:
             return 1
 
     print(f"ok   golden help rendering: {len(help_files)} files, NO_COLOR=1")
+    check_holt_settings_migration()
+    print("ok   Holt settings public CLI migration")
     return 0
 
 

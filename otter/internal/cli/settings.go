@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/urfave/cli/v3"
@@ -20,18 +19,6 @@ func newSettingsCommand(_ *config.Values) *cli.Command {
 		Name:    "settings",
 		Aliases: []string{"conf"},
 		Usage:   "View/edit otter settings",
-		Flags: []cli.Flag{
-			&cli.BoolFlag{
-				Name:   "list-json",
-				Hidden: true,
-				Usage:  "print current settings as JSON (GUI bridge)",
-			},
-			&cli.BoolFlag{
-				Name:   "apply-json",
-				Hidden: true,
-				Usage:  "apply settings from JSON on stdin (GUI bridge)",
-			},
-		},
 		Commands: []*cli.Command{
 			{
 				Name:  "list", //nolint:goconst // command names stay literal at registration sites
@@ -146,21 +133,7 @@ func printSettingsEntry(writer io.Writer, entry commands.SettingsEntry, prefix s
 	fmt.Fprintf(writer, "%s%s=%v\n", prefix, entry.Field, entry.Value)
 }
 
-func settingsAction(_ context.Context, cmd *cli.Command) error {
-	switch {
-	case cmd.Bool("list-json"):
-		entries, err := commands.SettingsList()
-		if err != nil {
-			return fmt.Errorf("list settings: %w", err)
-		}
-		return writeSettingsJSON(os.Stdout, entries)
-	case cmd.Bool("apply-json"):
-		if err := commands.SettingsApplyJSON(os.Stdin); err != nil {
-			return fmt.Errorf("apply settings: %w", err)
-		}
-		return nil
-	}
-
+func settingsAction(_ context.Context, _ *cli.Command) error {
 	m, err := commands.NewSettingsModel()
 	if err != nil {
 		return fmt.Errorf("failed to start settings editor: %w", err)
