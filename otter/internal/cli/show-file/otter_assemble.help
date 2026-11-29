@@ -2,8 +2,8 @@
 {2}│{R}{1}⦿ Manage otter containers using manifest files{R}          {2}│{R}
 {2}├────────────────────────────────────────────────────────┤{R}
 {2}│{R}{3}▸ Usage:{R}                                                {2}│{R}
-{2}│{R}  {5}otter dmf      <create|remove> [options]{R}              {2}│{R}
-{2}│{R}  {5}otter assemble <create|remove> [options]{R}              {2}│{R}
+{2}│{R}  {5}otter dmf      <create|remove> [options] [box...]{R}     {2}│{R}
+{2}│{R}  {5}otter assemble <create|remove> [options] [box...]{R}     {2}│{R}
 {2}├────────────────────────────────────────────────────────┤{R}
 {2}│{R}{3}▸ Examples:{R}                                             {2}│{R}
 {2}│{R}  {5}otter dmf rm my-box --file /path/to/file.toml{R}         {2}│{R}
@@ -23,8 +23,8 @@
 {2}│{R} {4}--help{R}    {2}┆{R} {4}-h{R} {5}Show this help message{R}                  {2}│{R}
 {2}├────────────────────────────────────────────────────────┤{R}
 {2}│{R}{3}▸ Notes:{R}                                                {2}│{R}
-{2}│{R}{4}--file{R}{5}  Required. The positional argument is the box{R}    {2}│{R}
-{2}│{R}{5}        name to target, not the manifest path.{R}          {2}│{R}
+{2}│{R}{4}--file{R}{5}  Required. Positional args select named boxes;{R}   {2}│{R}
+{2}│{R}{5}        comma-separated or repeated; none selects all.{R}  {2}│{R}
 {2}├────────────────────────────────────────────────────────┤{R}
 {2}│{R}{3}▸ See also:{R}                                             {2}│{R}
 {2}│{R}{5}See "Commands › {R}{3}assemble{R}{5}" in documentation.{R}             {2}│{R}
