@@ -13,10 +13,7 @@ import (
 	"github.com/ferret-linux/otter/pkg/rootcheck"
 )
 
-const (
-	cleanupFlagJSON     = "json"
-	cleanupFlagScanPath = "scan-path"
-)
+const cleanupFlagScanPath = "scan-path"
 
 func newCleanupCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
@@ -29,7 +26,7 @@ func newCleanupCommand(_ *config.Values) *cli.Command {
 				Usage: "Plan only; make no changes",
 			},
 			&cli.BoolFlag{
-				Name:  cleanupFlagJSON,
+				Name:  flagJSON,
 				Usage: "Output as JSON",
 			},
 			&cli.BoolFlag{
@@ -56,7 +53,7 @@ func cleanupAction(ctx context.Context, cmd *cli.Command) error {
 
 	opts := commands.CleanupOptions{
 		Apply:       !cmd.Bool("no-apply"),
-		JSON:        cmd.Bool(cleanupFlagJSON),
+		JSON:        cmd.Bool(flagJSON),
 		AllManagers: cmd.Bool("all-managers"),
 		Images:      cmd.Bool("images"),
 		Root:        cmd.Bool("root"),

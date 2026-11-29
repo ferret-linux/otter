@@ -55,15 +55,35 @@ cat > "$FAKE_BIN/podman" <<'STUB'
 #!/usr/bin/env bash
 # shellcheck shell=bash
 set -euo pipefail
+if [[ -n "${OTTER_FAKE_MANAGER_LOG:-}" ]]; then
+    printf '%s\n' "$*" >> "$OTTER_FAKE_MANAGER_LOG"
+fi
 case "${1:-}" in
     ps)
         printf '%s\n' '[{"ID":"0123456789abcdef0123456789abcdef01234567","Image":"docker.io/library/alpine:latest","Names":["otter-smoke"],"Status":"Up 5 minutes","Labels":{"otter.managed_container":"1"}}]'
         ;;
     image)
-        if [[ "${2:-}" == "ls" ]]; then
-            printf '%s\n' '[]'
+        case "${2:-}" in
+            ls)
+                printf '%s\n' '[]'
+                ;;
+            inspect)
+                printf '%s\n' '[{"Id":"imgid","Os":"linux","Architecture":"amd64","Config":{"Labels":{}}}]'
+                ;;
+            *)
+                printf 'unexpected fake podman image call: %s\n' "$*" >&2
+                exit 1
+                ;;
+        esac
+        ;;
+    inspect)
+        printf '%s\n' '[{"Id":"cid","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"running"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{}}]'
+        ;;
+    exec)
+        if [[ "${2:-}" == "otter-smoke" && "${3:-}" == "sh" && "${4:-}" == "-c" && "${6:-}" == "sh" && "${7:-}" == "/usr/lib/otter/container.lock" ]]; then
+            printf 'OTTER_FILE_ABSENT\n'
         else
-            printf 'unexpected fake podman image call: %s\n' "$*" >&2
+            printf 'unexpected fake podman exec call: %s\n' "$*" >&2
             exit 1
         fi
         ;;
@@ -75,6 +95,7 @@ esac
 STUB
 chmod 0755 "$FAKE_BIN/podman"
 export PATH="$FAKE_BIN:$PATH"
+export OTTER_FAKE_MANAGER_LOG="$SCRATCH/fake-manager.log"
 
 OUT="$SCRATCH/stdout"
 ERR="$SCRATCH/stderr"
@@ -114,6 +135,62 @@ expect_fail() {
     fi
 }
 
+expect_action_json() {
+    local name="$1"
+    shift
+    printf '  $ %s\n' "$*"
+    if ! "$@" >"$OUT" 2>"$ERR"; then
+        fail "$name (unexpected failure)"
+    fi
+    python3 - "$OUT" "$ERR" <<'PY'
+import json
+import sys
+
+out = open(sys.argv[1], encoding="utf-8").read()
+err = open(sys.argv[2], encoding="utf-8").read()
+if "\x1b" in out:
+    sys.exit("ANSI escape in JSON stdout")
+if err:
+    sys.exit("unexpected stderr for successful JSON plan: " + err)
+data = json.loads(out)
+required = {"ok", "dry_run", "command", "summary", "results", "errors"}
+if set(data) != required:
+    sys.exit("unexpected envelope keys: " + repr(sorted(data)))
+summary = data["summary"]
+expected = {"targets", "would_change", "changed", "unchanged", "skipped", "failed"}
+if set(summary) != expected:
+    sys.exit("unexpected summary keys: " + repr(sorted(summary)))
+if data["dry_run"] is not True or data["errors"] != []:
+    sys.exit("invalid dry-run envelope")
+if summary["targets"] != len(data["results"]):
+    sys.exit("target count mismatch")
+PY
+    pass "$name"
+}
+
+assert_manager_readonly() {
+    local name="$1"
+    python3 - "$OTTER_FAKE_MANAGER_LOG" <<'PY'
+import sys
+
+log = open(sys.argv[1], encoding="utf-8").read().splitlines()
+for line in log:
+    verb = line.split(" ", 1)[0]
+    if verb not in {"ps", "image", "inspect", "exec"}:
+        sys.exit("forbidden manager call in plan mode: " + line)
+    if verb == "exec" and not (
+        line.startswith('exec otter-smoke sh -c if [ -f "$1" ]; then printf')
+        and line.endswith("sh /usr/lib/otter/container.lock")
+    ):
+        sys.exit("unexpected exec body in plan mode: " + line)
+PY
+    pass "$name"
+}
+
+snapshot_tree() {
+    find "$HOME_DIR" "$XDG_DIR" -printf '%p %y %s\n' 2>/dev/null | sort
+}
+
 printf '==> local CLI smoke checks (%s)\n' "$OTTER"
 
 expect_ok 'root help' 'otter <command> [args]' "$OTTER" --help
@@ -127,6 +204,15 @@ expect_ok 'zsh completion' '#compdef otter' "$OTTER" completion zsh
 expect_ok 'list --json' '"name": "otter-smoke"' "$OTTER" --container-manager=podman list --json
 expect_ok 'list alias --json' '"status": "Up 5 minutes"' "$OTTER" --container-manager=podman ls --json
 expect_ok 'registry list --json' '"name": "ubuntu-lts"' "$OTTER" registry list --json
+
+: > "$OTTER_FAKE_MANAGER_LOG"
+snapshot_tree > "$SCRATCH/fs.before"
+expect_action_json 'remove --no-apply --json' "$OTTER" --container-manager=podman remove --no-apply --json otter-smoke
+assert_manager_readonly 'remove plan uses only read-only manager calls'
+snapshot_tree > "$SCRATCH/fs.after"
+diff -u "$SCRATCH/fs.before" "$SCRATCH/fs.after" >/dev/null || fail 'remove plan changed the filesystem'
+pass 'remove plan made no filesystem changes'
+expect_fail 'remove apply-mode --json rejected' '--json requires --no-apply' "$OTTER" --container-manager=podman remove --json otter-smoke
 
 expect_fail 'unknown command' "No help topic for 'frobnicate'" "$OTTER" frobnicate
 expect_fail 'unknown flag' 'flag provided but not defined' "$OTTER" --not-a-real-flag

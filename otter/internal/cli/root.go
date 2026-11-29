@@ -28,6 +28,8 @@ const (
 	rootUsageCleanup    = "Use settings.rootful by default"
 	rootUsagePrivileges = "Use root privileges"
 	rootUsageRootful    = "Use rootful containers"
+	flagJSON            = "json"
+	flagJSONUsage       = "Output as JSON"
 )
 
 // WithErrorReportFlag attaches a flag that the root ExitErrHandler sets when
@@ -43,6 +45,9 @@ const autodetectEscalator = "autodetect"
 const (
 	containerManagerKey contextKey = "containerManager"
 	escalatorKey        contextKey = "escalator"
+	planModeKey         contextKey = "planMode"
+	planEscalatorKey    contextKey = "planEscalator"
+	planReaderKey       contextKey = "planReader"
 )
 
 // withEscalator records the privilege escalator resolved for this command
@@ -54,6 +59,65 @@ func withEscalator(ctx context.Context, program string) context.Context {
 func escalatorFromContext(ctx context.Context) string {
 	program, _ := ctx.Value(escalatorKey).(string)
 	return program
+}
+
+// withPlanMode records whether the command is in strictly non-mutating plan
+// mode. Later composers read this instead of branching on raw flag state, so
+// apply-mode wiring remains untouched.
+func withPlanMode(_ *config.Values, cmd *cli.Command) *cli.Command {
+	prev := cmd.Before
+	cmd.Before = func(ctx context.Context, c *cli.Command) (context.Context, error) {
+		if c.Bool(flagJSON) && !c.Bool("no-apply") {
+			return nil, errors.New("--json requires --no-apply")
+		}
+		if prev != nil {
+			var err error
+			ctx, err = prev(ctx, c)
+			if err != nil {
+				return nil, err
+			}
+		}
+		return context.WithValue(ctx, planModeKey, c.Bool("no-apply")), nil
+	}
+	return cmd
+}
+
+func planModeFromContext(ctx context.Context) bool {
+	mode, _ := ctx.Value(planModeKey).(bool)
+	return mode
+}
+
+// withPlanFlags declares the shared non-mutating plan flags.
+func withPlanFlags(_ *config.Values, cmd *cli.Command) *cli.Command {
+	cmd.Flags = append(cmd.Flags,
+		&cli.BoolFlag{
+			Name:  "no-apply",
+			Usage: "Plan only; make no changes",
+		},
+		&cli.BoolFlag{
+			Name:  flagJSON,
+			Usage: flagJSONUsage,
+		},
+	)
+	return cmd
+}
+
+func withPlanEscalator(ctx context.Context, program string) context.Context {
+	return context.WithValue(ctx, planEscalatorKey, program)
+}
+
+func planEscalatorFromContext(ctx context.Context) string {
+	program, _ := ctx.Value(planEscalatorKey).(string)
+	return program
+}
+
+func withPlanReaderContext(ctx context.Context, reader commands.PlanReader) context.Context {
+	return context.WithValue(ctx, planReaderKey, reader)
+}
+
+func planReaderFromContext(ctx context.Context) (commands.PlanReader, bool) {
+	reader, ok := ctx.Value(planReaderKey).(commands.PlanReader)
+	return reader, ok
 }
 
 // commit, buildTime and version are injected at build time via -ldflags
@@ -151,6 +215,13 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		withContainerManager,
 		withContainerNameCompletion,
 	}
+	planRootfulContainerNameOpts := []func(*config.Values, *cli.Command) *cli.Command{
+		withUsageErrorHandler,
+		withPlanFlags,
+		withPlanRootful,
+		withContainerManager,
+		withContainerNameCompletion,
+	}
 	// Assemble builds its own manager after resolving the escalator, because
 	// its rootful boxes need a concrete escalate program even though the
 	// command itself has no --root flag.
@@ -186,7 +257,7 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		{newLockCommand, rootfulContainerNameOpts},
 		{newPauseCommand, rootfulContainerNameOpts},
 		{newRegistryCommand, nil},
-		{newRmCommand, rootfulContainerNameOpts},
+		{newRmCommand, planRootfulContainerNameOpts},
 		{newRestartCommand, rootfulContainerNameOpts},
 		{newSettingsCommand, documentationOpts},
 		{newStartCommand, rootfulContainerNameOpts},
@@ -322,6 +393,13 @@ func withRootValidation(_ *config.Values, cmd *cli.Command) *cli.Command {
 		if !c.Bool("root") {
 			return ctx, nil
 		}
+		if planModeFromContext(ctx) {
+			resolved, err := rootcheck.Resolve(c.String("sudo-command"))
+			if err != nil {
+				return nil, fmt.Errorf("cannot plan rootful operation: %w", err)
+			}
+			return withPlanEscalator(ctx, resolved), nil
+		}
 		resolved, err := rootcheck.Validate(ctx, c.String("sudo-command"))
 		if err != nil {
 			return nil, fmt.Errorf("cannot run in root mode: %w", err)
@@ -354,6 +432,12 @@ func withRootRootful(cfg *config.Values, cmd *cli.Command) *cli.Command {
 	return withRootUsage(rootUsageRootful)(cfg, cmd)
 }
 
+// withPlanRootful inserts plan-mode detection between root selection and root
+// validation so --root plans resolve an escalator without validating it.
+func withPlanRootful(cfg *config.Values, cmd *cli.Command) *cli.Command {
+	return withRootValidation(cfg, withPlanMode(cfg, withRootSelection(cfg, cmd, rootUsageRootful)))
+}
+
 // withContainerManager builds the container manager for a command and stores
 // it in the context. It reads --container-manager and --sudo-command from the
 // root command, and --root from the current command (zero value if the flag
@@ -367,6 +451,9 @@ func withContainerManager(_ *config.Values, cmd *cli.Command) *cli.Command {
 			if err != nil {
 				return nil, err
 			}
+		}
+		if planModeFromContext(ctx) {
+			return buildPlanReaderContext(ctx, c)
 		}
 		sudoCommand := c.Root().String("sudo-command")
 		if resolved := escalatorFromContext(ctx); resolved != "" {
@@ -384,6 +471,35 @@ func withContainerManager(_ *config.Values, cmd *cli.Command) *cli.Command {
 		return context.WithValue(ctx, containerManagerKey, cm), nil
 	}
 	return cmd
+}
+
+// buildPlanReaderContext builds only the narrow read facade used by --no-apply
+// plans. It never stores a mutation-capable manager in the context and uses
+// rootcheck.Resolve, never rootcheck.Validate, for rootful reads.
+func buildPlanReaderContext(ctx context.Context, c *cli.Command) (context.Context, error) {
+	managerType := c.Root().String("container-manager")
+	sudoCommand := c.Root().String("sudo-command")
+
+	rootless, err := buildContainerManager(ctx, managerType, sudoCommand, false)
+	if err != nil {
+		return nil, err
+	}
+
+	var rootful containermanager.ContainerManager
+	if c.Bool("root") {
+		resolved := planEscalatorFromContext(ctx)
+		if resolved == "" {
+			resolved, err = rootcheck.Resolve(sudoCommand)
+			if err != nil {
+				return nil, fmt.Errorf("cannot plan rootful operation: %w", err)
+			}
+		}
+		rootful, err = buildContainerManager(ctx, managerType, resolved, true)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return withPlanReaderContext(ctx, commands.NewPlanReadManager(rootless, rootful)), nil
 }
 
 func completingFlagValue(c *cli.Command, args []string) bool {

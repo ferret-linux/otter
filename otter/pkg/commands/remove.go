@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/ferret-linux/otter/internal/userenv"
 	"github.com/ferret-linux/otter/pkg/containermanager"
@@ -270,4 +273,159 @@ func getContainersToRemove(
 	}
 
 	return filtered
+}
+
+// PlanRemove computes the remove plan without touching the container runtime,
+// locks, hooks, config, exports, desktop entries, or the filesystem.
+//
+//nolint:gocognit,funlen // plan branches are explicit so each failure mode stays auditable
+func PlanRemove(ctx context.Context, reader PlanReader, opts RmOptions) (ActionEnvelope, error) {
+	if !opts.All && len(opts.ContainerNames) == 0 {
+		return ActionEnvelope{}, errors.New("please specify a container name or use --all")
+	}
+
+	containers, err := reader.ListContainers(ctx, opts.Root)
+	if err != nil {
+		return ActionEnvelope{}, fmt.Errorf("failed while listing containers: %w", err)
+	}
+	otterContainers := make([]containermanager.Container, 0, len(containers))
+	for _, container := range containers {
+		if container.IsOtterContainer() {
+			otterContainers = append(otterContainers, container)
+		}
+	}
+	slices.SortFunc(otterContainers, func(a, b containermanager.Container) int {
+		return strings.Compare(a.Name, b.Name)
+	})
+
+	selected := getContainersToRemove(otterContainers, opts.ContainerNames, opts.All)
+	containersByName := make(map[string]containermanager.Container, len(selected))
+	for _, container := range selected {
+		containersByName[container.Name] = container
+	}
+
+	names := make([]string, 0, len(opts.ContainerNames)+len(selected))
+	if opts.All {
+		for _, container := range selected {
+			names = append(names, container.Name)
+		}
+	} else {
+		seen := make(map[string]struct{}, len(opts.ContainerNames))
+		for _, name := range opts.ContainerNames {
+			if _, ok := seen[name]; ok {
+				continue
+			}
+			seen[name] = struct{}{}
+			names = append(names, name)
+		}
+	}
+
+	userEnv := userenv.LoadTargetUserEnvironment(ctx)
+	paths, err := newExportPaths(ctx)
+	if err != nil {
+		return ActionEnvelope{}, err
+	}
+	desktopDir := filepath.Join(userEnv.DesktopEntryBaseDir, "applications")
+	managerName := reader.Name(opts.Root)
+
+	results := make([]ActionResult, 0, len(names))
+	for _, name := range names {
+		result := ActionResult{Name: name, Manager: managerName, Rootful: opts.Root, Action: cleanupActionRemove}
+		container, exists := containersByName[name]
+		if !exists {
+			owner := ExportOwner{Container: name, Manager: managerName, Rootful: opts.Root}
+			records := paths.loadOwnerRecords(owner)
+			leftovers := len(records) > 0 || staleDesktopEntryExists(desktopDir, managerName, name, opts.Root)
+			if leftovers {
+				result.Status = ActionWouldChange
+				result.Exports = len(records)
+				result.Detail = "would clean stale exports and desktop entry"
+			} else {
+				result.Status = ActionUnchanged
+				result.Detail = "container not found and no leftovers remain"
+			}
+			results = append(results, result)
+			continue
+		}
+
+		inspect, err := reader.InspectContainer(ctx, opts.Root, name)
+		if err != nil {
+			result.Status = ActionFailed
+			result.StatusCode = StatusCodeManagerError
+			result.Detail = SanitizeDetail(fmt.Sprintf("failed to inspect target: %v", err))
+			if opts.Root {
+				result.StatusCode = StatusCodeRootfulUnverified
+				result.Detail = "rootful query failed or escalator could not be resolved"
+			}
+			results = append(results, result)
+			continue
+		}
+
+		result.Rootful = inspect.Rootful || opts.Root
+		if !opts.BypassLock {
+			locked, err := reader.FileExistsInContainer(ctx, opts.Root, name, lockFilePath)
+			switch {
+			case err != nil && opts.Root:
+				result.Status = ActionFailed
+				result.StatusCode = StatusCodeRootfulUnverified
+				result.Detail = "rootful query failed or escalator could not be resolved"
+				results = append(results, result)
+				continue
+			case err != nil:
+				result.Status = ActionSkipped
+				result.StatusCode = StatusCodeLockStateUnknown
+				result.Detail = "lock state could not be verified with read-only queries"
+				results = append(results, result)
+				continue
+			case locked:
+				result.Status = ActionSkipped
+				result.StatusCode = StatusCodeLocked
+				result.Detail = "locked, run 'otter unlock' first"
+				if opts.Prune {
+					result.PruneExports = true
+					result.Detail = "locked with --prune; exports would be pruned"
+				}
+				results = append(results, result)
+				continue
+			}
+		}
+
+		homeToRemove := inspect.ContainerHome
+		if inspect.ContainerCustomHomeSource != "" {
+			homeToRemove = inspect.ContainerCustomHomeSource
+		}
+		if opts.RemoveHome {
+			result.Home = homeToRemove
+			result.RemoveHome = homeToRemove != "" && homeToRemove != userEnv.Home &&
+				containermanager.CustomHomeRemovalAllowed(homeToRemove, container.Name, userEnv.Home)
+		}
+		if opts.Prune {
+			owner := ExportOwner{Container: name, Manager: managerName, Rootful: result.Rootful}
+			result.PruneExports = true
+			result.Exports = len(paths.loadOwnerRecords(owner))
+		}
+
+		result.Status = ActionWouldChange
+		results = append(results, result)
+	}
+
+	return NewActionEnvelope(cleanupActionRemove, true, results, nil), nil
+}
+
+func staleDesktopEntryExists(desktopDir, manager, name string, rootful bool) bool {
+	filename := manager + "-" + name + ".desktop"
+	legacy := name + ".desktop"
+	if rootful {
+		filename = "rootful-" + filename
+		legacy = "rootful-" + legacy
+	}
+	for _, candidate := range []string{filename, legacy} {
+		if candidate == "" || strings.ContainsAny(candidate, `/\`) {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(desktopDir, candidate)); err == nil {
+			return true
+		}
+	}
+	return false
 }
