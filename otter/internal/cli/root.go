@@ -502,6 +502,31 @@ func buildPlanReaderContext(ctx context.Context, c *cli.Command) (context.Contex
 	return withPlanReaderContext(ctx, commands.NewPlanReadManager(rootless, rootful)), nil
 }
 
+// buildAssemblePlanReader builds manifest-aware plan readers. Assemble has no
+// --root flag, so its root requirement comes from the selected manifest items.
+func buildAssemblePlanReader(ctx context.Context, c *cli.Command, needsRoot bool) (commands.PlanReader, error) {
+	managerType := c.Root().String("container-manager")
+	sudoCommand := c.Root().String("sudo-command")
+
+	rootless, err := buildContainerManager(ctx, managerType, sudoCommand, false)
+	if err != nil {
+		return nil, err
+	}
+
+	var rootful containermanager.ContainerManager
+	if needsRoot {
+		resolved, err := rootcheck.Resolve(sudoCommand)
+		if err != nil {
+			return nil, fmt.Errorf("cannot plan rootful operation: %w", err)
+		}
+		rootful, err = buildContainerManager(ctx, managerType, resolved, true)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return commands.NewPlanReadManager(rootless, rootful), nil
+}
+
 func completingFlagValue(c *cli.Command, args []string) bool {
 	if len(args) < 2 {
 		return false

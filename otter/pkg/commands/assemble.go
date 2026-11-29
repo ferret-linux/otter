@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/ferret-linux/otter/internal/userenv"
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/manifest"
@@ -36,6 +38,9 @@ type AssembleOptions struct {
 	// leaves existing boxes untouched by failing before setup or locking.
 	Delete  bool
 	Replace bool
+	// DryRun skips privilege validation; planners use rootcheck.Resolve in the
+	// CLI instead and never perform mutating validation or state changes.
+	DryRun bool
 }
 
 type AssembleCommand struct {
@@ -105,7 +110,7 @@ func (ac *AssembleCommand) Execute(ctx context.Context, opts AssembleOptions) er
 	if err != nil {
 		return fmt.Errorf("invalid box selection: %w", err)
 	}
-	if needsRoot {
+	if needsRoot && !opts.DryRun {
 		if _, err := rootcheck.Validate(ctx, opts.SudoCommand); err != nil {
 			return fmt.Errorf("cannot run in root mode: %w", err)
 		}
@@ -114,7 +119,7 @@ func (ac *AssembleCommand) Execute(ctx context.Context, opts AssembleOptions) er
 	pastVerb, baseVerb := "created", "create"
 	switch {
 	case opts.Delete:
-		pastVerb, baseVerb = "removed", "remove"
+		pastVerb, baseVerb = "removed", cleanupActionRemove
 	case opts.Replace:
 		pastVerb, baseVerb = "replaced", "replace"
 	}
@@ -377,6 +382,262 @@ func validateExports(item manifest.Item) error {
 		}
 	}
 	return nil
+}
+
+type preparedAssembleItem struct {
+	name    string
+	item    manifest.Item
+	rootful bool
+	manager string
+	owner   ExportOwner
+}
+
+// PlanAssemble computes manifest create/remove decisions without running
+// create, remove, rollback, hooks, exports, locks, or config writes.
+func PlanAssemble(
+	ctx context.Context,
+	cfg *config.Values,
+	reader PlanReader,
+	opts AssembleOptions,
+) (ActionEnvelope, error) {
+	if opts.ManifestPath == "" {
+		return ActionEnvelope{}, errors.New("manifest path is required, use --file to specify it")
+	}
+
+	items := opts.Items
+	if items == nil {
+		var err error
+		items, err = manifest.Parse(ctx, opts.ManifestPath)
+		if err != nil {
+			return ActionEnvelope{}, fmt.Errorf("failed to parse manifest file: %w", err)
+		}
+	}
+	boxNames := opts.BoxNames
+	if len(boxNames) == 0 {
+		boxNames = make([]string, len(items))
+		for i, item := range items {
+			boxNames[i] = item.Name
+		}
+	}
+	if _, err := manifest.RequiresRoot(items, boxNames, cfg.DefaultRootful); err != nil {
+		return ActionEnvelope{}, fmt.Errorf("invalid box selection: %w", err)
+	}
+
+	paths, err := newExportPaths(ctx)
+	if err != nil {
+		return ActionEnvelope{}, err
+	}
+	userEnv := userenv.LoadTargetUserEnvironment(ctx)
+	desktopDir := filepath.Join(userEnv.DesktopEntryBaseDir, "applications")
+
+	prepared, err := prepareAssemblePlan(reader, paths, items, boxNames, cfg.DefaultRootful)
+	if err != nil {
+		return ActionEnvelope{}, err
+	}
+
+	results := make([]ActionResult, 0, len(prepared))
+	for _, candidate := range prepared {
+		results = append(results, planAssembleItem(ctx, reader, paths, desktopDir, candidate, opts))
+	}
+
+	command := "assemble create"
+	if opts.Delete {
+		command = "assemble remove"
+	}
+	return NewActionEnvelope(command, true, results, nil), nil
+}
+
+func prepareAssemblePlan(
+	reader PlanReader,
+	paths *exportPaths,
+	items []manifest.Item,
+	boxNames []string,
+	defaultRootful bool,
+) ([]preparedAssembleItem, error) {
+	itemsByName := make(map[string]manifest.Item, len(items))
+	for _, item := range items {
+		itemsByName[item.Name] = item
+	}
+
+	prepared := make([]preparedAssembleItem, 0, len(boxNames))
+	for _, name := range boxNames {
+		item, ok := itemsByName[name]
+		if !ok {
+			return nil, fmt.Errorf("box '%s' not found in manifest", name)
+		}
+		if err := validateExports(item); err != nil {
+			return nil, err
+		}
+		rootful := defaultRootful
+		if item.Settings.Rootful != nil {
+			rootful = *item.Settings.Rootful
+		}
+		manager := reader.Name(rootful)
+		if manager == "" {
+			return nil, fmt.Errorf("container manager is not available for rootful=%t", rootful)
+		}
+		owner := ExportOwner{Container: name, Manager: manager, Rootful: rootful}
+		if !owner.valid() {
+			return nil, fmt.Errorf("invalid export owner for box '%s'", name)
+		}
+		if item.Exported.Path != "" {
+			if _, err := paths.safePath(item.Exported.Path); err != nil {
+				return nil, fmt.Errorf("unsafe export path for box '%s': %w", name, err)
+			}
+		}
+		prepared = append(prepared, preparedAssembleItem{
+			name:    name,
+			item:    item,
+			rootful: rootful,
+			manager: manager,
+			owner:   owner,
+		})
+	}
+	return prepared, nil
+}
+
+func planAssembleItem(
+	ctx context.Context,
+	reader PlanReader,
+	paths *exportPaths,
+	desktopDir string,
+	candidate preparedAssembleItem,
+	opts AssembleOptions,
+) ActionResult {
+	action := "create"
+	if opts.Delete {
+		action = cleanupActionRemove
+	}
+	result := ActionResult{
+		Name:    candidate.name,
+		Manager: candidate.manager,
+		Rootful: candidate.rootful,
+		Action:  action,
+	}
+	exists := reader.Exists(ctx, candidate.rootful, candidate.name)
+	if opts.Delete {
+		return planAssembleRemove(ctx, reader, paths, desktopDir, candidate, result, exists)
+	}
+	return planAssembleCreate(ctx, reader, candidate, result, exists, opts.Replace)
+}
+
+func planAssembleCreate(
+	ctx context.Context,
+	reader PlanReader,
+	candidate preparedAssembleItem,
+	result ActionResult,
+	exists bool,
+	replace bool,
+) ActionResult {
+	result.Image = candidate.item.Image
+	if candidate.item.Home != "" {
+		result.Home = candidate.item.Home
+	}
+
+	if exists {
+		if !replace {
+			result.Status = ActionFailed
+			result.StatusCode = StatusCodeInvalidState
+			result.Detail = "box already exists; use --replace to replace it"
+			return result
+		}
+		result.Action = "replace"
+		result.Replaced = true
+		if blocked := planAssembleLock(ctx, reader, candidate, result); blocked != nil {
+			return *blocked
+		}
+		result.Status = ActionWouldChange
+		result.Detail = "would replace existing box"
+		return result
+	}
+
+	if candidate.item.Clone != "" && !reader.Exists(ctx, candidate.rootful, candidate.item.Clone) {
+		result.Status = ActionFailed
+		result.StatusCode = StatusCodeNotFound
+		result.Detail = "clone source not found"
+		return result
+	}
+	if candidate.item.Image != "" && !reader.ImageExists(ctx, candidate.rootful, candidate.item.Image) {
+		result.Detail = "image is not present locally; create would pull it"
+	}
+	result.Status = ActionWouldChange
+	result.WouldCreate = true
+	return result
+}
+
+func planAssembleRemove(
+	ctx context.Context,
+	reader PlanReader,
+	paths *exportPaths,
+	desktopDir string,
+	candidate preparedAssembleItem,
+	result ActionResult,
+	exists bool,
+) ActionResult {
+	if !exists {
+		records := len(paths.loadOwnerRecords(candidate.owner))
+		leftovers := records > 0 || staleDesktopEntryExists(desktopDir, candidate.manager, candidate.name, candidate.rootful)
+		if leftovers {
+			result.Status = ActionWouldChange
+			result.Exports = records
+			result.Detail = "would clean stale exports and desktop entry"
+		} else {
+			result.Status = ActionUnchanged
+			result.Detail = "box not found and no leftovers remain"
+		}
+		return result
+	}
+
+	inspect, err := reader.InspectContainer(ctx, candidate.rootful, candidate.name)
+	if err != nil {
+		result.Status = ActionFailed
+		result.StatusCode = StatusCodeManagerError
+		result.Detail = SanitizeDetail(fmt.Sprintf("failed to inspect target: %v", err))
+		if candidate.rootful {
+			result.StatusCode = StatusCodeRootfulUnverified
+			result.Detail = detailRootfulUnverified
+		}
+		return result
+	}
+	result.Home = inspect.ContainerHome
+	if inspect.ContainerCustomHomeSource != "" {
+		result.Home = inspect.ContainerCustomHomeSource
+	}
+	if blocked := planAssembleLock(ctx, reader, candidate, result); blocked != nil {
+		return *blocked
+	}
+	result.Exports = len(paths.loadOwnerRecords(candidate.owner))
+	result.Status = ActionWouldChange
+	result.Detail = "would remove box and clean its exports"
+	return result
+}
+
+func planAssembleLock(
+	ctx context.Context,
+	reader PlanReader,
+	candidate preparedAssembleItem,
+	result ActionResult,
+) *ActionResult {
+	locked, err := reader.FileExistsInContainer(ctx, candidate.rootful, candidate.name, lockFilePath)
+	switch {
+	case err != nil && candidate.rootful:
+		result.Status = ActionFailed
+		result.StatusCode = StatusCodeRootfulUnverified
+		result.Detail = detailRootfulUnverified
+		return &result
+	case err != nil:
+		result.Status = ActionSkipped
+		result.StatusCode = StatusCodeLockStateUnknown
+		result.Detail = "lock state could not be verified with read-only queries"
+		return &result
+	case locked:
+		result.Status = ActionSkipped
+		result.StatusCode = StatusCodeLocked
+		result.Detail = "locked, run 'otter unlock' first"
+		return &result
+	default:
+		return nil
+	}
 }
 
 // exportApps exports every app declared in item.Exported.Apps.

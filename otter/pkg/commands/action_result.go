@@ -35,6 +35,9 @@ const (
 	StatusCodeCleanupError       = "cleanup_error"
 )
 
+// Shared detail text for target queries whose result cannot be trusted.
+const detailRootfulUnverified = "rootful query failed or escalator could not be resolved"
+
 // ActionSummary has a fixed six-key shape. Keep field order stable because the
 // JSON is a public machine-readable contract.
 type ActionSummary struct {

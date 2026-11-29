@@ -164,7 +164,7 @@ func (c *RmCommand) Execute(ctx context.Context, options RmOptions) (*RmResult, 
 
 	err = summarizeBatch(outcome, batchSummaryConfig{
 		PastVerb:          "removed",
-		BaseVerb:          "remove",
+		BaseVerb:          cleanupActionRemove,
 		AllSkippedMessage: "all requested containers are locked, run 'otter unlock' first",
 		AllSkippedIsError: true,
 	})
@@ -355,7 +355,7 @@ func PlanRemove(ctx context.Context, reader PlanReader, opts RmOptions) (ActionE
 			result.Detail = SanitizeDetail(fmt.Sprintf("failed to inspect target: %v", err))
 			if opts.Root {
 				result.StatusCode = StatusCodeRootfulUnverified
-				result.Detail = "rootful query failed or escalator could not be resolved"
+				result.Detail = detailRootfulUnverified
 			}
 			results = append(results, result)
 			continue
@@ -368,7 +368,7 @@ func PlanRemove(ctx context.Context, reader PlanReader, opts RmOptions) (ActionE
 			case err != nil && opts.Root:
 				result.Status = ActionFailed
 				result.StatusCode = StatusCodeRootfulUnverified
-				result.Detail = "rootful query failed or escalator could not be resolved"
+				result.Detail = detailRootfulUnverified
 				results = append(results, result)
 				continue
 			case err != nil:

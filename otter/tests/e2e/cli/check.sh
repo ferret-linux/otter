@@ -77,6 +77,10 @@ case "${1:-}" in
         esac
         ;;
     inspect)
+        name="${@: -1}"
+        if [[ "$name" == "planned-box" ]]; then
+            exit 1
+        fi
         printf '%s\n' '[{"Id":"cid","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"running"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{}}]'
         ;;
     exec)
@@ -99,6 +103,18 @@ export OTTER_FAKE_MANAGER_LOG="$SCRATCH/fake-manager.log"
 
 OUT="$SCRATCH/stdout"
 ERR="$SCRATCH/stderr"
+MANIFEST="$SCRATCH/manifest.toml"
+cat > "$MANIFEST" <<'TOML'
+[[container]]
+name = "planned-box"
+image = "alpine"
+settings = { rootful = false }
+
+[[container]]
+name = "otter-smoke"
+image = "alpine"
+settings = { rootful = false }
+TOML
 show_output() { sed 's/^/      /' "$OUT" "$ERR" >&2; }
 
 expect_ok() {
@@ -213,6 +229,23 @@ snapshot_tree > "$SCRATCH/fs.after"
 diff -u "$SCRATCH/fs.before" "$SCRATCH/fs.after" >/dev/null || fail 'remove plan changed the filesystem'
 pass 'remove plan made no filesystem changes'
 expect_fail 'remove apply-mode --json rejected' '--json requires --no-apply' "$OTTER" --container-manager=podman remove --json otter-smoke
+
+: > "$OTTER_FAKE_MANAGER_LOG"
+snapshot_tree > "$SCRATCH/fs.before"
+expect_action_json 'assemble create --no-apply --json' "$OTTER" --container-manager=podman assemble create --no-apply --json --file "$MANIFEST" planned-box
+assert_manager_readonly 'assemble create plan uses only read-only manager calls'
+snapshot_tree > "$SCRATCH/fs.after"
+diff -u "$SCRATCH/fs.before" "$SCRATCH/fs.after" >/dev/null || fail 'assemble create plan changed the filesystem'
+pass 'assemble create plan made no filesystem changes'
+expect_fail 'assemble create apply-mode --json rejected' '--json requires --no-apply' "$OTTER" --container-manager=podman assemble create --json --file "$MANIFEST" planned-box
+
+: > "$OTTER_FAKE_MANAGER_LOG"
+snapshot_tree > "$SCRATCH/fs.before"
+expect_action_json 'assemble remove --no-apply --json' "$OTTER" --container-manager=podman assemble remove --no-apply --json --file "$MANIFEST" otter-smoke
+assert_manager_readonly 'assemble remove plan uses only read-only manager calls'
+snapshot_tree > "$SCRATCH/fs.after"
+diff -u "$SCRATCH/fs.before" "$SCRATCH/fs.after" >/dev/null || fail 'assemble remove plan changed the filesystem'
+pass 'assemble remove plan made no filesystem changes'
 
 expect_fail 'unknown command' "No help topic for 'frobnicate'" "$OTTER" frobnicate
 expect_fail 'unknown flag' 'flag provided but not defined' "$OTTER" --not-a-real-flag
