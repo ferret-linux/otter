@@ -17,6 +17,7 @@ setup_initsystem()
 {
 	###############################################################################
 	# If we're here, the init support has been enabled.
+	no_host_fs="${no_host_fs:-0}"
 	printf "otter: Setting up init system...\n"
 
 	# some of this directories are needed by
@@ -28,7 +29,7 @@ setup_initsystem()
 	done
 
 	# Restore the symlink to host's timezone
-	if [ -f /run/host/etc/localtime ]; then
+	if [ "${no_host_fs}" -eq 0 ] && [ -f /run/host/etc/localtime ]; then
 		rm -f /etc/localtime
 		ln -sf /run/host/etc/localtime /etc/localtime
 	fi
@@ -154,7 +155,14 @@ setup_initsystem()
 #   None
 write_user_integration_script()
 {
-	cat << EOF > /usr/local/bin/user-integration
+	no_host_fs="${no_host_fs:-0}"
+	if [ "${no_host_fs}" -eq 1 ]; then
+		cat << EOF > /usr/local/bin/user-integration
+#!/bin/sh
+exit 0
+EOF
+	else
+		cat << EOF > /usr/local/bin/user-integration
 #!/bin/sh
 sleep 1
 mkdir -p /run/user/\$(id -ru)
@@ -173,6 +181,7 @@ mkdir -p /run/user/\$(id -ru)/p11-kit && ln -sf /run/host/run/user/\$(id -ru)/p1
 mkdir -p /run/user/\$(id -ru)/pulse && ln -sf /run/host/run/user/\$(id -ru)/pulse/* /run/user/\$(id -ru)/pulse/
 find /run/user/\$(id -ru) -maxdepth 2 -xtype l -delete
 EOF
+	fi
 
 	chmod +x /usr/local/bin/user-integration
 }

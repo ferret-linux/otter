@@ -192,6 +192,23 @@ set -o errexit
 set -o nounset
 # shellcheck disable=SC3040 # supported by the shells used in otter images; ignored where unavailable
 set -o pipefail 2> /dev/null || :
+
+# The bootstrap env only writes the marker; in-container guards trust the
+# marker alone. Once written it is sticky: upgrade may strip the env, but it
+# must not silently restore the host-root bridge.
+NO_HOST_FS_MARKER=/usr/lib/otter/container.no-host-fs
+no_host_fs=0
+if [ "${OTTER_UNSHARE_HOST_FS:-0}" = 1 ]; then
+	if [ ! -f "${NO_HOST_FS_MARKER}" ]; then
+		mkdir -p /usr/lib/otter
+		touch "${NO_HOST_FS_MARKER}"
+	fi
+	printf '%s\n' 'host filesystem bridge disabled; skipping host integrations'
+fi
+if [ -f "${NO_HOST_FS_MARKER}" ]; then
+	no_host_fs=1
+fi
+
 # set verbosity
 if [ "${verbose}" -ne 0 ]; then
 	set -o xtrace
@@ -215,16 +232,18 @@ export HOME
 # rootful is set explicitly via --rootful flag passed by otter-create at container creation time.
 
 # Get host $LANG
-if [ -f "/run/host/etc/locale.conf" ]; then
-	HOST_LOCALE=$(grep -e '^LANG=' /run/host/etc/locale.conf | sed 's/LANG=//' | sed 's/"//g' | sed "s/'//g" || :)
-	# shellcheck disable=SC2034 # consumed downstream (locale setup)
-	HOST_LOCALE_ENCODING=$(echo "${HOST_LOCALE}" | sed -n 's/^[^.]*\.\(.*\)$/\1/p')
-	# shellcheck disable=SC2034 # consumed downstream (locale setup)
-	HOST_LOCALE_LANG=$(echo "${HOST_LOCALE}" | sed -n 's/^\([^.]*\)\..*$/\1/p')
-elif [ -f "/run/host/etc/default/locale" ]; then
-	HOST_LOCALE=$(grep -e '^LANG=' /run/host/etc/default/locale | sed 's/LANG=//' | sed 's/"//g' || :)
-	HOST_LOCALE_ENCODING=$(echo "${HOST_LOCALE}" | sed -n 's/^[^.]*\.\(.*\)$/\1/p')
-	HOST_LOCALE_LANG=$(echo "${HOST_LOCALE}" | sed -n 's/^\([^.]*\)\..*$/\1/p')
+if [ "${no_host_fs}" -eq 0 ]; then
+	if [ -f "/run/host/etc/locale.conf" ]; then
+		HOST_LOCALE=$(grep -e '^LANG=' /run/host/etc/locale.conf | sed 's/LANG=//' | sed 's/"//g' | sed "s/'//g" || :)
+		# shellcheck disable=SC2034 # consumed downstream (locale setup)
+		HOST_LOCALE_ENCODING=$(echo "${HOST_LOCALE}" | sed -n 's/^[^.]*\.\(.*\)$/\1/p')
+		# shellcheck disable=SC2034 # consumed downstream (locale setup)
+		HOST_LOCALE_LANG=$(echo "${HOST_LOCALE}" | sed -n 's/^\([^.]*\)\..*$/\1/p')
+	elif [ -f "/run/host/etc/default/locale" ]; then
+		HOST_LOCALE=$(grep -e '^LANG=' /run/host/etc/default/locale | sed 's/LANG=//' | sed 's/"//g' || :)
+		HOST_LOCALE_ENCODING=$(echo "${HOST_LOCALE}" | sed -n 's/^[^.]*\.\(.*\)$/\1/p')
+		HOST_LOCALE_LANG=$(echo "${HOST_LOCALE}" | sed -n 's/^\([^.]*\)\..*$/\1/p')
+	fi
 fi
 # Add fallback values in case host's locale is not set correctly
 if [ -z "${HOST_LOCALE:-}" ] || [ "${HOST_LOCALE:-}" = "C.UTF-8" ]; then
@@ -455,7 +474,13 @@ for mount in \$mounts; do
 	fi
 done
 EOF
-		cat << EOF > /etc/otter-post-hook.sh
+		if [ "${no_host_fs}" -eq 1 ]; then
+			cat << EOF > /etc/otter-post-hook.sh
+#!/bin/sh
+exit 0
+EOF
+		else
+			cat << EOF > /etc/otter-post-hook.sh
 #!/bin/sh
 mounts="${HOST_MOUNTS_RO_INIT}"
 for mount in \$mounts; do
@@ -469,6 +494,7 @@ for mount in \$mounts; do
 	fi
 done
 EOF
+		fi
 		chmod +x /etc/otter-pre-hook.sh /etc/otter-post-hook.sh
 	fi
 }
@@ -660,24 +686,26 @@ if [ "${shell_bin}" = "zsh" ]; then
 	printf '[ -f /etc/profile.d/ps1_prompt.sh ] && source /etc/profile.d/ps1_prompt.sh\n' >> /etc/zsh/zprofile
 fi
 
-# Attempt to download host-spawn during init, we don't care if it fails, so let's
-# continue in that case
-/usr/lib/otter/scripts/otter-host-exec -Y test 2> /dev/null > /dev/null || :
+if [ "${no_host_fs}" -eq 0 ]; then
+	# Attempt to download host-spawn during init, we don't care if it fails, so let's
+	# continue in that case
+	/usr/lib/otter/scripts/otter-host-exec -Y test 2> /dev/null > /dev/null || :
 
-# If xdg-open is not present and we don't have an init system, do a link of it.
-# This is handy to handle opening of links, files and apps from inside the container
-# into the host.
-if [ "${init}" -eq 0 ] && ! command -v xdg-open; then
-	mkdir -p /usr/local/bin/
-	ln -sf /usr/lib/otter/scripts/otter-host-exec /usr/local/bin/xdg-open
-fi
+	# If xdg-open is not present and we don't have an init system, do a link of it.
+	# This is handy to handle opening of links, files and apps from inside the container
+	# into the host.
+	if [ "${init}" -eq 0 ] && ! command -v xdg-open; then
+		mkdir -p /usr/local/bin/
+		ln -sf /usr/lib/otter/scripts/otter-host-exec /usr/local/bin/xdg-open
+	fi
 
-# If flatpak is not present, do a link of it. This is handy to handle opening of
-# links, files and apps from inside the container into the host.
-# Note: we're using /usr/bin instead of /usr/local/bin because xdg-open will read
-# the desktopfile, which will contain an absolute path of /usr/bin/flatpak
-if ! command -v flatpak; then
-	ln -sf /usr/lib/otter/scripts/otter-host-exec /usr/bin/flatpak
+	# If flatpak is not present, do a link of it. This is handy to handle opening of
+	# links, files and apps from inside the container into the host.
+	# Note: we're using /usr/bin instead of /usr/local/bin because xdg-open will read
+	# the desktopfile, which will contain an absolute path of /usr/bin/flatpak
+	if ! command -v flatpak; then
+		ln -sf /usr/lib/otter/scripts/otter-host-exec /usr/bin/flatpak
+	fi
 fi
 
 ###############################################################################
@@ -718,33 +746,37 @@ mount --bind /dev/pts/ptmx /dev/ptmx
 mount --make-rshared /
 ###############################################################################
 
-# shellcheck disable=SC1091
-. /usr/lib/otter/scripts/initialization-scripts/helpers/setup_host_mounts.sh
-setup_host_mounts
+if [ "${no_host_fs}" -eq 0 ]; then
+	# shellcheck disable=SC1091
+	. /usr/lib/otter/scripts/initialization-scripts/helpers/setup_host_mounts.sh
+	setup_host_mounts
+fi
 
 ###############################################################################
-if [ "${nvidia}" -eq 1 ]; then
+if [ "${nvidia}" -eq 1 ] && [ "${no_host_fs}" -eq 0 ]; then
 	# shellcheck disable=SC1091
 	. /usr/lib/otter/scripts/initialization-scripts/setup_nvidia_gpu.sh
 	setup_nvidia_gpu
 fi
 
 ###############################################################################
-printf "otter: Integrating host's themes, icons, fonts...\n"
-# Themes and icons integration works using a bind mount inside the container
-# of the host's themes and icons directory. This ensures that the host's home will
-# not be littered with files and directories and broken symlinks.
-if ! mount_bind "/run/host/usr/share/themes" "/usr/local/share/themes"; then
-	printf "Warning: Cannot bind mount /run/host/usr/share/themes to /usr/local/share/themes\n"
-	printf "Warning: Themes integration with the host is disabled.\n"
-fi
-if ! mount_bind "/run/host/usr/share/icons" "/usr/local/share/icons"; then
-	printf "Warning: Cannot bind mount /run/host/usr/share/icons to /usr/local/share/icons\n"
-	printf "Warning: Icons integration with the host is disabled.\n"
-fi
-if ! mount_bind "/run/host/usr/share/fonts" "/usr/local/share/fonts"; then
-	printf "Warning: Cannot bind mount /run/host/usr/share/fonts to /usr/local/share/fonts\n"
-	printf "Warning: Fonts integration with the host is disabled.\n"
+if [ "${no_host_fs}" -eq 0 ]; then
+	printf "otter: Integrating host's themes, icons, fonts...\n"
+	# Themes and icons integration works using a bind mount inside the container
+	# of the host's themes and icons directory. This ensures that the host's home will
+	# not be littered with files and directories and broken symlinks.
+	if ! mount_bind "/run/host/usr/share/themes" "/usr/local/share/themes"; then
+		printf "Warning: Cannot bind mount /run/host/usr/share/themes to /usr/local/share/themes\n"
+		printf "Warning: Themes integration with the host is disabled.\n"
+	fi
+	if ! mount_bind "/run/host/usr/share/icons" "/usr/local/share/icons"; then
+		printf "Warning: Cannot bind mount /run/host/usr/share/icons to /usr/local/share/icons\n"
+		printf "Warning: Icons integration with the host is disabled.\n"
+	fi
+	if ! mount_bind "/run/host/usr/share/fonts" "/usr/local/share/fonts"; then
+		printf "Warning: Cannot bind mount /run/host/usr/share/fonts to /usr/local/share/fonts\n"
+		printf "Warning: Fonts integration with the host is disabled.\n"
+	fi
 fi
 ###############################################################################
 
@@ -960,6 +992,12 @@ if [ "${init}" -eq 0 ]; then
 	# disable verbose logging for this phase.
 	set +x
 	while true; do
+		# The marker means there is no bridge to watch; keep the loop alive
+		# without rereading host paths. Readiness was written before this loop.
+		if [ "${no_host_fs}" -eq 1 ]; then
+			sleep 15
+			continue
+		fi
 		# Let's check for changes every 15 seconds.
 		# This way we can dynamically keep hosts, dns and timezone setups
 		# in sync with host, without having permissions problems:

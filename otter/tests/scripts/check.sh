@@ -284,4 +284,204 @@ for arch in amd64 arm64; do
 done
 pass 'base image preflight accepts schema2 config and manifest indexes'
 
+printf '==> host-fs marker lifecycle and init skip checks\n'
+
+init="$ROOT_DIR/internal/insidecontainer/assets/otter-init"
+
+awk '
+	/^set -o errexit$/ { errexit = NR }
+	/^set -o pipefail/ { pipefail = NR }
+	/OTTER_UNSHARE_HOST_FS:-0/ { marker = NR }
+	/host filesystem bridge disabled; skipping host integrations/ { quiet = NR; n++ }
+	/HOST_LOCALE=\$\(grep/ { locale = NR }
+	END {
+		exit !(errexit && pipefail && marker && quiet && locale &&
+			errexit < pipefail && pipefail < marker && marker < quiet && quiet < locale && n == 1)
+	}
+' "$init" || fail 'marker lifecycle ordering is wrong'
+if grep -Fq 'rm -f /usr/lib/otter/container.no-host-fs' "$init"; then
+	fail 'otter-init removes the no-host-fs marker'
+fi
+pass 'marker touch follows strict mode and precedes locale read'
+
+marker_expr="$(awk '
+	/^# The bootstrap env only writes the marker/ { capture = 1 }
+	capture { print }
+	capture && /^fi$/ && seen { exit }
+	capture && /^fi$/ { seen = 1 }
+' "$init")"
+[ -n "$marker_expr" ] || fail 'missing marker lifecycle fragment'
+marker_expr="${marker_expr//\/usr\/lib\/otter\/container.no-host-fs/$tmp/marker}"
+marker_expr="${marker_expr//\/usr\/lib\/otter/$tmp/marker-dir}"
+marker_probe="$tmp/marker-probe.sh"
+{
+	printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail'
+	printf '%s\n' "$marker_expr"
+} > "$marker_probe"
+
+output="$(OTTER_UNSHARE_HOST_FS=1 bash "$marker_probe")"
+[ "$output" = 'host filesystem bridge disabled; skipping host integrations' ] ||
+	fail "unexpected marker quiet line: $output"
+[ -f "$tmp/marker" ] || fail 'marker was not created from bootstrap env'
+rm -f "$tmp/marker"
+
+output="$(OTTER_UNSHARE_HOST_FS=0 bash "$marker_probe")"
+[ -z "$output" ] && [ ! -e "$tmp/marker" ] ||
+	fail 'OTTER_UNSHARE_HOST_FS=0 must not create the marker'
+touch "$tmp/marker"
+output="$(bash "$marker_probe")"
+[ -z "$output" ] && [ -f "$tmp/marker" ] ||
+	fail 'marker must survive a boot without the bootstrap env'
+pass 'marker is sticky and its quiet line is emitted once'
+
+locale_expr="$(sed -n '/^# Get host \$LANG$/,/^# get_locked_mount_flags/p' "$init" | sed '$d')"
+[ -n "$locale_expr" ] || fail 'missing locale fallback fragment'
+mkdir -p "$tmp/hostroot/etc"
+printf 'LANG=zz_ZZ.UTF-8\n' > "$tmp/hostroot/etc/locale.conf"
+locale_expr="${locale_expr//\/run\/host/$tmp/hostroot}"
+locale_probe="$tmp/locale-skip-probe.sh"
+{
+	printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail'
+	printf '%s\n' 'no_host_fs=${1:-0}'
+	printf '%s\n' "$locale_expr"
+	printf '%s\n' 'printf "%s\n" "$HOST_LOCALE"'
+} > "$locale_probe"
+for scenario in bridge unshared; do
+	if [ "$scenario" = bridge ]; then mode=0; want=zz_ZZ.UTF-8; else mode=1; want=en_US.UTF-8; fi
+	got="$(bash "$locale_probe" "$mode")"
+	[ "$got" = "$want" ] || fail "locale $scenario produced $got, wanted $want"
+done
+pass 'host-fs marker skips only host locale reads'
+
+pkg_expr="$(awk '
+	/^setup_pkg_manager_hooks\(\)$/ { capture = 1 }
+	capture { print }
+	capture && /^}$/ { exit }
+' "$init")"
+[ -n "$pkg_expr" ] || fail 'missing setup_pkg_manager_hooks fragment'
+pkg_expr="${pkg_expr//\/usr\/lib\/otter\/container.no-host-fs/$tmp/marker}"
+pkg_expr="${pkg_expr//\/etc\/dpkg\/dpkg.cfg.d\//$tmp/dpkg/}"
+pkg_expr="${pkg_expr//\/etc\/otter-pre-hook.sh/$tmp/pre-hook.sh}"
+pkg_expr="${pkg_expr//\/etc\/otter-post-hook.sh/$tmp/post-hook.sh}"
+pkg_expr="${pkg_expr//\/usr\/share\/libalpm\/scripts/$tmp/libalpm}"
+mkdir -p "$tmp/dpkg"
+pkg_probe="$tmp/pkg-hook-probe.sh"
+{
+	printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail'
+	printf '%s\n' 'chmod() { :; }' 'init=0' 'HOST_MOUNTS_RO_INIT=/etc/localtime'
+	printf '%s\n' "if [ -f \"$tmp/marker\" ]; then no_host_fs=1; else no_host_fs=0; fi"
+	printf '%s\n' "$pkg_expr"
+	printf '%s\n' 'setup_pkg_manager_hooks'
+} > "$pkg_probe"
+touch "$tmp/marker"
+bash "$pkg_probe"
+grep -Fq 'exit 0' "$tmp/post-hook.sh" || fail 'no-host-fs post-hook is not a no-op'
+if grep -Fq '/run/host' "$tmp/post-hook.sh"; then
+	fail 'no-host-fs post-hook still remounts /run/host'
+fi
+grep -Fq 'umount' "$tmp/pre-hook.sh" || fail 'no-host-fs pre-hook was altered'
+rm -f "$tmp/marker"
+bash "$pkg_probe"
+grep -Fq '/run/host' "$tmp/post-hook.sh" || fail 'shared post-hook lost its remount loop'
+pass 'apt and pacman post-hooks become no-ops under the marker'
+
+host_start="$(($(grep -n -F '/usr/lib/otter/scripts/initialization-scripts/helpers/setup_host_mounts.sh' "$init" | head -1 | cut -d: -f1) - 2))"
+host_end="$(grep -n 'otter: Setting up container profile' "$init" | head -1 | cut -d: -f1)"
+[ -n "$host_start" ] && [ -n "$host_end" ] || fail 'missing host integration block'
+host_expr="$(sed -n "${host_start},$((host_end - 1))p" "$init")"
+printf '%s\n' 'setup_host_mounts() { echo HOST_MOUNTS_CALLED; }' > "$tmp/host-mounts.sh"
+printf '%s\n' 'setup_nvidia_gpu() { echo NVIDIA_CALLED; }' > "$tmp/nvidia.sh"
+chmod 0755 "$tmp/host-mounts.sh" "$tmp/nvidia.sh"
+host_expr="${host_expr//\/usr\/lib\/otter\/scripts\/initialization-scripts\/helpers\/setup_host_mounts.sh/$tmp/host-mounts.sh}"
+host_expr="${host_expr//\/usr\/lib\/otter\/scripts\/initialization-scripts\/setup_nvidia_gpu.sh/$tmp/nvidia.sh}"
+host_probe="$tmp/host-integration-probe.sh"
+{
+	printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail'
+	printf '%s\n' 'mount_bind() { echo THEME_CALLED; }' 'nvidia=1'
+	printf '%s\n' 'no_host_fs=${1:-0}'
+	printf '%s\n' "$host_expr"
+} > "$host_probe"
+[ -z "$(bash "$host_probe" 1)" ] || fail 'host integrations ran with the marker present'
+shared_output="$(bash "$host_probe" 0)"
+for called in HOST_MOUNTS_CALLED NVIDIA_CALLED THEME_CALLED; do
+	case "$shared_output" in
+		*"$called"*) ;;
+		*) fail "shared init skipped $called" ;;
+	esac
+done
+pass 'host mounts, NVIDIA mirroring, and theme binds are marker-gated'
+
+loop_start="$(grep -n -F '# Keepalive loop' "$init" | head -1 | cut -d: -f1)"
+loop_end="$(awk -v start="$loop_start" 'NR > start && /^\tdone$/ { print NR; exit }' "$init")"
+[ -n "$loop_start" ] && [ -n "$loop_end" ] || fail 'missing keepalive loop boundaries'
+loop_expr="$(sed -n "${loop_start},${loop_end}p" "$init")"
+[ -n "$loop_expr" ] || fail 'missing keepalive loop fragment'
+loop_probe="$tmp/keepalive-probe.sh"
+{
+	printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail'
+	printf '%s\n' 'SLEEP_COUNT=0' 'sleep() { SLEEP_COUNT=$((SLEEP_COUNT + 1)); [ "$SLEEP_COUNT" -lt 2 ] || exit 0; }'
+	printf '%s\n' 'findmnt() { echo FINDMNT_CALLED >&2; }'
+	printf '%s\n' 'init=0' 'HOST_WATCH=/etc/hostname' 'hostname_explicit=0' 'id='
+	printf '%s\n' 'no_host_fs=${1:-0}'
+	printf '%s\n' "$loop_expr"
+} > "$loop_probe"
+[ -z "$(bash "$loop_probe" 1 2>&1)" ] || fail 'keepalive watched host paths with the marker present'
+case "$(bash "$loop_probe" 0 2>&1)" in
+	*FINDMNT_CALLED*) ;;
+	*) fail 'shared keepalive stopped watching host paths' ;;
+esac
+pass 'keepalive watches host paths only when the bridge exists'
+
+initsystem="$ROOT_DIR/internal/insidecontainer/assets/initialization-scripts/setup_initsystem.sh"
+localtime_expr="$(sed -n "/^[[:space:]]*# Restore the symlink to host's timezone$/,/^[[:space:]]*fi$/p" "$initsystem")"
+[ -n "$localtime_expr" ] || fail 'missing localtime symlink fragment'
+printf 'fake host localtime\n' > "$tmp/host-localtime"
+localtime_expr="${localtime_expr//\/run\/host\/etc\/localtime/$tmp/host-localtime}"
+localtime_expr="${localtime_expr//\/etc\/localtime/$tmp/localtime}"
+localtime_probe="$tmp/localtime-probe.sh"
+{
+	printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail'
+	printf '%s\n' 'no_host_fs=${1:-0}'
+	printf '%s\n' "$localtime_expr"
+} > "$localtime_probe"
+bash "$localtime_probe" 1
+[ ! -e "$tmp/localtime" ] || fail 'marker did not skip the host localtime symlink'
+rm -f "$tmp/localtime"
+bash "$localtime_probe" 0
+[ "$(readlink "$tmp/localtime")" = "$tmp/host-localtime" ] ||
+	fail 'shared init lost the host localtime symlink'
+pass 'init localtime symlink is marker-gated'
+
+integration_expr="$(awk '
+	/^write_user_integration_script\(\)$/ { capture = 1 }
+	capture { print }
+	capture && /^}$/ { exit }
+' "$initsystem")"
+[ -n "$integration_expr" ] || fail 'missing write_user_integration_script fragment'
+integration_expr="${integration_expr//\/usr\/local\/bin\/user-integration/$tmp/user-integration}"
+integration_probe="$tmp/user-integration-probe.sh"
+{
+	printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail'
+	printf '%s\n' 'chmod() { :; }'
+	printf '%s\n' 'no_host_fs=${1:-0}'
+	printf '%s\n' "$integration_expr"
+	printf '%s\n' 'write_user_integration_script'
+} > "$integration_probe"
+bash "$integration_probe" 1
+grep -Fq 'exit 0' "$tmp/user-integration" || fail 'user-integration is not a no-op under the marker'
+if grep -Fq '/run/host' "$tmp/user-integration"; then
+	fail 'user-integration still mirrors host sockets under the marker'
+fi
+bash "$integration_probe" 0
+grep -Fq '/run/host/run/user/' "$tmp/user-integration" ||
+	fail 'shared user-integration lost its host socket links'
+pass 'generated user-integration is marker-gated'
+
+call_sites="$(grep -Ec '^[[:space:]]*write_user_integration_script[[:space:]]*$' "$initsystem")"
+[ "$call_sites" -eq 6 ] || fail "user-integration wiring changed ($call_sites call sites)"
+grep -Fxq "Defaults env_keep += 'OTTER_UNSHARE_HOST_FS'" \
+	"$ROOT_DIR/internal/insidecontainer/assets/initialization-scripts/configs/sudoers" ||
+	fail 'sudoers does not preserve OTTER_UNSHARE_HOST_FS'
+pass 'user-integration wiring and sudoers env preservation remain intact'
+
 printf 'all script regression checks passed\n'

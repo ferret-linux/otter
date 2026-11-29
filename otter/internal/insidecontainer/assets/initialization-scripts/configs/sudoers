@@ -1,5 +1,6 @@
 Defaults !targetpw
 Defaults !fqdn
+Defaults env_keep += 'OTTER_UNSHARE_HOST_FS'
 %wheel ALL=(ALL:ALL) ALL
 %sudo ALL=(ALL:ALL) ALL
 %root ALL=(ALL:ALL) ALL
