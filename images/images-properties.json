@@ -904,31 +904,6 @@
       "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10"
     },
     {
-      "name": "rhel",
-      "official_image": "ghcr.io/ferret-linux/rhel-otr:stable",
-      "family": "rhel",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-11-28T20:43:41Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 382635415,
-          "disk_size": 1277478512
-        },
-        "arm64": {
-          "compressed_size": 341791648,
-          "disk_size": 1128932478
-        }
-      },
-      "build_number": 600,
-      "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest"
-    },
-    {
       "name": "opensuse-tumbleweed",
       "official_image": "ghcr.io/ferret-linux/opensuse-otr:tumbleweed",
       "family": "opensuse",
@@ -1422,6 +1397,31 @@
       },
       "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
       "build_number": 25
+    },
+    {
+      "name": "rhel",
+      "official_image": "ghcr.io/ferret-linux/rhel-otr:stable",
+      "family": "rhel",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-11-29T14:22:44Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 382636322,
+          "disk_size": 1277480565
+        },
+        "arm64": {
+          "compressed_size": 341793683,
+          "disk_size": 1128934537
+        }
+      },
+      "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest",
+      "build_number": 601
     }
   ]
 }
