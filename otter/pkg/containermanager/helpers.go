@@ -49,15 +49,18 @@ const customHomeMarkerName = ".otter-custom-home"
 
 // EnsureCustomHome creates a custom home directory and records ownership when
 // the path resolves inside the target user's home. Paths outside the home are
-// still usable for containers, but are never marked and therefore never
-// eligible for --rm-home.
+// still created and usable for containers, but are never marked and therefore
+// never eligible for --rm-home.
 func EnsureCustomHome(path, containerName, userHome string) error {
-	if path == "" || !resolvedPathWithin(userHome, path) {
+	if path == "" {
 		return nil
 	}
 	//nolint:gosec // 0755 matches distrobox custom-home compatibility.
 	if err := os.MkdirAll(path, 0o755); err != nil {
 		return fmt.Errorf("failed to create custom home directory: %w", err)
+	}
+	if !resolvedPathWithin(userHome, path) {
+		return nil
 	}
 	marker := filepath.Join(path, customHomeMarkerName)
 	if err := os.WriteFile(marker, []byte(containerName+"\n"), 0o600); err != nil {

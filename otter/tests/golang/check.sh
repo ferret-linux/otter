@@ -48,3 +48,49 @@ if command -v staticcheck >/dev/null 2>&1; then
 else
     skip 'standalone staticcheck is not installed; the golangci-lint config enables its analyzers'
 fi
+
+# Behavioral probe for custom homes. Keep the Go file out of the repository:
+# the go overlay injects it into the package only for this test process.
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+cat > "$tmp/zz_custom_home_probe_test.go" <<'EOF'
+package containermanager
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestEnsureCustomHomeProbe(t *testing.T) {
+	base := t.TempDir()
+	home := filepath.Join(base, "home")
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(base, "outside", "boxhome")
+	nested := filepath.Join(home, "containers", "nested", "boxhome")
+	for _, path := range []string{outside, nested} {
+		if err := EnsureCustomHome(path, "box", home); err != nil {
+			t.Fatalf("EnsureCustomHome(%s): %v", path, err)
+		}
+		info, err := os.Stat(path)
+		if err != nil || !info.IsDir() {
+			t.Fatalf("custom home %s was not created: %v", path, err)
+		}
+	}
+	if CustomHomeRemovalAllowed(outside, "box", home) {
+		t.Fatal("outside-home path must not be removable")
+	}
+	if !CustomHomeRemovalAllowed(nested, "box", home) {
+		t.Fatal("in-home path must be removable")
+	}
+}
+EOF
+python3 - "$ROOT_DIR/pkg/containermanager/zz_probe_test.go" "$tmp/zz_custom_home_probe_test.go" > "$tmp/overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'custom home creation probe' go test -overlay="$tmp/overlay.json" ./pkg/containermanager -run TestEnsureCustomHomeProbe -count=1
