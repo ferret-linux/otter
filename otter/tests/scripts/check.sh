@@ -484,4 +484,174 @@ grep -Fxq "Defaults env_keep += 'OTTER_UNSHARE_HOST_FS'" \
 	fail 'sudoers does not preserve OTTER_UNSHARE_HOST_FS'
 pass 'user-integration wiring and sudoers env preservation remain intact'
 
+printf '==> host-fs runtime guard checks\n'
+
+guard_assets="$tmp/guard-scripts"
+mkdir -p "$guard_assets" "$tmp/redirect-bin" "$tmp/doctor-markers" "$tmp/guard-home"
+marker="$tmp/guard-marker"
+touch "$marker"
+
+patch_guard_asset() {
+    local source="$1" destination="$2"
+    sed \
+        -e "s|NO_HOST_FS_MARKER = \"/usr/lib/otter/container.no-host-fs\"|NO_HOST_FS_MARKER = \"$marker\"|" \
+        -e "s|MARKERS_DIR = \"/usr/lib/otter\"|MARKERS_DIR = \"$tmp/doctor-markers\"|" \
+        -e "s|SCRIPTS_DIR = \"/usr/lib/otter/scripts\"|SCRIPTS_DIR = \"$guard_assets\"|" \
+        -e "s|REDIRECT_DIR = \"/usr/local/bin\"|REDIRECT_DIR = \"$tmp/redirect-bin\"|" \
+        "$source" > "$destination"
+    chmod 0755 "$destination"
+}
+
+for asset in otter otter-host-exec otter-redirect otter-export otter-doctor; do
+    patch_guard_asset "$ROOT_DIR/internal/insidecontainer/assets/$asset" "$guard_assets/$asset"
+done
+printf '%s\n' '#!/bin/sh' 'echo SERVICE_CALLED' > "$guard_assets/otter-service"
+chmod 0755 "$guard_assets/otter-service"
+
+guard_error() {
+    local command="$1"
+    printf 'otter: host filesystem sharing is disabled for this container (/usr/lib/otter/container.no-host-fs; --unshare-host-fs/--unshare-all or isolation.unshare-host-fs or backup metadata). %s requires the /run/host bridge. Recreate the container without those flags.\n' "'$command'"
+}
+expect_guard_error() {
+    local name="$1" command="$2"
+    shift 2
+    local status=0
+    "$@" > "$tmp/guard-out" 2> "$tmp/guard-err" || status=$?
+    [ "$status" -eq 1 ] || fail "$name: exit $status, wanted 1"
+    [ ! -s "$tmp/guard-out" ] || fail "$name: guard wrote to stdout"
+    grep -Fxq -- "$(guard_error "$command")" "$tmp/guard-err" || {
+        printf 'stderr: %s\n' "$(cat "$tmp/guard-err")" >&2
+        fail "$name: exact marker error missing"
+    }
+    pass "$name"
+}
+
+expect_no_guard() {
+    local name="$1"
+    shift
+    "$@" > "$tmp/guard-out" 2> "$tmp/guard-err" || :
+    if grep -Fq 'host filesystem sharing is disabled' "$tmp/guard-out" "$tmp/guard-err"; then
+        fail "$name: unexpectedly hit the marker guard"
+    fi
+    pass "$name"
+}
+
+expect_guard_error 'dispatcher host-exec is guarded' host-exec "$guard_assets/otter" host-exec ls
+expect_guard_error 'dispatcher hex is guarded' host-exec "$guard_assets/otter" hex ls
+expect_guard_error 'direct host-exec is guarded' host-exec "$guard_assets/otter-host-exec" ls
+expect_guard_error 'host-exec --yes is guarded' host-exec "$guard_assets/otter-host-exec" --yes ls
+
+ln -s "$guard_assets/otter-host-exec" "$tmp/xdg-open"
+expect_guard_error 'host-exec symlink uses invoked name' xdg-open "$tmp/xdg-open" https://example.invalid
+
+expect_no_guard 'dispatcher help still works' "$guard_assets/otter" --help
+expect_no_guard 'dispatcher version still works' "$guard_assets/otter" --version
+expect_no_guard 'host-exec child help still works' "$guard_assets/otter" host-exec --help
+expect_no_guard 'host-exec child version still works' "$guard_assets/otter" host-exec --version
+expect_no_guard 'unknown dispatcher command is unchanged' "$guard_assets/otter" bogus
+grep -Fq "ERROR: unknown command 'bogus'" "$tmp/guard-err" ||
+    fail 'unknown dispatcher command lost its stderr error'
+pass 'unknown dispatcher command keeps its original error'
+
+expect_guard_error 'dispatcher redirect add is guarded' 'redirect add' "$guard_assets/otter" redirect add --host-cmd x --as y
+expect_guard_error 'dispatcher rd add is guarded' 'redirect add' "$guard_assets/otter" rd add --host-cmd x --as y
+expect_guard_error 'direct redirect add is guarded' 'redirect add' "$guard_assets/otter-redirect" add --host-cmd x --as y
+if find "$tmp/redirect-bin" -mindepth 1 -print -quit | grep -q .; then
+    fail 'redirect add wrote files before the guard'
+fi
+pass 'redirect add writes nothing when guarded'
+expect_no_guard 'redirect add help still works' "$guard_assets/otter" redirect add --help
+expect_no_guard 'redirect list is local' "$guard_assets/otter" redirect list
+expect_no_guard 'redirect remove is local' "$guard_assets/otter" redirect remove missing
+
+export_guard_command() {
+    local token
+    for token in "$@"; do
+        case "$token" in
+            -a|--app|-b|--bin|-n|--as|-S|--sudo|-dl|--delete|-R|--refresh|--skip-ask|-el|--export-label|-ep|--export-path|-ef|--extra-flags|-nf|--enter-flags)
+                printf 'export %s' "$token"
+                return
+                ;;
+            *)
+                ;;
+        esac
+    done
+    printf 'export'
+}
+
+export_mutations=(
+    '-a firefox'
+    '--app firefox'
+    '-b /bin/true'
+    '--bin /bin/true'
+    '-n custom'
+    '-S'
+    '-dl'
+    '--delete'
+    '-R'
+    '--refresh'
+    '-la -a firefox'
+    '-lb --delete'
+    '--skip-ask'
+    '-el label'
+    '-ep /tmp/bin'
+    '-ef flag'
+    '-nf flag'
+)
+for mutation in "${export_mutations[@]}"; do
+    read -r -a mutation_argv <<< "$mutation"
+    expect_guard_error "export mutation is guarded: $mutation" \
+        "$(export_guard_command "${mutation_argv[@]}")" \
+        "$guard_assets/otter" export "${mutation_argv[@]}"
+done
+read -r -a mixed_export_argv <<< '-a firefox --help'
+expect_guard_error 'direct export mutation with help is guarded' \
+    "$(export_guard_command "${mixed_export_argv[@]}")" \
+    "$guard_assets/otter-export" "${mixed_export_argv[@]}"
+expect_no_guard 'export list-apps is allowed' "$guard_assets/otter" export -la
+expect_no_guard 'export list-binaries is allowed' "$guard_assets/otter" export -lb
+expect_no_guard 'export child help is allowed' "$guard_assets/otter" export --help
+expect_no_guard 'export child version is allowed' "$guard_assets/otter" export --version
+
+expect_no_guard 'doctor passes through the dispatcher' "$guard_assets/otter" doctor
+expect_no_guard 'service passes through the dispatcher' "$guard_assets/otter" service
+grep -Fq 'SERVICE_CALLED' "$tmp/guard-out" || fail 'service stub was not reached'
+pass 'doctor and service remain available'
+
+doctor_expr="$(awk '
+    /^# 6\. host-spawn present/ { capture = 1 }
+    capture { print }
+    /^# 8\. Network reachable/ { exit }
+' "$ROOT_DIR/internal/insidecontainer/assets/otter-doctor" | sed '$d')"
+socket_expr="$(awk '
+    /^# 15\. Integration sockets/ { capture = 1 }
+    capture { print }
+    /^# Print results/ { exit }
+' "$ROOT_DIR/internal/insidecontainer/assets/otter-doctor" | sed '$d')"
+[ -n "$doctor_expr" ] && [ -n "$socket_expr" ] || fail 'missing doctor marker branches'
+doctor_probe="$tmp/doctor-marker-probe.py"
+{
+    printf '%s\n' 'import os' 'from pathlib import Path'
+    printf '%s\n' 'disabled_by_marker = "disabled by --unshare-host-fs marker"' 'no_host_fs = True'
+    printf '%s\n' 'results = []' 'exit_code = 0'
+    printf '%s\n' 'def report(label, status, message): results.append((label, status, message))'
+    printf '%s\n' 'def fail(label, message):'
+    printf '%s\n' '    global exit_code' '    report(label, "fail", message)' '    exit_code = 1'
+    printf '%s\n' 'class Marker:'
+    printf '%s\n' '    def is_file(self): return True'
+    printf '%s\n' 'initsystem_marker = Marker()'
+    printf '%s\n' "$doctor_expr"
+    printf '%s\n' "$socket_expr"
+    printf '%s\n' 'assert exit_code == 0, results'
+    printf '%s\n' 'for label, status, message in results:'
+    printf '%s\n' '    assert status == "warn", (label, status, message)'
+    printf '%s\n' '    assert message == disabled_by_marker, (label, status, message)'
+    printf '%s\n' 'assert len(results) == 3, results'
+    printf '%s\n' 'print("DOCTOR_MARKER_WARNINGS_OK")'
+} > "$doctor_probe"
+output="$(PATH="$tmp/empty-bin:$PATH" python3 "$doctor_probe")"
+[ "$output" = 'DOCTOR_MARKER_WARNINGS_OK' ] ||
+    fail "doctor marker branches changed: $output"
+pass 'doctor reports bridge checks as marker warnings with exit 0'
+
 printf 'all script regression checks passed\n'

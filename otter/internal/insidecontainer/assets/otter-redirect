@@ -33,6 +33,20 @@ MARKER_LINE = "# otter_redirect"
 # A redirect name is a command name, never a path: no separators, no
 # leading dot/dash, and no whitespace or shell metacharacters.
 REDIRECT_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
+NO_HOST_FS_MARKER = "/usr/lib/otter/container.no-host-fs"
+
+
+def require_host_bridge(command):
+    if Path(NO_HOST_FS_MARKER).is_file():
+        print(
+            "otter: host filesystem sharing is disabled for this container "
+            "(/usr/lib/otter/container.no-host-fs; --unshare-host-fs/--unshare-all "
+            "or isolation.unshare-host-fs or backup metadata). "
+            f"'{command}' requires the /run/host bridge. "
+            "Recreate the container without those flags.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
 
 def render_help(text):
@@ -112,6 +126,7 @@ exec /usr/lib/otter/scripts/otter-host-exec {quoted} "$@"
 
 
 def add_redirect(host_cmd, as_name):
+    require_host_bridge("redirect add")
     if not host_cmd:
         _error("--host-cmd is required.")
 

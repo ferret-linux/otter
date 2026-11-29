@@ -51,6 +51,20 @@ HOST_SPAWN_VERSION = "v1.6.2"
 # the download is best-effort and init continues when it fails.
 HOST_SPAWN_DOWNLOAD_TIMEOUT = 15
 VERSION = "0.1.0"
+NO_HOST_FS_MARKER = "/usr/lib/otter/container.no-host-fs"
+
+
+def require_host_bridge(command):
+    if Path(NO_HOST_FS_MARKER).is_file():
+        print(
+            "otter: host filesystem sharing is disabled for this container "
+            "(/usr/lib/otter/container.no-host-fs; --unshare-host-fs/--unshare-all "
+            "or isolation.unshare-host-fs or backup metadata). "
+            f"'{command}' requires the /run/host bridge. "
+            "Recreate the container without those flags.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
 try:
     os.ttyname(sys.stdout.fileno())
@@ -143,6 +157,14 @@ if not host_command:
     extra_args = args.args
 else:
     extra_args = sys.argv[1:]
+
+# The marker is authoritative. A symlink invocation reports the invoked name,
+# while a direct host-exec/hex call reports the dispatcher command.
+if os.path.basename(sys.argv[0]) != "otter-host-exec":
+    guard_command = os.path.basename(sys.argv[0])
+else:
+    guard_command = "host-exec"
+require_host_bridge(guard_command)
 
 # Check we're running inside a container and not on the host
 if (

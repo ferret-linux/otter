@@ -57,6 +57,34 @@ if not os.environ.get("SHELL"):
 
 MANAGER_MARKER = "/usr/lib/otter/container.manager"
 ROOTFUL_MARKER = "/usr/lib/otter/container.rootful"
+NO_HOST_FS_MARKER = "/usr/lib/otter/container.no-host-fs"
+EXPORT_MUTATION_TOKENS = {
+    "-a", "--app", "-b", "--bin", "-n", "--as", "-S", "--sudo",
+    "-dl", "--delete", "-R", "--refresh", "--skip-ask",
+    "-el", "--export-label", "-ep", "--export-path", "-ef", "--extra-flags",
+    "-nf", "--enter-flags",
+}
+
+
+def export_mutation_command(argv):
+    for token in argv:
+        flag = token.split("=", 1)[0]
+        if flag in EXPORT_MUTATION_TOKENS:
+            return f"export {flag}"
+    return "export"
+
+
+def require_host_bridge(command):
+    if Path(NO_HOST_FS_MARKER).is_file():
+        print(
+            "otter: host filesystem sharing is disabled for this container "
+            "(/usr/lib/otter/container.no-host-fs; --unshare-host-fs/--unshare-all "
+            "or isolation.unshare-host-fs or backup metadata). "
+            f"'{command}' requires the /run/host bridge. "
+            "Recreate the container without those flags.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
 OWNER_PREFIX = {
     "binary-marker": "# otter_binary",
@@ -166,6 +194,10 @@ parser.add_argument("-el", "--export-label", dest="exported_app_label", default=
 parser.add_argument("-ep", "--export-path", dest="dest_path", default="")
 parser.add_argument("-ef", "--extra-flags", dest="extra_flags", default="")
 parser.add_argument("-nf", "--enter-flags", dest="enter_flags", default="")
+
+mutation_command = export_mutation_command(sys.argv[1:])
+if mutation_command != "export":
+    require_host_bridge(mutation_command)
 
 args = parser.parse_args()
 
@@ -719,6 +751,7 @@ def resolve_app_record(owner):
 
 
 def run_host_desktop_database_update():
+    require_host_bridge("export")
     with contextlib.suppress(OSError, subprocess.SubprocessError):
         subprocess.run(
             ["/usr/lib/otter/scripts/otter-host-exec", "--yes", "update-desktop-database", apps_dir_host],

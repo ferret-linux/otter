@@ -31,6 +31,7 @@ VERSION = "0.1.0"
 HOST_SPAWN_VERSION = "v1.6.2"
 SCRIPTS_DIR = "/usr/lib/otter/scripts"
 MARKERS_DIR = "/usr/lib/otter"
+NO_HOST_FS_MARKER = f"{MARKERS_DIR}/container.no-host-fs"
 OTTER_WRAPPER_PATH = "/usr/bin/otter"
 CORE_SCRIPTS = ["otter-export", "otter-host-exec", "otter-init", "otter-redirect", "otter-service", "otter-subreaper"]
 
@@ -100,6 +101,10 @@ def fail(label, message):
     exit_code = 1
 
 
+no_host_fs = Path(NO_HOST_FS_MARKER).is_file()
+disabled_by_marker = "disabled by --unshare-host-fs marker"
+
+
 def version_tuple(v):
     v = v.lstrip("v")
     return tuple(int(x) for x in re.split(r"[.\-]", v) if x.isdigit())
@@ -147,32 +152,38 @@ else:
     report("root-mode", "warn", "root mode marker not found")
 
 # 6. host-spawn present and version >= HOST_SPAWN_VERSION
-host_spawn_path = shutil.which("host-spawn")
-if not host_spawn_path:
-    fail("host-spawn", "host-spawn not found in PATH")
+if no_host_fs:
+    report("host-spawn", "warn", disabled_by_marker)
 else:
-    try:
-        installed_ver = subprocess.run(
-            ["host-spawn", "--version"], capture_output=True, text=True
-        ).stdout.strip()
-        if version_tuple(installed_ver) >= version_tuple(HOST_SPAWN_VERSION):
-            report("host-spawn", "ok", f"host-spawn {installed_ver} (>= {HOST_SPAWN_VERSION})")
-        else:
-            fail("host-spawn", f"host-spawn {installed_ver} is older than required {HOST_SPAWN_VERSION}")
-    except Exception as exc:
-        fail("host-spawn", f"could not determine host-spawn version: {exc}")
+    host_spawn_path = shutil.which("host-spawn")
+    if not host_spawn_path:
+        fail("host-spawn", "host-spawn not found in PATH")
+    else:
+        try:
+            installed_ver = subprocess.run(
+                ["host-spawn", "--version"], capture_output=True, text=True
+            ).stdout.strip()
+            if version_tuple(installed_ver) >= version_tuple(HOST_SPAWN_VERSION):
+                report("host-spawn", "ok", f"host-spawn {installed_ver} (>= {HOST_SPAWN_VERSION})")
+            else:
+                fail("host-spawn", f"host-spawn {installed_ver} is older than required {HOST_SPAWN_VERSION}")
+        except Exception as exc:
+            fail("host-spawn", f"could not determine host-spawn version: {exc}")
 
 # 7. /run/host mount bridge alive
-try:
-    mounted = subprocess.run(
-        ["findmnt", "/run/host"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-    ).returncode == 0
-except FileNotFoundError:
-    mounted = False
-if mounted:
-    report("run-host", "ok", "/run/host is mounted")
+if no_host_fs:
+    report("run-host", "warn", disabled_by_marker)
 else:
-    fail("run-host", "/run/host is not mounted")
+    try:
+        mounted = subprocess.run(
+            ["findmnt", "/run/host"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        ).returncode == 0
+    except FileNotFoundError:
+        mounted = False
+    if mounted:
+        report("run-host", "ok", "/run/host is mounted")
+    else:
+        fail("run-host", "/run/host is not mounted")
 
 # 8. Network reachable (informational only — offline use is legitimate)
 network_check_script = f"{SCRIPTS_DIR}/initialization-scripts/helpers/network_check.sh"
@@ -343,7 +354,9 @@ else:
     report("lock", "ok", "container is not locked")
 
 # 15. Integration sockets (only on init-enabled containers)
-if initsystem_marker.is_file():
+if no_host_fs:
+    report("integration-sockets", "warn", disabled_by_marker)
+elif initsystem_marker.is_file():
     uid = os.environ.get("OTTER_HOST_UID")
     if not uid:
         report("integration-sockets", "warn", "OTTER_HOST_UID not set, cannot verify sockets")
