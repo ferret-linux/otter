@@ -1,30 +1,6 @@
 {
   "images": [
     {
-      "name": "homebrew",
-      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
-      "family": "homebrew",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-11-29T00:56:43Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 827968598,
-          "disk_size": 2012514738
-        },
-        "arm64": {
-          "compressed_size": 788247913,
-          "disk_size": 1944026557
-        }
-      },
-      "build_number": 482
-    },
-    {
       "name": "gentoo",
       "official_image": "ghcr.io/ferret-linux/gentoo-otr:stage3",
       "family": "gentoo",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "docker.io/library/amazonlinux:latest",
       "build_number": 482
+    },
+    {
+      "name": "homebrew",
+      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
+      "family": "homebrew",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-11-29T16:25:04Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 828069161,
+          "disk_size": 2012627895
+        },
+        "arm64": {
+          "compressed_size": 788325101,
+          "disk_size": 1944113088
+        }
+      },
+      "build_number": 483
     }
   ]
 }
