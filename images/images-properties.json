@@ -45,31 +45,6 @@
       "build_number": 483
     },
     {
-      "name": "alma",
-      "official_image": "ghcr.io/ferret-linux/alma-otr:stable",
-      "family": "alma",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-11-29T16:26:38Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 467552456,
-          "disk_size": 1423555659
-        },
-        "arm64": {
-          "compressed_size": 456285382,
-          "disk_size": 1448385629
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/almalinux:latest",
-      "build_number": 592
-    },
-    {
       "name": "opensuse-leap",
       "official_image": "ghcr.io/ferret-linux/opensuse-otr:leap",
       "family": "opensuse",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
       "build_number": 3
+    },
+    {
+      "name": "alma",
+      "official_image": "ghcr.io/ferret-linux/alma-otr:stable",
+      "family": "alma",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-11-29T17:25:20Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 467554334,
+          "disk_size": 1423554119
+        },
+        "arm64": {
+          "compressed_size": 456287934,
+          "disk_size": 1448387164
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/almalinux:latest",
+      "build_number": 593
     }
   ]
 }
