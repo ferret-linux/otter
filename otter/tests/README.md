@@ -16,9 +16,10 @@ make tests
 
 | Check | What it does |
 | --- | --- |
-| `tests/golang/check.sh` | `go build ./...`, `go vet ./...`, `go mod verify`, `golangci-lint run` and standalone `staticcheck` when installed |
+| `tests/golang/check.sh` | `go build ./...`, `go vet ./...`, `go mod verify`, `golangci-lint run`, standalone `staticcheck` when installed, and an overlay-injected custom-home probe that never lands in the repo |
 | `tests/python/check.py` | Renders all **31** embedded `internal/cli/show-file/*.help` screens with `NO_COLOR=1` and compares stdout byte-for-byte |
 | `tests/shellcheck/check.sh` | Shellchecks shipped shell assets, image scripts and all test scripts |
+| `tests/scripts/check.sh` | Release-version validation and otter-init `pipefail` fallback regressions in throwaway copies |
 | `tests/e2e/cli/check.sh` | CLI smoke/negative cases using an isolated `HOME` and a fake `podman`; no real runtime, root or network |
 | `tests/e2e/images/check.sh` | Validates `images/images.json` and compares it with `otter registry list --json` |
 
