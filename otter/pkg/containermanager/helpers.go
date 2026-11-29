@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -64,7 +65,20 @@ func EnsureCustomHome(path, containerName, userHome string) error {
 		return nil
 	}
 	marker := filepath.Join(path, customHomeMarkerName)
-	if err := os.WriteFile(marker, []byte(containerName+"\n"), 0o600); err != nil {
+	// The directory is under the target user's control. Never follow a
+	// planted symlink here: a privileged create could otherwise truncate
+	// whatever that symlink points at. O_NONBLOCK also keeps a planted FIFO
+	// from blocking the privileged operation.
+	markerFile, err := os.OpenFile(marker,
+		os.O_WRONLY|os.O_CREATE|os.O_TRUNC|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0o600)
+	if err != nil {
+		return fmt.Errorf("failed to mark custom home directory: %w", err)
+	}
+	if _, err := markerFile.WriteString(containerName + "\n"); err != nil {
+		_ = markerFile.Close()
+		return fmt.Errorf("failed to mark custom home directory: %w", err)
+	}
+	if err := markerFile.Close(); err != nil {
 		return fmt.Errorf("failed to mark custom home directory: %w", err)
 	}
 	return nil

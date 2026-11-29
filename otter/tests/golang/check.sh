@@ -95,6 +95,47 @@ print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'custom home creation probe' go test -overlay="$tmp/overlay.json" ./pkg/containermanager -run TestEnsureCustomHomeProbe -count=1
 
+cat > "$tmp/zz_marker_symlink_probe_test.go" <<'EOF'
+package containermanager
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestCustomHomeMarkerRefusesSymlink(t *testing.T) {
+	base := t.TempDir()
+	home := filepath.Join(base, "home")
+	custom := filepath.Join(home, "box")
+	sentinel := filepath.Join(base, "sentinel")
+	if err := os.MkdirAll(custom, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(sentinel, []byte("original\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(sentinel, filepath.Join(custom, customHomeMarkerName)); err != nil {
+		t.Fatal(err)
+	}
+	_ = EnsureCustomHome(custom, "box", home)
+	data, err := os.ReadFile(sentinel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "original\n" {
+		t.Fatalf("marker write followed symlink: %q", data)
+	}
+}
+EOF
+python3 - "$ROOT_DIR/pkg/containermanager/zz_marker_symlink_probe_test.go" "$tmp/zz_marker_symlink_probe_test.go" > "$tmp/marker-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'custom home marker symlink probe' go test -overlay="$tmp/marker-overlay.json" ./pkg/containermanager -run TestCustomHomeMarkerRefusesSymlink -count=1
+
 cat > "$tmp/zz_home_root_probe_test.go" <<'EOF'
 package containermanager
 
