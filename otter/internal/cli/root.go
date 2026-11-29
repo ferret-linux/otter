@@ -47,6 +47,7 @@ const (
 	containerManagerKey contextKey = "containerManager"
 	escalatorKey        contextKey = "escalator"
 	planModeKey         contextKey = "planMode"
+	applyJSONOKKey      contextKey = "applyJSONOK"
 	planEscalatorKey    contextKey = "planEscalator"
 	planReaderKey       contextKey = "planReader"
 )
@@ -64,13 +65,11 @@ func escalatorFromContext(ctx context.Context) string {
 
 // withPlanMode records whether the command is in strictly non-mutating plan
 // mode. Later composers read this instead of branching on raw flag state, so
-// apply-mode wiring remains untouched.
+// apply-mode wiring remains untouched. Commands that gained apply-mode JSON
+// in Phase 4 opt in through withApplyJSONOK.
 func withPlanMode(_ *config.Values, cmd *cli.Command) *cli.Command {
 	prev := cmd.Before
 	cmd.Before = func(ctx context.Context, c *cli.Command) (context.Context, error) {
-		if c.Bool(flagJSON) && !c.Bool("no-apply") {
-			return nil, errors.New("--json requires --no-apply")
-		}
 		if prev != nil {
 			var err error
 			ctx, err = prev(ctx, c)
@@ -78,9 +77,35 @@ func withPlanMode(_ *config.Values, cmd *cli.Command) *cli.Command {
 				return nil, err
 			}
 		}
+		if c.Bool(flagJSON) && !c.Bool("no-apply") && !applyJSONOKFromContext(ctx) {
+			return nil, errors.New("--json requires --no-apply")
+		}
 		return context.WithValue(ctx, planModeKey, c.Bool("no-apply")), nil
 	}
 	return cmd
+}
+
+// withApplyJSONOK marks a command as supporting --json in apply mode. It must
+// be applied before withPlanMode so the marker is in context when the guard
+// runs.
+func withApplyJSONOK(_ *config.Values, cmd *cli.Command) *cli.Command {
+	prev := cmd.Before
+	cmd.Before = func(ctx context.Context, c *cli.Command) (context.Context, error) {
+		if prev != nil {
+			var err error
+			ctx, err = prev(ctx, c)
+			if err != nil {
+				return nil, err
+			}
+		}
+		return context.WithValue(ctx, applyJSONOKKey, true), nil
+	}
+	return cmd
+}
+
+func applyJSONOKFromContext(ctx context.Context) bool {
+	ok, _ := ctx.Value(applyJSONOKKey).(bool)
+	return ok
 }
 
 func planModeFromContext(ctx context.Context) bool {

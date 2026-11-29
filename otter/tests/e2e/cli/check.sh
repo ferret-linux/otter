@@ -571,8 +571,6 @@ assert_manager_readonly 'exports prune plan makes no manager calls'
 snapshot_tree > "$SCRATCH/fs.after"
 diff -u "$SCRATCH/fs.before" "$SCRATCH/fs.after" >/dev/null || fail 'exports prune plan changed the filesystem'
 pass 'exports prune plan made no filesystem changes'
-expect_fail 'exports prune apply-mode --json rejected' '--json requires --no-apply' "$OTTER" exports prune --json
-
 expect_fail 'unknown command' "No help topic for 'frobnicate'" "$OTTER" frobnicate
 expect_fail 'unknown flag' 'flag provided but not defined' "$OTTER" --not-a-real-flag
 expect_fail 'inspect arity' 'too many arguments' "$OTTER" inspect a b
@@ -631,6 +629,22 @@ if len(data["results"]) != 1 or data["results"][0]["status"] != "unchanged":
     sys.exit("absent exports delete must report unchanged: " + repr(data["results"]))
 PY
 pass 'exports delete --json reports absent export as unchanged'
+
+expect_apply_json 'exports prune --json apply' "$OTTER" exports prune --json
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+if data["command"] != "exports prune" or data["dry_run"] is not False:
+    sys.exit("unexpected exports prune apply envelope: " + repr(data))
+if len(data["results"]) != 1:
+    sys.exit("exports prune apply must emit one host-scope row")
+row = data["results"][0]
+if row["status"] not in ("changed", "unchanged"):
+    sys.exit("unexpected exports prune apply status: " + row["status"])
+PY
+pass 'exports prune --json apply emits the envelope'
 
 # Settings CLI checks use their own config dir so the global
 # "no configuration written" assertion below stays meaningful.

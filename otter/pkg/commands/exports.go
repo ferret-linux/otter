@@ -973,6 +973,7 @@ type ExportsPruneCommand struct{}
 type ExportsPruneOptions struct {
 	ScanPaths []string
 	Root      bool
+	JSON      bool
 }
 
 type ExportsPruneResult struct {
@@ -1066,13 +1067,15 @@ func (c *ExportsPruneCommand) Execute(ctx context.Context, opts ExportsPruneOpti
 		return nil, err
 	}
 
-	ui.DefaultLogger.Info(
-		"exports pruned",
-		"records", result.RemovedRecords,
-		"files", result.RemovedFiles,
-		"icons", result.RemovedIcons,
-		"artifacts", result.RemovedTemps,
-	)
+	if !opts.JSON {
+		ui.DefaultLogger.Info(
+			"exports pruned",
+			"records", result.RemovedRecords,
+			"files", result.RemovedFiles,
+			"icons", result.RemovedIcons,
+			"artifacts", result.RemovedTemps,
+		)
+	}
 	return result, nil
 }
 

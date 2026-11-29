@@ -125,17 +125,43 @@ func newExportsPruneCommand(cfg *config.Values) *cli.Command {
 			opts := commands.ExportsPruneOptions{
 				ScanPaths: cmd.StringSlice("scan-path"),
 				Root:      cmd.Bool("root"),
+				JSON:      cmd.Bool(flagJSON),
 			}
 			if cmd.Bool("no-apply") {
 				return runExportsPrunePlan(ctx, cmd, opts)
 			}
-			if _, err := commands.NewExportsPruneCommand().Execute(ctx, opts); err != nil {
+			result, err := commands.NewExportsPruneCommand().Execute(ctx, opts)
+			if err != nil {
 				return fmt.Errorf("failed to prune exports: %w", err)
+			}
+			if !cmd.Bool(flagJSON) {
+				return nil
+			}
+			status := commands.ActionUnchanged
+			detail := "no stale exports or leftovers found"
+			if result.RemovedRecords+result.RemovedFiles+result.RemovedIcons+result.RemovedTemps > 0 {
+				status = commands.ActionChanged
+				detail = fmt.Sprintf("stale_records=%d orphan_files=%d orphan_icons=%d temp_artifacts=%d",
+					result.RemovedRecords, result.RemovedFiles, result.RemovedIcons, result.RemovedTemps)
+			}
+			envelope := commands.NewActionEnvelope("exports prune", false, []commands.ActionResult{{
+				Name:    "exports",
+				Manager: "host",
+				Status:  status,
+				Detail:  detail,
+				Action:  "prune",
+				Exports: result.RemovedRecords + result.RemovedFiles,
+			}}, nil)
+			if err := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); err != nil {
+				return fmt.Errorf("failed to write exports prune JSON: %w", err)
+			}
+			if !envelope.OK {
+				return fmt.Errorf("exports prune failed: %d target(s)", envelope.Summary.Failed)
 			}
 			return nil
 		},
 	}
-	return withPlanMode(cfg, withPlanFlags(cfg, prune))
+	return withPlanMode(cfg, withPlanFlags(cfg, withApplyJSONOK(cfg, prune)))
 }
 
 func runExportsPrunePlan(ctx context.Context, cmd *cli.Command, opts commands.ExportsPruneOptions) error {
