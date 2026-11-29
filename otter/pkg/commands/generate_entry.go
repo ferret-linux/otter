@@ -70,6 +70,11 @@ type GenerateEntryOptions struct {
 	ContainerNames      []string // ignored when All=true
 }
 
+// GenerateEntryResult carries per-container rows from an apply-mode run.
+type GenerateEntryResult struct {
+	Results []ActionResult
+}
+
 type GenerateEntryCommand struct {
 	listCommand      *ListCommand
 	containerManager containermanager.ContainerManager
@@ -85,7 +90,7 @@ func NewGenerateEntryCommand(listCommand *ListCommand, cm containermanager.Conta
 //nolint:gocognit,funlen,nestif // function orchestrates multi-step desktop entry generation with JSON log suppression
 func (c *GenerateEntryCommand) Execute(
 	ctx context.Context,
-	opts *GenerateEntryOptions) error {
+	opts *GenerateEntryOptions) (*GenerateEntryResult, error) {
 	// Determine whether is a single or all entries generation
 	// If all is set, fetch the list of all containers
 	// If not, use the provided container name or the default one
@@ -96,7 +101,7 @@ func (c *GenerateEntryCommand) Execute(
 		// Generate entries for all containers
 		listResult, err := c.listCommand.Execute(ctx, ListOptions{})
 		if err != nil {
-			return fmt.Errorf("failed to list containers: %w", err)
+			return nil, fmt.Errorf("failed to list containers: %w", err)
 		}
 
 		containerNames = make([]string, 0, len(listResult.Containers))
@@ -109,7 +114,7 @@ func (c *GenerateEntryCommand) Execute(
 		if !opts.Delete {
 			for _, name := range opts.ContainerNames {
 				if _, err := c.containerManager.InspectContainer(ctx, name); err != nil {
-					return fmt.Errorf("container '%s' not found", name)
+					return nil, fmt.Errorf("container '%s' not found", name)
 				}
 			}
 		}
@@ -120,12 +125,12 @@ func (c *GenerateEntryCommand) Execute(
 			icon = "auto"
 		}
 	default:
-		return errors.New("please specify a container name or use --all")
+		return nil, errors.New("please specify a container name or use --all")
 	}
 
 	for _, name := range containerNames {
 		if !validContainerName(name) {
-			return fmt.Errorf("invalid container name %q", name)
+			return nil, fmt.Errorf("invalid container name %q", name)
 		}
 	}
 
@@ -136,24 +141,45 @@ func (c *GenerateEntryCommand) Execute(
 		desktopEntryBaseDir = userEnv.DesktopEntryBaseDir
 	}
 
+	results := make([]ActionResult, 0, len(containerNames))
+	appendResult := func(name, status, statusCode, detail string) {
+		results = append(results, ActionResult{
+			Name:       name,
+			Manager:    c.containerManager.Name(),
+			Rootful:    opts.Root,
+			Status:     status,
+			StatusCode: statusCode,
+			Detail:     SanitizeDetail(detail),
+			Action:     "generate-entry",
+		})
+	}
+
 	if opts.Delete {
 		for _, containerName := range containerNames {
 			removed, err := c.deleteEntry(containerName, desktopEntryBaseDir, opts.Root)
 			if err != nil {
-				return fmt.Errorf("failed to delete desktop entry for container %s: %w", containerName, err)
+				if !opts.JSON {
+					return nil, fmt.Errorf("failed to delete desktop entry for container %s: %w", containerName, err)
+				}
+				appendResult(containerName, ActionFailed, StatusCodeManagerError, err.Error())
+				continue
 			}
 			if !removed {
-				if !opts.JSON {
+				if opts.JSON {
+					appendResult(containerName, ActionUnchanged, "", "no desktop entry found")
+				} else {
 					ui.DefaultLogger.Info("no desktop entry found", containerValue, containerName)
 				}
 				continue
 			}
-			if !opts.JSON {
+			if opts.JSON {
+				appendResult(containerName, ActionChanged, "", "desktop entry removed")
+			} else {
 				ui.DefaultLogger.Info("desktop entry removed", containerValue, containerName)
 			}
 		}
 
-		return nil
+		return &GenerateEntryResult{Results: results}, nil
 	}
 
 	// Determine OtterPath
@@ -161,7 +187,7 @@ func (c *GenerateEntryCommand) Execute(
 	if otterPath == "" {
 		p, err := os.Executable()
 		if err != nil {
-			return fmt.Errorf("cannot read otter path, %w", err)
+			return nil, fmt.Errorf("cannot read otter path, %w", err)
 		}
 		otterPath = p
 	}
@@ -169,14 +195,20 @@ func (c *GenerateEntryCommand) Execute(
 	// Create the desktop entries for all the containers
 	for _, containerName := range containerNames {
 		if err := c.createEntry(ctx, containerName, icon, desktopEntryBaseDir, otterPath, opts.Root); err != nil {
-			return fmt.Errorf("failed to create desktop entry for container %s: %w", containerName, err)
+			if !opts.JSON {
+				return nil, fmt.Errorf("failed to create desktop entry for container %s: %w", containerName, err)
+			}
+			appendResult(containerName, ActionFailed, StatusCodeManagerError, err.Error())
+			continue
 		}
-		if !opts.JSON {
+		if opts.JSON {
+			appendResult(containerName, ActionChanged, "", "desktop entry created")
+		} else {
 			ui.DefaultLogger.Info("desktop entry created", containerValue, containerName)
 		}
 	}
 
-	return nil
+	return &GenerateEntryResult{Results: results}, nil
 }
 
 func (c *GenerateEntryCommand) deleteEntry(containerName string, desktopEntryBaseDir string, root bool) (bool, error) {

@@ -12,6 +12,7 @@ import (
 	"github.com/ferret-linux/otter/pkg/commands"
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/ui"
 )
 
 func newGenerateEntryCommand(_ *config.Values) *cli.Command {
@@ -36,6 +37,10 @@ func newGenerateEntryCommand(_ *config.Values) *cli.Command {
 				Aliases: []string{"a"},
 				Usage:   "Use all containers",
 			},
+			&cli.BoolFlag{
+				Name:  flagJSON,
+				Usage: flagJSONUsage,
+			},
 		},
 		Action: generateEntryAction,
 	}
@@ -53,9 +58,15 @@ func generateEntryAction(ctx context.Context, cmd *cli.Command) error {
 		return errors.New("container manager not found in context")
 	}
 
+	jsonOutput := cmd.Bool(flagJSON)
+	if jsonOutput {
+		restoreLogs := ui.SilenceDefaultLogger()
+		defer restoreLogs()
+	}
 	opts := &commands.GenerateEntryOptions{
 		Delete:    cmd.Bool("delete"),
 		Root:      cmd.Bool("root"),
+		JSON:      jsonOutput,
 		OtterPath: otterPath,
 	}
 	if cmd.Bool("all") {
@@ -69,8 +80,30 @@ func generateEntryAction(ctx context.Context, cmd *cli.Command) error {
 		opts.Icon = cmd.String("icon")
 	}
 
-	if err := commands.NewGenerateEntryCommand(commands.NewListCommand(containerManager), containerManager).Execute(ctx, opts); err != nil {
-		return fmt.Errorf("failed to generate entry: %w", err)
+	result, err := commands.NewGenerateEntryCommand(
+		commands.NewListCommand(containerManager), containerManager).Execute(ctx, opts)
+	if !jsonOutput {
+		if err != nil {
+			return fmt.Errorf("failed to generate entry: %w", err)
+		}
+		return nil
+	}
+	var results []commands.ActionResult
+	var scopeErrors []commands.ActionError
+	if err != nil {
+		scopeErrors = append(scopeErrors, commands.ActionError{
+			StatusCode: commands.StatusCodeManagerError,
+			Detail:     commands.SanitizeDetail(err.Error()),
+		})
+	} else if result != nil {
+		results = result.Results
+	}
+	envelope := commands.NewActionEnvelope("generate-entry", false, results, scopeErrors)
+	if writeErr := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); writeErr != nil {
+		return fmt.Errorf("failed to write generate-entry JSON: %w", writeErr)
+	}
+	if !envelope.OK {
+		return fmt.Errorf("generate-entry failed: %d target(s)", envelope.Summary.Failed)
 	}
 	return nil
 }

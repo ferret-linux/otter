@@ -122,7 +122,7 @@ func (c *RmCommand) Execute(ctx context.Context, options RmOptions) (*RmResult, 
 				appendResult(name, ActionFailed, StatusCodeCleanupError, err.Error())
 				return false, err
 			}
-			if err := c.generateEntryCmd.Execute(
+			if _, err := c.generateEntryCmd.Execute(
 				ctx,
 				&GenerateEntryOptions{
 					ContainerNames: []string{name},
@@ -275,7 +275,7 @@ func (c *RmCommand) cleanup(ctx context.Context, owner ExportOwner, prune, jsonO
 		err = fmt.Errorf("failed to clean exports: %w", err)
 	}
 
-	entryErr := c.generateEntryCmd.Execute(
+	_, entryErr := c.generateEntryCmd.Execute(
 		ctx,
 		&GenerateEntryOptions{
 			ContainerNames: []string{owner.Container},

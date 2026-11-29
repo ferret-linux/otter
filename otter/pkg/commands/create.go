@@ -256,7 +256,7 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 	c.progress.Done()
 
 	if opts.GenerateEntry {
-		err := c.generateEntryCmd.Execute(
+		_, err := c.generateEntryCmd.Execute(
 			ctx,
 			&GenerateEntryOptions{
 				ContainerNames: []string{containerName},
