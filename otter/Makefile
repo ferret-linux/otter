@@ -10,7 +10,7 @@ LDFLAGS := -X github.com/ferret-linux/otter/internal/cli.commit=$(COMMIT) -X git
 .PHONY: version
 version: export RELEASE_VERSION := $(VERSION)
 version:
-	@printf '%s\n' "$$RELEASE_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$$' || { echo "usage: make version VERSION=X.Y.Z" >&2; exit 1; }
+	@RELEASE_VERSION="$$RELEASE_VERSION" awk 'BEGIN { v = ENVIRON["RELEASE_VERSION"]; exit !(v ~ /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$$/) }' || { echo "usage: make version VERSION=X.Y.Z" >&2; exit 1; }
 	@set -e; for f in internal/insidecontainer/assets/*; do \
 		[ -f "$$f" ] || continue; \
 		tmp=$$(mktemp); \

@@ -40,6 +40,11 @@ if make -C "$tmp/repo" version VERSION='1.2.3;touch pwned' >/dev/null 2>&1; then
 fi
 pass 'version rejects shell metacharacters'
 
+if make -C "$tmp/repo" version VERSION=$'1.2.3\n"; echo INJECTED; : "' >/dev/null 2>&1; then
+    fail 'version accepts multiline shell input'
+fi
+pass 'version rejects multiline shell input'
+
 init="$ROOT_DIR/internal/insidecontainer/assets/otter-init"
 printf 'LC_ALL=C\n' > "$tmp/locale.conf"
 
