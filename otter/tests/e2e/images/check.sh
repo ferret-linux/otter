@@ -100,6 +100,34 @@ then
 fi
 pass 'images.json metadata'
 
+IMAGES_PROPS="$IMAGES_DIR/images-properties.json"
+[[ -f "$IMAGES_PROPS" ]] || fail "missing $IMAGES_PROPS"
+
+if ! python3 - "$IMAGES_PROPS" <<'PY'
+import json
+import pathlib
+import sys
+
+data = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+errors = []
+for entry in data.get("images", []):
+    if not entry.get("enabled"):
+        continue
+    if not entry.get("built_at"):
+        errors.append(f"{entry.get('name')}: enabled without built_at")
+    if not entry.get("sizes"):
+        errors.append(f"{entry.get('name')}: enabled without sizes")
+    if not entry.get("build_number"):
+        errors.append(f"{entry.get('name')}: enabled without build_number")
+for error in errors:
+    print(f"FAIL images-properties.json: {error}", file=sys.stderr)
+sys.exit(1 if errors else 0)
+PY
+then
+    fail 'enabled entries have build metadata'
+fi
+pass 'enabled entries have build metadata'
+
 if [[ -n "${OTTER_BIN:-}" ]]; then
     OTTER="$OTTER_BIN"
     [[ "$OTTER" == /* ]] || OTTER="$ROOT_DIR/$OTTER"

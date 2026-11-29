@@ -513,7 +513,7 @@
     "family": "opensuse",
     "image_variant": "nonfree",
     "is_reliable_fallback": true,
-    "enabled": true
+    "enabled": false
   },
   {
     "image": "registry.opensuse.org/opensuse/tumbleweed:latest",

@@ -1009,7 +1009,7 @@
       "family": "opensuse",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
-      "enabled": true,
+      "enabled": false,
       "architecture": [
         "amd64"
       ],
