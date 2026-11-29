@@ -260,26 +260,6 @@
       "fallback_vendor_image": "docker.io/devuan/devuan:unstable"
     },
     {
-      "name": "devuan-nonfree",
-      "official_image": "ghcr.io/ferret-linux/devuan-otr:stable-nonfree",
-      "family": "devuan",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-11-22T14:18:17Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 612426318,
-          "disk_size": 1617172949
-        }
-      },
-      "build_number": 5,
-      "fallback_vendor_image": "docker.io/devuan/devuan:stable"
-    },
-    {
       "name": "fedora",
       "official_image": "ghcr.io/ferret-linux/fedora-otr:stable",
       "family": "fedora",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/library/ubuntu:latest",
       "build_number": 592
+    },
+    {
+      "name": "devuan-nonfree",
+      "official_image": "ghcr.io/ferret-linux/devuan-otr:stable-nonfree",
+      "family": "devuan",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-11-29T15:35:04Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 612234985,
+          "disk_size": 1616666067
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:stable",
+      "build_number": 6
     }
   ]
 }
