@@ -12,6 +12,8 @@ type RestartOptions struct {
 	ContainerNames []string
 	All            bool
 	Force          bool
+	Rootful        bool
+	JSON           bool
 }
 
 type RestartCommand struct {
@@ -26,28 +28,46 @@ func NewRestartCommand(cm containermanager.ContainerManager) *RestartCommand {
 	}
 }
 
-func (c *RestartCommand) Execute(ctx context.Context, opts *RestartOptions) error {
+func (c *RestartCommand) Execute(ctx context.Context, opts *RestartOptions) (*BatchResult, error) {
 	containerNames, err := resolveContainerNames(ctx, c.listCmd, opts.ContainerNames, opts.All)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	outcome := runBatch(ctx, containerNames, func(ctx context.Context, name string) (bool, error) {
+	outcome := runBatchWithResults(ctx, containerNames, func(ctx context.Context, name string) (bool, ActionResult, error) {
+		result := batchActionResult(name, "restart", c.containerManager, opts.Rootful)
 		if err := c.containerManager.Stop(ctx, []string{name}, opts.Force); err != nil {
 			err = fmt.Errorf("failed to restart (stop) '%s': %w", name, err)
-			ui.DefaultLogger.Error(err)
-			return false, err
+			result.Status = ActionFailed
+			result.StatusCode = StatusCodeManagerError
+			result.Detail = SanitizeDetail(err.Error())
+			if !opts.JSON {
+				ui.DefaultLogger.Error(err)
+			}
+			return false, result, err
 		}
 		if err := c.containerManager.Start(ctx, name); err != nil {
 			err = fmt.Errorf("failed to restart (start) '%s': %w", name, err)
-			ui.DefaultLogger.Error(err)
-			return false, err
+			result.Status = ActionFailed
+			result.StatusCode = StatusCodeManagerError
+			result.Detail = SanitizeDetail(err.Error())
+			if !opts.JSON {
+				ui.DefaultLogger.Error(err)
+			}
+			return false, result, err
 		}
-		ui.DefaultLogger.Info("restarted", "name", name)
-		return false, nil
+		result.Status = ActionChanged
+		result.Detail = "restarted"
+		if !opts.JSON {
+			ui.DefaultLogger.Info("restarted", "name", name)
+		}
+		return false, result, nil
 	})
 
-	return summarizeBatch(outcome, batchSummaryConfig{
+	if opts.JSON {
+		return &BatchResult{Results: outcome.Results}, nil
+	}
+	return &BatchResult{Results: outcome.Results}, summarizeBatch(outcome, batchSummaryConfig{
 		PastVerb: "restarted",
 		BaseVerb: "restart",
 	})

@@ -14,6 +14,8 @@ var ErrNotLocked = errors.New("container is not locked")
 type UnlockOptions struct {
 	ContainerNames []string
 	All            bool
+	Rootful        bool
+	JSON           bool
 }
 
 type UnlockCommand struct {
@@ -28,31 +30,48 @@ func NewUnlockCommand(cm containermanager.ContainerManager) *UnlockCommand {
 	}
 }
 
-func (c *UnlockCommand) Execute(ctx context.Context, opts UnlockOptions) error {
+//nolint:dupl // lock and unlock share the same batch envelope plumbing
+func (c *UnlockCommand) Execute(ctx context.Context, opts UnlockOptions) (*BatchResult, error) {
 	containerNames, err := resolveContainerNames(ctx, c.listCmd, opts.ContainerNames, opts.All)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	outcome := runBatch(ctx, containerNames, func(ctx context.Context, name string) (bool, error) {
-		if err := c.unlockOne(ctx, name); err != nil {
+	outcome := runBatchWithResults(ctx, containerNames, func(ctx context.Context, name string) (bool, ActionResult, error) {
+		result := batchActionResult(name, "unlock", c.containerManager, opts.Rootful)
+		if err := c.unlockOne(ctx, name, opts.JSON); err != nil {
 			if errors.Is(err, ErrNotLocked) {
-				ui.DefaultLogger.Warn("already unlocked, skipping", "name", name)
-				return true, nil
+				result.Status = ActionSkipped
+				result.StatusCode = StatusCodeInvalidState
+				result.Detail = "container is not locked"
+				if !opts.JSON {
+					ui.DefaultLogger.Warn("already unlocked, skipping", "name", name)
+				}
+				return true, result, nil
 			}
-			ui.DefaultLogger.Error("failed to unlock", "name", name, "err", err)
-			return false, err
+			result.Status = ActionFailed
+			result.StatusCode = StatusCodeManagerError
+			result.Detail = SanitizeDetail(err.Error())
+			if !opts.JSON {
+				ui.DefaultLogger.Error("failed to unlock", "name", name, "err", err)
+			}
+			return false, result, err
 		}
-		return false, nil
+		result.Status = ActionChanged
+		result.Detail = "unlocked"
+		return false, result, nil
 	})
 
-	return summarizeBatch(outcome, batchSummaryConfig{
+	if opts.JSON {
+		return &BatchResult{Results: outcome.Results}, nil
+	}
+	return &BatchResult{Results: outcome.Results}, summarizeBatch(outcome, batchSummaryConfig{
 		PastVerb: "unlocked",
 		BaseVerb: "unlock",
 	})
 }
 
-func (c *UnlockCommand) unlockOne(ctx context.Context, name string) error {
+func (c *UnlockCommand) unlockOne(ctx context.Context, name string, jsonOutput bool) error {
 	if !c.containerManager.Exists(ctx, name) {
 		return fmt.Errorf("container '%s' not found", name)
 	}
@@ -65,6 +84,8 @@ func (c *UnlockCommand) unlockOne(ctx context.Context, name string) error {
 		return fmt.Errorf("failed to remove lock file from '%s': %w", name, err)
 	}
 
-	ui.DefaultLogger.Info("unlocked", "name", name)
+	if !jsonOutput {
+		ui.DefaultLogger.Info("unlocked", "name", name)
+	}
 	return nil
 }

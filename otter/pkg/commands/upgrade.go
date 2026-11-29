@@ -20,6 +20,8 @@ type UpgradeOptions struct {
 	ContainerNames []string
 	All            bool
 	Running        bool
+	Rootful        bool
+	JSON           bool
 }
 
 type UpgradeCommand struct {
@@ -41,18 +43,19 @@ func NewUpgradeCommand(
 	}
 }
 
-func (c *UpgradeCommand) Execute(ctx context.Context, opts *UpgradeOptions) error {
+//nolint:gocognit // upgrade resolution and per-box reasons stay explicit
+func (c *UpgradeCommand) Execute(ctx context.Context, opts *UpgradeOptions) (*BatchResult, error) {
 	var containerNames []string
 
 	switch {
 	case opts.All, opts.Running:
 		containers, err := c.listCmd.Execute(ctx, ListOptions{})
 		if err != nil {
-			return fmt.Errorf("failed to list containers: %w", err)
+			return nil, fmt.Errorf("failed to list containers: %w", err)
 		}
 
 		if len(containers.Containers) == 0 {
-			return ErrNoContainersFound
+			return nil, ErrNoContainersFound
 		}
 
 		containerNames = make([]string, 0, len(containers.Containers))
@@ -65,37 +68,57 @@ func (c *UpgradeCommand) Execute(ctx context.Context, opts *UpgradeOptions) erro
 		}
 
 		if len(containerNames) == 0 {
-			return ErrNoContainersFound
+			return nil, ErrNoContainersFound
 		}
 	case len(opts.ContainerNames) > 0:
 		containerNames = opts.ContainerNames
 	default:
-		return errors.New("please specify a container name or use --all")
+		return nil, errors.New("please specify a container name or use --all")
 	}
 
 	// Scripts are bind-mounted from one host directory for every container,
 	// so provision them once for the whole batch instead of once per box.
 	if _, updated, err := insidecontainer.ProvisionScripts(c.cfg.ScriptsDir); err != nil {
-		ui.DefaultLogger.Warn("failed to provision scripts", "err", err)
-	} else if updated {
-		ui.DefaultLogger.Info("otter scripts updated")
-	} else {
-		ui.DefaultLogger.Info("otter scripts already up to date")
+		if !opts.JSON {
+			ui.DefaultLogger.Warn("failed to provision scripts", "err", err)
+		}
+	} else if !opts.JSON {
+		if updated {
+			ui.DefaultLogger.Info("otter scripts updated")
+		} else {
+			ui.DefaultLogger.Info("otter scripts already up to date")
+		}
 	}
 
-	outcome := runBatch(ctx, containerNames, func(ctx context.Context, name string) (bool, error) {
+	outcome := runBatchWithResults(ctx, containerNames, func(ctx context.Context, name string) (bool, ActionResult, error) {
+		result := batchActionResult(name, "upgrade", c.containerManager, opts.Rootful)
 		if isLocked(ctx, c.containerManager, name) {
-			ui.DefaultLogger.Warn("locked, skipping", "name", name)
-			return true, nil
+			result.Status = ActionSkipped
+			result.StatusCode = StatusCodeLocked
+			result.Detail = "container is locked"
+			if !opts.JSON {
+				ui.DefaultLogger.Warn("locked, skipping", "name", name)
+			}
+			return true, result, nil
 		}
-		if err := c.upgradeContainer(ctx, name); err != nil {
-			ui.DefaultLogger.Error("failed while upgrading", "name", name, "err", err)
-			return false, err
+		if err := c.upgradeContainer(ctx, name, opts.JSON); err != nil {
+			result.Status = ActionFailed
+			result.StatusCode = StatusCodeManagerError
+			result.Detail = SanitizeDetail(err.Error())
+			if !opts.JSON {
+				ui.DefaultLogger.Error("failed while upgrading", "name", name, "err", err)
+			}
+			return false, result, err
 		}
-		return false, nil
+		result.Status = ActionChanged
+		result.Detail = "upgraded"
+		return false, result, nil
 	})
 
-	return summarizeBatch(outcome, batchSummaryConfig{
+	if opts.JSON {
+		return &BatchResult{Results: outcome.Results}, nil
+	}
+	return &BatchResult{Results: outcome.Results}, summarizeBatch(outcome, batchSummaryConfig{
 		PastVerb:          "upgraded",
 		BaseVerb:          "upgrade",
 		AllSkippedMessage: "all requested containers are locked, run 'otter unlock' first",
@@ -103,7 +126,7 @@ func (c *UpgradeCommand) Execute(ctx context.Context, opts *UpgradeOptions) erro
 	})
 }
 
-func (c *UpgradeCommand) upgradeContainer(ctx context.Context, name string) error {
+func (c *UpgradeCommand) upgradeContainer(ctx context.Context, name string, jsonOutput bool) error {
 	if err := c.containerManager.Start(ctx, name); err != nil {
 		return fmt.Errorf("failed to start container '%s' for upgrade: %w", name, err)
 	}
@@ -111,6 +134,7 @@ func (c *UpgradeCommand) upgradeContainer(ctx context.Context, name string) erro
 	enterOpts := EnterOptions{
 		ContainerName: name,
 		CustomCommand: []string{"sh", "-c", upgradeScript},
+		JSON:          jsonOutput,
 	}
 
 	if _, err := c.enterCmd.Execute(ctx, enterOpts); err != nil {

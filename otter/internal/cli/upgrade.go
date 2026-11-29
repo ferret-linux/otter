@@ -27,6 +27,10 @@ func newUpgradeCommand(cfg *config.Values) *cli.Command {
 				Aliases: []string{"R"},
 				Usage:   "Only running containers",
 			},
+			&cli.BoolFlag{
+				Name:  flagJSON,
+				Usage: flagJSONUsage,
+			},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			return upgradeAction(ctx, cmd, cfg)
@@ -35,11 +39,13 @@ func newUpgradeCommand(cfg *config.Values) *cli.Command {
 }
 
 func upgradeAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) error {
-	return runContainerCommand(ctx, cmd, "failed to upgrade containers", func(cm containermanager.ContainerManager, names []string) error {
+	return runContainerCommand(ctx, cmd, "failed to upgrade containers", func(cm containermanager.ContainerManager, names []string, rootful, jsonOutput bool) (*commands.BatchResult, error) {
 		return commands.NewUpgradeCommand(cfg, cm).Execute(ctx, &commands.UpgradeOptions{
 			ContainerNames: names,
 			All:            cmd.Bool("all"),
 			Running:        cmd.Bool("running"),
+			Rootful:        rootful,
+			JSON:           jsonOutput,
 		})
 	})
 }

@@ -27,17 +27,23 @@ func newStopCommand(_ *config.Values) *cli.Command {
 				Aliases: []string{"f"},
 				Usage:   "Force the operation",
 			},
+			&cli.BoolFlag{
+				Name:  flagJSON,
+				Usage: flagJSONUsage,
+			},
 		},
 		Action: stopAction,
 	}
 }
 
 func stopAction(ctx context.Context, cmd *cli.Command) error {
-	return runContainerCommand(ctx, cmd, "failed to stop containers", func(cm containermanager.ContainerManager, names []string) error {
+	return runContainerCommand(ctx, cmd, "failed to stop containers", func(cm containermanager.ContainerManager, names []string, rootful, jsonOutput bool) (*commands.BatchResult, error) {
 		return commands.NewStopCommand(cm).Execute(ctx, &commands.StopOptions{
 			ContainerNames: names,
 			All:            cmd.Bool("all"),
 			Force:          cmd.Bool("force"),
+			Rootful:        rootful,
+			JSON:           jsonOutput,
 		})
 	})
 }

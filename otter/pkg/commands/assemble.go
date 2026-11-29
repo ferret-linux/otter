@@ -348,7 +348,11 @@ func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item, j
 		if rootful {
 			lockCmd = ac.lockCmdRoot
 		}
-		if err := lockCmd.Execute(ctx, LockOptions{ContainerNames: []string{item.Name}}); err != nil {
+		if _, err := lockCmd.Execute(ctx, LockOptions{
+			ContainerNames: []string{item.Name},
+			Rootful:        rootful,
+			JSON:           jsonOutput,
+		}); err != nil {
 			ac.progress.Fail()
 			return err
 		}

@@ -11,6 +11,8 @@ import (
 type StartOptions struct {
 	ContainerNames []string
 	All            bool
+	Rootful        bool
+	JSON           bool
 }
 
 type StartCommand struct {
@@ -25,21 +27,32 @@ func NewStartCommand(cm containermanager.ContainerManager) *StartCommand {
 	}
 }
 
-func (c *StartCommand) Execute(ctx context.Context, opts *StartOptions) error {
+func (c *StartCommand) Execute(ctx context.Context, opts *StartOptions) (*BatchResult, error) {
 	containerNames, err := resolveContainerNames(ctx, c.listCmd, opts.ContainerNames, opts.All)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	outcome := runBatch(ctx, containerNames, func(ctx context.Context, name string) (bool, error) {
+	outcome := runBatchWithResults(ctx, containerNames, func(ctx context.Context, name string) (bool, ActionResult, error) {
+		result := batchActionResult(name, "start", c.containerManager, opts.Rootful)
 		if err := c.startOne(ctx, name); err != nil {
-			ui.DefaultLogger.Error(err)
-			return false, err
+			result.Status = ActionFailed
+			result.StatusCode = StatusCodeManagerError
+			result.Detail = SanitizeDetail(err.Error())
+			if !opts.JSON {
+				ui.DefaultLogger.Error(err)
+			}
+			return false, result, err
 		}
-		return false, nil
+		result.Status = ActionChanged
+		result.Detail = "started"
+		return false, result, nil
 	})
 
-	return summarizeBatch(outcome, batchSummaryConfig{
+	if opts.JSON {
+		return &BatchResult{Results: outcome.Results}, nil
+	}
+	return &BatchResult{Results: outcome.Results}, summarizeBatch(outcome, batchSummaryConfig{
 		PastVerb: "started",
 		BaseVerb: "start",
 	})

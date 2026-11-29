@@ -12,6 +12,8 @@ import (
 type PauseOptions struct {
 	ContainerNames []string
 	All            bool
+	Rootful        bool
+	JSON           bool
 }
 
 type PauseCommand struct {
@@ -26,7 +28,8 @@ func NewPauseCommand(cm containermanager.ContainerManager) *PauseCommand {
 	}
 }
 
-func (c *PauseCommand) Execute(ctx context.Context, opts *PauseOptions) error {
+//nolint:gocognit // resolution and per-box skip reasons stay explicit
+func (c *PauseCommand) Execute(ctx context.Context, opts *PauseOptions) (*BatchResult, error) {
 	var containerNames []string
 	skipNotRunning := map[string]bool{}
 
@@ -34,10 +37,10 @@ func (c *PauseCommand) Execute(ctx context.Context, opts *PauseOptions) error {
 	case opts.All:
 		containers, err := c.listCmd.Execute(ctx, ListOptions{})
 		if err != nil {
-			return fmt.Errorf("failed to list containers: %w", err)
+			return nil, fmt.Errorf("failed to list containers: %w", err)
 		}
 		if len(containers.Containers) == 0 {
-			return ErrNoContainersFound
+			return nil, ErrNoContainersFound
 		}
 		for _, container := range containers.Containers {
 			containerNames = append(containerNames, container.Name)
@@ -48,24 +51,42 @@ func (c *PauseCommand) Execute(ctx context.Context, opts *PauseOptions) error {
 	case len(opts.ContainerNames) > 0:
 		containerNames = opts.ContainerNames
 	default:
-		return errors.New("please specify a container name or use --all")
+		return nil, errors.New("please specify a container name or use --all")
 	}
 
-	outcome := runBatch(ctx, containerNames, func(ctx context.Context, name string) (bool, error) {
+	outcome := runBatchWithResults(ctx, containerNames, func(ctx context.Context, name string) (bool, ActionResult, error) {
+		result := batchActionResult(name, "pause", c.containerManager, opts.Rootful)
 		if skipNotRunning[name] {
-			ui.DefaultLogger.Warn("not running, skipping", "name", name)
-			return true, nil
+			result.Status = ActionSkipped
+			result.StatusCode = StatusCodeInvalidState
+			result.Detail = "container is not running"
+			if !opts.JSON {
+				ui.DefaultLogger.Warn("not running, skipping", "name", name)
+			}
+			return true, result, nil
 		}
 		if err := c.containerManager.Pause(ctx, name); err != nil {
 			err = fmt.Errorf("failed to pause '%s': %w", name, err)
-			ui.DefaultLogger.Error(err)
-			return false, err
+			result.Status = ActionFailed
+			result.StatusCode = StatusCodeManagerError
+			result.Detail = SanitizeDetail(err.Error())
+			if !opts.JSON {
+				ui.DefaultLogger.Error(err)
+			}
+			return false, result, err
 		}
-		ui.DefaultLogger.Info("paused", "name", name)
-		return false, nil
+		result.Status = ActionChanged
+		result.Detail = "paused"
+		if !opts.JSON {
+			ui.DefaultLogger.Info("paused", "name", name)
+		}
+		return false, result, nil
 	})
 
-	return summarizeBatch(outcome, batchSummaryConfig{
+	if opts.JSON {
+		return &BatchResult{Results: outcome.Results}, nil
+	}
+	return &BatchResult{Results: outcome.Results}, summarizeBatch(outcome, batchSummaryConfig{
 		PastVerb:          "paused",
 		BaseVerb:          "pause",
 		AllSkippedMessage: fmt.Sprintf("all %d containers already stopped, nothing to do", len(containerNames)),

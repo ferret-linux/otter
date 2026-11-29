@@ -76,20 +76,33 @@ case "${1:-}" in
                 ;;
         esac
         ;;
-    inspect)
-        name="${@: -1}"
-        if [[ "$name" == "planned-box" ]]; then
-            exit 1
-        fi
-        printf '%s\n' '[{"Id":"cid","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"running"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{}}]'
+    start|stop|pause)
+        ;;
+    cp)
         ;;
     exec)
+        if [[ "${3:-}" == "mkdir" && "${4:-}" == "-p" ]]; then
+            exit 0
+        fi
+        if [[ "${3:-}" == "rm" && "${4:-}" == "-rf" ]]; then
+            exit 0
+        fi
+        if [[ "${4:-}" == "sh" && "${5:-}" == "-c" ]]; then
+            exit 0
+        fi
         if [[ "${2:-}" == "otter-smoke" && "${3:-}" == "sh" && "${4:-}" == "-c" && "${6:-}" == "sh" && "${7:-}" == "/usr/lib/otter/container.lock" ]]; then
             printf 'OTTER_FILE_ABSENT\n'
         else
             printf 'unexpected fake podman exec call: %s\n' "$*" >&2
             exit 1
         fi
+        ;;
+    inspect)
+        name="${@: -1}"
+        if [[ "$name" == "planned-box" ]]; then
+            exit 1
+        fi
+        printf '%s\n' '[{"Id":"cid","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"running"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{}}]'
         ;;
     *)
         printf 'unexpected fake podman call: %s\n' "$*" >&2
@@ -120,6 +133,9 @@ set -euo pipefail
 if [[ -n "${OTTER_FAKE_DOCKER_FAIL:-}" ]]; then
     printf 'engine unavailable\n' >&2
     exit 1
+fi
+if [[ -n "${OTTER_FAKE_DOCKER_EMPTY:-}" && "${1:-}" == "ps" ]]; then
+    exit 0
 fi
 if [[ "${1:-}" == "ps" ]]; then
     printf '%s\n' '{"ID":"cccccccccccccccccccccccccccccccccccccccc","Image":"docker.io/library/postgres:latest","Names":"db","Status":"Exited 1 hour ago","Labels":"otter.managed_container=1"}'
@@ -705,6 +721,44 @@ if row["manager"] != "podman" or row["rootful"] is not False:
     sys.exit("assemble remove row must carry owner scope: " + repr(row))
 PY
 pass 'assemble remove --json apply emits the envelope'
+
+for batch_cmd in start stop restart pause lock unlock upgrade; do
+    expect_apply_json "$batch_cmd --json apply" "$OTTER" --container-manager=podman "$batch_cmd" --json otter-smoke
+    python3 - "$OUT" "$batch_cmd" <<'PY'
+import json
+import sys
+
+out_path, command = sys.argv[1:]
+data = json.load(open(out_path, encoding="utf-8"))
+if data["command"] != command or data["dry_run"] is not False:
+    sys.exit("unexpected batch apply envelope: " + repr(data))
+if len(data["results"]) != 1:
+    sys.exit("batch apply must emit one row")
+row = data["results"][0]
+if row["name"] != "otter-smoke" or row["action"] != command:
+    sys.exit("unexpected batch apply row: " + repr(row))
+if row["status"] not in ("changed", "skipped"):
+    sys.exit("unexpected batch apply status: " + repr(row))
+if row["manager"] != "podman" or row["rootful"] is not False:
+    sys.exit("batch apply row must carry owner scope: " + repr(row))
+PY
+    pass "$batch_cmd --json apply emits the envelope"
+done
+
+expect_apply_json 'start --all --json zero targets' env OTTER_FAKE_DOCKER_EMPTY=1 "$OTTER" --container-manager=docker start --all --json
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+if data["command"] != "start" or data["ok"] is not True:
+    sys.exit("unexpected zero-target envelope: " + repr(data))
+if data["results"] != [] or data["errors"] != []:
+    sys.exit("zero-target envelope must be empty: " + repr(data))
+if data["summary"]["targets"] != 0 or data["summary"]["failed"] != 0:
+    sys.exit("unexpected zero-target summary: " + repr(data["summary"]))
+PY
+pass 'start --all --json emits a zero-target envelope'
 
 # Settings CLI checks use their own config dir so the global
 # "no configuration written" assertion below stays meaningful.

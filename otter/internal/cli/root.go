@@ -340,7 +340,7 @@ func runContainerCommand(
 	ctx context.Context,
 	cmd *cli.Command,
 	failMsg string,
-	execute func(cm containermanager.ContainerManager, names []string) error,
+	execute func(cm containermanager.ContainerManager, names []string, rootful, jsonOutput bool) (*commands.BatchResult, error),
 ) error {
 	containerManager, ok := ctx.Value(containerManagerKey).(containermanager.ContainerManager)
 	if !ok {
@@ -352,9 +352,43 @@ func runContainerCommand(
 		return err
 	}
 
-	err = execute(containerManager, names)
+	rootful := cmd.Bool("root")
+	jsonOutput := cmd.Bool(flagJSON)
+	if jsonOutput {
+		restoreLogs := ui.SilenceDefaultLogger()
+		defer restoreLogs()
+	}
+	result, err := execute(containerManager, names, rootful, jsonOutput)
 	if errors.Is(err, commands.ErrNoContainersFound) {
+		if jsonOutput {
+			envelope := commands.NewActionEnvelope(cmd.Name, false, nil, nil)
+			if writeErr := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); writeErr != nil {
+				return fmt.Errorf("failed to write %s JSON: %w", cmd.Name, writeErr)
+			}
+			return nil
+		}
 		ui.DefaultLogger.Warn("no containers found")
+		return nil
+	}
+	if jsonOutput {
+		var results []commands.ActionResult
+		var scopeErrors []commands.ActionError
+		if result != nil {
+			results = result.Results
+		}
+		if err != nil {
+			scopeErrors = append(scopeErrors, commands.ActionError{
+				StatusCode: commands.StatusCodeManagerError,
+				Detail:     commands.SanitizeDetail(err.Error()),
+			})
+		}
+		envelope := commands.NewActionEnvelope(cmd.Name, false, results, scopeErrors)
+		if writeErr := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); writeErr != nil {
+			return fmt.Errorf("failed to write %s JSON: %w", cmd.Name, writeErr)
+		}
+		if !envelope.OK {
+			return fmt.Errorf("%s: %d target(s)", failMsg, envelope.Summary.Failed)
+		}
 		return nil
 	}
 	if err != nil {

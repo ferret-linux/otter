@@ -27,17 +27,23 @@ func newRestartCommand(_ *config.Values) *cli.Command {
 				Aliases: []string{"f"},
 				Usage:   "Force the operation",
 			},
+			&cli.BoolFlag{
+				Name:  flagJSON,
+				Usage: flagJSONUsage,
+			},
 		},
 		Action: restartAction,
 	}
 }
 
 func restartAction(ctx context.Context, cmd *cli.Command) error {
-	return runContainerCommand(ctx, cmd, "failed to restart containers", func(cm containermanager.ContainerManager, names []string) error {
+	return runContainerCommand(ctx, cmd, "failed to restart containers", func(cm containermanager.ContainerManager, names []string, rootful, jsonOutput bool) (*commands.BatchResult, error) {
 		return commands.NewRestartCommand(cm).Execute(ctx, &commands.RestartOptions{
 			ContainerNames: names,
 			All:            cmd.Bool("all"),
 			Force:          cmd.Bool("force"),
+			Rootful:        rootful,
+			JSON:           jsonOutput,
 		})
 	})
 }

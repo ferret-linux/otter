@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
@@ -48,6 +49,12 @@ type batchOutcome struct {
 	Succeeded []string
 	Failed    []string
 	Skipped   int
+	Results   []ActionResult
+}
+
+// BatchResult carries per-target rows from an apply-mode batch command.
+type BatchResult struct {
+	Results []ActionResult
 }
 
 // batchItemFunc runs the action for a single container name. It returns
@@ -57,12 +64,47 @@ type batchOutcome struct {
 // responsibility of the supplied function.
 type batchItemFunc func(ctx context.Context, name string) (skipped bool, err error)
 
+// batchItemResultFunc is batchItemFunc with an attached concrete result row.
+// JSON-mode commands use it so status_code and detail survive for every name.
+type batchItemResultFunc func(ctx context.Context, name string) (skipped bool, result ActionResult, err error)
+
 // runBatch runs fn for every name, continuing through failures so every
 // name is attempted exactly once, and aggregates the results.
 func runBatch(ctx context.Context, names []string, fn batchItemFunc) batchOutcome {
 	var outcome batchOutcome
 	for _, name := range names {
 		skipped, err := fn(ctx, name)
+		switch {
+		case skipped:
+			outcome.Skipped++
+		case err != nil:
+			outcome.Failed = append(outcome.Failed, name)
+		default:
+			outcome.Succeeded = append(outcome.Succeeded, name)
+		}
+	}
+	return outcome
+}
+
+// batchActionResult builds the shared container-scope row for batch commands.
+func batchActionResult(name, action string, cm containermanager.ContainerManager, rootful bool) ActionResult {
+	return ActionResult{
+		Name:    name,
+		Manager: cm.Name(),
+		Rootful: rootful,
+		Action:  action,
+	}
+}
+
+// runBatchWithResults is runBatch for commands that emit action envelopes.
+func runBatchWithResults(ctx context.Context, names []string, fn batchItemResultFunc) batchOutcome {
+	var outcome batchOutcome
+	for _, name := range names {
+		skipped, result, err := fn(ctx, name)
+		if result.Name == "" {
+			result.Name = name
+		}
+		outcome.Results = append(outcome.Results, result)
 		switch {
 		case skipped:
 			outcome.Skipped++

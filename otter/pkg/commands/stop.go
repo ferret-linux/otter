@@ -18,6 +18,8 @@ type StopOptions struct {
 	ContainerNames []string
 	All            bool
 	Force          bool
+	Rootful        bool
+	JSON           bool
 }
 
 var ErrNoContainersFound = errors.New("no containers found")
@@ -29,25 +31,38 @@ func NewStopCommand(cm containermanager.ContainerManager) *StopCommand {
 	}
 }
 
-func (c *StopCommand) Execute(ctx context.Context, opts *StopOptions) error {
+func (c *StopCommand) Execute(ctx context.Context, opts *StopOptions) (*BatchResult, error) {
 	containerNames, err := resolveContainerNames(ctx, c.listCmd, opts.ContainerNames, opts.All)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	outcome := runBatch(ctx, containerNames, func(ctx context.Context, name string) (bool, error) {
+	outcome := runBatchWithResults(ctx, containerNames, func(ctx context.Context, name string) (bool, ActionResult, error) {
+		result := batchActionResult(name, "stop", c.containerManager, opts.Rootful)
 		// The provider already inspects each container in Stop to detect
 		// paused containers, so a separate existence check is redundant.
 		if err := c.containerManager.Stop(ctx, []string{name}, opts.Force); err != nil {
 			err = fmt.Errorf("failed to stop '%s': %w", name, err)
-			ui.DefaultLogger.Error(err)
-			return false, err
+			result.Status = ActionFailed
+			result.StatusCode = StatusCodeManagerError
+			result.Detail = SanitizeDetail(err.Error())
+			if !opts.JSON {
+				ui.DefaultLogger.Error(err)
+			}
+			return false, result, err
 		}
-		ui.DefaultLogger.Info("stopped", "name", name)
-		return false, nil
+		result.Status = ActionChanged
+		result.Detail = "stopped"
+		if !opts.JSON {
+			ui.DefaultLogger.Info("stopped", "name", name)
+		}
+		return false, result, nil
 	})
 
-	return summarizeBatch(outcome, batchSummaryConfig{
+	if opts.JSON {
+		return &BatchResult{Results: outcome.Results}, nil
+	}
+	return &BatchResult{Results: outcome.Results}, summarizeBatch(outcome, batchSummaryConfig{
 		PastVerb: "stopped",
 		BaseVerb: "stop",
 	})
