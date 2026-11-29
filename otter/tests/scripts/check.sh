@@ -214,4 +214,74 @@ if [ "$enabled" -gt 100 ]; then
 fi
 pass 'enabled image count fits the props-write queue'
 
+printf '==> base image architecture preflight checks\n'
+
+bin="$tmp/preflight-bin"
+mkdir -p "$bin"
+cat > "$bin/skopeo" <<'STUB'
+#!/usr/bin/env bash
+case "$1 $2" in
+    'inspect --raw') printf '%s\n' "$RAW_MANIFEST" ;;
+    'inspect --config') printf '%s\n' "$CONFIG_JSON" ;;
+    *) printf 'unexpected skopeo call: %s\n' "$*" >&2; exit 64 ;;
+esac
+STUB
+chmod 0755 "$bin/skopeo"
+
+# Each preflight fragment is executed verbatim from the reusable workflow,
+# with skopeo stubbed so both single-architecture schema2 manifests and
+# multi-architecture indexes are covered without registry access.
+for arch in amd64 arm64; do
+    workflow="../.github/workflows/.ib-image-$arch.yml"
+    command="$(awk '
+        /name: Preflight base image architecture/ { capture = 1; next }
+        capture && /command: \|/ { block = 1; next }
+        block && /^      - name:/ { exit }
+        block { sub(/^            /, ""); print }
+    ' "$workflow")"
+    [ -n "$command" ] || fail "missing preflight fragment in $workflow"
+
+    if [ "$arch" = amd64 ]; then other=arm64; else other=amd64; fi
+    single='{"schemaVersion":2,"mediaType":"application/vnd.docker.distribution.manifest.v2+json"}'
+
+    for scenario in single-match single-mismatch index-match index-mismatch; do
+        case "$scenario" in
+            single-match)
+                raw="$single"
+                config="{\"architecture\":\"$arch\",\"os\":\"linux\"}"
+                expected=ok ;;
+            single-mismatch)
+                raw="$single"
+                config="{\"architecture\":\"$other\",\"os\":\"linux\"}"
+                expected=fail ;;
+            index-match)
+                raw="{\"manifests\":[{\"platform\":{\"architecture\":\"$arch\",\"os\":\"linux\"}}]}"
+                config="{\"architecture\":\"$other\",\"os\":\"linux\"}"
+                expected=ok ;;
+            index-mismatch)
+                raw="{\"manifests\":[{\"platform\":{\"architecture\":\"$other\",\"os\":\"linux\"}}]}"
+                config="{\"architecture\":\"$arch\",\"os\":\"linux\"}"
+                expected=fail ;;
+            *) fail "unknown preflight scenario $scenario" ;;
+        esac
+        fragment="${command//'${{ inputs.image }}'/docker://example.invalid/image:tag}"
+        probe="$tmp/preflight-$arch-$scenario.sh"
+        {
+            printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail'
+            printf '%s\n' "$fragment"
+            printf '%s\n' 'echo PREFLIGHT_OK'
+        } > "$probe"
+
+        output="$(PATH="$bin:$PATH" RAW_MANIFEST="$raw" CONFIG_JSON="$config" bash "$probe" 2>&1 || :)"
+        case "$expected:$output" in
+            ok:*PREFLIGHT_OK*) ;;
+            fail:*) if [[ "$output" == *PREFLIGHT_OK* ]]; then
+                        fail "preflight accepted wrong architecture ($arch/$scenario)"
+                    fi ;;
+            *) fail "preflight rejected matching architecture ($arch/$scenario): $output" ;;
+        esac
+    done
+done
+pass 'base image preflight accepts schema2 config and manifest indexes'
+
 printf 'all script regression checks passed\n'
