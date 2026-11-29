@@ -16,6 +16,7 @@ import (
 
 type RmResult struct {
 	Containers []containermanager.Container
+	Results    []ActionResult
 }
 
 type RmCommand struct {
@@ -31,6 +32,7 @@ type RmOptions struct {
 	RemoveHome     bool
 	Prune          bool
 	Root           bool
+	JSON           bool
 	ContainerNames []string
 }
 
@@ -44,7 +46,7 @@ func NewRmCommand(cm containermanager.ContainerManager) *RmCommand {
 	}
 }
 
-//nolint:gocognit,funlen // remove flow: explicit per-resource cleanup
+//nolint:gocognit,funlen,gocyclo,nestif,cyclop // remove flow: explicit per-resource cleanup and JSON result collection
 func (c *RmCommand) Execute(ctx context.Context, options RmOptions) (*RmResult, error) {
 	if !options.All && len(options.ContainerNames) == 0 {
 		return nil, errors.New("please specify a container name or use --all")
@@ -86,10 +88,22 @@ func (c *RmCommand) Execute(ctx context.Context, options RmOptions) (*RmResult, 
 	}
 
 	var removedOtterContainers []containermanager.Container
+	results := make([]ActionResult, 0, len(containerNames))
+	appendResult := func(name, status, statusCode, detail string) {
+		results = append(results, ActionResult{
+			Name:       name,
+			Manager:    c.containerManager.Name(),
+			Rootful:    options.Root,
+			Status:     status,
+			StatusCode: statusCode,
+			Detail:     SanitizeDetail(detail),
+			Action:     cleanupActionRemove,
+		})
+	}
 	outcome := runBatch(ctx, containerNames, func(ctx context.Context, name string) (bool, error) {
 		container, exists := containersByName[name]
 		if !exists {
-			if options.RemoveHome {
+			if options.RemoveHome && !options.JSON {
 				ui.DefaultLogger.Warn(
 					"refusing to remove home: container not found, home is unknown",
 					"name", name,
@@ -102,7 +116,10 @@ func (c *RmCommand) Execute(ctx context.Context, options RmOptions) (*RmResult, 
 				options.Root,
 				options.Prune,
 			); err != nil {
-				ui.DefaultLogger.Error("failed to clean exports", "name", name, "err", err)
+				if !options.JSON {
+					ui.DefaultLogger.Error("failed to clean exports", "name", name, "err", err)
+				}
+				appendResult(name, ActionFailed, StatusCodeCleanupError, err.Error())
 				return false, err
 			}
 			if err := c.generateEntryCmd.Execute(
@@ -111,11 +128,15 @@ func (c *RmCommand) Execute(ctx context.Context, options RmOptions) (*RmResult, 
 					ContainerNames: []string{name},
 					Delete:         true,
 					Root:           options.Root,
+					JSON:           options.JSON,
 				},
-			); err != nil {
+			); err != nil && !options.JSON {
 				ui.DefaultLogger.Warn("failed to remove desktop entry", "name", name, "err", err)
 			}
-			ui.DefaultLogger.Info("container not found, cleaned exports", "name", name)
+			if !options.JSON {
+				ui.DefaultLogger.Info("container not found, cleaned exports", "name", name)
+			}
+			appendResult(name, ActionChanged, "", "container not found, cleaned exports")
 			return false, nil
 		}
 
@@ -127,11 +148,18 @@ func (c *RmCommand) Execute(ctx context.Context, options RmOptions) (*RmResult, 
 					name,
 					options.Root,
 					true,
-				); err != nil {
+				); err != nil && !options.JSON {
 					ui.DefaultLogger.Warn("failed to prune exports", "name", name, "err", err)
 				}
 			}
-			ui.DefaultLogger.Warn(fmt.Sprintf("locked, run 'otter unlock %s' first, skipping", name), "name", name)
+			if !options.JSON {
+				ui.DefaultLogger.Warn(fmt.Sprintf("locked, run 'otter unlock %s' first, skipping", name), "name", name)
+			}
+			detail := fmt.Sprintf("locked, run 'otter unlock %s' first, skipping", name)
+			if options.Prune {
+				detail = fmt.Sprintf("locked, pruned exports, run 'otter unlock %s' first, skipping", name)
+			}
+			appendResult(name, ActionSkipped, StatusCodeLocked, detail)
 			return true, nil
 		}
 		if err := c.removeContainer(ctx, container, options, userHome); err != nil {
@@ -142,34 +170,42 @@ func (c *RmCommand) Execute(ctx context.Context, options RmOptions) (*RmResult, 
 					name,
 					options.Root,
 					true,
-				); cleanupErr != nil {
+				); cleanupErr != nil && !options.JSON {
 					ui.DefaultLogger.Warn("failed to prune exports", "name", name, "err", cleanupErr)
 				}
 			}
-			ui.DefaultLogger.Error("failed to remove", "name", name, "err", err)
+			if !options.JSON {
+				ui.DefaultLogger.Error("failed to remove", "name", name, "err", err)
+			}
+			appendResult(name, ActionFailed, StatusCodeManagerError, err.Error())
 			return false, err
 		}
 		removedOtterContainers = append(removedOtterContainers, container)
-		ui.DefaultLogger.Info("removed", "name", name)
+		if !options.JSON {
+			ui.DefaultLogger.Info("removed", "name", name)
+		}
+		appendResult(name, ActionChanged, "", "removed")
 		return false, nil
 	})
 
-	if options.All && len(otterContainersToRemove) == 0 {
+	if options.All && len(otterContainersToRemove) == 0 && !options.JSON {
 		ui.DefaultLogger.Warn("no containers found to remove")
 	}
 
 	if len(containerNames) == 0 {
-		return &RmResult{Containers: removedOtterContainers}, nil
+		return &RmResult{Containers: removedOtterContainers, Results: results}, nil
 	}
 
-	err = summarizeBatch(outcome, batchSummaryConfig{
-		PastVerb:          "removed",
-		BaseVerb:          cleanupActionRemove,
-		AllSkippedMessage: "all requested containers are locked, run 'otter unlock' first",
-		AllSkippedIsError: true,
-	})
+	if !options.JSON {
+		err = summarizeBatch(outcome, batchSummaryConfig{
+			PastVerb:          "removed",
+			BaseVerb:          cleanupActionRemove,
+			AllSkippedMessage: "all requested containers are locked, run 'otter unlock' first",
+			AllSkippedIsError: true,
+		})
+	}
 
-	return &RmResult{Containers: removedOtterContainers}, err
+	return &RmResult{Containers: removedOtterContainers, Results: results}, err
 }
 
 func (c *RmCommand) removeContainer(
@@ -201,7 +237,7 @@ func (c *RmCommand) removeContainer(
 
 	removeHome := options.RemoveHome && homeToRemove != "" && homeToRemove != userHome &&
 		containermanager.CustomHomeRemovalAllowed(homeToRemove, container.Name, userHome)
-	if options.RemoveHome && !removeHome {
+	if options.RemoveHome && !removeHome && !options.JSON {
 		ui.DefaultLogger.Warn("refusing to remove home, path is not an otter-managed custom home", "path", homeToRemove)
 	}
 
@@ -219,21 +255,21 @@ func (c *RmCommand) removeContainer(
 		// running container without --force); in that case keep the exports
 		// so a retry can still use them.
 		if _, inspectErr := c.containerManager.InspectContainer(ctx, container.Name); errors.Is(inspectErr, containermanager.ErrContainerNotFound) {
-			if cleanupErr := c.cleanup(ctx, owner, options.Prune); cleanupErr != nil {
+			if cleanupErr := c.cleanup(ctx, owner, options.Prune, options.JSON); cleanupErr != nil && !options.JSON {
 				ui.DefaultLogger.Warn("failed to clean up after failed removal", "name", container.Name, "err", cleanupErr)
 			}
 		}
 		return fmt.Errorf("failed to remove container: %w", err)
 	}
 
-	if err := c.cleanup(ctx, owner, options.Prune); err != nil {
+	if err := c.cleanup(ctx, owner, options.Prune, options.JSON); err != nil {
 		return fmt.Errorf("failed to clean up removed container '%s': %w", container.Name, err)
 	}
 
 	return nil
 }
 
-func (c *RmCommand) cleanup(ctx context.Context, owner ExportOwner, prune bool) error {
+func (c *RmCommand) cleanup(ctx context.Context, owner ExportOwner, prune, jsonOutput bool) error {
 	err := CleanupContainerExports(ctx, owner.Manager, owner.Container, owner.Rootful, prune)
 	if err != nil {
 		err = fmt.Errorf("failed to clean exports: %w", err)
@@ -245,6 +281,7 @@ func (c *RmCommand) cleanup(ctx context.Context, owner ExportOwner, prune bool) 
 			ContainerNames: []string{owner.Container},
 			Delete:         true,
 			Root:           owner.Rootful,
+			JSON:           jsonOutput,
 		},
 	)
 	if entryErr != nil {

@@ -61,6 +61,7 @@ func rmAction(ctx context.Context, cmd *cli.Command) error {
 		RemoveHome:     cmd.Bool("rm-home"),
 		Prune:          cmd.Bool("prune"),
 		Root:           cmd.Bool("root"),
+		JSON:           cmd.Bool(flagJSON),
 		ContainerNames: names,
 	}
 
@@ -72,8 +73,29 @@ func rmAction(ctx context.Context, cmd *cli.Command) error {
 	if !ok {
 		return errors.New("container manager not found in context")
 	}
-	if _, err := commands.NewRmCommand(containerManager).Execute(ctx, options); err != nil {
-		return fmt.Errorf("failed to execute rm command: %w", err)
+	result, err := commands.NewRmCommand(containerManager).Execute(ctx, options)
+	if !cmd.Bool(flagJSON) {
+		if err != nil {
+			return fmt.Errorf("failed to execute rm command: %w", err)
+		}
+		return nil
+	}
+	var results []commands.ActionResult
+	var scopeErrors []commands.ActionError
+	if err != nil {
+		scopeErrors = append(scopeErrors, commands.ActionError{
+			StatusCode: commands.StatusCodeManagerError,
+			Detail:     commands.SanitizeDetail(err.Error()),
+		})
+	} else {
+		results = result.Results
+	}
+	envelope := commands.NewActionEnvelope("remove", false, results, scopeErrors)
+	if err := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); err != nil {
+		return fmt.Errorf("failed to write remove JSON: %w", err)
+	}
+	if !envelope.OK {
+		return fmt.Errorf("remove failed: %d target(s)", envelope.Summary.Failed)
 	}
 	return nil
 }

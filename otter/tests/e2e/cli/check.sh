@@ -530,7 +530,25 @@ assert_manager_readonly 'remove plan uses only read-only manager calls'
 snapshot_tree > "$SCRATCH/fs.after"
 diff -u "$SCRATCH/fs.before" "$SCRATCH/fs.after" >/dev/null || fail 'remove plan changed the filesystem'
 pass 'remove plan made no filesystem changes'
-expect_fail 'remove apply-mode --json rejected' '--json requires --no-apply' "$OTTER" --container-manager=podman remove --json otter-smoke
+expect_apply_json 'remove --json apply' "$OTTER" --container-manager=podman remove --json missing-box-for-json
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+if data["command"] != "remove" or data["dry_run"] is not False:
+    sys.exit("unexpected remove apply envelope: " + repr(data))
+if len(data["results"]) != 1:
+    sys.exit("remove apply must emit one row")
+row = data["results"][0]
+if row["name"] != "missing-box-for-json" or row["action"] != "remove":
+    sys.exit("unexpected remove apply row: " + repr(row))
+if row["status"] != "changed":
+    sys.exit("missing-container cleanup must report changed: " + repr(row))
+if row["manager"] != "podman" or row["rootful"] is not False:
+    sys.exit("remove apply row must carry owner scope: " + repr(row))
+PY
+pass 'remove --json apply emits the envelope'
 
 : > "$OTTER_FAKE_MANAGER_LOG"
 snapshot_tree > "$SCRATCH/fs.before"

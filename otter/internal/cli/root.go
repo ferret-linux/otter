@@ -245,6 +245,7 @@ func subcommands(cfg *config.Values) []*cli.Command {
 	planRootfulContainerNameOpts := []func(*config.Values, *cli.Command) *cli.Command{
 		withUsageErrorHandler,
 		withPlanFlags,
+		withApplyJSONOK,
 		withPlanRootful,
 		withContainerManager,
 		withContainerNameCompletion,

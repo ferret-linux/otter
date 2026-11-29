@@ -62,6 +62,7 @@ var distroIconMap = map[string]string{
 type GenerateEntryOptions struct {
 	Delete              bool
 	Root                bool
+	JSON                bool
 	DesktopEntryBaseDir string
 	OtterPath           string
 	All                 bool
@@ -81,7 +82,7 @@ func NewGenerateEntryCommand(listCommand *ListCommand, cm containermanager.Conta
 	}
 }
 
-//nolint:gocognit // ignore cognitive complexity here, the function orchestrates multi-step desktop entry generation
+//nolint:gocognit,funlen,nestif // function orchestrates multi-step desktop entry generation with JSON log suppression
 func (c *GenerateEntryCommand) Execute(
 	ctx context.Context,
 	opts *GenerateEntryOptions) error {
@@ -142,10 +143,14 @@ func (c *GenerateEntryCommand) Execute(
 				return fmt.Errorf("failed to delete desktop entry for container %s: %w", containerName, err)
 			}
 			if !removed {
-				ui.DefaultLogger.Info("no desktop entry found", containerValue, containerName)
+				if !opts.JSON {
+					ui.DefaultLogger.Info("no desktop entry found", containerValue, containerName)
+				}
 				continue
 			}
-			ui.DefaultLogger.Info("desktop entry removed", containerValue, containerName)
+			if !opts.JSON {
+				ui.DefaultLogger.Info("desktop entry removed", containerValue, containerName)
+			}
 		}
 
 		return nil
@@ -166,7 +171,9 @@ func (c *GenerateEntryCommand) Execute(
 		if err := c.createEntry(ctx, containerName, icon, desktopEntryBaseDir, otterPath, opts.Root); err != nil {
 			return fmt.Errorf("failed to create desktop entry for container %s: %w", containerName, err)
 		}
-		ui.DefaultLogger.Info("desktop entry created", containerValue, containerName)
+		if !opts.JSON {
+			ui.DefaultLogger.Info("desktop entry created", containerValue, containerName)
+		}
 	}
 
 	return nil
