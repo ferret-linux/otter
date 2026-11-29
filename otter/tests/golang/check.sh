@@ -1305,3 +1305,79 @@ print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'provider host-fs create argv probe' go test -overlay="$tmp/host-fs-provider-overlay.json" ./pkg/containermanager/providers \
     -run TestProviderHostFsCreateArgvProbe -count=1
+
+cat > "$tmp/zz_manifest_host_fs_probe_test.go" <<'EOF'
+package manifest
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestManifestHostFsKeyProbe(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "manifest.toml")
+	body := `[[container]]
+name = "base"
+image = "alpine"
+isolation.unshare-host-fs = true
+
+[[container]]
+name = "inherits"
+image = "alpine"
+include = "base"
+
+[[container]]
+name = "opt-out"
+image = "alpine"
+include = "base"
+isolation.unshare-host-fs = false
+`
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	items, err := Parse(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]*bool{}
+	for _, item := range items {
+		if item.Isolation.HostFs == nil {
+			t.Fatalf("%s: isolation.unshare-host-fs was not finalized", item.Name)
+		}
+		got[item.Name] = item.Isolation.HostFs
+	}
+	if got["base"] == nil || !*got["base"] {
+		t.Fatalf("base host-fs flag was not parsed: %v", got["base"])
+	}
+	if got["inherits"] == nil || !*got["inherits"] {
+		t.Fatalf("include did not inherit host-fs flag: %v", got["inherits"])
+	}
+	if got["opt-out"] == nil || *got["opt-out"] {
+		t.Fatalf("item-level false did not override include: %v", got["opt-out"])
+	}
+}
+
+func TestMergeItemsHostFsProbe(t *testing.T) {
+	on := true
+	base := Item{Isolation: Isolation{HostFs: &on}}
+	item := mergeItems(base, Item{})
+	if item.Isolation.HostFs == nil || !*item.Isolation.HostFs {
+		t.Fatalf("mergeItems lost base host-fs flag: %v", item.Isolation.HostFs)
+	}
+	item = mergeItems(base, Item{Isolation: Isolation{HostFs: new(bool)}})
+	if item.Isolation.HostFs == nil || *item.Isolation.HostFs {
+		t.Fatalf("mergeItems ignored explicit item override: %v", item.Isolation.HostFs)
+	}
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/manifest/zz_host_fs_probe_test.go" "$tmp/zz_manifest_host_fs_probe_test.go" > "$tmp/manifest-host-fs-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'manifest host-fs key probe' go test -overlay="$tmp/manifest-host-fs-overlay.json" ./pkg/manifest \
+    -run 'TestManifestHostFsKeyProbe|TestMergeItemsHostFsProbe' -count=1

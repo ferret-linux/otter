@@ -58,6 +58,7 @@ type Isolation struct {
 	Devsys        *bool `toml:"devsys"`
 	Groups        *bool `toml:"groups"`
 	All           *bool `toml:"all"`
+	HostFs        *bool `toml:"unshare-host-fs"`
 	UsernsNoLimit *bool `toml:"userns-nolimit"`
 }
 

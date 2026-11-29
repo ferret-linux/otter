@@ -1169,6 +1169,54 @@ if any(line.startswith("create ") for line in lines):
     sys.exit("forbidden create call after rejected env file: " + repr(lines))
 PY
 
+PHASE5_MANIFEST="$SCRATCH/phase5-manifest.toml"
+cat > "$PHASE5_MANIFEST" <<'TOML'
+[[container]]
+name = "phase5-manifest"
+image = "alpine"
+settings = { rootful = false, entry = false }
+isolation = { unshare-host-fs = true }
+TOML
+
+: > "$OTTER_FAKE_MANAGER_LOG"
+expect_ok 'assemble create honors isolation.unshare-host-fs' \
+    '"command": "assemble create"' \
+    "$OTTER" --container-manager=podman assemble create --json \
+        --file "$PHASE5_MANIFEST" phase5-manifest
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+if data.get("dry_run") is not False or data.get("ok") is not True:
+    sys.exit("unexpected assemble apply envelope: " + repr(data))
+if len(data.get("results", [])) != 1 or data["results"][0].get("name") != "phase5-manifest":
+    sys.exit("assemble apply did not create the manifest container: " + repr(data))
+PY
+phase5_expect_create_argv phase5-manifest otter.unshare_host_fs=1 yes no
+
+cat > "$PHASE5_MANIFEST" <<'TOML'
+[[container]]
+name = "phase5-manifest-forged"
+image = "alpine"
+settings = { rootful = false, entry = false }
+isolation = { unshare-host-fs = true }
+additional = { flags = ["--env=OTTER_UNSHARE_HOST_FS=0"] }
+TOML
+
+: > "$OTTER_FAKE_MANAGER_LOG"
+expect_fail 'assemble rejects manifest marker forgery' \
+    'OTTER_UNSHARE_HOST_FS override' \
+    "$OTTER" --container-manager=podman assemble create --json \
+        --file "$PHASE5_MANIFEST" phase5-manifest-forged
+python3 - "$OTTER_FAKE_MANAGER_LOG" <<'PY'
+import sys
+
+lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+if any(line.startswith("create ") for line in lines):
+    sys.exit("forbidden create call after rejected manifest forgery: " + repr(lines))
+PY
+
 export HOME="$ORIGINAL_HOME"
 export XDG_CONFIG_HOME="$ORIGINAL_XDG_CONFIG_HOME"
 
