@@ -76,6 +76,7 @@ func printInspectJSON(result *containermanager.InspectResult, locked bool, opts 
 		UnshareProcess bool   `json:"unshare_process"`
 		UnshareDevsys  bool   `json:"unshare_devsys"`
 		UnshareGroups  bool   `json:"unshare_groups"`
+		UnshareHostFs  bool   `json:"unshare_host_fs"`
 		UsernsNoLimit  bool   `json:"userns_nolimit"`
 	}{
 		ID:             result.ContainerID,
@@ -99,6 +100,7 @@ func printInspectJSON(result *containermanager.InspectResult, locked bool, opts 
 		UnshareProcess: result.UnshareProcess,
 		UnshareDevsys:  result.UnshareDevsys,
 		UnshareGroups:  result.UnshareGroups,
+		UnshareHostFs:  result.UnshareHostFs,
 		UsernsNoLimit:  result.UsernsNoLimit,
 	}
 
@@ -183,6 +185,7 @@ func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error
 		{"Isolation", "Process", boolToSharedStr(result.UnshareProcess)},
 		{"Isolation", "Devices", boolToSharedStr(result.UnshareDevsys)},
 		{"Isolation", "Groups", boolToSharedStr(result.UnshareGroups)},
+		{"Isolation", "Host Root Bridge", boolToEnabledStr(!result.UnshareHostFs)},
 		{"Isolation", "Userns No Limit", boolToEnabledStr(result.UsernsNoLimit)},
 	}
 

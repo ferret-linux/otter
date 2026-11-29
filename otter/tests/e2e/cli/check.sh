@@ -90,7 +90,9 @@ case "${1:-}" in
         if [[ "${4:-}" == "sh" && "${5:-}" == "-c" ]]; then
             exit 0
         fi
-        if [[ "${2:-}" == "otter-smoke" && "${3:-}" == "sh" && "${4:-}" == "-c" && "${6:-}" == "sh" && "${7:-}" == "/usr/lib/otter/container.lock" ]]; then
+        if [[ ( "${2:-}" == "otter-smoke" || "${2:-}" == "phase5-inspect" ) &&
+              "${3:-}" == "sh" && "${4:-}" == "-c" && "${6:-}" == "sh" &&
+              "${7:-}" == "/usr/lib/otter/container.lock" ]]; then
             printf 'OTTER_FILE_ABSENT\n'
         else
             printf 'unexpected fake podman exec call: %s\n' "$*" >&2
@@ -99,6 +101,10 @@ case "${1:-}" in
         ;;
     inspect)
         name="${@: -1}"
+        if [[ "$name" == "phase5-inspect" ]]; then
+            printf '%s\n' '[{"Id":"cid","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"running"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{"otter.unshare_host_fs":"1"},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{}}]'
+            exit 0
+        fi
         if [[ "$name" == "planned-box" || "$name" == phase5-* ]]; then
             exit 1
         fi
@@ -1219,6 +1225,21 @@ PY
 
 export HOME="$ORIGINAL_HOME"
 export XDG_CONFIG_HOME="$ORIGINAL_XDG_CONFIG_HOME"
+
+expect_ok 'inspect JSON exposes host-fs label' '"unshare_host_fs": true' \
+    "$OTTER" --container-manager=podman inspect phase5-inspect --json
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+if data.get("unshare_host_fs") is not True:
+    sys.exit("unshare_host_fs was not true: " + repr(data))
+PY
+expect_ok 'inspect table exposes host bridge state' 'Host Root Bridge' \
+    "$OTTER" --container-manager=podman inspect phase5-inspect
+grep -F 'Host Root Bridge' "$OUT" | grep -Fq 'disabled' ||
+    fail 'inspect table did not report the host bridge as disabled'
 
 # A symlinked data directory that still resolves inside the home must not
 # break export paths; H4 must only reject symlinks that escape the home or

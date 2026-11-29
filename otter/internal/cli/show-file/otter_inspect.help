@@ -22,7 +22,8 @@
 {2}│{R}{5}Alias: 'otter info' behaves identically.{R}    {2}│{R}
 {2}│{R}{5}Shows a table of details from create time:{R}  {2}│{R}
 {2}│{R}{5}status, image, memory, CPU threads, unshare{R} {2}│{R}
-{2}│{R}{5}flags, init, GPU, and other options.{R}        {2}│{R}
+{2}│{R}{5}flags, init, GPU, Host Root Bridge, and{R}     {2}│{R}
+{2}│{R}{5}other create-time options.{R}                  {2}│{R}
 {2}├────────────────────────────────────────────┤{R}
 {2}│{R}{3}▸ See also:{R}                                 {2}│{R}
 {2}│{R}{5}See "Commands › {R}{3}inspect{R}{5}" in documentation.{R}  {2}│{R}
