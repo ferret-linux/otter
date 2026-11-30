@@ -13,7 +13,7 @@ import (
 	"github.com/ferret-linux/otter/pkg/rootcheck"
 )
 
-const cleanupFlagScanPath = "scan-path"
+const flagScanPath = "scan-path"
 
 func newCleanupCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
@@ -30,7 +30,7 @@ func newCleanupCommand(_ *config.Values) *cli.Command {
 				Usage: flagJSONUsage,
 			},
 			&cli.BoolFlag{
-				Name:  "all-managers",
+				Name:  flagAllManagers,
 				Usage: "Include all installed managers",
 			},
 			&cli.BoolFlag{
@@ -38,7 +38,7 @@ func newCleanupCommand(_ *config.Values) *cli.Command {
 				Usage: "Allow image deletion",
 			},
 			&cli.StringSliceFlag{
-				Name:  cleanupFlagScanPath,
+				Name:  flagScanPath,
 				Usage: "Extra export path to scan",
 			},
 		},
@@ -54,10 +54,10 @@ func cleanupAction(ctx context.Context, cmd *cli.Command) error {
 	opts := commands.CleanupOptions{
 		Apply:       !cmd.Bool("no-apply"),
 		JSON:        cmd.Bool(flagJSON),
-		AllManagers: cmd.Bool("all-managers"),
+		AllManagers: cmd.Bool(flagAllManagers),
 		Images:      cmd.Bool("images"),
 		Root:        cmd.Bool("root"),
-		ScanPaths:   cmd.StringSlice(cleanupFlagScanPath),
+		ScanPaths:   cmd.StringSlice(flagScanPath),
 		ManagerType: cmd.Root().String("container-manager"),
 		SudoCommand: cmd.Root().String("sudo-command"),
 	}

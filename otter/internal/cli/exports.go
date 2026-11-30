@@ -62,7 +62,7 @@ func newExportsRebuildCommand(_ *config.Values) *cli.Command {
 		Usage: "Rebuild index from markers",
 		Flags: []cli.Flag{
 			&cli.StringSliceFlag{
-				Name:  "scan-path",
+				Name:  flagScanPath,
 				Usage: "Extra export path to scan",
 			},
 			&cli.BoolFlag{
@@ -73,7 +73,7 @@ func newExportsRebuildCommand(_ *config.Values) *cli.Command {
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			jsonOutput := cmd.Bool(flagJSON)
 			result, err := commands.NewExportsRebuildCommand().Execute(ctx, commands.ExportsRebuildOptions{
-				ScanPaths: cmd.StringSlice("scan-path"),
+				ScanPaths: cmd.StringSlice(flagScanPath),
 				JSON:      jsonOutput,
 			})
 			if err != nil {
@@ -102,7 +102,7 @@ func newExportsPruneCommand(cfg *config.Values) *cli.Command {
 		Usage: "Drop stale records and orphans",
 		Flags: []cli.Flag{
 			&cli.StringSliceFlag{
-				Name:  "scan-path",
+				Name:  flagScanPath,
 				Usage: "Extra export path to scan",
 			},
 			&cli.BoolFlag{
@@ -113,7 +113,7 @@ func newExportsPruneCommand(cfg *config.Values) *cli.Command {
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			opts := commands.ExportsPruneOptions{
-				ScanPaths: cmd.StringSlice("scan-path"),
+				ScanPaths: cmd.StringSlice(flagScanPath),
 				Root:      cmd.Bool("root"),
 				JSON:      cmd.Bool(flagJSON),
 			}
