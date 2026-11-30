@@ -63,7 +63,7 @@ func (r *BackupResult) Envelope() ActionEnvelope {
 	if r == nil {
 		return NewActionEnvelope(backupActionName, false, nil, nil)
 	}
-	return NewActionEnvelope("backup", false, r.Results, nil)
+	return NewActionEnvelope(backupActionName, false, r.Results, nil)
 }
 
 //nolint:gocognit,funlen,gocyclo,cyclop,nonamedreturns // named returns let deferred cleanup update the final error
@@ -597,7 +597,7 @@ func auditExportIndex(ctx context.Context) ([]ExportRecord, error) {
 			return nil, fmt.Errorf("invalid export manager bucket %q: %w", managerName, err)
 		}
 		switch managerName {
-		case cleanupManagerPodman, cleanupManagerDocker, cleanupManagerNerdctl:
+		case managerPodman, managerDocker, managerNerdctl:
 		default:
 			return nil, fmt.Errorf("unsupported export manager bucket %q", managerName)
 		}

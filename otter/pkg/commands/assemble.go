@@ -139,12 +139,12 @@ func (ac *AssembleCommand) Execute(ctx context.Context, opts AssembleOptions) (*
 		ac.progress = ui.NewProgress(os.Stderr)
 	}
 
-	pastVerb, baseVerb := "created", cleanupActionCreate
+	pastVerb, baseVerb := "created", actionCreate
 	switch {
 	case opts.Delete:
-		pastVerb, baseVerb = cleanupVerbRemoved, cleanupActionRemove
+		pastVerb, baseVerb = verbRemoved, actionRemove
 	case opts.Replace:
-		pastVerb, baseVerb = "replaced", cleanupActionReplace
+		pastVerb, baseVerb = "replaced", actionReplace
 	}
 
 	results := make([]ActionResult, 0, len(boxNames))
@@ -155,13 +155,13 @@ func (ac *AssembleCommand) Execute(ctx context.Context, opts AssembleOptions) (*
 		if rootful {
 			manager = ac.containerManagerRoot.Name()
 		}
-		action := cleanupActionCreate
+		action := actionCreate
 		detail := "created"
 		switch {
 		case opts.Delete:
-			action, detail = cleanupActionRemove, cleanupVerbRemoved
+			action, detail = actionRemove, verbRemoved
 		case opts.Replace:
-			action, detail = cleanupActionReplace, "replaced"
+			action, detail = actionReplace, "replaced"
 		}
 		result := ActionResult{
 			Name:    name,
@@ -605,9 +605,9 @@ func planAssembleItem(
 	candidate preparedAssembleItem,
 	opts AssembleOptions,
 ) ActionResult {
-	action := "create"
+	action := actionCreate
 	if opts.Delete {
-		action = cleanupActionRemove
+		action = actionRemove
 	}
 	result := ActionResult{
 		Name:    candidate.name,
@@ -642,7 +642,7 @@ func planAssembleCreate(
 			result.Detail = "box already exists; use --replace to replace it"
 			return result
 		}
-		result.Action = "replace"
+		result.Action = actionReplace
 		result.Replaced = true
 		if blocked := planAssembleLock(ctx, reader, candidate, result); blocked != nil {
 			return *blocked

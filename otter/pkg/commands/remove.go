@@ -118,7 +118,7 @@ func (c *RmCommand) execute(ctx context.Context, options RmOptions, reportOnly b
 			Status:     status,
 			StatusCode: statusCode,
 			Detail:     SanitizeDetail(detail),
-			Action:     cleanupActionRemove,
+			Action:     actionRemove,
 		})
 	}
 	outcome := runBatch(ctx, containerNames, func(ctx context.Context, name string) (bool, error) {
@@ -203,9 +203,9 @@ func (c *RmCommand) execute(ctx context.Context, options RmOptions, reportOnly b
 		}
 		removedOtterContainers = append(removedOtterContainers, container)
 		if !options.JSON {
-			ui.DefaultLogger.Info("removed", "name", name)
+			ui.DefaultLogger.Info(verbRemoved, "name", name)
 		}
-		appendResult(name, ActionChanged, "", "removed")
+		appendResult(name, ActionChanged, "", verbRemoved)
 		return false, nil
 	})
 
@@ -218,8 +218,8 @@ func (c *RmCommand) execute(ctx context.Context, options RmOptions, reportOnly b
 	}
 
 	summary := batchSummaryConfig{
-		PastVerb:          cleanupVerbRemoved,
-		BaseVerb:          cleanupActionRemove,
+		PastVerb:          verbRemoved,
+		BaseVerb:          actionRemove,
 		AllSkippedMessage: "all requested containers are locked, run 'otter unlock' first",
 		AllSkippedIsError: true,
 	}
@@ -391,7 +391,7 @@ func PlanRemove(ctx context.Context, reader PlanReader, opts RmOptions) (ActionE
 
 	results := make([]ActionResult, 0, len(names))
 	for _, name := range names {
-		result := ActionResult{Name: name, Manager: managerName, Rootful: opts.Root, Action: cleanupActionRemove}
+		result := ActionResult{Name: name, Manager: managerName, Rootful: opts.Root, Action: actionRemove}
 		container, exists := containersByName[name]
 		if !exists {
 			owner := ExportOwner{Container: name, Manager: managerName, Rootful: opts.Root}
@@ -470,15 +470,15 @@ func PlanRemove(ctx context.Context, reader PlanReader, opts RmOptions) (ActionE
 		results = append(results, result)
 	}
 
-	return NewActionEnvelope(cleanupActionRemove, true, results, nil), nil
+	return NewActionEnvelope(actionRemove, true, results, nil), nil
 }
 
 func staleDesktopEntryExists(desktopDir, manager, name string, rootful bool) bool {
 	filename := manager + "-" + name + ".desktop"
 	legacy := name + ".desktop"
 	if rootful {
-		filename = "rootful-" + filename
-		legacy = "rootful-" + legacy
+		filename = exportRootfulPrefix + filename
+		legacy = exportRootfulPrefix + legacy
 	}
 	for _, candidate := range []string{filename, legacy} {
 		if candidate == "" || strings.ContainsAny(candidate, `/\`) {

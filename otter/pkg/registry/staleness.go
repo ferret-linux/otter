@@ -7,10 +7,6 @@ import (
 	"github.com/ferret-linux/otter/pkg/containermanager"
 )
 
-// buildLabelKey is the OCI label baked into every official otter image,
-// carrying a monotonically increasing build number (see images/*.Containerfile).
-const buildLabelKey = "otter.image_build"
-
 // StalenessState describes how a locally pulled image compares to the
 // latest known upstream build for the same registry entry.
 type StalenessState int
@@ -75,7 +71,7 @@ func CheckStaleness(
 		return Staleness{State: StalenessNotOtterImage}
 	}
 
-	localValue, ok := cm.ImageLabel(ctx, imageRef, buildLabelKey)
+	localValue, ok := cm.ImageLabel(ctx, imageRef, ImageBuildKey)
 	return stalenessForEntry(entry, localValue, ok)
 }
 
@@ -83,7 +79,7 @@ func CheckStaleness(
 // ContainerManager.InspectImage, without another engine call. A nil entry
 // means the ref does not belong to any registry image.
 func StalenessFromInfo(entry *ImageEntry, info containermanager.ImageInfo) Staleness {
-	value, ok := info.Labels[buildLabelKey]
+	value, ok := info.Labels[ImageBuildKey]
 	return stalenessForEntry(entry, value, ok)
 }
 

@@ -375,7 +375,7 @@ func (c *GenerateEntryCommand) getEntryFilePath(desktopEntryDir, manager, contai
 	}
 	filename := manager + "-" + containerName + ".desktop"
 	if root {
-		filename = "rootful-" + filename
+		filename = exportRootfulPrefix + filename
 	}
 	path := filepath.Join(desktopEntryDir, filename)
 	if !pathWithin(desktopEntryDir, path) {
@@ -425,7 +425,7 @@ func (c *GenerateEntryCommand) getLegacyEntryFilePath(desktopEntryDir, container
 	}
 	filename := containerName + ".desktop"
 	if root {
-		filename = "rootful-" + filename
+		filename = exportRootfulPrefix + filename
 	}
 	path := filepath.Join(desktopEntryDir, filename)
 	if !pathWithin(desktopEntryDir, path) {
@@ -438,7 +438,7 @@ func (c *GenerateEntryCommand) managerName() string {
 	if name := c.containerManager.Name(); name != "" {
 		return name
 	}
-	return "unknown"
+	return unknownValue
 }
 
 // getIconPath returns the local icon path for the desktop entry.

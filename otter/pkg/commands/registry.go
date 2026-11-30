@@ -55,11 +55,11 @@ func blockingContainers(
 // relativeTime returns a human-readable relative time string for an RFC3339 timestamp.
 func relativeTime(s string) string {
 	if s == "" {
-		return "unknown" //nolint:goconst // trivial literal, not worth a shared constant
+		return unknownValue
 	}
 	t, err := time.Parse(time.RFC3339, s)
 	if err != nil {
-		return "unknown"
+		return unknownValue
 	}
 	d := time.Since(t)
 	switch {
@@ -347,7 +347,7 @@ func (c *RegistryRemoveCommand) removeTargetsApply(
 			result.Detail = SanitizeDetail(err.Error())
 		} else {
 			result.Status = ActionChanged
-			result.Detail = "removed"
+			result.Detail = verbRemoved
 		}
 		results = append(results, result)
 	}
@@ -409,7 +409,7 @@ func (c *RegistryRemoveCommand) removeTargets(ctx context.Context, targets []str
 			failed = append(failed, ref)
 			continue
 		}
-		ui.DefaultLogger.Info("removed", "image", ref)
+		ui.DefaultLogger.Info(verbRemoved, "image", ref)
 	}
 	if len(failed) > 0 {
 		return fmt.Errorf("failed to remove: %s", strings.Join(failed, ", "))
@@ -687,9 +687,9 @@ func registryListJSON(
 				case registry.StalenessAhead:
 					row.Staleness = "ahead"
 				case registry.StalenessNotOtterImage, registry.StalenessUnknown:
-					row.Staleness = "unknown"
+					row.Staleness = unknownValue
 				default:
-					row.Staleness = "unknown"
+					row.Staleness = unknownValue
 				}
 			}
 
@@ -774,9 +774,9 @@ func localStatus(
 	case registry.StalenessAhead:
 		return "ahead", ui.Yellow
 	case registry.StalenessUnknown, registry.StalenessNotOtterImage:
-		return "unknown", ui.Dim
+		return unknownValue, ui.Dim
 	default:
-		return "unknown", ui.Dim
+		return unknownValue, ui.Dim
 	}
 }
 

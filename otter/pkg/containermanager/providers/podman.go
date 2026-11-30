@@ -18,6 +18,7 @@ import (
 	"github.com/ferret-linux/otter/internal/insidecontainer"
 	"github.com/ferret-linux/otter/internal/userenv"
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/registry"
 	"github.com/ferret-linux/otter/pkg/ttyutil"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
@@ -171,7 +172,7 @@ func (p *Podman) makeCreateCommand(
 	cpuThreads := opts.CPUThreads
 	imageVariant := opts.ImageVariant
 	if imageVariant == "" {
-		imageVariant = "generic"
+		imageVariant = registry.VariantGeneric
 	}
 	unshareDevsys := opts.UnshareDevsys
 	unshareGroups := opts.UnshareGroups

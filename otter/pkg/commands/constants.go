@@ -10,6 +10,7 @@ const (
 	settingsValue    = "settings"
 	preferencesValue = "preferences"
 	rootlessValue    = "rootless"
+	autodetectValue  = "autodetect"
 
 	// Shell values.
 	shellBash = "bash"
@@ -22,5 +23,20 @@ const (
 	gpuMesa            = "mesa"
 	gpuNvidia          = "nvidia"
 	gpuNvidiaToolkit   = "nvidia-toolkit"
-	unknownManager     = "unknown"
+	unknownValue       = "unknown"
+
+	// Shared action and container-manager values.
+	actionRemove   = "remove"
+	actionCreate   = "create"
+	actionReplace  = "replace"
+	verbRemoved    = "removed"
+	managerDocker  = "docker"
+	managerHost    = "host"
+	managerNerdctl = "nerdctl"
+	managerPodman  = "podman"
 )
+
+// supportedManagers is the canonical installed-manager preference order.
+//
+//nolint:gochecknoglobals // immutable lookup table
+var supportedManagers = []string{managerPodman, managerNerdctl, managerDocker}

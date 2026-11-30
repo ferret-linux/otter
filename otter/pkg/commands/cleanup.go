@@ -27,24 +27,10 @@ import (
 const (
 	cleanupPinMarkerKey   = "X-Otter-Pin"
 	cleanupPinMarkerValue = "v1:"
-	cleanupImageBuildKey  = "otter.image_build"
-	cleanupAutodetect     = "autodetect"
-	cleanupOfficialRoot   = "ghcr.io/ferret-linux/"
-	cleanupActionRemove   = "remove"
-	cleanupActionCreate   = "create"
-	cleanupActionReplace  = "replace"
-	cleanupVerbRemoved    = "removed"
-	cleanupManagerDocker  = "docker"
-	cleanupManagerHost    = "host"
-	cleanupManagerNerdctl = "nerdctl"
-	cleanupManagerPodman  = "podman"
-	cleanupStateUnknown   = "unknown"
 )
 
 var (
-	//nolint:gochecknoglobals // immutable lookup table
-	cleanupSupportedManagers = []string{cleanupManagerPodman, cleanupManagerNerdctl, cleanupManagerDocker}
-	cleanupCanonicalPinRe    = regexp.MustCompile(`^(?:(rootful)-)?([a-z0-9]+)-(.+)\.desktop$`)
+	cleanupCanonicalPinRe = regexp.MustCompile(`^(?:(rootful)-)?([a-z0-9]+)-(.+)\.desktop$`)
 	// Sentinel shared by apply actions and the counter.
 	errCleanupAlreadyAbsent = errors.New("cleanup candidate already absent")
 )
@@ -229,7 +215,7 @@ func (c *CleanupCommand) Execute(ctx context.Context, opts CleanupOptions) (*Cle
 			result.Problems = append(result.Problems, CleanupProblem{
 				Severity: "error",
 				Category: lockActionName,
-				Scope:    cleanupManagerHost,
+				Scope:    managerHost,
 				Path:     paths.lockPath,
 				Message:  lockErr.Error(),
 				Hard:     true,
@@ -516,20 +502,20 @@ func (p *cleanupPlanner) buildScopes() {
 	sudoCommand := p.opts.SudoCommand
 
 	managerType := p.opts.ManagerType
-	if managerType != "" && managerType != cleanupAutodetect &&
-		!slices.Contains(cleanupSupportedManagers, managerType) {
-		p.fail("manager", cleanupManagerHost, "", fmt.Sprintf("invalid container manager %q", managerType))
+	if managerType != "" && managerType != autodetectValue &&
+		!slices.Contains(supportedManagers, managerType) {
+		p.fail(managerValue, managerHost, "", fmt.Sprintf("invalid container manager %q", managerType))
 		return
 	}
 
-	managerTypes := cleanupSupportedManagers
+	managerTypes := supportedManagers
 	if !p.opts.AllManagers {
-		if managerType == "" || managerType == cleanupAutodetect {
+		if managerType == "" || managerType == autodetectValue {
 			managerType = firstInstalledManager()
 		}
 		if managerType == "" {
-			p.scopes = append(p.scopes, &cleanupScope{manager: cleanupStateUnknown, root: p.opts.Root, state: "empty"})
-			p.note("manager", cleanupStateUnknown, "", "no container manager installed; manager-backed checks are empty")
+			p.scopes = append(p.scopes, &cleanupScope{manager: unknownValue, root: p.opts.Root, state: "empty"})
+			p.note(managerValue, unknownValue, "", "no container manager installed; manager-backed checks are empty")
 			return
 		}
 		managerTypes = []string{managerType}
@@ -546,7 +532,7 @@ func (p *cleanupPlanner) buildScopes() {
 	}
 
 	for _, scope := range p.scopes {
-		if scope.state == cleanupStateUnknown {
+		if scope.state == unknownValue {
 			p.unknown = true
 		}
 	}
@@ -574,24 +560,24 @@ func (p *cleanupPlanner) buildScope(managerType string, root bool, sudoCommand s
 	}
 	cm, err := providers.NewByType(managerType, root, sudoCommand)
 	if err != nil {
-		scope.state = cleanupStateUnknown
-		p.fail("manager", scopeLabel(managerType, root), "", err.Error())
+		scope.state = unknownValue
+		p.fail(managerValue, scopeLabel(managerType, root), "", err.Error())
 		return scope
 	}
 	scope.cm = cm
 
 	containers, err := cm.ListContainers(p.ctx)
 	if err != nil {
-		scope.state = cleanupStateUnknown
-		p.fail("manager", scopeLabel(managerType, root), "", fmt.Sprintf("failed to list containers: %v", err))
+		scope.state = unknownValue
+		p.fail(managerValue, scopeLabel(managerType, root), "", fmt.Sprintf("failed to list containers: %v", err))
 		return scope
 	}
 	for _, container := range containers {
 		scope.allNames[container.Name] = struct{}{}
 		id, ok := cm.ContainerImageID(p.ctx, container.Name)
 		if !ok {
-			scope.state = cleanupStateUnknown
-			p.fail("manager", scopeLabel(managerType, root), container.Name, "failed to resolve frozen container image ID")
+			scope.state = unknownValue
+			p.fail(managerValue, scopeLabel(managerType, root), container.Name, "failed to resolve frozen container image ID")
 			continue
 		}
 		canonical := canonicalImageID(id)
@@ -602,7 +588,7 @@ func (p *cleanupPlanner) buildScope(managerType string, root bool, sudoCommand s
 	if p.opts.Images && scope.state == "ok" {
 		scope.images, err = cm.ListImages(p.ctx)
 		if err != nil {
-			scope.state = cleanupStateUnknown
+			scope.state = unknownValue
 			p.fail("image", scopeLabel(managerType, root), "", fmt.Sprintf("failed to list images: %v", err))
 		}
 	}
@@ -611,7 +597,7 @@ func (p *cleanupPlanner) buildScope(managerType string, root bool, sudoCommand s
 
 func scopeLabel(manager string, root bool) string {
 	if root {
-		return "rootful-" + manager
+		return exportRootfulPrefix + manager
 	}
 	return "rootless-" + manager
 }
@@ -621,7 +607,7 @@ func (p *cleanupPlanner) scopeAllows(manager string, root bool) bool {
 		return false
 	}
 	if p.opts.AllManagers {
-		return slices.Contains(cleanupSupportedManagers, manager)
+		return slices.Contains(supportedManagers, manager)
 	}
 	return p.primary != "" && manager == p.primary
 }
@@ -667,7 +653,7 @@ func (p *cleanupPlanner) loadRawRecords(report bool) ([]rawExportRecord, bool) {
 			return
 		}
 		p.indexUnreadable = true
-		p.fail("record", cleanupManagerHost, path, reason)
+		p.fail("record", managerHost, path, reason)
 	}
 	badRecord := func(dir, path, reason string) {
 		// A bad record is never proof of absence, including during apply-time
@@ -677,7 +663,7 @@ func (p *cleanupPlanner) loadRawRecords(report bool) ([]rawExportRecord, bool) {
 			return
 		}
 		p.unverifiableOwners[dir] = struct{}{}
-		p.fail("record", cleanupManagerHost, path, "unverifiable export record; "+reason)
+		p.fail("record", managerHost, path, "unverifiable export record; "+reason)
 	}
 
 	managerEntries, err := os.ReadDir(p.paths.indexRoot)
@@ -839,7 +825,7 @@ func (p *cleanupPlanner) planExports() {
 			}
 			if len(owners) > 1 {
 				p.manualReview[path] = struct{}{}
-				p.fail("export", cleanupManagerHost, path, "conflicting export owners; manual review required")
+				p.fail("export", managerHost, path, "conflicting export owners; manual review required")
 				continue
 			}
 		}
@@ -891,7 +877,7 @@ func (p *cleanupPlanner) planExports() {
 	roots := append([]string{p.paths.binDir, p.paths.appsDir}, p.scanRoots()...)
 	candidates, err := collectExportCandidates(roots)
 	if err != nil {
-		p.fail("export", cleanupManagerHost, "", err.Error())
+		p.fail("export", managerHost, "", err.Error())
 		return
 	}
 	for _, candidate := range candidates {
@@ -907,7 +893,7 @@ func (p *cleanupPlanner) planExports() {
 			continue
 		}
 		if !p.paths.underHome(candidate) || !p.realPathInHome(candidate) {
-			p.note("export", cleanupManagerHost, candidate, "candidate outside target home")
+			p.note("export", managerHost, candidate, "candidate outside target home")
 			p.protectedPaths[clean] = struct{}{}
 			continue
 		}
@@ -1002,7 +988,7 @@ func (p *cleanupPlanner) ownedByTarget(info os.FileInfo) bool {
 //nolint:gocognit,gocyclo,cyclop // ownership and containment checks stay explicit in the walk callback
 func (p *cleanupPlanner) queueTemps(root string, referenced map[string]struct{}) {
 	if !managedDirInHome(p.paths.home, root) {
-		p.note("artifact", cleanupManagerHost, root, "artifact root outside target home; report only")
+		p.note("artifact", managerHost, root, "artifact root outside target home; report only")
 		return
 	}
 	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
@@ -1036,11 +1022,11 @@ func (p *cleanupPlanner) queueTemps(root string, referenced map[string]struct{})
 			return nil
 		}
 		if !p.paths.underHome(path) || !p.realPathInHome(path) {
-			p.note("artifact", cleanupManagerHost, path, "candidate outside target home")
+			p.note("artifact", managerHost, path, "candidate outside target home")
 			return nil
 		}
 		if !p.opts.Root && !p.ownedByTarget(info) {
-			p.note("artifact", cleanupManagerHost, path, "artifact owned by another user; manual review required")
+			p.note("artifact", managerHost, path, "artifact owned by another user; manual review required")
 			return nil
 		}
 		// Snapshot plan-time markers so an already-marked leftover in an
@@ -1051,7 +1037,7 @@ func (p *cleanupPlanner) queueTemps(root string, referenced map[string]struct{})
 			snapshot := *metadata
 			planned = &snapshot
 		}
-		p.queueRemove("artifact", cleanupManagerHost, path, "leftover otter temp/backup artifact", path, func() error {
+		p.queueRemove("artifact", managerHost, path, "leftover otter temp/backup artifact", path, func() error {
 			current, err := readExportMetadata(path)
 			if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errExportNotManaged) {
 				return nil
@@ -1076,7 +1062,7 @@ func (p *cleanupPlanner) queueTemps(root string, referenced map[string]struct{})
 		return nil
 	})
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		p.fail("artifact", cleanupManagerHost, root, err.Error())
+		p.fail("artifact", managerHost, root, err.Error())
 	}
 }
 
@@ -1105,7 +1091,7 @@ func (p *cleanupPlanner) queueRemove(category, scope, path, reason, target strin
 		Scope:    scope,
 		Path:     path,
 		Reason:   reason,
-		Action:   cleanupActionRemove,
+		Action:   actionRemove,
 	}, info, nil, "", guard)
 }
 
@@ -1119,7 +1105,7 @@ func (p *cleanupPlanner) planPins() {
 	entries, err := os.ReadDir(appsDir)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
-			p.fail("pin", cleanupManagerHost, appsDir, err.Error())
+			p.fail("pin", managerHost, appsDir, err.Error())
 		}
 		return
 	}
@@ -1143,12 +1129,12 @@ func (p *cleanupPlanner) planPins() {
 
 		manager, container, root, ok := parseCanonicalPinName(name)
 		if !ok {
-			p.note("pin", cleanupManagerHost, path, "legacy unmarked launcher reported only")
+			p.note("pin", managerHost, path, "legacy unmarked launcher reported only")
 			continue
 		}
 		marker, hasMarker := values[cleanupPinMarkerKey]
 		if !hasMarker {
-			p.note("pin", cleanupManagerHost, path, "unmarked launcher reported only")
+			p.note("pin", managerHost, path, "unmarked launcher reported only")
 			continue
 		}
 		payload, err := parsePinMarker(marker)
@@ -1237,10 +1223,10 @@ func parseCanonicalPinName(name string) (string, string, bool, bool) {
 		return "", "", false, false
 	}
 	manager := matches[2]
-	if !slices.Contains(cleanupSupportedManagers, manager) {
+	if !slices.Contains(supportedManagers, manager) {
 		return "", "", false, false
 	}
-	return manager, matches[3], matches[1] == "rootful", true
+	return manager, matches[3], matches[1] == rootfulValue, true
 }
 
 func readDesktopEntrySection(path, section string) (map[string]string, error) {
@@ -1325,7 +1311,7 @@ func (p *cleanupPlanner) planIcons() {
 		return
 	}
 	if p.indexUnreadable || len(p.unverifiableOwners) > 0 {
-		p.note("icon", cleanupManagerHost, "", "unverifiable index records; icon cleanup vetoed")
+		p.note("icon", managerHost, "", "unverifiable index records; icon cleanup vetoed")
 		return
 	}
 	referenced, bareNames := p.collectIconReferences(p.rawRecords)
@@ -1336,7 +1322,7 @@ func (p *cleanupPlanner) planIcons() {
 	}
 	for _, dir := range managedIcons {
 		if !managedDirInHome(p.paths.home, dir) {
-			p.note("icon", cleanupManagerHost, dir, "managed icon root resolves outside target home")
+			p.note("icon", managerHost, dir, "managed icon root resolves outside target home")
 			continue
 		}
 		err := filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
@@ -1364,16 +1350,16 @@ func (p *cleanupPlanner) planIcons() {
 				return nil
 			}
 			if !p.opts.Root && !p.ownedByTarget(info) {
-				p.note("icon", cleanupManagerHost, path, "icon owned by another user; manual review required")
+				p.note("icon", managerHost, path, "icon owned by another user; manual review required")
 				return nil
 			}
-			p.queueRemove("icon", cleanupManagerHost, path, "unreferenced managed icon", path, func() error {
+			p.queueRemove("icon", managerHost, path, "unreferenced managed icon", path, func() error {
 				return p.recheckIconRemoval(path, base)
 			})
 			return nil
 		})
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			p.fail("icon", cleanupManagerHost, dir, err.Error())
+			p.fail("icon", managerHost, dir, err.Error())
 		}
 	}
 }
@@ -1506,7 +1492,7 @@ func cleanupCatalogRefs(props *registry.ImagesProperties) map[string]struct{} {
 	for _, entry := range props.Images {
 		add(entry.OfficialImage)
 		if entry.OfficialImage == "" && entry.Enabled {
-			add(cleanupOfficialRoot + entry.Name + ":latest")
+			add(registry.OfficialPrefix + entry.Name + ":latest")
 		}
 		add(entry.FallbackVendorImage)
 	}
@@ -1549,7 +1535,7 @@ func (p *cleanupPlanner) planImageCandidate(
 		p.fail("image", label, image.ID, "failed to re-inspect image")
 		return
 	}
-	if _, ok := info.Labels[cleanupImageBuildKey]; !ok {
+	if _, ok := info.Labels[registry.ImageBuildKey]; !ok {
 		return
 	}
 
@@ -1569,7 +1555,7 @@ func (p *cleanupPlanner) planImageCandidate(
 		Scope:    label,
 		Path:     image.ID,
 		Reason:   "unreferenced otter-derived image",
-		Action:   cleanupActionRemove,
+		Action:   actionRemove,
 	}, nil, scope.cm, image.ID, func() error {
 		return p.recheckImageRemoval(scope, catalogRefs, image.ID)
 	})
@@ -1588,7 +1574,7 @@ func cleanupTagDisposition(tags []string, catalogRefs map[string]struct{}) (bool
 		if _, ok := catalogRefs[normalized]; ok {
 			catalog = true
 		}
-		if !strings.HasPrefix(normalized, cleanupOfficialRoot) {
+		if !strings.HasPrefix(normalized, registry.OfficialPrefix) {
 			unverified = true
 		}
 	}
@@ -1608,7 +1594,7 @@ func (p *cleanupPlanner) recheckImageRemoval(scope *cleanupScope, catalogRefs ma
 	if !ok || info.ID == "" {
 		return errors.New("image vanished before removal")
 	}
-	if _, ok := info.Labels[cleanupImageBuildKey]; !ok {
+	if _, ok := info.Labels[registry.ImageBuildKey]; !ok {
 		return errors.New("image provenance changed since planning")
 	}
 

@@ -272,7 +272,7 @@ func TestCleanupRemovesUntaggedOtterImage(t *testing.T) {
 		}},
 		info: containermanager.ImageInfo{
 			ID:     oldID,
-			Labels: map[string]string{otterImageBuildKey: "true"},
+			Labels: map[string]string{ImageBuildKey: "true"},
 		},
 	}
 	cleanupDanglingImage(context.Background(), manager, oldID, "ghcr.io/ferret-linux/alpine-otr:latest")

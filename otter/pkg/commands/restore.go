@@ -17,10 +17,6 @@ import (
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
-// restoreAutodetect is the configured manager sentinel that apply resolves
-// against installed container managers. Plans are manager-independent.
-const restoreAutodetect = "autodetect"
-
 // RestoreOptions is the caller-facing input for a restore operation.
 type RestoreOptions struct {
 	Archive     string
@@ -131,7 +127,7 @@ func restoreRow(opts RestoreOptions, manager, target, source string, homeInclude
 		target = "restore"
 	}
 	if manager == "" {
-		manager = unknownManager
+		manager = unknownValue
 	}
 	return ActionResult{
 		Name:         target,
@@ -152,7 +148,7 @@ func restoreRow(opts RestoreOptions, manager, target, source string, homeInclude
 func PlanRestore(ctx context.Context, opts RestoreOptions) (ActionEnvelope, error) {
 	_ = ctx
 	target := opts.Name
-	row := restoreRow(opts, "unknown", target, "", false, 0)
+	row := restoreRow(opts, unknownValue, target, "", false, 0)
 	fail := func(code string, err error) (ActionEnvelope, error) {
 		row.Status = ActionFailed
 		row.StatusCode = code
@@ -194,7 +190,7 @@ func PlanRestore(ctx context.Context, opts RestoreOptions) (ActionEnvelope, erro
 	// The CLI passes the configured manager verbatim; "autodetect" is the
 	// default sentinel and is resolved only for apply. A read-only plan must
 	// not reject the default configuration before that resolution occurs.
-	if opts.Manager != "" && opts.Manager != restoreAutodetect && opts.Manager != info.Manager {
+	if opts.Manager != "" && opts.Manager != autodetectValue && opts.Manager != info.Manager {
 		return fail(StatusCodeUnsupportedArchive, fmt.Errorf("archive manager %q does not match selected manager %q", info.Manager, opts.Manager))
 	}
 
@@ -385,7 +381,7 @@ func (c *RestoreCommand) restoreApply(ctx context.Context, s *restoreRun) error 
 	}
 	records := make([]ExportRecord, 0, len(archiveExports))
 	for _, record := range archiveExports {
-		if record.Kind != "app" && record.Kind != "binary" {
+		if record.Kind != exportKindApp && record.Kind != exportKindBinary {
 			return restoreErr(StatusCodeUnsupportedArchive, "archive has an unsupported export kind")
 		}
 		if record.Owner.Container != sourceOwner.Container ||
@@ -850,13 +846,13 @@ func (s *restoreRun) regenerateExports(
 
 		var command []string
 		switch record.Kind {
-		case "app":
+		case exportKindApp:
 			requested := restoreArchiveText(archived.Requested, record.Requested, record.Source)
 			command = []string{otterExportCommand, "--app=" + requested, "--skip-ask"}
 			if archived.ExportLabel != "" {
 				command = append(command, "--export-label="+archived.ExportLabel)
 			}
-		case "binary":
+		case exportKindBinary:
 			// Use the same derived destination that preflight claimed and
 			// rollback tracks. Archive-controlled path fields must never
 			// choose a different regeneration target.

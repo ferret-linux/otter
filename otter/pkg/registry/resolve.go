@@ -29,7 +29,7 @@ const (
 	VariantFree     = "free"
 	VariantNonfree  = "nonfree"
 	VariantNegativo = "negativo17"
-	officialPrefix  = "ghcr.io/ferret-linux/"
+	OfficialPrefix  = "ghcr.io/ferret-linux/"
 )
 
 // ResolveResult carries the effective image reference and the metadata needed
@@ -123,7 +123,7 @@ func imageForEntry(entry ImageEntry) (string, error) {
 		if entry.OfficialImage != "" {
 			return entry.OfficialImage, nil
 		}
-		return officialPrefix + entry.Name + ":latest", nil
+		return OfficialPrefix + entry.Name + ":latest", nil
 	}
 	if entry.IsReliableFallback && entry.FallbackVendorImage != "" {
 		return entry.FallbackVendorImage, nil

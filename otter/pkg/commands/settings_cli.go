@@ -202,9 +202,9 @@ func SettingsSet(pairs []SettingsPair) ([]SettingsSetResult, error) {
 				e.setText(cfg, pair.Value)
 			}
 			after := settingsEntryFromInternal(e, cfg).Value
-			status := "changed"
+			status := ActionChanged
 			if fmt.Sprint(before) == fmt.Sprint(after) {
-				status = "unchanged"
+				status = ActionUnchanged
 			}
 			results = append(results, SettingsSetResult{Field: pair.Field, Status: status, Value: pair.Value})
 		}

@@ -31,8 +31,7 @@ const (
 	exportKindBinary = "binary"
 	exportKindApp    = "app"
 
-	exportRowName    = "exports"
-	exportRowManager = "host"
+	exportSummaryName = "exports"
 
 	exportRootfulPrefix = "rootful-"
 )
@@ -229,7 +228,7 @@ func (p *exportPaths) recordFile(owner ExportOwner, exportPath string) string {
 }
 
 func (o ExportOwner) valid() bool {
-	if o.Manager != "podman" && o.Manager != "docker" && o.Manager != "nerdctl" {
+	if o.Manager != managerPodman && o.Manager != managerDocker && o.Manager != managerNerdctl {
 		return false
 	}
 	if !validContainerName(o.Container) {
@@ -841,8 +840,8 @@ func (r *ExportsRebuildResult) Envelope() ActionEnvelope {
 		status = ActionChanged
 	}
 	return NewActionEnvelope("exports rebuild", false, []ActionResult{{
-		Name:    exportRowName,
-		Manager: exportRowManager,
+		Name:    exportSummaryName,
+		Manager: managerHost,
 		Status:  status,
 		Detail:  fmt.Sprintf("added=%d updated=%d skipped=%d", r.Added, r.Updated, r.Skipped),
 		Action:  "rebuild",
@@ -1020,8 +1019,8 @@ func (r *ExportsPruneResult) Envelope() ActionEnvelope {
 			r.RemovedRecords, r.RemovedFiles, r.RemovedIcons, r.RemovedTemps, r.RemovedEmptyDirs)
 	}
 	return NewActionEnvelope("exports prune", false, []ActionResult{{
-		Name:    exportRowName,
-		Manager: exportRowManager,
+		Name:    exportSummaryName,
+		Manager: managerHost,
 		Status:  status,
 		Detail:  detail,
 		Action:  "prune",
@@ -1240,8 +1239,8 @@ func PlanExportsPrune(ctx context.Context, opts ExportsPruneOptions) (ActionEnve
 		detail = "no stale exports or leftovers found"
 	}
 	result := ActionResult{
-		Name:    exportRowName,
-		Manager: exportRowManager,
+		Name:    exportSummaryName,
+		Manager: managerHost,
 		Status:  status,
 		Detail:  detail,
 		Action:  "prune",
@@ -1497,7 +1496,7 @@ func (r *ExportsDeleteResult) Envelope() ActionEnvelope {
 	}
 	manager := r.Owner.Manager
 	if manager == "" {
-		manager = exportRowManager
+		manager = managerHost
 	}
 	return NewActionEnvelope("exports delete", false, []ActionResult{{
 		Name:    r.Name,

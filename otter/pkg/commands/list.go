@@ -113,7 +113,7 @@ func formatListStatus(status string, running bool) (string, func(string) string)
 	if running {
 		display = "● " + status
 		color = ui.Green
-	} else if strings.Contains(strings.ToLower(status), "exited") {
+	} else if strings.Contains(strings.ToLower(status), backupStoppedStatus) {
 		color = ui.Red
 	}
 	return display, color
@@ -121,10 +121,10 @@ func formatListStatus(status string, running bool) (string, func(string) string)
 
 func listStatusLooksRunning(status string) bool {
 	lower := strings.ToLower(status)
-	if strings.Contains(lower, "paused") {
+	if strings.Contains(lower, containermanager.PausedStatus) {
 		return false
 	}
-	return strings.Contains(lower, "up") || strings.Contains(lower, "running")
+	return strings.Contains(lower, "up") || strings.Contains(lower, containermanager.RunningStatus)
 }
 
 // ManagerFactory builds a concrete manager for one engine and scope. The CLI

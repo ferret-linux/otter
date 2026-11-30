@@ -175,7 +175,7 @@ func buildSettingsEntries() []settingsEntry {
 		{isSection: true, section: preferencesValue},
 		{
 			section: preferencesValue, field: "container-manager", kind: settingsKindText,
-			options:     []string{"autodetect", "podman", "docker", "nerdctl"},
+			options:     []string{autodetectValue, managerPodman, managerDocker, managerNerdctl},
 			description: "Which container manager to use: autodetect, podman, docker, or nerdctl.",
 			getText:     func(c *config.FileConfig) string { return c.Preferences.ContainerManager },
 			setText:     func(c *config.FileConfig, v string) { c.Preferences.ContainerManager = v },

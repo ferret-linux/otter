@@ -297,7 +297,9 @@ func runPull(ctx context.Context, cm containermanager.ContainerManager, imageRef
 	return pm.pullErr
 }
 
-const otterImageBuildKey = "otter.image_build"
+// ImageBuildKey is the OCI label baked into every official otter image,
+// carrying a monotonically increasing build number (see images/*.Containerfile).
+const ImageBuildKey = "otter.image_build"
 
 func pullerImageIDsEqual(a, b string) bool {
 	a = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(a), "sha256:"))
@@ -360,7 +362,7 @@ func oldImageSafeToRemove(
 	if !ok || info.ID == "" || info.Labels == nil {
 		return false
 	}
-	_, builtByOtter := info.Labels[otterImageBuildKey]
+	_, builtByOtter := info.Labels[ImageBuildKey]
 	return builtByOtter
 }
 

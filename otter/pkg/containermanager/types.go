@@ -135,8 +135,8 @@ func (c Container) IsOtterContainer() bool {
 
 func (c Container) IsRunning() bool {
 	s := strings.ToLower(c.Status)
-	if strings.Contains(s, "paused") {
+	if strings.Contains(s, PausedStatus) {
 		return false
 	}
-	return strings.Contains(s, "up") || strings.Contains(s, "running")
+	return strings.Contains(s, "up") || strings.Contains(s, RunningStatus)
 }

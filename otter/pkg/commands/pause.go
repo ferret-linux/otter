@@ -76,9 +76,9 @@ func (c *PauseCommand) Execute(ctx context.Context, opts *PauseOptions) (*BatchR
 			return false, result, err
 		}
 		result.Status = ActionChanged
-		result.Detail = "paused"
+		result.Detail = containermanager.PausedStatus
 		if !opts.JSON {
-			ui.DefaultLogger.Info("paused", "name", name)
+			ui.DefaultLogger.Info(containermanager.PausedStatus, "name", name)
 		}
 		return false, result, nil
 	})
@@ -87,7 +87,7 @@ func (c *PauseCommand) Execute(ctx context.Context, opts *PauseOptions) (*BatchR
 		return &BatchResult{Results: outcome.Results}, nil
 	}
 	return &BatchResult{Results: outcome.Results}, summarizeBatch(outcome, batchSummaryConfig{
-		PastVerb:          "paused",
+		PastVerb:          containermanager.PausedStatus,
 		BaseVerb:          "pause",
 		AllSkippedMessage: fmt.Sprintf("all %d containers already stopped, nothing to do", len(containerNames)),
 	})
