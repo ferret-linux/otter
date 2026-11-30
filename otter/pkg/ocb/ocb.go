@@ -1,0 +1,171 @@
+// Package ocb implements the shared .ocb container-backup archive format.
+//
+// An archive is one gzip-compressed tar stream with a pinned member order.
+// This package owns stream framing, strict validation, checksum verification
+// and safe extraction; it deliberately does not own output atomicity, owner
+// repair, container-manager operations, or caller-side rollback.
+package ocb
+
+// Format is the only accepted value of Manifest.Format.
+const Format = "otter-container-backup"
+
+// Version is the only supported archive format version.
+const Version = 1
+
+// VersionToken is the exact byte content of the ocb-version member.
+const VersionToken = "otter-container-backup-v1"
+
+const (
+	memberVersion   = "ocb-version"
+	memberManifest  = "manifest.json"
+	memberImage     = "image.tar.gz"
+	memberHome      = "home.tar.gz"
+	memberExports   = "exports.json"
+	memberChecksums = "checksums.sha256"
+)
+
+// memberOrder is the pinned order of outer archive members. home.tar.gz and
+// exports.json are optional; all other members are required.
+//
+//nolint:gochecknoglobals // immutable format constant expressed as a slice
+var memberOrder = []string{
+	memberVersion,
+	memberManifest,
+	memberImage,
+	memberHome,
+	memberExports,
+	memberChecksums,
+}
+
+const (
+	maxVersionBytes      = 64
+	maxManifestBytes     = 1 << 20
+	maxExportsBytes      = 1 << 20
+	maxChecksumsBytes    = 64 << 10
+	maxImageCompressed   = 10 << 30
+	maxImageDecompressed = 20 << 30
+	maxHomeCompressed    = 2 << 30
+	maxHomeDecompressed  = 8 << 30
+	maxPathBytes         = 256
+	maxGzipRatio         = 20
+	ratioSlack           = 64 << 10
+	tarOverhead          = 1 << 20
+)
+
+const (
+	maxNameBytes        = 128
+	maxImageBytes       = 512
+	maxHostnameBytes    = 64
+	maxHomePathBytes    = 4096
+	maxHooksBytes       = 64 << 10
+	maxExportTextBytes  = 1024
+	maxExportLabelBytes = 256
+	maxCPUThreads       = 4096
+	defaultMaxEntries   = 200000
+)
+
+// maxEntries is a variable rather than a constant so the overlay-only test
+// probes can exercise the aggregate cap without writing 200000 tar headers.
+//
+//nolint:gochecknoglobals // overlay-only probes mutate this cap during isolated test runs
+var maxEntries = defaultMaxEntries
+
+const (
+	maxOuterCompressed   = maxImageCompressed + maxHomeCompressed + maxManifestBytes + maxExportsBytes + maxVersionBytes + maxChecksumsBytes + tarOverhead
+	maxOuterDecompressed = maxImageDecompressed + maxHomeDecompressed + maxManifestBytes + maxExportsBytes + maxVersionBytes + maxChecksumsBytes + tarOverhead
+)
+
+// dangerousModeBits are stripped (and, on input, rejected) because they can
+// turn an extracted archive file into an execution or traversal primitive.
+const dangerousModeBits = 0o4000 | 0o2000 | 0o1000 | 0o0002
+
+// Manifest is the complete, required manifest.json schema.
+type Manifest struct {
+	Format    string         `json:"format"`
+	Version   int            `json:"version"`
+	CreatedAt string         `json:"created_at"`
+	Source    Source         `json:"source"`
+	Locked    bool           `json:"locked"`
+	Exports   []ExportRecord `json:"exports"`
+}
+
+// Source is the complete, required source object inside Manifest.
+type Source struct {
+	Name               string  `json:"name"`
+	Image              string  `json:"image"`
+	Manager            string  `json:"manager"`
+	Rootful            bool    `json:"rootful"`
+	Hostname           string  `json:"hostname"`
+	Shell              string  `json:"shell"`
+	Init               bool    `json:"init"`
+	GPU                string  `json:"gpu"`
+	Unshare            Unshare `json:"unshare"`
+	Home               string  `json:"home"`
+	HomeIncluded       bool    `json:"home_included"`
+	HomeIncludedReason string  `json:"home_included_reason"`
+	Memory             string  `json:"memory"`
+	CPUThreads         int     `json:"cpu_threads"`
+	AlwaysPull         bool    `json:"always_pull"`
+	GenerateEntry      bool    `json:"generate_entry"`
+	InitHooks          string  `json:"init_hooks"`
+	PreInitHooks       string  `json:"pre_init_hooks"`
+}
+
+// Unshare is the complete, required unshare object inside Source.
+type Unshare struct {
+	Devsys  bool `json:"devsys"`
+	Groups  bool `json:"groups"`
+	IPC     bool `json:"ipc"`
+	Netns   bool `json:"netns"`
+	Process bool `json:"process"`
+	HostFS  bool `json:"host_fs"`
+}
+
+// ExportRecord is one validated generator-input record in exports.json and
+// Manifest.Exports. It never contains wrapper or icon bytes.
+type ExportRecord struct {
+	Version      int         `json:"version"`
+	Kind         string      `json:"kind"`
+	Path         string      `json:"path"`
+	Source       string      `json:"source"`
+	Icon         string      `json:"icon"`
+	Requested    string      `json:"requested"`
+	OriginalName string      `json:"original_name"`
+	ExportLabel  string      `json:"export_label"`
+	ExportPath   string      `json:"export_path"`
+	ExportedAs   string      `json:"exported_as"`
+	Sudo         bool        `json:"sudo"`
+	EnterFlags   string      `json:"enter_flags"`
+	ExtraFlags   string      `json:"extra_flags"`
+	SkipAsk      bool        `json:"skip_ask"`
+	CreatedAt    string      `json:"created_at"`
+	UpdatedAt    string      `json:"updated_at"`
+	Owner        ExportOwner `json:"owner"`
+}
+
+// ExportOwner is the full owner tuple used for collision and re-point checks.
+// On restore it is regenerated; it is never used to replay archived bytes.
+type ExportOwner struct {
+	Container string `json:"container"`
+	Manager   string `json:"manager"`
+	Rootful   bool   `json:"rootful"`
+}
+
+// WriteSpec describes one archive to produce. Atomicity and final owner
+// repair of the destination are the caller's responsibility.
+type WriteSpec struct {
+	Manifest     Manifest
+	ImageTarPath string
+	HomeDir      string
+	Exports      []ExportRecord
+}
+
+// ProbeInfo is the plan-facing result of bounded, no-apply archive reads.
+type ProbeInfo struct {
+	Name         string
+	Manager      string
+	Rootful      bool
+	HomeIncluded bool
+	Exports      int
+	ArchivePath  string
+}

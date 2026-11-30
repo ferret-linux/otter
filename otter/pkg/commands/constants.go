@@ -16,4 +16,11 @@ const (
 	shellZsh  = "zsh"
 	shellFish = "fish"
 	shellNu   = "nu"
+
+	// Shared command values used by create, assemble, backup and restore.
+	otterExportCommand = "otter-export"
+	gpuMesa            = "mesa"
+	gpuNvidia          = "nvidia"
+	gpuNvidiaToolkit   = "nvidia-toolkit"
+	unknownManager     = "unknown"
 )

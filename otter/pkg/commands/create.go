@@ -89,6 +89,10 @@ type CreateOptions struct {
 	Rootful       bool
 
 	ContainerAlwaysPull bool
+	// NoFetch marks a restore-created container whose image is already loaded
+	// into a locally generated scratch tag. It bypasses registry resolution,
+	// pulls, and staleness checks in the same way a clone does.
+	NoFetch bool
 	// JSON suppresses human progress/log output when assemble wraps create.
 	JSON bool
 }
@@ -112,7 +116,7 @@ func NewCreateCommand(cfg *config.Values, cm containermanager.ContainerManager, 
 	}
 }
 
-//nolint:gocognit,funlen // ignore cognitive complexity here, the function orchestrates multi-step container creation
+//nolint:cyclop,gocognit,gocyclo,funlen // ignore complexity here, the function orchestrates multi-step container creation
 func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*CreateResult, error) {
 	opts.ContainerShell = c.makeContainerShell(&opts)
 
@@ -125,7 +129,7 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 	if err := validateGpu(opts.GPU); err != nil {
 		return nil, fmt.Errorf("gpu validation failed: %w", err)
 	}
-	if opts.GPU == "nvidia-toolkit" && !containermanager.NvidiaToolkitAvailable() {
+	if opts.GPU == gpuNvidiaToolkit && !containermanager.NvidiaToolkitAvailable() {
 		return nil, errors.New(
 			"--gpu=nvidia-toolkit requires the NVIDIA Container Toolkit to be installed " +
 				"and a CDI spec generated on the host (nvidia-ctk cdi generate); " +
@@ -143,7 +147,7 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 	}
 
 	effectiveImage := opts.ContainerImage
-	if opts.ContainerClone == "" && effectiveImage == "" {
+	if opts.ContainerClone == "" && !opts.NoFetch && effectiveImage == "" {
 		effectiveImage = c.cfg.DefaultContainerImage
 	}
 	containerName := c.makeContainerName(&opts, effectiveImage)
@@ -190,9 +194,10 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 		imageResolution.Props = nil
 	}
 
-	// A clone's image is produced locally by the deferred commit below, so
-	// registry pulls and staleness checks do not apply to it.
-	if opts.ContainerClone == "" {
+	// A clone's image is produced locally by the deferred commit below, and a
+	// restored image is loaded into a local scratch tag, so registry pulls and
+	// staleness checks do not apply to either path.
+	if opts.ContainerClone == "" && !opts.NoFetch {
 		switch {
 		case !c.containerManager.ImageExists(ctx, containerImage):
 			// Missing image always auto-pulls unconditionally.
@@ -358,7 +363,7 @@ func validateUnshareHostFs(opts CreateOptions) error {
 
 func validateGpu(gpu string) error {
 	switch gpu {
-	case "", "mesa", "nvidia", "nvidia-toolkit":
+	case "", gpuMesa, gpuNvidia, gpuNvidiaToolkit:
 		return nil
 	default:
 		return fmt.Errorf("invalid gpu %q, must be one of: mesa, nvidia, nvidia-toolkit", gpu)
@@ -460,7 +465,7 @@ func (c *CreateCommand) makeGpu(opts *CreateOptions) string {
 	if opts.GPU != "" {
 		return opts.GPU
 	}
-	return "mesa"
+	return gpuMesa
 }
 
 func (c *CreateCommand) makeContainerShell(opts *CreateOptions) string {
@@ -487,7 +492,7 @@ func (c *CreateCommand) makeContainerImage(ctx context.Context, opts *CreateOpti
 		effective = c.cfg.DefaultContainerImage
 	}
 
-	if opts.ContainerClone != "" || effective == "" {
+	if opts.ContainerClone != "" || opts.NoFetch || effective == "" {
 		return &registry.ResolveResult{
 			Image:    effective,
 			Variant:  registry.VariantGeneric,

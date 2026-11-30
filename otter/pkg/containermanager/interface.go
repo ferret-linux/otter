@@ -55,6 +55,14 @@ type ContainerManager interface {
 	PullImage(ctx context.Context, imageName string, platform string, interactive bool) (*exec.Cmd, error)
 	RemoveImage(ctx context.Context, imageName string, force bool) error
 	Commit(ctx context.Context, containerID string, imageTag string) error
+	// SaveImage writes imageName as an uncompressed engine tar stream to
+	// archivePath. The stream is written to a pre-created file handle rather
+	// than buffered in memory.
+	SaveImage(ctx context.Context, imageName string, archivePath string) error
+	// LoadImage reads an uncompressed engine tar stream from archivePath and
+	// retags the newly loaded image with caller-generated targetTag. It never
+	// derives a tag from archive metadata.
+	LoadImage(ctx context.Context, archivePath string, targetTag string) error
 	// CopyFromContainer copies a file from the container filesystem to the host.
 	CopyFromContainer(ctx context.Context, containerName string, srcPath string, destPath string) error
 	// WriteToContainer copies a file from the host into the container filesystem.

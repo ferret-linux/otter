@@ -1381,3 +1381,804 @@ print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'manifest host-fs key probe' go test -overlay="$tmp/manifest-host-fs-overlay.json" ./pkg/manifest \
     -run 'TestManifestHostFsKeyProbe|TestMergeItemsHostFsProbe' -count=1
+
+PAX_SPARSE_DIR="$tmp/pax-sparse"
+mkdir -p "$PAX_SPARSE_DIR"
+truncate -s 8M "$PAX_SPARSE_DIR/sparse.bin"
+printf 'x' | dd of="$PAX_SPARSE_DIR/sparse.bin" bs=1 seek=4M conv=notrunc status=none
+tar --format=pax --sparse -cf "$PAX_SPARSE_DIR/sparse.tar" -C "$PAX_SPARSE_DIR" sparse.bin
+PAX_SPARSE_B64="$(base64 -w0 "$PAX_SPARSE_DIR/sparse.tar")"
+
+cat > "$tmp/zz_ocb_probe_test.go" <<'EOF'
+package ocb
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+type ocbProbeMember struct {
+	name string
+	data []byte
+	typ  byte
+	link string
+	mode int64
+	size int64
+	pax  map[string]string
+}
+
+func ocbProbeManifest(reason string, included bool, home string) Manifest {
+	return Manifest{
+		Format:    Format,
+		Version:   Version,
+		CreatedAt: "2026-11-29T16:00:00Z",
+		Source: Source{
+			Name:               "dev",
+			Image:              "example/image:latest",
+			Manager:            "podman",
+			Rootful:            false,
+			Hostname:           "otter-host",
+			Shell:              "bash",
+			GPU:                "mesa",
+			Unshare:            Unshare{},
+			Home:               home,
+			HomeIncluded:       included,
+			HomeIncludedReason: reason,
+			Memory:             "2g",
+			CPUThreads:         4,
+			GenerateEntry:      true,
+			InitHooks:          "informational only",
+			PreInitHooks:       "informational only",
+		},
+		Locked:  false,
+		Exports: []ExportRecord{},
+	}
+}
+
+func ocbProbeWriteTar(t *testing.T, tw *tar.Writer, members []ocbProbeMember) {
+	t.Helper()
+	for _, member := range members {
+		typ := member.typ
+		if typ == 0 {
+			typ = tar.TypeReg
+		}
+		mode := member.mode
+		if mode == 0 {
+			mode = 0o600
+		}
+		size := member.size
+		if size == 0 {
+			size = int64(len(member.data))
+		}
+		header := &tar.Header{
+			Name:     member.name,
+			Mode:     mode,
+			Size:       size,
+			Typeflag:   typ,
+			Linkname:   member.link,
+			PAXRecords: member.pax,
+			Format:     tar.FormatPAX,
+		}
+		if typ == tar.TypeDir {
+			header.Size = 0
+		}
+		if err := tw.WriteHeader(header); err != nil {
+			t.Fatal(err)
+		}
+		if len(member.data) > 0 {
+			if _, err := tw.Write(member.data); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func ocbProbePlainTar(t *testing.T, members []ocbProbeMember) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	ocbProbeWriteTar(t, tw, members)
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func ocbProbeRawHeader(t *testing.T, name string, size int64, typ byte) []byte {
+	t.Helper()
+	var block [512]byte
+	copy(block[0:100], name)
+	copy(block[100:108], []byte(fmt.Sprintf("%07o\x00", 0o600)))
+	copy(block[108:116], []byte(fmt.Sprintf("%07o\x00", 0)))
+	copy(block[116:124], []byte(fmt.Sprintf("%07o\x00", 0)))
+	copy(block[124:136], []byte(fmt.Sprintf("%011o\x00", size)))
+	copy(block[136:148], []byte(fmt.Sprintf("%011o\x00", 0)))
+	copy(block[148:156], []byte("        "))
+	block[156] = typ
+	copy(block[257:263], []byte("ustar\x00"))
+	copy(block[263:265], []byte("00"))
+	var sum int64
+	for _, b := range block {
+		sum += int64(b)
+	}
+	copy(block[148:156], []byte(fmt.Sprintf("%06o\x00 ", sum)))
+	return block[:]
+}
+
+func ocbProbeBuild(t *testing.T, members []ocbProbeMember) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	ocbProbeWriteTar(t, tw, members)
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func ocbProbeGzip(t *testing.T, data []byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	if _, err := gz.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func ocbProbeRechecksum(members []ocbProbeMember) []ocbProbeMember {
+	var lines strings.Builder
+	for _, member := range members {
+		if member.name == memberChecksums {
+			continue
+		}
+		digest := sha256.Sum256(member.data)
+		fmt.Fprintf(&lines, "%s  %s\n", hex.EncodeToString(digest[:]), member.name)
+	}
+	for i := range members {
+		if members[i].name == memberChecksums {
+			members[i].data = []byte(lines.String())
+		}
+	}
+	return members
+}
+
+func ocbProbeMembers(manifestJSON, image, home, exports []byte) []ocbProbeMember {
+	members := []ocbProbeMember{
+		{name: memberVersion, data: []byte(VersionToken)},
+		{name: memberManifest, data: manifestJSON},
+		{name: memberImage, data: image},
+	}
+	if home != nil {
+		members = append(members, ocbProbeMember{name: memberHome, data: home})
+	}
+	if exports != nil {
+		members = append(members, ocbProbeMember{name: memberExports, data: exports})
+	}
+	return ocbProbeRechecksum(append(members, ocbProbeMember{name: memberChecksums}))
+}
+
+func ocbProbeManifestJSON(t *testing.T, reason string, included bool, home string) []byte {
+	t.Helper()
+	data, err := json.Marshal(ocbProbeManifest(reason, included, home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func ocbProbeRead(t *testing.T, data []byte) *Archive {
+	t.Helper()
+	archive, err := Read(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return archive
+}
+
+func TestOCBRoundTripProbe(t *testing.T) {
+	base := t.TempDir()
+	imageTar := ocbProbePlainTar(t, []ocbProbeMember{{name: "image-marker", data: []byte("image")}})
+	imagePath := filepath.Join(base, "image.tar")
+	if err := os.WriteFile(imagePath, imageTar, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	homeDir := filepath.Join(base, "home")
+	if err := os.MkdirAll(filepath.Join(homeDir, "nested"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(homeDir, "nested", "file"), []byte("home"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var buf bytes.Buffer
+	spec := WriteSpec{
+		Manifest:     ocbProbeManifest("custom-home", true, homeDir),
+		ImageTarPath: imagePath,
+		HomeDir:      homeDir,
+	}
+	if err := Write(&buf, spec); err != nil {
+		t.Fatal(err)
+	}
+	archive := ocbProbeRead(t, buf.Bytes())
+	info, err := archive.Probe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Name != "dev" || info.Manager != "podman" || info.Rootful || !info.HomeIncluded ||
+		info.Exports != 0 || info.ArchivePath != "" {
+		t.Fatalf("unexpected probe info: %+v", info)
+	}
+
+	quarantine := filepath.Join(base, "quarantine")
+	if err := os.MkdirAll(quarantine, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	imageOut := filepath.Join(base, "restored.tar")
+	if err := archive.Extract(quarantine, imageOut); err != nil {
+		t.Fatal(err)
+	}
+	gotImage, err := os.ReadFile(imageOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(bytes.TrimRight(gotImage, "\x00"), bytes.TrimRight(imageTar, "\x00")) {
+		t.Fatal("restored image tar differs from the written image")
+	}
+	gotHome, err := os.ReadFile(filepath.Join(quarantine, "nested", "file"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(gotHome) != "home" {
+		t.Fatalf("restored home content mismatch: %q", gotHome)
+	}
+}
+
+func TestOCBOuterDuplicateRejectionProbe(t *testing.T) {
+	image := []byte("image")
+	members := ocbProbeMembers(ocbProbeManifestJSON(t, "none", false, ""), image, nil, nil)
+	duplicate := members[2]
+	checksums := members[len(members)-1]
+	members = append(members[:len(members)-1], duplicate, checksums)
+	data := ocbProbeBuild(t, members)
+	_, err := Read(bytes.NewReader(data), int64(len(data)))
+	if err == nil || !strings.Contains(err.Error(), "duplicate") {
+		t.Fatalf("duplicate outer member was not rejected: %v", err)
+	}
+}
+
+func TestOCBDuplicateJSONKeyProbe(t *testing.T) {
+	manifest := string(ocbProbeManifestJSON(t, "none", false, ""))
+	bad := strings.Replace(manifest, `"format":`, `"format":"otter-container-backup","format":`, 1)
+	data := ocbProbeBuild(t, ocbProbeMembers([]byte(bad), []byte("image"), nil, nil))
+	_, err := Read(bytes.NewReader(data), int64(len(data)))
+	if err == nil || !strings.Contains(err.Error(), "duplicate JSON key") {
+		t.Fatalf("duplicate JSON key was not rejected: %v", err)
+	}
+}
+
+func TestOCBUnknownJSONFieldProbe(t *testing.T) {
+	manifest := string(ocbProbeManifestJSON(t, "none", false, ""))
+	bad := `{"probe_unknown":1,` + strings.TrimPrefix(manifest, "{")
+	data := ocbProbeBuild(t, ocbProbeMembers([]byte(bad), []byte("image"), nil, nil))
+	_, err := Read(bytes.NewReader(data), int64(len(data)))
+	if err == nil || (!strings.Contains(err.Error(), "unknown field") && !strings.Contains(err.Error(), "wrong JSON key set")) {
+		t.Fatalf("unknown JSON field was not rejected: %v", err)
+	}
+}
+
+func TestOCBChecksumCorruptionProbe(t *testing.T) {
+	members := ocbProbeMembers(ocbProbeManifestJSON(t, "none", false, ""), []byte("image"), nil, nil)
+	for i := range members {
+		if members[i].name != memberChecksums {
+			continue
+		}
+		lines := strings.Split(strings.TrimSuffix(string(members[i].data), "\n"), "\n")
+		for j, line := range lines {
+			if !strings.HasSuffix(line, "  "+memberImage) {
+				continue
+			}
+			raw := []byte(line)
+			if raw[63] == '0' {
+				raw[63] = '1'
+			} else {
+				raw[63] = '0'
+			}
+			lines[j] = string(raw)
+		}
+		members[i].data = []byte(strings.Join(lines, "\n") + "\n")
+	}
+	data := ocbProbeBuild(t, members)
+	archive := ocbProbeRead(t, data)
+	err := archive.Verify()
+	if err == nil || !strings.Contains(err.Error(), "checksum mismatch") {
+		t.Fatalf("checksum corruption was not rejected: %v", err)
+	}
+}
+
+func TestOCBNonCanonicalTarPathProbe(t *testing.T) {
+	members := ocbProbeMembers(ocbProbeManifestJSON(t, "none", false, ""), []byte("image"), nil, nil)
+	members[2].name = "./" + memberImage
+	members = ocbProbeRechecksum(members)
+	data := ocbProbeBuild(t, members)
+	_, err := Read(bytes.NewReader(data), int64(len(data)))
+	if err == nil || !strings.Contains(err.Error(), "non-canonical") {
+		t.Fatalf("non-canonical tar path was not rejected: %v", err)
+	}
+}
+
+func TestOCBSymlinkProbe(t *testing.T) {
+	members := ocbProbeMembers(ocbProbeManifestJSON(t, "none", false, ""), nil, nil, nil)
+	members[2].typ = tar.TypeSymlink
+	members[2].link = "outside"
+	members = ocbProbeRechecksum(members)
+	data := ocbProbeBuild(t, members)
+	_, err := Read(bytes.NewReader(data), int64(len(data)))
+	if err == nil || !strings.Contains(err.Error(), "unsupported tar entry type") {
+		t.Fatalf("symlink member was not rejected: %v", err)
+	}
+}
+
+func TestOCBProbeDoesNotDecompressInnerPayloadProbe(t *testing.T) {
+	sentinel := []byte("not-a-gzip-stream")
+	data := ocbProbeBuild(t, ocbProbeMembers(ocbProbeManifestJSON(t, "none", false, ""), sentinel, nil, nil))
+	archive := ocbProbeRead(t, data)
+	info, err := archive.Probe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Exports != 0 || info.Name != "dev" {
+		t.Fatalf("probe failed on sentinel payload: %+v", info)
+	}
+}
+
+func TestOCBAggregateEntryCapProbe(t *testing.T) {
+	old := maxEntries
+	maxEntries = 5
+	defer func() { maxEntries = old }()
+
+	inner := ocbProbeBuild(t, []ocbProbeMember{
+		{name: "a", data: []byte("a")},
+		{name: "b", data: []byte("b")},
+		{name: "c", data: []byte("c")},
+	})
+	data := ocbProbeBuild(t, ocbProbeMembers(ocbProbeManifestJSON(t, "none", false, ""), inner, nil, nil))
+	archive := ocbProbeRead(t, data)
+
+	base := t.TempDir()
+	quarantine := filepath.Join(base, "quarantine")
+	if err := os.MkdirAll(quarantine, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	err := archive.Extract(quarantine, filepath.Join(base, "restored.tar"))
+	if err == nil || !strings.Contains(err.Error(), "entry limit") {
+		t.Fatalf("aggregate entry cap was not enforced: %v", err)
+	}
+}
+
+func TestOCBPinnedMemberOrderProbe(t *testing.T) {
+	cases := []struct {
+		name  string
+		home  []byte
+		exports []byte
+		want  string
+	}{
+		{name: "required only", want: "ocb-version,manifest.json,image.tar.gz,checksums.sha256"},
+		{name: "with home", home: []byte("inner"), want: "ocb-version,manifest.json,image.tar.gz,home.tar.gz,checksums.sha256"},
+		{name: "with exports", exports: []byte("[]"), want: "ocb-version,manifest.json,image.tar.gz,exports.json,checksums.sha256"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			reason := "none"
+			if tc.home != nil {
+				reason = "custom-home"
+			}
+			manifestJSON := ocbProbeManifestJSON(t, reason, tc.home != nil, "")
+			data := ocbProbeBuild(t, ocbProbeMembers(manifestJSON, []byte("image"), tc.home, tc.exports))
+			gz, err := gzip.NewReader(bytes.NewReader(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer gz.Close()
+			tr := tar.NewReader(gz)
+			var got []string
+			for {
+				header, err := tr.Next()
+				if errors.Is(err, io.EOF) {
+					break
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				got = append(got, header.Name)
+			}
+			if joined := strings.Join(got, ","); joined != tc.want {
+				t.Fatalf("member order = %q, want %q", joined, tc.want)
+			}
+		})
+	}
+}
+
+func TestOCBStrictOuterRejectionProbe(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*ocbProbeMember)
+		want   string
+	}{
+		{name: "symlink", mutate: func(m *ocbProbeMember) { m.typ = tar.TypeSymlink; m.link = "outside"; m.data = nil }, want: "unsupported tar entry type"},
+		{name: "hardlink", mutate: func(m *ocbProbeMember) { m.typ = tar.TypeLink; m.link = "outside"; m.data = nil }, want: "unsupported tar entry type"},
+		{name: "character device", mutate: func(m *ocbProbeMember) { m.typ = tar.TypeChar; m.data = nil }, want: "unsupported tar entry type"},
+		{name: "block device", mutate: func(m *ocbProbeMember) { m.typ = tar.TypeBlock; m.data = nil }, want: "unsupported tar entry type"},
+		{name: "fifo", mutate: func(m *ocbProbeMember) { m.typ = tar.TypeFifo; m.data = nil }, want: "unsupported tar entry type"},
+		{name: "whiteout", mutate: func(m *ocbProbeMember) { m.typ = 'D'; m.data = nil }, want: "unsupported tar entry type"},
+		{name: "unknown type", mutate: func(m *ocbProbeMember) { m.typ = 'z'; m.data = nil }, want: "unsupported tar entry type"},
+		{name: "absolute path", mutate: func(m *ocbProbeMember) { m.name = "/image" }, want: "absolute tar path"},
+		{name: "parent path", mutate: func(m *ocbProbeMember) { m.name = "../image" }, want: "non-canonical tar path"},
+		{name: "empty path", mutate: func(m *ocbProbeMember) { m.name = "" }, want: "empty tar path"},
+		{name: "dot path", mutate: func(m *ocbProbeMember) { m.name = "." }, want: "invalid tar path"},
+		{name: "backslash path", mutate: func(m *ocbProbeMember) { m.name = `image\bad` }, want: "backslash"},
+		{name: "noncanonical path", mutate: func(m *ocbProbeMember) { m.name = "image//tar" }, want: "non-canonical tar path"},
+		{name: "long path", mutate: func(m *ocbProbeMember) { m.name = strings.Repeat("a", 257) }, want: "tar path exceeds"},
+		{name: "unsafe mode", mutate: func(m *ocbProbeMember) { m.mode = 0o4777 }, want: "unsafe mode"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			members := ocbProbeMembers(ocbProbeManifestJSON(t, "none", false, ""), []byte("image"), nil, nil)
+			tc.mutate(&members[2])
+			members = ocbProbeRechecksum(members)
+			data := ocbProbeBuild(t, members)
+			_, err := Read(bytes.NewReader(data), int64(len(data)))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("%s was not rejected with %q: %v", tc.name, tc.want, err)
+			}
+		})
+	}
+}
+
+func TestOCBPaxGlobalHeaderProbe(t *testing.T) {
+	members := ocbProbeMembers(ocbProbeManifestJSON(t, "none", false, ""), []byte("image"), nil, nil)
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	header := &tar.Header{
+		Name:       "pax_global_header",
+		Typeflag:   tar.TypeXGlobalHeader,
+		Format:     tar.FormatPAX,
+		PAXRecords: map[string]string{"comment": "forbidden"},
+	}
+	if err := tw.WriteHeader(header); err != nil {
+		t.Fatal(err)
+	}
+	ocbProbeWriteTar(t, tw, members)
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	data := buf.Bytes()
+	_, err := Read(bytes.NewReader(data), int64(len(data)))
+	if err == nil || !strings.Contains(err.Error(), "PAX global") {
+		t.Fatalf("PAX global header was not rejected: %v", err)
+	}
+}
+
+func TestOCBChecksumGrammarProbe(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func([]byte) []byte
+		want   string
+	}{
+		{name: "uppercase hex", mutate: func(data []byte) []byte {
+			if data[0] == 'A' {
+				data[0] = 'B'
+			} else {
+				data[0] = 'A'
+			}
+			return data
+		}, want: "lowercase hex"},
+		{name: "missing final newline", mutate: func(data []byte) []byte { return bytes.TrimSuffix(data, []byte("\n")) }, want: "missing final newline"},
+		{name: "self cover", mutate: func(data []byte) []byte {
+			return append(data, []byte(strings.Repeat("0", 64)+"  "+memberChecksums+"\n")...)
+		}, want: "must not cover itself"},
+		{name: "duplicate path", mutate: func(data []byte) []byte {
+			first := data[:strings.Index(string(data), "\n")+1]
+			return append(append([]byte{}, data...), first...)
+		}, want: "duplicate checksum path"},
+		{name: "extra path", mutate: func(data []byte) []byte {
+			return append(data, []byte(strings.Repeat("0", 64)+"  bogus\n")...)
+		}, want: "unexpected checksum path"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			members := ocbProbeMembers(ocbProbeManifestJSON(t, "none", false, ""), []byte("image"), nil, nil)
+			for i := range members {
+				if members[i].name == memberChecksums {
+					members[i].data = tc.mutate(members[i].data)
+				}
+			}
+			data := ocbProbeBuild(t, members)
+			_, err := Read(bytes.NewReader(data), int64(len(data)))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("%s was not rejected with %q: %v", tc.name, tc.want, err)
+			}
+		})
+	}
+}
+
+func TestOCBInnerLimitsProbe(t *testing.T) {
+	newArchive := func(t *testing.T, image []byte) *Archive {
+		t.Helper()
+		members := ocbProbeMembers(ocbProbeManifestJSON(t, "none", false, ""), image, nil, nil)
+		return ocbProbeRead(t, ocbProbeBuild(t, members))
+	}
+	extract := func(t *testing.T, archive *Archive) error {
+		t.Helper()
+		base := t.TempDir()
+		quarantine := filepath.Join(base, "quarantine")
+		if err := os.MkdirAll(quarantine, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return archive.Extract(quarantine, filepath.Join(base, "restored.tar"))
+	}
+
+	t.Run("regular file cap", func(t *testing.T) {
+		inner := append(ocbProbeRawHeader(t, "large", maxRegularFileBytes+1, tar.TypeReg), make([]byte, 1024)...)
+		err := extract(t, newArchive(t, ocbProbeGzip(t, inner)))
+		if err == nil || !strings.Contains(err.Error(), "regular file limit") {
+			t.Fatalf("oversized inner file was not rejected: %v", err)
+		}
+	})
+	t.Run("gzip ratio cap", func(t *testing.T) {
+		image := ocbProbeGzip(t, bytes.Repeat([]byte{0}, 2<<20))
+		err := extract(t, newArchive(t, image))
+		if err == nil || !strings.Contains(err.Error(), "ratio") {
+			t.Fatalf("high-ratio inner stream was not rejected: %v", err)
+		}
+	})
+}
+
+func TestOCBPaxSparseProbe(t *testing.T) {
+	raw, err := base64.StdEncoding.DecodeString(ocbProbePaxSparseTar)
+	if err != nil {
+		t.Fatal(err)
+	}
+	members := ocbProbeMembers(ocbProbeManifestJSON(t, "none", false, ""), ocbProbeGzip(t, raw), nil, nil)
+	archive := ocbProbeRead(t, ocbProbeBuild(t, members))
+	base := t.TempDir()
+	quarantine := filepath.Join(base, "quarantine")
+	if err := os.MkdirAll(quarantine, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	err = archive.Extract(quarantine, filepath.Join(base, "restored.tar"))
+	if err == nil || !strings.Contains(err.Error(), "sparse") {
+		t.Fatalf("PAX sparse entry was not rejected: %v", err)
+	}
+}
+EOF
+python3 - "$PAX_SPARSE_B64" >> "$tmp/zz_ocb_probe_test.go" <<'PY'
+import json
+import sys
+
+print("var ocbProbePaxSparseTar = " + json.dumps(sys.argv[1]))
+PY
+
+python3 - "$ROOT_DIR/pkg/ocb/zz_probe_test.go" "$tmp/zz_ocb_probe_test.go" > "$tmp/ocb-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'ocb archive probes' go test -overlay="$tmp/ocb-overlay.json" ./pkg/ocb \
+    -run 'TestOCBRoundTripProbe|TestOCBOuterDuplicate|TestOCBDuplicateJSONKeyProbe|TestOCBUnknownJSONFieldProbe|TestOCBChecksumCorruptionProbe|TestOCBNonCanonicalTarPathProbe|TestOCBSymlinkProbe|TestOCBProbeDoesNotDecompressInnerPayloadProbe|TestOCBAggregateEntryCapProbe|TestOCBPinnedMemberOrderProbe|TestOCBStrictOuterRejectionProbe|TestOCBPaxGlobalHeaderProbe|TestOCBChecksumGrammarProbe|TestOCBInnerLimitsProbe|TestOCBPaxSparseProbe' -count=1
+
+cat > "$tmp/zz_image_stream_probe_test.go" <<'EOF'
+package providers_test
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/commands"
+	"github.com/ferret-linux/otter/pkg/config"
+	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/containermanager/providers"
+	"github.com/ferret-linux/otter/pkg/ui"
+)
+
+func TestImageStreamAndNoFetchProbe(t *testing.T) {
+	base := t.TempDir()
+	home := filepath.Join(base, "home")
+	scripts := filepath.Join(base, "scripts")
+	bin := filepath.Join(base, "bin")
+	for _, dir := range []string{home, scripts, bin} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("USER", "tester")
+	t.Setenv("OTTER_REGISTRY_PROPERTIES_FILE", "")
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	engine := `#!/bin/sh
+printf '%s\n' "$*" >> "$PROBE_ENGINE_LOG"
+case "$1" in
+  inspect)
+    exit 1
+    ;;
+  image)
+    case "$2" in
+      ls)
+        n=0
+        if [ -f "$PROBE_LS_STATE" ]; then
+          n=$(cat "$PROBE_LS_STATE")
+        fi
+        n=$((n + 1))
+        printf '%s' "$n" > "$PROBE_LS_STATE"
+        if [ "$n" -ge 2 ]; then
+          printf '[{"ID":"newid","RepoTags":["scratch:1"],"Labels":{}}]\n'
+        else
+          printf '[]\n'
+        fi
+        ;;
+      *)
+        printf 'unexpected image call: %s\n' "$*" >&2
+        exit 1
+        ;;
+    esac
+    ;;
+  save)
+    printf 'TARSTREAM'
+    ;;
+  load)
+    cat > "$PROBE_LOAD_STDIN"
+    ;;
+  tag|create)
+    ;;
+  pull)
+    printf 'unexpected pull: %s\n' "$*" >&2
+    exit 1
+    ;;
+  *)
+    ;;
+esac
+exit 0
+`
+	sudo := `#!/bin/sh
+printf 'sudo %s\n' "$*" >> "$PROBE_ENGINE_LOG"
+exec "$@"
+`
+	for _, name := range []string{"podman", "docker", "nerdctl"} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(engine), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sudoPath := filepath.Join(bin, "probe-sudo")
+	if err := os.WriteFile(sudoPath, []byte(sudo), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name    string
+		manager containermanager.ContainerManager
+	}{
+		{name: "podman", manager: providers.NewPodman(true, sudoPath)},
+		{name: "docker", manager: providers.NewDocker(true, sudoPath)},
+		{name: "nerdctl", manager: providers.NewNerdctl(true, sudoPath)},
+	}
+	for _, tc := range cases {
+		log := filepath.Join(base, tc.name+".argv")
+		state := filepath.Join(base, tc.name+".ls-state")
+		stdin := filepath.Join(base, tc.name+".stdin")
+		t.Setenv("PROBE_ENGINE_LOG", log)
+		t.Setenv("PROBE_LS_STATE", state)
+		t.Setenv("PROBE_LOAD_STDIN", stdin)
+
+		archive := filepath.Join(base, tc.name+".tar")
+		if err := tc.manager.SaveImage(context.Background(), "otter-backup:image", archive); err != nil {
+			t.Fatalf("%s SaveImage: %v", tc.name, err)
+		}
+		data, err := os.ReadFile(archive)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(data) != "TARSTREAM" {
+			t.Errorf("%s saved %q", tc.name, data)
+		}
+		if err := tc.manager.LoadImage(context.Background(), archive, "scratch:1"); err != nil {
+			t.Fatalf("%s LoadImage: %v", tc.name, err)
+		}
+		loaded, err := os.ReadFile(stdin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(loaded) != "TARSTREAM" {
+			t.Errorf("%s loaded %q", tc.name, loaded)
+		}
+		raw, err := os.ReadFile(log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(raw)
+		for _, want := range []string{
+			"sudo " + filepath.Join(bin, tc.name) + " save otter-backup:image",
+			"sudo " + filepath.Join(bin, tc.name) + " load",
+			"sudo " + filepath.Join(bin, tc.name) + " tag newid scratch:1",
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s log missing %q: %s", tc.name, want, text)
+			}
+		}
+		if strings.Contains(text, "tag otter-backup:image") {
+			t.Errorf("%s used archive metadata as a tag: %s", tc.name, text)
+		}
+	}
+
+	createLog := filepath.Join(base, "create.argv")
+	t.Setenv("PROBE_ENGINE_LOG", createLog)
+	cfg := &config.Values{ScriptsDir: scripts}
+	createManager := providers.NewPodman(false, "")
+	cmd := commands.NewCreateCommand(cfg, createManager, ui.NewDevNullProgress())
+	if _, err := cmd.Execute(context.Background(), commands.CreateOptions{
+		ContainerName:  "restored",
+		ContainerImage: "scratch:1",
+		ContainerShell: "bash",
+		GPU:            "mesa",
+		NoFetch:        true,
+		JSON:           true,
+	}); err != nil {
+		t.Fatalf("no-fetch create: %v", err)
+	}
+	raw, err := os.ReadFile(createLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	if strings.Contains(text, "pull") || strings.Contains(text, "image inspect") {
+		t.Errorf("no-fetch create queried registry: %s", text)
+	}
+	createCalled := false
+	for _, line := range strings.Split(text, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "create ") {
+			createCalled = true
+			break
+		}
+	}
+	if !createCalled {
+		t.Errorf("no-fetch create did not call create: %s", text)
+	}
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/containermanager/providers/zz_image_stream_probe_test.go" "$tmp/zz_image_stream_probe_test.go" > "$tmp/image-stream-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'image stream and no-fetch create probe' go test -overlay="$tmp/image-stream-overlay.json" ./pkg/containermanager/providers \
+    -run TestImageStreamAndNoFetchProbe -count=1
+

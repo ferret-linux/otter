@@ -1,0 +1,522 @@
+package ocb
+
+import (
+	"archive/tar"
+	"compress/gzip"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"hash"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+)
+
+// Write produces one gzip tar stream with pinned member order. The caller
+// owns the output writer: atomic rename, fsync and owner repair happen outside
+// this package.
+//
+//nolint:cyclop,funlen,gocognit,gocyclo,nestif // pinned member writing keeps each validation and checksum step explicit
+func Write(w io.Writer, spec WriteSpec) (writeErr error) {
+	spec, err := normalizeWriteSpec(spec)
+	if err != nil {
+		return err
+	}
+
+	compressed := &countingWriter{writer: w, max: maxOuterCompressed}
+	gz := gzip.NewWriter(compressed)
+	defer func() {
+		if err := gz.Close(); err != nil && writeErr == nil {
+			writeErr = fmt.Errorf("failed to finish archive gzip stream: %w", err)
+		}
+	}()
+	outerRaw := &countingWriter{writer: gz, max: maxOuterDecompressed}
+	tw := tar.NewWriter(outerRaw)
+	defer func() {
+		if err := tw.Close(); err != nil && writeErr == nil {
+			writeErr = fmt.Errorf("failed to finish archive tar stream: %w", err)
+		}
+	}()
+	checkOuter := func() error {
+		if exceedsGzipRatio(outerRaw.n, compressed.n) {
+			return errors.New("outer archive exceeds gzip ratio limit")
+		}
+		return nil
+	}
+	totalEntries := len(memberOrder)
+	addEntries := func(count int) error {
+		totalEntries += count
+		if totalEntries > maxEntries {
+			return errors.New("archive entry limit exceeded")
+		}
+		return nil
+	}
+
+	hashes := make(map[string][]byte)
+	present := map[string]bool{
+		memberVersion:   true,
+		memberManifest:  true,
+		memberImage:     true,
+		memberChecksums: true,
+	}
+
+	versionData := []byte(VersionToken)
+	if len(versionData) > maxVersionBytes {
+		return fmt.Errorf("%s exceeds %d bytes", memberVersion, maxVersionBytes)
+	}
+	if writeErr = writeBytesMember(tw, memberVersion, versionData, hashes); writeErr != nil {
+		return writeErr
+	}
+	if writeErr = checkOuter(); writeErr != nil {
+		return writeErr
+	}
+
+	manifestData, err := marshalStrictJSON(spec.Manifest)
+	if err != nil {
+		return err
+	}
+	if int64(len(manifestData)) > maxManifestBytes {
+		return fmt.Errorf("%s exceeds %d bytes", memberManifest, maxManifestBytes)
+	}
+	if writeErr = writeBytesMember(tw, memberManifest, manifestData, hashes); writeErr != nil {
+		return writeErr
+	}
+	if writeErr = checkOuter(); writeErr != nil {
+		return writeErr
+	}
+
+	imageEntries := 0
+	imageTemp, imageSize, err := compressImageFile(spec.ImageTarPath, &imageEntries)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(imageTemp)
+	if writeErr = addEntries(imageEntries); writeErr != nil {
+		return writeErr
+	}
+	if writeErr = writeFileMember(tw, memberImage, imageTemp, imageSize, hashes); writeErr != nil {
+		return writeErr
+	}
+	if writeErr = checkOuter(); writeErr != nil {
+		return writeErr
+	}
+	if err := os.Remove(imageTemp); err != nil {
+		return fmt.Errorf("failed to remove temporary image payload: %w", err)
+	}
+
+	if spec.HomeDir != "" {
+		homeEntries := 0
+		homeTemp, homeSize, err := compressHomeDir(spec.HomeDir, &homeEntries)
+		if err != nil {
+			return err
+		}
+		defer os.Remove(homeTemp)
+		if writeErr = addEntries(homeEntries); writeErr != nil {
+			return writeErr
+		}
+		if writeErr = writeFileMember(tw, memberHome, homeTemp, homeSize, hashes); writeErr != nil {
+			return writeErr
+		}
+		if writeErr = checkOuter(); writeErr != nil {
+			return writeErr
+		}
+		if err := os.Remove(homeTemp); err != nil {
+			return fmt.Errorf("failed to remove temporary home payload: %w", err)
+		}
+		present[memberHome] = true
+	}
+
+	if len(spec.Exports) > 0 {
+		exportsData, err := marshalStrictJSON(spec.Exports)
+		if err != nil {
+			return err
+		}
+		if int64(len(exportsData)) > maxExportsBytes {
+			return fmt.Errorf("%s exceeds %d bytes", memberExports, maxExportsBytes)
+		}
+		if writeErr = writeBytesMember(tw, memberExports, exportsData, hashes); writeErr != nil {
+			return writeErr
+		}
+		if writeErr = checkOuter(); writeErr != nil {
+			return writeErr
+		}
+		present[memberExports] = true
+	}
+
+	checksumData, err := buildChecksums(hashes, present)
+	if err != nil {
+		return err
+	}
+	if writeErr = checkOuter(); writeErr != nil {
+		return writeErr
+	}
+	return writeBytesMember(tw, memberChecksums, checksumData, nil)
+}
+
+func normalizeWriteSpec(spec WriteSpec) (WriteSpec, error) {
+	if err := validateManifest(spec.Manifest); err != nil {
+		return spec, err
+	}
+
+	exports := spec.Exports
+	if len(exports) == 0 && len(spec.Manifest.Exports) > 0 {
+		exports = spec.Manifest.Exports
+	}
+	if err := validateExports(exports); err != nil {
+		return spec, err
+	}
+	if len(exports) > 0 {
+		spec.Manifest.Exports = exports
+	} else {
+		spec.Manifest.Exports = []ExportRecord{}
+	}
+
+	if err := validateHomeAgreement(spec.Manifest, spec.HomeDir != ""); err != nil {
+		return spec, err
+	}
+	if spec.ImageTarPath == "" {
+		return spec, errors.New("image tar path is required")
+	}
+	spec.Exports = exports
+	return spec, nil
+}
+
+func writeMemberHeader(tw *tar.Writer, name string, size int64) error {
+	header := &tar.Header{
+		Name:     name,
+		Mode:     0o600,
+		Size:     size,
+		ModTime:  time.Unix(0, 0).UTC(),
+		Typeflag: tar.TypeReg,
+		Format:   tar.FormatPAX,
+	}
+	if err := tw.WriteHeader(header); err != nil {
+		return fmt.Errorf("failed to write %s header: %w", name, err)
+	}
+	return nil
+}
+
+func writeBytesMember(tw *tar.Writer, name string, data []byte, hashes map[string][]byte) error {
+	if err := writeMemberHeader(tw, name, int64(len(data))); err != nil {
+		return err
+	}
+
+	writer := io.Writer(tw)
+	var digest hash.Hash
+	if hashes != nil {
+		digest = sha256.New()
+		writer = io.MultiWriter(tw, digest)
+	}
+	if _, err := writer.Write(data); err != nil {
+		return fmt.Errorf("failed to write %s: %w", name, err)
+	}
+	if digest != nil {
+		hashes[name] = digest.Sum(nil)
+	}
+	return nil
+}
+
+func writeFileMember(tw *tar.Writer, name, source string, size int64, hashes map[string][]byte) error {
+	if err := writeMemberHeader(tw, name, size); err != nil {
+		return err
+	}
+
+	file, err := os.Open(source)
+	if err != nil {
+		return fmt.Errorf("failed to open %s payload: %w", name, err)
+	}
+	defer file.Close()
+
+	writer := io.Writer(tw)
+	var digest hash.Hash
+	if hashes != nil {
+		digest = sha256.New()
+		writer = io.MultiWriter(tw, digest)
+	}
+	if _, err := io.CopyN(writer, file, size); err != nil {
+		return fmt.Errorf("failed to write %s: %w", name, err)
+	}
+	if digest != nil {
+		hashes[name] = digest.Sum(nil)
+	}
+	return nil
+}
+
+func buildChecksums(hashes map[string][]byte, present map[string]bool) ([]byte, error) {
+	var out strings.Builder
+	for _, name := range memberOrder {
+		if name == memberChecksums {
+			continue
+		}
+		if !present[name] {
+			continue
+		}
+		sum, ok := hashes[name]
+		if !ok {
+			return nil, fmt.Errorf("missing checksum for %s", name)
+		}
+		fmt.Fprintf(&out, "%x  %s\n", sum, name)
+	}
+	if out.Len() > maxChecksumsBytes {
+		return nil, fmt.Errorf("%s exceeds %d bytes", memberChecksums, maxChecksumsBytes)
+	}
+	return []byte(out.String()), nil
+}
+
+//nolint:funlen,gocognit,nonamedreturns // named returns drive the failure-only temp cleanup
+func compressImageFile(imagePath string, entries *int) (path string, size int64, err error) {
+	*entries = 0
+	info, err := os.Lstat(imagePath)
+	if err != nil {
+		return "", 0, fmt.Errorf("failed to inspect image tar: %w", err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		return "", 0, fmt.Errorf("image tar must be a regular file: %s", imagePath)
+	}
+	if info.Size() > maxImageDecompressed {
+		return "", 0, errors.New("image tar exceeds decompressed limit")
+	}
+
+	temp, err := os.CreateTemp("", "ocb-image-*.gz")
+	if err != nil {
+		return "", 0, fmt.Errorf("failed to create temporary image payload: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = temp.Close()
+			_ = os.Remove(temp.Name())
+		}
+	}()
+
+	source, err := os.OpenFile(imagePath, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return "", 0, fmt.Errorf("failed to open image tar: %w", err)
+	}
+	defer source.Close()
+
+	compressed := &countingWriter{writer: temp, max: maxImageCompressed}
+	gz := gzip.NewWriter(compressed)
+	decompressed := &countingReader{reader: source}
+
+	seen := make(map[string]bool)
+	teeReader := io.TeeReader(decompressed, gz)
+	guarded := newPaxGlobalGuard(teeReader)
+	tarReader := tar.NewReader(guarded)
+	for {
+		header, readErr := tarReader.Next()
+		if errors.Is(readErr, io.EOF) {
+			break
+		}
+		if readErr != nil {
+			return "", 0, fmt.Errorf("failed to read image tar: %w", readErr)
+		}
+		if decompressed.n > maxImageDecompressed {
+			return "", 0, errors.New("image tar exceeds decompressed limit")
+		}
+		if exceedsGzipRatio(decompressed.n, compressed.n) {
+			return "", 0, errors.New("image payload exceeds gzip ratio limit")
+		}
+		if err := validateTarPath(header.Name, false); err != nil {
+			return "", 0, fmt.Errorf("invalid image tar entry %s: %w", header.Name, err)
+		}
+		if err := validateTarEntryType(header, false); err != nil {
+			return "", 0, fmt.Errorf("invalid image tar entry %s: %w", header.Name, err)
+		}
+		if header.Typeflag == tar.TypeReg && header.Size > maxRegularFileBytes {
+			return "", 0, fmt.Errorf("image tar entry %s exceeds regular file limit", header.Name)
+		}
+		if seen[header.Name] {
+			return "", 0, fmt.Errorf("duplicate image tar entry %q", header.Name)
+		}
+		seen[header.Name] = true
+		(*entries)++
+		if *entries > maxEntries {
+			return "", 0, errors.New("archive entry limit exceeded while writing image")
+		}
+		if _, err := io.CopyN(io.Discard, tarReader, header.Size); err != nil {
+			return "", 0, fmt.Errorf("failed to copy image tar entry %s: %w", header.Name, err)
+		}
+		if exceedsGzipRatio(decompressed.n, compressed.n) {
+			return "", 0, errors.New("image payload exceeds gzip ratio limit")
+		}
+	}
+	// tar.Reader stops at its end marker; drain any trailing engine bytes so
+	// image.tar.gz remains byte-for-byte identical to the save output.
+	if _, err := io.Copy(io.Discard, guarded); err != nil {
+		return "", 0, fmt.Errorf("failed to drain image tar: %w", err)
+	}
+	if decompressed.n > maxImageDecompressed {
+		return "", 0, errors.New("image tar exceeds decompressed limit")
+	}
+	if exceedsGzipRatio(decompressed.n, compressed.n) {
+		return "", 0, errors.New("image payload exceeds gzip ratio limit")
+	}
+	if err := gz.Close(); err != nil {
+		return "", 0, fmt.Errorf("failed to finish image compression: %w", err)
+	}
+	if exceedsGzipRatio(decompressed.n, compressed.n) {
+		return "", 0, errors.New("image payload exceeds gzip ratio limit")
+	}
+	if err := temp.Close(); err != nil {
+		return "", 0, fmt.Errorf("failed to close temporary image payload: %w", err)
+	}
+	stat, err := os.Stat(temp.Name())
+	if err != nil {
+		return "", 0, fmt.Errorf("failed to stat temporary image payload: %w", err)
+	}
+	return temp.Name(), stat.Size(), nil
+}
+
+//nolint:cyclop,funlen,gocognit,gocyclo,nonamedreturns // named returns drive cleanup; traversal keeps every check explicit
+func compressHomeDir(homeDir string, entries *int) (path string, size int64, err error) {
+	*entries = 0
+	if err := checkSourceHomeDir(homeDir); err != nil {
+		return "", 0, err
+	}
+
+	temp, err := os.CreateTemp("", "ocb-home-*.gz")
+	if err != nil {
+		return "", 0, fmt.Errorf("failed to create temporary home payload: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = temp.Close()
+			_ = os.Remove(temp.Name())
+		}
+	}()
+
+	compressed := &countingWriter{writer: temp, max: maxHomeCompressed}
+	gz := gzip.NewWriter(compressed)
+	decompressed := &countingWriter{writer: gz, max: maxHomeDecompressed}
+	inner := tar.NewWriter(decompressed)
+
+	walkErr := filepath.WalkDir(homeDir, func(entryPath string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entryPath == homeDir {
+			return nil
+		}
+		rel, err := filepath.Rel(homeDir, entryPath)
+		if err != nil {
+			return fmt.Errorf("invalid home entry %s: %w", entryPath, err)
+		}
+		name := filepath.ToSlash(rel)
+		if entry.IsDir() {
+			name += "/"
+		}
+		if err := validateTarPath(name, entry.IsDir()); err != nil {
+			return fmt.Errorf("invalid home entry %s: %w", name, err)
+		}
+
+		info, err := entry.Info()
+		if err != nil {
+			return fmt.Errorf("failed to inspect home entry %s: %w", entryPath, err)
+		}
+		mode := info.Mode()
+		switch {
+		case mode.IsRegular():
+		case mode.IsDir():
+		default:
+			return fmt.Errorf("unsupported home entry type: %s", name)
+		}
+		if mode.IsRegular() && info.Size() > maxRegularFileBytes {
+			return fmt.Errorf("home entry %s exceeds regular file limit", name)
+		}
+
+		(*entries)++
+		if *entries > maxEntries {
+			return errors.New("archive entry limit exceeded while writing home")
+		}
+		header := &tar.Header{
+			Name:     name,
+			Mode:     int64(mode.Perm() &^ os.FileMode(dangerousModeBits)),
+			Size:     info.Size(),
+			ModTime:  info.ModTime(),
+			Typeflag: tar.TypeReg,
+			Format:   tar.FormatPAX,
+		}
+		if mode.IsDir() {
+			header.Typeflag = tar.TypeDir
+			header.Size = 0
+		}
+		if err := inner.WriteHeader(header); err != nil {
+			return fmt.Errorf("failed to write home entry %s: %w", name, err)
+		}
+		if exceedsGzipRatio(decompressed.n, compressed.n) {
+			return errors.New("home payload exceeds gzip ratio limit")
+		}
+		if !mode.IsRegular() || info.Size() == 0 {
+			return nil
+		}
+
+		//nolint:gosec // the walk root and each component are checked for symlinks before opening
+		file, err := os.OpenFile(entryPath, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+		if err != nil {
+			return fmt.Errorf("failed to open home entry %s: %w", entryPath, err)
+		}
+		buf := make([]byte, 128<<10)
+		for {
+			n, readErr := file.Read(buf)
+			if n > 0 {
+				if _, err := inner.Write(buf[:n]); err != nil {
+					_ = file.Close()
+					return fmt.Errorf("failed to write home entry %s: %w", name, err)
+				}
+				if exceedsGzipRatio(decompressed.n, compressed.n) {
+					_ = file.Close()
+					return errors.New("home payload exceeds gzip ratio limit")
+				}
+			}
+			if errors.Is(readErr, io.EOF) {
+				break
+			}
+			if readErr != nil {
+				_ = file.Close()
+				return fmt.Errorf("failed to read home entry %s: %w", entryPath, readErr)
+			}
+		}
+		if err := file.Close(); err != nil {
+			return fmt.Errorf("failed to close home entry %s: %w", entryPath, err)
+		}
+		return nil
+	})
+	if walkErr != nil {
+		return "", 0, fmt.Errorf("walk home directory: %w", walkErr)
+	}
+	if err := inner.Close(); err != nil {
+		return "", 0, fmt.Errorf("failed to finish home tar: %w", err)
+	}
+	if err := gz.Close(); err != nil {
+		return "", 0, fmt.Errorf("failed to finish home compression: %w", err)
+	}
+	if exceedsGzipRatio(decompressed.n, compressed.n) {
+		return "", 0, errors.New("home payload exceeds gzip ratio limit")
+	}
+	if err := temp.Close(); err != nil {
+		return "", 0, fmt.Errorf("failed to close temporary home payload: %w", err)
+	}
+	stat, err := os.Stat(temp.Name())
+	if err != nil {
+		return "", 0, fmt.Errorf("failed to stat temporary home payload: %w", err)
+	}
+	return temp.Name(), stat.Size(), nil
+}
+
+func checkSourceHomeDir(dir string) error {
+	if dir == "" {
+		return errors.New("home directory is required")
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return fmt.Errorf("failed to inspect home directory: %w", err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsDir() {
+		return fmt.Errorf("home must be a real directory: %s", dir)
+	}
+	return checkNoSymlinkComponents(dir)
+}

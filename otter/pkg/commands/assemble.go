@@ -727,7 +727,7 @@ func (ac *AssembleCommand) exportApps(ctx context.Context, enterCmd *EnterComman
 		_, err := enterCmd.Execute(ctx, EnterOptions{
 			ContainerName: item.Name,
 			Background:    true,
-			CustomCommand: []string{"otter-export", "--app", app, "--skip-ask"},
+			CustomCommand: []string{otterExportCommand, "--app", app, "--skip-ask"},
 		})
 		if err != nil {
 			return fmt.Errorf("failed to export app '%s' for item '%s': %w", app, item.Name, err)
@@ -742,7 +742,7 @@ func (ac *AssembleCommand) exportBins(ctx context.Context, enterCmd *EnterComman
 		_, err := enterCmd.Execute(ctx, EnterOptions{
 			ContainerName: item.Name,
 			Background:    true,
-			CustomCommand: []string{"otter-export", "--bin", bin, "--export-path", item.Exported.Path},
+			CustomCommand: []string{otterExportCommand, "--bin", bin, "--export-path", item.Exported.Path},
 		})
 		if err != nil {
 			return fmt.Errorf("failed to export bin '%s' for item '%s': %w", bin, item.Name, err)

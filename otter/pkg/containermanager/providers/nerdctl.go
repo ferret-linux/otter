@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -626,6 +627,48 @@ func (n *Nerdctl) Stop(ctx context.Context, containerNames []string, force bool)
 func (n *Nerdctl) Commit(ctx context.Context, containerID string, tag string) error {
 	_, err := n.run(ctx, []string{"container", "commit", containerID, tag}, runOptions{})
 	return err
+}
+
+func (n *Nerdctl) SaveImage(ctx context.Context, imageName string, archivePath string) error {
+	out, err := os.OpenFile(archivePath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return fmt.Errorf("open image archive: %w", err)
+	}
+	defer out.Close()
+	if err := runImageStream(ctx, n.binary, n.sudoCommand, n.root, []string{"save", imageName}, nil, out); err != nil {
+		return fmt.Errorf("save image: %w", err)
+	}
+	if err := out.Sync(); err != nil {
+		return fmt.Errorf("sync image archive: %w", err)
+	}
+	return nil
+}
+
+func (n *Nerdctl) LoadImage(ctx context.Context, archivePath string, targetTag string) error {
+	before, err := n.ListImages(ctx)
+	if err != nil {
+		return fmt.Errorf("list images before load: %w", err)
+	}
+	in, err := os.Open(archivePath)
+	if err != nil {
+		return fmt.Errorf("open image archive: %w", err)
+	}
+	defer in.Close()
+	if err := runImageStream(ctx, n.binary, n.sudoCommand, n.root, []string{"load"}, in, io.Discard); err != nil {
+		return fmt.Errorf("load image: %w", err)
+	}
+	after, err := n.ListImages(ctx)
+	if err != nil {
+		return fmt.Errorf("list images after load: %w", err)
+	}
+	id, err := loadedImageID(before, after)
+	if err != nil {
+		return err
+	}
+	if _, err := n.run(ctx, []string{"tag", id, targetTag}, runOptions{}); err != nil {
+		return fmt.Errorf("tag loaded image: %w", err)
+	}
+	return nil
 }
 
 func (n *Nerdctl) CopyFromContainer(ctx context.Context, containerName string, srcPath string, destPath string) error {
