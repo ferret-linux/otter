@@ -465,30 +465,6 @@
       "build_number": 596
     },
     {
-      "name": "guix",
-      "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
-      "family": "guix",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-11-30T10:47:39Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1075990356,
-          "disk_size": 3396168849
-        },
-        "arm64": {
-          "compressed_size": 1037228727,
-          "disk_size": 3550910110
-        }
-      },
-      "build_number": 410
-    },
-    {
       "name": "kali",
       "official_image": "ghcr.io/ferret-linux/kali-otr:rolling",
       "family": "kali",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
       "build_number": 23
+    },
+    {
+      "name": "guix",
+      "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
+      "family": "guix",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-11-30T21:07:35Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1075984472,
+          "disk_size": 3396169360
+        },
+        "arm64": {
+          "compressed_size": 1037225742,
+          "disk_size": 3550909603
+        }
+      },
+      "build_number": 411
     }
   ]
 }
