@@ -1,0 +1,14 @@
+package containermanager
+
+const (
+	RunningStatus = "running"
+	PausedStatus  = "paused"
+)
+
+const (
+	containerFileExistsScript = `if [ -f "$1" ]; then printf '%s\n' OTTER_FILE_PRESENT; else printf '%s\n' OTTER_FILE_ABSENT; fi`
+	filePresentSentinel       = "OTTER_FILE_PRESENT"
+	fileAbsentSentinel        = "OTTER_FILE_ABSENT"
+
+	customHomeMarkerName = ".otter-custom-home"
+)

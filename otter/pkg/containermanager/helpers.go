@@ -49,12 +49,6 @@ func PathExists(path string) bool {
 	return err == nil
 }
 
-const (
-	containerFileExistsScript = `if [ -f "$1" ]; then printf '%s\n' OTTER_FILE_PRESENT; else printf '%s\n' OTTER_FILE_ABSENT; fi`
-	filePresentSentinel       = "OTTER_FILE_PRESENT"
-	fileAbsentSentinel        = "OTTER_FILE_ABSENT"
-)
-
 // ProbeFileExistsInContainer runs one strictly read-only file test inside a
 // container. It deliberately bypasses provider run(), which collapses stderr
 // into error strings and hides exit-code classification. Any error, empty or
@@ -125,8 +119,6 @@ func sanitizeProbeText(value string) string {
 	}
 	return value
 }
-
-const customHomeMarkerName = ".otter-custom-home"
 
 // EnsureCustomHome creates a custom home directory and records ownership when
 // the path resolves inside the target user's home and is not the home itself.

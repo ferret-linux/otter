@@ -5,11 +5,6 @@ import (
 	"os/exec"
 )
 
-const (
-	RunningStatus = "running"
-	PausedStatus  = "paused"
-)
-
 //nolint:revive // ContainerManagerType is intentionally named for clarity despite the stutter
 type ContainerManagerType string
 

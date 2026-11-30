@@ -33,10 +33,6 @@ type Podman struct {
 // podmanCommand represents the executable name for the Podman provider.
 type podmanCommand string
 
-const (
-	podmanCommandPodman podmanCommand = podmanBinary
-)
-
 var _ containermanager.ContainerManager = &Podman{}
 
 func newPodman(command podmanCommand, root bool, sudoCommand string) *Podman {
