@@ -258,9 +258,15 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 		detail := fmt.Sprintf("archive validation failed: %v", openErr)
 		return fail(StatusCodeManagerError, detail, openErr)
 	}
-	if _, probeErr := archive.Probe(); probeErr != nil {
+	_, probeErr := archive.Probe()
+	closeErr := archive.Close()
+	if probeErr != nil {
 		detail := fmt.Sprintf("archive validation failed: %v", probeErr)
 		return fail(StatusCodeManagerError, detail, probeErr)
+	}
+	if closeErr != nil {
+		detail := fmt.Sprintf("failed to close archive probe: %v", closeErr)
+		return fail(StatusCodeManagerError, detail, closeErr)
 	}
 	if err := backupCheckDestination(outputPath); err != nil {
 		return fail(StatusCodeManagerError, err.Error(), err)
