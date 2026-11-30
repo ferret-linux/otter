@@ -273,6 +273,7 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		opts    []func(*config.Values, *cli.Command) *cli.Command
 	}{
 		{newAssembleCommand, noRootOpts},
+		{newBackupCommand, rootfulContainerNameOpts},
 		{newCleanupCommand, cleanupOpts},
 		{newCreateCommand, rootPrivilegesOpts},
 		{newDocumentationCommand, documentationOpts},

@@ -10,6 +10,7 @@
 {2}│{R} {0}remove{R}         {2}┆{R} {0}rm{R}    {5}Remove containers{R}             {2}│{R}
 {2}│{R} {0}upgrade{R}        {2}┆{R} {0}syu{R}   {5}Upgrade packages in containers{R}{2}│{R}
 {2}│{R} {0}assemble{R}       {2}┆{R} {0}dmf{R}   {5}Manage containers by manifest{R} {2}│{R}
+{2}│{R} {0}backup{R}         {2}┆{R}       {5}Write backup archives{R}         {2}│{R}
 {2}│{R}{3}▸ Lifecycle:{R}                                          {2}│{R}
 {2}│{R} {0}stop{R}           {2}┆{R} {0}dn{R}    {5}Stop running containers{R}       {2}│{R}
 {2}│{R} {0}start{R}          {2}┆{R} {0}up{R}    {5}Start containers{R}              {2}│{R}

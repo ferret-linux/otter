@@ -8,7 +8,8 @@
 # Copyright (C) 2026 otter contributors
 #
 # Usage: bash tests/e2e/backup/check.sh
-# Container-free .ocb framing checks using an isolated temporary directory.
+# Container-free .ocb framing and backup negative checks using an isolated
+# HOME and a fake podman; no real runtime, root or network access is involved.
 
 set -euo pipefail
 
@@ -23,6 +24,31 @@ fail() {
 
 SCRATCH="$(mktemp -d)"
 trap 'rm -rf "$SCRATCH"' EXIT
+
+OTTER="$SCRATCH/otter"
+(
+    unset GOOS GOARCH CGO_ENABLED
+    cd "$ROOT_DIR"
+    go build -o "$OTTER" ./cmd/otter
+)
+
+HOME_DIR="$SCRATCH/home"
+XDG_DIR="$SCRATCH/config"
+mkdir -p "$HOME_DIR" "$XDG_DIR" "$SCRATCH/bin"
+export HOME="$HOME_DIR"
+export XDG_CONFIG_HOME="$XDG_DIR"
+export NO_COLOR=1
+export TERM=dumb
+
+cat > "$SCRATCH/bin/podman" <<'STUB'
+#!/usr/bin/env bash
+# shellcheck shell=bash
+set -euo pipefail
+printf '[]\n'
+STUB
+chmod 0755 "$SCRATCH/bin/podman"
+export PATH="$SCRATCH/bin:$PATH"
+unset OTTER_REGISTRY_PROPERTIES_FILE
 
 PAYLOAD_DIR="$SCRATCH/payload"
 mkdir -p "$PAYLOAD_DIR"
@@ -90,4 +116,16 @@ if [[ "$ACTUAL_MEMBERS" != "$EXPECTED_MEMBERS" ]]; then
     exit 1
 fi
 pass 'pinned .ocb member order'
+
+OUT="$SCRATCH/stdout"
+ERR="$SCRATCH/stderr"
+if "$OTTER" --container-manager=podman backup missing-container \
+    --output "$SCRATCH/target.ocb" --json >"$OUT" 2>"$ERR"; then
+    fail 'backup reports missing container (unexpected success)'
+fi
+if ! grep -Fq '"status_code": "not_found"' "$OUT"; then
+    sed 's/^/      /' "$OUT" "$ERR" >&2
+    fail 'backup reports missing container'
+fi
+pass 'backup reports missing container'
 pass 'backup/restore archive validation checks'
