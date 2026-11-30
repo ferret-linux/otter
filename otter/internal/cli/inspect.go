@@ -1,4 +1,3 @@
-//nolint:goconst // CLI flag/command names are declarative and intentionally repeated with their aliases/usage
 package cli
 
 import (
@@ -20,9 +19,9 @@ func newInspectCommand(_ *config.Values) *cli.Command {
 		Usage:   "Show container information",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
-				Name:    "json",
+				Name:    flagJSON,
 				Aliases: []string{"j"},
-				Usage:   "Output as JSON",
+				Usage:   flagJSONUsage,
 			},
 		},
 		Action: inspectAction,
@@ -43,7 +42,7 @@ func inspectAction(ctx context.Context, cmd *cli.Command) error {
 	if err := inspectCmd.Execute(ctx, commands.InspectOptions{
 		ContainerName: firstName(args),
 		Manager:       cm.Name(),
-		JSON:          cmd.Bool("json"),
+		JSON:          cmd.Bool(flagJSON),
 	}); err != nil {
 		return fmt.Errorf("failed to inspect container: %w", err)
 	}

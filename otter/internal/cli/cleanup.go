@@ -27,7 +27,7 @@ func newCleanupCommand(_ *config.Values) *cli.Command {
 			},
 			&cli.BoolFlag{
 				Name:  flagJSON,
-				Usage: "Output as JSON",
+				Usage: flagJSONUsage,
 			},
 			&cli.BoolFlag{
 				Name:  "all-managers",

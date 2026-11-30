@@ -148,8 +148,8 @@ func newCreateCommand(cfg *config.Values) *cli.Command {
 				Usage:   "Skip host container entry",
 			},
 			&cli.BoolFlag{
-				Name:  "json",
-				Usage: "Output as JSON",
+				Name:  flagJSON,
+				Usage: flagJSONUsage,
 			},
 			&cli.BoolFlag{
 				Name:  "disable-root-password-i-fully-understand-the-risks-and-accept-the-responsibilities",
@@ -203,7 +203,7 @@ func createAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) err
 	}
 
 	var progress *ui.Progress
-	if cmd.Bool("json") {
+	if cmd.Bool(flagJSON) {
 		progress = ui.NewJSONProgress()
 	}
 	createCmd := commands.NewCreateCommand(cfg, containerManager, progress)

@@ -58,9 +58,9 @@ func newRegistryListCommand(_ *config.Values) *cli.Command {
 				Usage:   "Include disabled images",
 			},
 			&cli.BoolFlag{
-				Name:    "json",
+				Name:    flagJSON,
 				Aliases: []string{"j"},
-				Usage:   "Output as JSON",
+				Usage:   flagJSONUsage,
 			},
 		},
 		Action: registryListAction,
@@ -75,7 +75,7 @@ func registryListAction(ctx context.Context, cmd *cli.Command) error {
 
 	if err := commands.NewRegistryListCommand(containerManager).Execute(ctx, commands.RegistryListOptions{
 		All:  cmd.Bool("all"),
-		JSON: cmd.Bool("json"),
+		JSON: cmd.Bool(flagJSON),
 	}); err != nil {
 		return fmt.Errorf("failed to list registry: %w", err)
 	}

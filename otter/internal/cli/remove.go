@@ -106,7 +106,7 @@ func runRemovePlan(ctx context.Context, cmd *cli.Command, options commands.RmOpt
 	if err != nil {
 		return fmt.Errorf("failed to plan remove: %w", err)
 	}
-	if cmd.Bool("json") {
+	if cmd.Bool(flagJSON) {
 		if err := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); err != nil {
 			return fmt.Errorf("failed to write remove plan: %w", err)
 		}
