@@ -149,9 +149,18 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 	if err := backupNoSymlinkComponents(outputDir); err != nil {
 		return fail(StatusCodeManagerError, err.Error(), err)
 	}
+	createdDirs := backupMissingDirs(outputDir)
 	if err := os.MkdirAll(outputDir, 0o750); err != nil {
 		detail := fmt.Sprintf("failed to create archive directory: %v", err)
 		return fail(StatusCodeManagerError, detail, err)
+	}
+	if uid, gid, ok := config.EscalatedTargetOwner(); ok {
+		for _, dir := range createdDirs {
+			if err := os.Lchown(dir, uid, gid); err != nil {
+				detail := fmt.Sprintf("failed to hand archive directory %s to target user: %v", dir, err)
+				return fail(StatusCodeManagerError, detail, err)
+			}
+		}
 	}
 	if err := backupNoSymlinkComponents(outputDir); err != nil {
 		return fail(StatusCodeManagerError, err.Error(), err)
@@ -371,6 +380,20 @@ func backupNoSymlinkComponents(path string) error {
 		}
 		current = parent
 	}
+}
+
+// backupMissingDirs lists the path components that MkdirAll will create,
+// starting at the deepest component and stopping at the first existing parent.
+// Only these directories need target-owner repair after an escalated backup.
+func backupMissingDirs(dir string) []string {
+	var missing []string
+	for current := filepath.Clean(dir); current != "" && current != string(os.PathSeparator); current = filepath.Dir(current) {
+		if _, err := os.Lstat(current); err == nil {
+			break
+		}
+		missing = append(missing, current)
+	}
+	return missing
 }
 
 func backupCustomHome(ctx context.Context, inspect *containermanager.InspectResult) (string, error) {

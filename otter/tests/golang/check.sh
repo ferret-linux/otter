@@ -2950,6 +2950,26 @@ func TestExportOwnerValidationProbe(t *testing.T) {
 		})
 	}
 }
+
+func TestBackupMissingDirsProbe(t *testing.T) {
+	base := t.TempDir()
+	existing := filepath.Join(base, "existing")
+	if err := os.MkdirAll(existing, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	nested := filepath.Join(existing, "a", "b")
+	got := backupMissingDirs(nested)
+	want := []string{nested, filepath.Join(existing, "a")}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("backupMissingDirs = %v, want %v", got, want)
+	}
+	if err := os.MkdirAll(nested, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if got := backupMissingDirs(nested); len(got) != 0 {
+		t.Errorf("backupMissingDirs after creation = %v, want none", got)
+	}
+}
 EOF
 
 python3 - "$ROOT_DIR/pkg/commands/zz_restore_behavior_probe_test.go" "$tmp/zz_restore_behavior_probe_test.go" > "$tmp/restore-behavior-overlay.json" <<'EOF'
@@ -2959,4 +2979,4 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'restore behavior probes' go test -overlay="$tmp/restore-behavior-overlay.json" ./pkg/commands \
-    -run 'TestRestoreReplaceRollbackProbe|TestRestoreReplaceHomeSuccessProbe|TestRestoreGenerateEntryAndHookProbe|TestRestoreHomeValidationProbe|TestRestoreMultiOwnerExportCollisionProbe|TestRestoreBinaryExportRegenerationProbe|TestExportOwnerValidationProbe' -count=1
+    -run 'TestRestoreReplaceRollbackProbe|TestRestoreReplaceHomeSuccessProbe|TestRestoreGenerateEntryAndHookProbe|TestRestoreHomeValidationProbe|TestRestoreMultiOwnerExportCollisionProbe|TestRestoreBinaryExportRegenerationProbe|TestExportOwnerValidationProbe|TestBackupMissingDirsProbe' -count=1
