@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -553,10 +552,8 @@ func (p *cleanupPlanner) buildScopes() {
 }
 
 func firstInstalledManager() string {
-	for _, manager := range cleanupSupportedManagers {
-		if _, err := exec.LookPath(manager); err == nil {
-			return manager
-		}
+	if installed := providers.InstalledTypes(); len(installed) > 0 {
+		return installed[0]
 	}
 	return ""
 }
@@ -570,7 +567,7 @@ func (p *cleanupPlanner) buildScope(managerType string, root bool, sudoCommand s
 		allNames: make(map[string]struct{}),
 		allIDs:   make(map[string]struct{}),
 	}
-	if _, err := exec.LookPath(managerType); err != nil {
+	if !slices.Contains(providers.InstalledTypes(), managerType) {
 		scope.state = "empty"
 		return scope
 	}

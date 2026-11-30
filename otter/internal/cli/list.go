@@ -5,8 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
 
 	"github.com/urfave/cli/v3"
 
@@ -88,10 +86,10 @@ func listAllManagersAction(ctx context.Context, cmd *cli.Command) error {
 		Root:      cmd.Bool("root"),
 		Escalator: escalatorFromContext(ctx),
 	}
-	envelope := commands.ListAllManagers(ctx, opts, installedManagerTypes(), providers.NewByType)
+	envelope := commands.ListAllManagers(ctx, opts, providers.InstalledTypes(), providers.NewByType)
 
 	if cmd.Bool(flagJSON) {
-		if err := commands.WriteAllManagersListJSON(os.Stdout, envelope); err != nil {
+		if err := commands.WriteAllManagersListJSON(cmd.Root().Writer, envelope); err != nil {
 			return fmt.Errorf("failed to write all-managers list JSON: %w", err)
 		}
 	} else {
@@ -102,16 +100,4 @@ func listAllManagersAction(ctx context.Context, cmd *cli.Command) error {
 		return commands.ErrAllManagersScopeFailures
 	}
 	return nil
-}
-
-// installedManagerTypes follows cleanup's engine order so repeated runs emit
-// the same manager sequence. Managers that are not installed are skipped.
-func installedManagerTypes() []string {
-	var installed []string
-	for _, managerType := range []string{"podman", "nerdctl", "docker"} {
-		if _, err := exec.LookPath(managerType); err == nil {
-			installed = append(installed, managerType)
-		}
-	}
-	return installed
 }
