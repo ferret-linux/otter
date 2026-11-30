@@ -73,7 +73,12 @@ func contentWidth(raw string) int {
 }
 
 func printFile(name string) bool {
-	b, err := printFS.ReadFile("show-file/" + name + ".help")
+	path := "show-file/" + name + ".help"
+	if name == "otter_help" {
+		// The built-in help command has its own screen outside the golden set.
+		path = "show-file/builtin/otter_help.help"
+	}
+	b, err := printFS.ReadFile(path)
 	if err != nil {
 		return false
 	}

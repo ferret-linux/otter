@@ -1,0 +1,21 @@
+{2}╭────────────────────────────────────────╮{R}
+{2}│{R}{1}⦿ Show help for otter commands          {2}│{R}
+{2}├────────────────────────────────────────┤{R}
+{2}│{R}{3}▸ Usage:                                {2}│{R}
+{2}│{R}  {5}otter help [command]                  {2}│{R}
+{2}├────────────────────────────────────────┤{R}
+{2}│{R}{3}▸ Examples:                             {2}│{R}
+{2}│{R}  {5}otter help                            {2}│{R}
+{2}│{R}  {5}otter help restore                    {2}│{R}
+{2}│{R}  {5}otter help help                       {2}│{R}
+{2}├────────────────────────────────────────┤{R}
+{2}│{R}{3}▸ Notes:                                {2}│{R}
+{2}│{R}{5}With no argument, prints the root list. {2}│{R}
+{2}│{R}{5}With a command, prints its help.        {2}│{R}
+{2}│{R}{5}Use 'otter help help' for this screen.  {2}│{R}
+{2}│{R}{5}This built-in has no --help flag.       {2}│{R}
+{2}├────────────────────────────────────────┤{R}
+{2}│{R}{3}▸ See also:                             {2}│{R}
+{2}│{R}{5}Run 'otter help <command>' for details. {2}│{R}
+{2}│{R}{5}See "Commands › otter" in documentation.{2}│{R}
+{2}╰────────────────────────────────────────╯{R}

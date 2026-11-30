@@ -21,6 +21,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 HELP_DIR = ROOT / "internal" / "cli" / "show-file"
 EXPECTED_HELP_FILES = 36
+BUILTIN_HELP_FILE = HELP_DIR / "builtin" / "otter_help.help"
 COLOR_TOKEN = re.compile(r"\{[0-5R]\}")
 
 
@@ -166,7 +167,9 @@ def main() -> int:
     help_files = sorted(HELP_DIR.glob("*.help"))
     if len(help_files) != EXPECTED_HELP_FILES:
         return fail(f"expected {EXPECTED_HELP_FILES} help files in {HELP_DIR}, found {len(help_files)}")
-    check_help_boxes(help_files)
+    golden = [(help_file, command_args(help_file)) for help_file in help_files]
+    golden.append((BUILTIN_HELP_FILE, ["help", "help"]))
+    check_help_boxes([help_file for help_file, _ in golden])
 
     with tempfile.TemporaryDirectory(prefix="otter-help-") as scratch:
         tmp = pathlib.Path(scratch)
@@ -189,10 +192,13 @@ def main() -> int:
         env.update({"NO_COLOR": "1", "TERM": "dumb", "HOME": str(home), "XDG_CONFIG_HOME": str(config)})
 
         failures: list[str] = []
-        for help_file in help_files:
+        for help_file, args in golden:
             expected = COLOR_TOKEN.sub("", help_file.read_text(encoding="utf-8"))
+            argv = [str(otter), *args]
+            if help_file != BUILTIN_HELP_FILE:
+                argv.append("--help")
             result = subprocess.run(
-                [str(otter), *command_args(help_file), "--help"],
+                argv,
                 cwd=ROOT,
                 env=env,
                 capture_output=True,
@@ -200,7 +206,7 @@ def main() -> int:
                 check=False,
             )
             actual = result.stdout
-            label = "otter " + " ".join(command_args(help_file)).strip()
+            label = "otter " + " ".join(args).strip()
             if result.returncode != 0:
                 failures.append(f"{help_file.name}: exit {result.returncode}: {result.stderr.strip()}")
             elif result.stderr:
@@ -208,14 +214,14 @@ def main() -> int:
             elif actual != expected:
                 failures.append(f"{help_file.name}: {first_difference(expected, actual)}")
             else:
-                print(f"ok   {label or 'otter'} --help")
+                print(f"ok   {label or 'otter'}" + ("" if help_file == BUILTIN_HELP_FILE else " --help"))
 
         if failures:
             for failure in failures:
                 print(f"FAIL {failure}", file=sys.stderr)
             return 1
 
-    print(f"ok   golden help rendering: {len(help_files)} files, NO_COLOR=1")
+    print(f"ok   golden help rendering: {len(help_files)} files + built-in help, NO_COLOR=1")
     print("ok   help box structure")
     check_holt_settings_migration()
     print("ok   Holt settings public CLI migration")
