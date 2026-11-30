@@ -265,6 +265,19 @@ if ! grep -Fq '"status": "would_change"' "$OUT"; then
 fi
 pass 'restore --no-apply plans a valid archive'
 
+# The default container-manager value is the autodetect sentinel. Plans must
+# accept it because no manager is resolved until apply.
+if ! "$OTTER" restore "$VALID_ARCHIVE" \
+    --name otter-backup-target --no-apply --json >"$OUT" 2>"$ERR"; then
+    fail 'restore --no-apply accepts default autodetect manager'
+fi
+if ! grep -Fq '"status": "would_change"' "$OUT"; then
+    printf 'FAIL autodetect restore plan did not report would_change\n' >&2
+    sed 's/^/      /' "$OUT" "$ERR" >&2
+    exit 1
+fi
+pass 'restore --no-apply accepts default autodetect manager'
+
 if ! "$OTTER" --container-manager=podman restore "$APPLY_ARCHIVE" \
     --name otter-backup-target --json >"$OUT" 2>"$ERR"; then
     printf 'FAIL restore apply accepts a valid archive\n' >&2

@@ -2384,12 +2384,28 @@ func TestRestorePlanDoesNoPayloadWorkProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("TMPDIR", planDir)
-	envelope, err := commands.PlanRestore(context.Background(), commands.RestoreOptions{Archive: archivePath})
+	envelope, err := commands.PlanRestore(context.Background(), commands.RestoreOptions{
+		Archive: archivePath,
+		Manager: "autodetect",
+	})
 	if err != nil {
 		t.Fatalf("plan restore: %v", err)
 	}
 	if !envelope.OK || len(envelope.Results) != 1 || envelope.Results[0].Status != commands.ActionWouldChange {
 		t.Fatalf("unexpected restore plan: %+v", envelope)
+	}
+
+	mismatch, err := commands.PlanRestore(context.Background(), commands.RestoreOptions{
+		Archive: archivePath,
+		Manager: "docker",
+	})
+	if err != nil {
+		t.Fatalf("plan restore mismatch: %v", err)
+	}
+	if mismatch.OK || len(mismatch.Results) != 1 ||
+		mismatch.Results[0].Status != commands.ActionFailed ||
+		mismatch.Results[0].StatusCode != commands.StatusCodeUnsupportedArchive {
+		t.Fatalf("concrete manager mismatch was not rejected: %+v", mismatch)
 	}
 	entries, err := os.ReadDir(planDir)
 	if err != nil {
@@ -2570,7 +2586,7 @@ func restoreProbeBinaryExport(path, source string) ocb.ExportRecord {
 		Path:        filepath.ToSlash(path),
 		Source:      filepath.ToSlash(source),
 		Requested:   "probe",
-		ExportPath:  filepath.ToSlash(path),
+		ExportPath:  filepath.ToSlash(filepath.Dir(path)),
 		ExportedAs:  "probe",
 		CreatedAt:   "2026-11-29T16:00:00Z",
 		UpdatedAt:   "2026-11-29T16:00:00Z",
@@ -2595,9 +2611,10 @@ type restoreProbeManager struct {
 	exists     map[string]bool
 	inspect    *containermanager.InspectResult
 	inspectErr error
-	lock       bool
-	failEnter  bool
-	writeBytes bool
+	lock          bool
+	failEnter     bool
+	writeBytes    bool
+	failRemoveImage bool
 
 	created      []containermanager.CreateOptions
 	removed      []string
@@ -2668,6 +2685,9 @@ func (m *restoreProbeManager) WriteToContainer(_ context.Context, _, source, des
 
 func (m *restoreProbeManager) RemoveImage(_ context.Context, name string, _ bool) error {
 	m.images = append(m.images, name)
+	if m.failRemoveImage {
+		return errors.New("probe scratch image failure")
+	}
 	return nil
 }
 
@@ -2684,12 +2704,18 @@ func (m *restoreProbeManager) CopyFromContainer(_ context.Context, _, _, dest st
 func (m *restoreProbeManager) Enter(_ context.Context, opts containermanager.EnterOptions) error {
 	m.entered = append(m.entered, opts)
 	if m.writeBytes {
+		dir, name := "", ""
 		for _, arg := range opts.CustomCommand {
 			if strings.HasPrefix(arg, "--export-path=") {
-				path := strings.TrimPrefix(arg, "--export-path=")
-				if err := os.WriteFile(path, []byte(restoreProbeRegeneratedText), 0o755); err != nil {
-					return err
-				}
+				dir = strings.TrimPrefix(arg, "--export-path=")
+			}
+			if strings.HasPrefix(arg, "--as=") {
+				name = strings.TrimPrefix(arg, "--as=")
+			}
+		}
+		if dir != "" && name != "" {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(restoreProbeRegeneratedText), 0o755); err != nil {
+				return err
 			}
 		}
 	}
@@ -2867,6 +2893,62 @@ func TestRestoreReplaceHomeSuccessProbe(t *testing.T) {
 	}
 }
 
+func TestRestoreReplaceHomeScratchCleanupRollbackProbe(t *testing.T) {
+	base, _ := restoreProbeEnv(t)
+	finalHome := filepath.Join(base, "restored-home")
+	sourceHome := filepath.Join(base, "home-source")
+	for _, dir := range []string{finalHome, sourceHome} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldMarker := filepath.Join(finalHome, "old.txt")
+	if err := os.WriteFile(oldMarker, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sourceHome, "restored.txt"), []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stagedMarker := filepath.Join(finalHome, "restored.txt")
+
+	archive := restoreProbeArchive(t, base, func(m *ocb.Manifest) {
+		m.Source.Home = finalHome
+		m.Source.HomeIncluded = true
+		m.Source.HomeIncludedReason = "custom-home"
+	}, sourceHome, nil)
+	mgr := &restoreProbeManager{
+		name:            "podman",
+		exists:          map[string]bool{},
+		inspect:         restoreProbeStoppedInspect(),
+		failRemoveImage: true,
+	}
+	result, err := NewRestoreCommand(&config.Values{ScriptsDir: filepath.Join(base, "scripts")}, mgr).Execute(
+		context.Background(),
+		RestoreOptions{Archive: archive, Name: "dev", ReplaceHome: true, JSON: true},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Results) != 1 || result.Results[0].Status != ActionFailed {
+		t.Fatalf("scratch cleanup failure result = %+v", result.Results)
+	}
+	imageAttempted := false
+	for _, image := range mgr.images {
+		if strings.HasPrefix(image, "otter-restore-") {
+			imageAttempted = true
+		}
+	}
+	if !imageAttempted {
+		t.Errorf("scratch cleanup was not attempted: %v", mgr.images)
+	}
+	if _, err := os.Stat(oldMarker); err != nil {
+		t.Errorf("rollback lost the original home: %v", err)
+	}
+	if _, err := os.Stat(stagedMarker); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("rollback kept the staged home: %v", err)
+	}
+}
+
 func TestRestoreGenerateEntryAndHookProbe(t *testing.T) {
 	base, home := restoreProbeEnv(t)
 	archive := restoreProbeArchive(t, base, func(m *ocb.Manifest) {
@@ -3008,8 +3090,55 @@ func TestRestoreBinaryExportRegenerationProbe(t *testing.T) {
 	}
 	command := strings.Join(mgr.entered[0].CustomCommand, " ")
 	if !strings.Contains(command, fmt.Sprintf("--bin=%s", sourcePath)) ||
-		!strings.Contains(command, fmt.Sprintf("--export-path=%s", exportPath)) {
+		!strings.Contains(command, fmt.Sprintf("--export-path=%s", filepath.Dir(exportPath))) ||
+		!strings.Contains(command, "--as=probe") {
 		t.Errorf("regeneration command = %q", command)
+	}
+}
+
+func TestRestoreRejectsExportPathMismatchProbe(t *testing.T) {
+	base, home := restoreProbeEnv(t)
+	claimed := filepath.Join(home, ".local", "bin", "probe")
+	other := filepath.Join(base, "other", "target")
+	record := restoreProbeBinaryExport(claimed, "/usr/bin/probe")
+	record.ExportPath = filepath.ToSlash(filepath.Dir(other))
+	record.ExportedAs = "target"
+	archive := restoreProbeArchive(t, base, nil, "", []ocb.ExportRecord{record})
+	mgr := &restoreProbeManager{name: "podman", exists: map[string]bool{}}
+	result, err := NewRestoreCommand(&config.Values{ScriptsDir: filepath.Join(base, "scripts")}, mgr).Execute(
+		context.Background(),
+		RestoreOptions{Archive: archive, Name: "dev", JSON: true},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Results) != 1 || result.Results[0].StatusCode != StatusCodeUnsupportedArchive {
+		t.Fatalf("mismatch restore result = %+v", result.Results)
+	}
+	if len(mgr.loaded) != 0 || len(mgr.created) != 0 || len(mgr.entered) != 0 {
+		t.Errorf("mismatch archive mutated the manager: loaded=%v created=%v entered=%v", mgr.loaded, mgr.created, mgr.entered)
+	}
+}
+
+func TestRestoreRejectsOutsideHomeExportProbe(t *testing.T) {
+	base, _ := restoreProbeEnv(t)
+	outside := filepath.Join(base, "outside", "escape")
+	archive := restoreProbeArchive(t, base, nil, "", []ocb.ExportRecord{
+		restoreProbeBinaryExport(outside, "/usr/bin/probe"),
+	})
+	mgr := &restoreProbeManager{name: "podman", exists: map[string]bool{}}
+	result, err := NewRestoreCommand(&config.Values{ScriptsDir: filepath.Join(base, "scripts")}, mgr).Execute(
+		context.Background(),
+		RestoreOptions{Archive: archive, Name: "dev", JSON: true},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Results) != 1 || result.Results[0].StatusCode != StatusCodeUnsupportedArchive {
+		t.Fatalf("outside-home restore result = %+v", result.Results)
+	}
+	if len(mgr.loaded) != 0 || len(mgr.created) != 0 || len(mgr.entered) != 0 {
+		t.Errorf("outside-home archive mutated the manager: loaded=%v created=%v entered=%v", mgr.loaded, mgr.created, mgr.entered)
 	}
 }
 
@@ -3062,4 +3191,4 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'restore behavior probes' go test -overlay="$tmp/restore-behavior-overlay.json" ./pkg/commands \
-    -run 'TestRestoreReplaceRollbackProbe|TestRestoreReplaceHomeSuccessProbe|TestRestoreGenerateEntryAndHookProbe|TestRestoreHomeValidationProbe|TestRestoreMultiOwnerExportCollisionProbe|TestRestoreBinaryExportRegenerationProbe|TestExportOwnerValidationProbe|TestBackupMissingDirsProbe' -count=1
+    -run 'TestRestoreReplaceRollbackProbe|TestRestoreReplaceHomeSuccessProbe|TestRestoreReplaceHomeScratchCleanupRollbackProbe|TestRestoreGenerateEntryAndHookProbe|TestRestoreHomeValidationProbe|TestRestoreMultiOwnerExportCollisionProbe|TestRestoreBinaryExportRegenerationProbe|TestRestoreRejectsExportPathMismatchProbe|TestRestoreRejectsOutsideHomeExportProbe|TestExportOwnerValidationProbe|TestBackupMissingDirsProbe' -count=1

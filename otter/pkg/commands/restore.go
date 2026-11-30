@@ -17,6 +17,10 @@ import (
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
+// restoreAutodetect is the configured manager sentinel that apply resolves
+// against installed container managers. Plans are manager-independent.
+const restoreAutodetect = "autodetect"
+
 // RestoreOptions is the caller-facing input for a restore operation.
 type RestoreOptions struct {
 	Archive     string
@@ -187,7 +191,10 @@ func PlanRestore(ctx context.Context, opts RestoreOptions) (ActionEnvelope, erro
 	if opts.Rootful != info.Rootful {
 		return fail(StatusCodeUnsupportedArchive, errors.New("root flag does not match the archive's rootful mode"))
 	}
-	if opts.Manager != "" && opts.Manager != info.Manager {
+	// The CLI passes the configured manager verbatim; "autodetect" is the
+	// default sentinel and is resolved only for apply. A read-only plan must
+	// not reject the default configuration before that resolution occurs.
+	if opts.Manager != "" && opts.Manager != restoreAutodetect && opts.Manager != info.Manager {
 		return fail(StatusCodeUnsupportedArchive, fmt.Errorf("archive manager %q does not match selected manager %q", info.Manager, opts.Manager))
 	}
 
@@ -401,17 +408,36 @@ func (c *RestoreCommand) restoreApply(ctx context.Context, s *restoreRun) error 
 	}
 	userHome := filepath.Clean(env.Home)
 
+	live, err := auditExportIndex(ctx)
+	if err != nil {
+		return restoreErr(StatusCodeManagerError, "failed to audit export index: %v", err)
+	}
+	s.liveExports = live
+	ownedPaths := make(map[string]bool)
+	for _, record := range live {
+		if !sameExportOwner(record.Owner, targetOwner) {
+			continue
+		}
+		if path, err := restoreExpandPath(record.Path, userHome); err == nil {
+			ownedPaths[path] = true
+		}
+	}
+
 	expandedPaths := make([]string, 0, len(archiveExports))
 	for _, record := range archiveExports {
-		path, err := restoreExpandPath(record.Path, userHome)
+		path, err := restoreExportDestination(record, paths, userHome)
 		if err != nil {
-			return restoreErr(StatusCodeUnsupportedArchive, "archive has an unsafe export path: %v", err)
+			return restoreErr(StatusCodeUnsupportedArchive, "%v", err)
+		}
+		if !paths.underHome(path) && !ownedPaths[path] {
+			return restoreErr(StatusCodeUnsupportedArchive,
+				fmt.Errorf("archive export path '%s' is outside the target home and is not already owned by %s", path, targetOwner.label()))
 		}
 		expandedPaths = append(expandedPaths, path)
 	}
 	s.expandedPaths = expandedPaths
 
-	if err := c.restorePreflight(ctx, s, userHome, targetOwner, expandedPaths); err != nil {
+	if err := c.restorePreflight(ctx, s, userHome, targetOwner, expandedPaths, live); err != nil {
 		return err
 	}
 
@@ -422,7 +448,7 @@ func (c *RestoreCommand) restoreApply(ctx context.Context, s *restoreRun) error 
 	}()
 
 	if err := paths.withCleanupLock(ctx, func() error {
-		if err := c.restorePreflight(ctx, s, userHome, targetOwner, expandedPaths); err != nil {
+		if err := c.restorePreflight(ctx, s, userHome, targetOwner, expandedPaths, live); err != nil {
 			return err
 		}
 		return c.restoreApplyLocked(ctx, s, archive, manifest, archiveExports, records, paths, userHome, expandedPaths)
@@ -444,6 +470,7 @@ func (c *RestoreCommand) restorePreflight(
 	userHome string,
 	targetOwner ExportOwner,
 	expandedPaths []string,
+	live []ExportRecord,
 ) error {
 	s.targetExisted = c.cm.Exists(ctx, s.target)
 	//nolint:nestif // target collision checks are intentionally explicit
@@ -506,10 +533,6 @@ func (c *RestoreCommand) restorePreflight(
 		}
 	}
 
-	live, err := auditExportIndex(ctx)
-	if err != nil {
-		return restoreErr(StatusCodeManagerError, "failed to audit export index: %v", err)
-	}
 	claimed := make(map[string]bool, len(expandedPaths))
 	for _, path := range expandedPaths {
 		claimed[path] = true
@@ -531,7 +554,6 @@ func (c *RestoreCommand) restorePreflight(
 				fmt.Errorf("export path '%s' is already owned by %s", livePath, record.Owner.label()))
 		}
 	}
-	s.liveExports = live
 	return nil
 }
 
@@ -684,7 +706,7 @@ func (c *RestoreCommand) restoreApplyLocked(
 		return err
 	}
 	if len(records) > 0 {
-		if err := s.regenerateExports(ctx, records, archiveExports, expandedPaths, userHome); err != nil {
+		if err := s.regenerateExports(ctx, records, archiveExports, expandedPaths); err != nil {
 			return err
 		}
 	}
@@ -721,6 +743,14 @@ func (c *RestoreCommand) restoreApplyLocked(
 		}
 	}
 
+	// Release the scratch tag before the irreversible old-home deletion. If
+	// this cleanup fails, rollback still has both the staged home and the saved
+	// original home and can restore the original safely.
+	if err := c.cm.RemoveImage(ctx, s.scratchTag, true); err != nil {
+		return restoreErr(StatusCodeImageInUse, "failed to remove scratch image tag: %v", err)
+	}
+	s.imageLoaded = false
+
 	if s.homeMoved && s.oldHome != "" {
 		if err := os.RemoveAll(s.oldHome); err != nil {
 			return restoreErr(StatusCodeCleanupError, "failed to remove replaced home: %v", err)
@@ -728,11 +758,6 @@ func (c *RestoreCommand) restoreApplyLocked(
 		s.homeMoved = false
 		s.oldHome = ""
 	}
-
-	if err := c.cm.RemoveImage(ctx, s.scratchTag, true); err != nil {
-		return restoreErr(StatusCodeImageInUse, "failed to remove scratch image tag: %v", err)
-	}
-	s.imageLoaded = false
 
 	committed = true
 	return nil
@@ -807,16 +832,17 @@ func (s *restoreRun) restoreLockMarker(ctx context.Context, locked bool) error {
 	return nil
 }
 
-//nolint:gocognit // each archived generator input is validated at the point of use
 func (s *restoreRun) regenerateExports(
 	ctx context.Context,
 	records []ExportRecord,
 	archiveExports []ocb.ExportRecord,
 	expandedPaths []string,
-	userHome string,
 ) error {
 	enter := NewEnterCommand(s.cm)
 	for i, record := range records {
+		if i >= len(expandedPaths) {
+			return restoreErr(StatusCodeUnsupportedArchive, errors.New("archive export paths are incomplete"))
+		}
 		archived := ocb.ExportRecord{}
 		if i < len(archiveExports) {
 			archived = archiveExports[i]
@@ -831,14 +857,14 @@ func (s *restoreRun) regenerateExports(
 				command = append(command, "--export-label="+archived.ExportLabel)
 			}
 		case "binary":
-			pathValue := restoreArchiveText(archived.ExportPath, archived.Path, record.Path)
-			exportPath, err := restoreExpandPath(pathValue, userHome)
-			if err != nil {
-				return restoreErr(StatusCodeUnsupportedArchive, "archive has an unsafe binary export path: %v", err)
-			}
-			command = []string{otterExportCommand, "--bin=" + record.Source, "--export-path=" + exportPath}
-			if archived.ExportedAs != "" {
-				command = append(command, "--as="+archived.ExportedAs)
+			// Use the same derived destination that preflight claimed and
+			// rollback tracks. Archive-controlled path fields must never
+			// choose a different regeneration target.
+			command = []string{
+				otterExportCommand,
+				"--bin=" + record.Source,
+				"--export-path=" + filepath.Dir(expandedPaths[i]),
+				"--as=" + filepath.Base(expandedPaths[i]),
 			}
 		default:
 			return restoreErr(StatusCodeUnsupportedArchive, "archive has an unsupported export kind")
@@ -865,6 +891,56 @@ func (s *restoreRun) regenerateExports(
 		}
 	}
 	return nil
+}
+
+// restoreExportDestination derives the one path restore will claim, generate,
+// snapshot, and roll back. Binary paths are recomputed from export_path and
+// exported_as; app paths must sit directly in the fixed applications dir.
+func restoreExportDestination(record ocb.ExportRecord, paths *exportPaths, userHome string) (string, error) {
+	switch record.Kind {
+	case exportKindApp:
+		dest, err := restoreExpandPath(record.Path, userHome)
+		if err != nil {
+			return "", fmt.Errorf("archive has an unsafe app export path: %w", err)
+		}
+		safe, err := paths.safePath(dest)
+		if err != nil || filepath.Dir(safe) != filepath.Clean(paths.appsDir) {
+			return "", fmt.Errorf("archive app export path '%s' is outside the applications directory", dest)
+		}
+		return dest, nil
+	case exportKindBinary:
+		dest, err := restoreExpandPath(record.Path, userHome)
+		if err != nil {
+			return "", fmt.Errorf("archive has an unsafe binary export path: %w", err)
+		}
+		dir, err := restoreExpandPath(restoreArchiveText(record.ExportPath, filepath.Dir(dest)), userHome)
+		if err != nil {
+			return "", fmt.Errorf("archive has an unsafe binary export path: %w", err)
+		}
+		name := record.ExportedAs
+		if name == "" {
+			name = filepath.Base(dest)
+		}
+		if !restoreSafeExportName(name) {
+			return "", fmt.Errorf("archive has an unsafe binary export name %q", name)
+		}
+		// Older fixtures used the full destination as export_path; accept
+		// that shape, but never let export_path redirect regeneration to a
+		// directory other than the claimed destination's parent. The
+		// generator always receives the basename of dest as --as.
+		if dir != dest && dir != filepath.Dir(dest) {
+			return "", fmt.Errorf("archive binary export path '%s' disagrees with '%s'", record.Path, record.ExportPath)
+		}
+		return dest, nil
+	default:
+		return "", errors.New("archive has an unsupported export kind")
+	}
+}
+
+func restoreSafeExportName(name string) bool {
+	return name != "" && name != "." && name != ".." &&
+		filepath.Base(name) == name &&
+		!strings.ContainsAny(name, "/\\\x00\n\r")
 }
 
 // restoreArchiveText returns the first non-empty candidate. Archived generator
