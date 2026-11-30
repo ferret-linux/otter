@@ -135,7 +135,33 @@ run_distro_e2e() {
     E2E_OTTER=(otter --container-manager="$runtime")
     E2E_ROOT_FLAGS=()
     if [[ "$mode" == "rootful" ]]; then
+        local escalator=''
+        local candidate
+        # Mirrors rootcheck.Resolve's autodetect order without invoking sudo
+        # during resolution; the explicit flag is global and must precede the
+        # subcommand.
+        for candidate in sudo sudo-rs doas run0 pkexec; do
+            if escalator="$(command -v "$candidate" 2>/dev/null)" && [[ -n "$escalator" ]]; then
+                break
+            fi
+        done
+        if [[ -z "$escalator" ]]; then
+            skip 'rootful mode needs a privilege escalation program; install sudo, sudo-rs, doas, run0 or pkexec'
+            return 0
+        fi
+        E2E_OTTER+=(--sudo-command="$escalator")
         E2E_ROOT_FLAGS=(--root)
+        case "$(basename "$escalator")" in
+            sudo | sudo-rs)
+                if ! "$escalator" -n true >/dev/null 2>&1; then
+                    skip "UNVERIFIED: $(basename "$escalator") cannot elevate non-interactively"
+                    return 0
+                fi
+                ;;
+            *)
+                printf 'note  UNVERIFIED: %s is not preflighted by this suite\n' "$(basename "$escalator")"
+                ;;
+        esac
     fi
 
     printf '==> %s | runtime=%s | mode=%s | container=%s\n' "$distro" "$runtime" "$mode" "$E2E_CONTAINER"
