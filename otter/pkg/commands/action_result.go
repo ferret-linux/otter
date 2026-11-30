@@ -136,6 +136,11 @@ type ActionEnvelope struct {
 	Summary ActionSummary  `json:"summary"`
 	Results []ActionResult `json:"results"`
 	Errors  []ActionError  `json:"errors"`
+
+	// commandFailed records a command-level failure that has no scope error
+	// row because target rows already describe the scope. It is not part of
+	// the JSON contract.
+	commandFailed bool
 }
 
 // SanitizeDetail reduces arbitrary diagnostics to one safe line for JSON.
@@ -181,7 +186,7 @@ func (e *ActionEnvelope) Finalize() {
 		}
 	}
 	e.Summary = summary
-	e.OK = summary.Failed == 0 && len(e.Errors) == 0
+	e.OK = summary.Failed == 0 && len(e.Errors) == 0 && !e.commandFailed
 }
 
 func validActionStatus(status string) bool {
@@ -295,9 +300,10 @@ type ActionEnvelopeScope struct {
 }
 
 // WriteActionEnvelopeResult writes one apply-mode result envelope and returns
-// the standard non-zero exit error when any target failed. A command-level
-// error is attached as a scope error only when no target rows exist; when rows
-// exist they already carry the authoritative per-target status and detail.
+// the standard non-zero exit error when the command failed. A command-level
+// error is attached as a scope error only when no target rows exist: when rows
+// exist they are authoritative and the failure is carried out of band so the
+// envelope's errors array stays empty.
 func WriteActionEnvelopeResult(
 	w io.Writer,
 	envelope ActionEnvelope,
@@ -305,22 +311,29 @@ func WriteActionEnvelopeResult(
 	scope ActionEnvelopeScope,
 	failureMessage string,
 ) error {
-	if err != nil && len(envelope.Results) == 0 {
-		envelope.Errors = append(envelope.Errors, ActionError{
-			Manager:    scope.Manager,
-			Rootful:    scope.Rootful,
-			StatusCode: StatusCodeManagerError,
-			Detail:     SanitizeDetail(err.Error()),
-		})
+	if err != nil {
+		if len(envelope.Results) == 0 {
+			envelope.Errors = append(envelope.Errors, ActionError{
+				Manager:    scope.Manager,
+				Rootful:    scope.Rootful,
+				StatusCode: StatusCodeManagerError,
+				Detail:     SanitizeDetail(err.Error()),
+			})
+		} else {
+			envelope.commandFailed = true
+		}
 		envelope.Finalize()
 	}
 	if writeErr := WriteActionEnvelope(w, envelope); writeErr != nil {
 		return fmt.Errorf("failed to write %s JSON: %w", envelope.Command, writeErr)
 	}
+	if failureMessage == "" {
+		failureMessage = envelope.Command + " failed"
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", failureMessage, err)
+	}
 	if !envelope.OK {
-		if failureMessage == "" {
-			failureMessage = envelope.Command + " failed"
-		}
 		return fmt.Errorf("%s: %d target(s)", failureMessage, envelope.Summary.Failed)
 	}
 	return nil
