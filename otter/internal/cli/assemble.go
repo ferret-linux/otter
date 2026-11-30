@@ -16,7 +16,27 @@ import (
 )
 
 func newAssembleCommand(cfg *config.Values) *cli.Command {
-	create := &cli.Command{
+	cc := &CommandComposer[config.Values]{cfg: cfg}
+
+	planOpts := []func(*config.Values, *cli.Command) *cli.Command{
+		withPlanFlags,
+		withApplyJSONOK,
+		withPlanMode,
+	}
+
+	create := cc.apply(newAssembleCreateCommand, planOpts...)
+	remove := cc.apply(newAssembleRemoveCommand, planOpts...)
+
+	return &cli.Command{
+		Name:     "assemble",
+		Aliases:  []string{"dmf"},
+		Usage:    "Manage containers by manifest",
+		Commands: []*cli.Command{create, remove},
+	}
+}
+
+func newAssembleCreateCommand(cfg *config.Values) *cli.Command {
+	return &cli.Command{
 		Name:    "create",
 		Aliases: []string{"mk"},
 		Usage:   "Create boxes from manifest",
@@ -36,9 +56,10 @@ func newAssembleCommand(cfg *config.Values) *cli.Command {
 			return assembleAction(ctx, cmd, cfg, false)
 		},
 	}
-	create = withPlanMode(cfg, withPlanFlags(cfg, withApplyJSONOK(cfg, create)))
+}
 
-	remove := &cli.Command{
+func newAssembleRemoveCommand(cfg *config.Values) *cli.Command {
+	return &cli.Command{
 		Name:    "remove",
 		Aliases: []string{"rm"},
 		Usage:   "Remove boxes from manifest",
@@ -52,14 +73,6 @@ func newAssembleCommand(cfg *config.Values) *cli.Command {
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			return assembleAction(ctx, cmd, cfg, true)
 		},
-	}
-	remove = withPlanMode(cfg, withPlanFlags(cfg, withApplyJSONOK(cfg, remove)))
-
-	return &cli.Command{
-		Name:     "assemble",
-		Aliases:  []string{"dmf"},
-		Usage:    "Manage containers by manifest",
-		Commands: []*cli.Command{create, remove},
 	}
 }
 
