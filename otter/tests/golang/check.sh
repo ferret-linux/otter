@@ -1982,6 +1982,81 @@ func TestOCBPaxSparseProbe(t *testing.T) {
 		t.Fatalf("PAX sparse entry was not rejected: %v", err)
 	}
 }
+
+func ocbProbeHomeTar(t *testing.T, dirMode int64) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	if err := tw.WriteHeader(&tar.Header{
+		Name:     "readonly/",
+		Mode:     dirMode,
+		Typeflag: tar.TypeDir,
+		Format:   tar.FormatPAX,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte("payload")
+	if err := tw.WriteHeader(&tar.Header{
+		Name:     "readonly/file",
+		Mode:     0o644,
+		Size:     int64(len(payload)),
+		Typeflag: tar.TypeReg,
+		Format:   tar.FormatPAX,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write(payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestOCBReadOnlyHomeDirProbe(t *testing.T) {
+	for _, mode := range []int64{0o500, 0o555} {
+		t.Run(fmt.Sprintf("%04o", mode), func(t *testing.T) {
+			members := ocbProbeMembers(
+				ocbProbeManifestJSON(t, "custom-home", true, "/home/tester"),
+				ocbProbeGzip(t, ocbProbePlainTar(t, []ocbProbeMember{{name: "image-marker", data: []byte("image")}})),
+				ocbProbeHomeTar(t, mode),
+				nil,
+			)
+			archive := ocbProbeRead(t, ocbProbeBuild(t, members))
+			base := t.TempDir()
+			quarantine := filepath.Join(base, "quarantine")
+			if err := os.MkdirAll(quarantine, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := archive.Extract(quarantine, filepath.Join(base, "restored.tar")); err != nil {
+				t.Fatalf("read-only directory round trip failed: %v", err)
+			}
+			dir := filepath.Join(quarantine, "readonly")
+			info, err := os.Stat(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := info.Mode().Perm(); got != os.FileMode(mode) {
+				t.Errorf("directory mode = %04o, want %04o", got, mode)
+			}
+			data, err := os.ReadFile(filepath.Join(dir, "file"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(data) != "payload" {
+				t.Errorf("nested file = %q, want payload", data)
+			}
+			if err := os.Chmod(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
 EOF
 python3 - "$PAX_SPARSE_B64" >> "$tmp/zz_ocb_probe_test.go" <<'PY'
 import json
@@ -1997,7 +2072,7 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'ocb archive probes' go test -overlay="$tmp/ocb-overlay.json" ./pkg/ocb \
-    -run 'TestOCBRoundTripProbe|TestOCBOuterDuplicate|TestOCBDuplicateJSONKeyProbe|TestOCBUnknownJSONFieldProbe|TestOCBChecksumCorruptionProbe|TestOCBNonCanonicalTarPathProbe|TestOCBSymlinkProbe|TestOCBProbeDoesNotDecompressInnerPayloadProbe|TestOCBAggregateEntryCapProbe|TestOCBPinnedMemberOrderProbe|TestOCBStrictOuterRejectionProbe|TestOCBPaxGlobalHeaderProbe|TestOCBChecksumGrammarProbe|TestOCBInnerLimitsProbe|TestOCBPaxSparseProbe' -count=1
+    -run 'TestOCBRoundTripProbe|TestOCBOuterDuplicate|TestOCBDuplicateJSONKeyProbe|TestOCBUnknownJSONFieldProbe|TestOCBChecksumCorruptionProbe|TestOCBNonCanonicalTarPathProbe|TestOCBSymlinkProbe|TestOCBProbeDoesNotDecompressInnerPayloadProbe|TestOCBAggregateEntryCapProbe|TestOCBPinnedMemberOrderProbe|TestOCBStrictOuterRejectionProbe|TestOCBPaxGlobalHeaderProbe|TestOCBChecksumGrammarProbe|TestOCBInnerLimitsProbe|TestOCBPaxSparseProbe|TestOCBReadOnlyHomeDirProbe' -count=1
 
 cat > "$tmp/zz_image_stream_probe_test.go" <<'EOF'
 package providers_test

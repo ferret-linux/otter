@@ -15,6 +15,7 @@ import (
 	"path"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"syscall"
 	"unicode/utf8"
@@ -960,7 +961,8 @@ func extractImagePayload(reader io.Reader, size int64, destination string, state
 
 //nolint:gocognit // quarantined home extraction keeps every path and mode check explicit
 func extractHomePayload(reader io.Reader, size int64, root string, state *scanState) error {
-	return readInnerGzip(reader, size, maxHomeDecompressed, func(tarReader *tar.Reader) error {
+	dirModes := make(map[string]os.FileMode)
+	err := readInnerGzip(reader, size, maxHomeDecompressed, func(tarReader *tar.Reader) error {
 		seen := make(map[string]bool)
 		for {
 			header, err := tarReader.Next()
@@ -995,9 +997,16 @@ func extractHomePayload(reader io.Reader, size int64, root string, state *scanSt
 				if err := safeMkdirAll(root, trimmed); err != nil {
 					return err
 				}
-				if err := os.Chmod(filepath.Join(root, filepath.FromSlash(trimmed)), safeMode(header.Mode, true)); err != nil {
-					return fmt.Errorf("failed to set home directory mode: %w", err)
+				dirPath := filepath.Join(root, filepath.FromSlash(trimmed))
+				// Keep the directory writable while nested entries are
+				// extracted. The archived mode is applied once the whole
+				// home tree is in place, so read-only directories can still
+				// contain restored children.
+				//nolint:gosec // directories need owner search permissions while nested entries are extracted
+				if err := os.Chmod(dirPath, 0o700); err != nil {
+					return fmt.Errorf("failed to prepare home directory mode: %w", err)
 				}
+				dirModes[dirPath] = safeMode(header.Mode, true)
 				continue
 			}
 
@@ -1027,6 +1036,38 @@ func extractHomePayload(reader io.Reader, size int64, root string, state *scanSt
 			}
 		}
 	})
+	if err != nil {
+		return err
+	}
+	return applyHomeDirModes(dirModes)
+}
+
+func applyHomeDirModes(dirModes map[string]os.FileMode) error {
+	paths := make([]string, 0, len(dirModes))
+	for dirPath := range dirModes {
+		paths = append(paths, dirPath)
+	}
+	sort.Slice(paths, func(i, j int) bool {
+		left := strings.Count(paths[i], string(os.PathSeparator))
+		right := strings.Count(paths[j], string(os.PathSeparator))
+		if left != right {
+			return left > right
+		}
+		return paths[i] < paths[j]
+	})
+	for _, dirPath := range paths {
+		info, err := os.Lstat(dirPath)
+		if err != nil {
+			return fmt.Errorf("inspect home directory %s: %w", dirPath, err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+			return fmt.Errorf("home path component is not a real directory: %s", dirPath)
+		}
+		if err := os.Chmod(dirPath, dirModes[dirPath]); err != nil {
+			return fmt.Errorf("failed to set home directory mode: %w", err)
+		}
+	}
+	return nil
 }
 
 func safeMkdirAll(root, relative string) error {
