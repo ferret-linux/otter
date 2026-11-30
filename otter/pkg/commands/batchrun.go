@@ -146,6 +146,73 @@ type batchSummaryConfig struct {
 	AllSkippedIsError bool
 }
 
+// lockLikeBatchConfig describes the two mirrored lock/unlock batch commands
+// without duplicating their envelope and reporting flow.
+type lockLikeBatchConfig struct {
+	Action         string
+	PastVerb       string
+	BaseVerb       string
+	SkipErr        error
+	SkipStatusCode string
+	SkipDetail     string
+	SkipLog        string
+	FailureLog     string
+	SuccessDetail  string
+}
+
+// runLockLikeBatch implements the shared flow for lock and unlock. The caller
+// supplies only the action-specific error, messages, and per-container call.
+func runLockLikeBatch(
+	ctx context.Context,
+	listCmd *ListCommand,
+	cm containermanager.ContainerManager,
+	containerNames []string,
+	all bool,
+	rootful bool,
+	jsonOutput bool,
+	cfg lockLikeBatchConfig,
+	act func(context.Context, string, bool) error,
+) (*BatchResult, error) {
+	resolved, err := resolveContainerNames(ctx, listCmd, containerNames, all)
+	if err != nil {
+		return nil, err
+	}
+
+	outcome := runBatchWithResults(ctx, resolved, func(ctx context.Context, name string) (bool, ActionResult, error) {
+		result := batchActionResult(name, cfg.Action, cm, rootful)
+		if err := act(ctx, name, jsonOutput); err != nil {
+			if errors.Is(err, cfg.SkipErr) {
+				result.Status = ActionSkipped
+				result.StatusCode = cfg.SkipStatusCode
+				result.Detail = cfg.SkipDetail
+				if !jsonOutput {
+					ui.DefaultLogger.Warn(cfg.SkipLog, "name", name)
+				}
+				return true, result, nil
+			}
+			result.Status = ActionFailed
+			result.StatusCode = StatusCodeManagerError
+			result.Detail = SanitizeDetail(err.Error())
+			if !jsonOutput {
+				ui.DefaultLogger.Error(cfg.FailureLog, "name", name, "err", err)
+			}
+			return false, result, err
+		}
+		result.Status = ActionChanged
+		result.Detail = cfg.SuccessDetail
+		return false, result, nil
+	})
+
+	result := &BatchResult{Results: outcome.Results}
+	if jsonOutput {
+		return result, nil
+	}
+	return result, summarizeBatch(outcome, batchSummaryConfig{
+		PastVerb: cfg.PastVerb,
+		BaseVerb: cfg.BaseVerb,
+	})
+}
+
 // summarizeBatch logs the final summary line for a batch run and returns
 // the error Execute should return (nil for success).
 func summarizeBatch(outcome batchOutcome, cfg batchSummaryConfig) error {

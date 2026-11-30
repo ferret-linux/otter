@@ -10,7 +10,10 @@ import (
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
-const lockFilePath = "/usr/lib/otter/container.lock"
+const (
+	lockFilePath   = "/usr/lib/otter/container.lock"
+	lockActionName = "lock"
+)
 
 var ErrAlreadyLocked = errors.New("container is already locked")
 
@@ -33,45 +36,28 @@ func NewLockCommand(cm containermanager.ContainerManager) *LockCommand {
 	}
 }
 
-//nolint:dupl // lock and unlock share the same batch envelope plumbing
 func (c *LockCommand) Execute(ctx context.Context, opts LockOptions) (*BatchResult, error) {
-	containerNames, err := resolveContainerNames(ctx, c.listCmd, opts.ContainerNames, opts.All)
-	if err != nil {
-		return nil, err
-	}
-
-	outcome := runBatchWithResults(ctx, containerNames, func(ctx context.Context, name string) (bool, ActionResult, error) {
-		result := batchActionResult(name, "lock", c.containerManager, opts.Rootful)
-		if err := c.lockOne(ctx, name, opts.JSON); err != nil {
-			if errors.Is(err, ErrAlreadyLocked) {
-				result.Status = ActionSkipped
-				result.StatusCode = StatusCodeLocked
-				result.Detail = "container is already locked"
-				if !opts.JSON {
-					ui.DefaultLogger.Warn("already locked, skipping", "name", name)
-				}
-				return true, result, nil
-			}
-			result.Status = ActionFailed
-			result.StatusCode = StatusCodeManagerError
-			result.Detail = SanitizeDetail(err.Error())
-			if !opts.JSON {
-				ui.DefaultLogger.Error("failed to lock", "name", name, "err", err)
-			}
-			return false, result, err
-		}
-		result.Status = ActionChanged
-		result.Detail = "locked"
-		return false, result, nil
-	})
-
-	if opts.JSON {
-		return &BatchResult{Results: outcome.Results}, nil
-	}
-	return &BatchResult{Results: outcome.Results}, summarizeBatch(outcome, batchSummaryConfig{
-		PastVerb: "locked",
-		BaseVerb: "lock",
-	})
+	return runLockLikeBatch(
+		ctx,
+		c.listCmd,
+		c.containerManager,
+		opts.ContainerNames,
+		opts.All,
+		opts.Rootful,
+		opts.JSON,
+		lockLikeBatchConfig{
+			Action:         lockActionName,
+			PastVerb:       "locked",
+			BaseVerb:       lockActionName,
+			SkipErr:        ErrAlreadyLocked,
+			SkipStatusCode: StatusCodeLocked,
+			SkipDetail:     "container is already locked",
+			SkipLog:        "already locked, skipping",
+			FailureLog:     "failed to lock",
+			SuccessDetail:  "locked",
+		},
+		c.lockOne,
+	)
 }
 
 func (c *LockCommand) lockOne(ctx context.Context, name string, jsonOutput bool) error {

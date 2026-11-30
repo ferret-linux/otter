@@ -30,45 +30,28 @@ func NewUnlockCommand(cm containermanager.ContainerManager) *UnlockCommand {
 	}
 }
 
-//nolint:dupl // lock and unlock share the same batch envelope plumbing
 func (c *UnlockCommand) Execute(ctx context.Context, opts UnlockOptions) (*BatchResult, error) {
-	containerNames, err := resolveContainerNames(ctx, c.listCmd, opts.ContainerNames, opts.All)
-	if err != nil {
-		return nil, err
-	}
-
-	outcome := runBatchWithResults(ctx, containerNames, func(ctx context.Context, name string) (bool, ActionResult, error) {
-		result := batchActionResult(name, "unlock", c.containerManager, opts.Rootful)
-		if err := c.unlockOne(ctx, name, opts.JSON); err != nil {
-			if errors.Is(err, ErrNotLocked) {
-				result.Status = ActionSkipped
-				result.StatusCode = StatusCodeInvalidState
-				result.Detail = "container is not locked"
-				if !opts.JSON {
-					ui.DefaultLogger.Warn("already unlocked, skipping", "name", name)
-				}
-				return true, result, nil
-			}
-			result.Status = ActionFailed
-			result.StatusCode = StatusCodeManagerError
-			result.Detail = SanitizeDetail(err.Error())
-			if !opts.JSON {
-				ui.DefaultLogger.Error("failed to unlock", "name", name, "err", err)
-			}
-			return false, result, err
-		}
-		result.Status = ActionChanged
-		result.Detail = "unlocked"
-		return false, result, nil
-	})
-
-	if opts.JSON {
-		return &BatchResult{Results: outcome.Results}, nil
-	}
-	return &BatchResult{Results: outcome.Results}, summarizeBatch(outcome, batchSummaryConfig{
-		PastVerb: "unlocked",
-		BaseVerb: "unlock",
-	})
+	return runLockLikeBatch(
+		ctx,
+		c.listCmd,
+		c.containerManager,
+		opts.ContainerNames,
+		opts.All,
+		opts.Rootful,
+		opts.JSON,
+		lockLikeBatchConfig{
+			Action:         "unlock",
+			PastVerb:       "unlocked",
+			BaseVerb:       "unlock",
+			SkipErr:        ErrNotLocked,
+			SkipStatusCode: StatusCodeInvalidState,
+			SkipDetail:     "container is not locked",
+			SkipLog:        "already unlocked, skipping",
+			FailureLog:     "failed to unlock",
+			SuccessDetail:  "unlocked",
+		},
+		c.unlockOne,
+	)
 }
 
 func (c *UnlockCommand) unlockOne(ctx context.Context, name string, jsonOutput bool) error {

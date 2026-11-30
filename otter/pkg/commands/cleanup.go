@@ -228,7 +228,7 @@ func (c *CleanupCommand) Execute(ctx context.Context, opts CleanupOptions) (*Cle
 		if lockErr != nil {
 			result.Problems = append(result.Problems, CleanupProblem{
 				Severity: "error",
-				Category: "lock",
+				Category: lockActionName,
 				Scope:    cleanupManagerHost,
 				Path:     paths.lockPath,
 				Message:  lockErr.Error(),
