@@ -772,13 +772,16 @@ printf '  $ %s\n' "$OTTER --container-manager=podman assemble create --json --fi
 if "$OTTER" --container-manager=podman assemble create --json --file "$MANIFEST" otter-smoke >"$OUT" 2>"$ERR"; then
     fail 'assemble create apply envelope should report the existing box'
 fi
-python3 - "$OUT" <<'PY'
+python3 - "$OUT" "$ERR" <<'PY'
 import json
 import sys
 
 out = open(sys.argv[1], encoding="utf-8").read()
 if "\x1b" in out:
     sys.exit("ANSI escape in assemble create JSON stdout")
+err = open(sys.argv[2], encoding="utf-8").read()
+if "INFO" in err or "large images may take a while" in err:
+    sys.exit("human INFO log in assemble create JSON stderr: " + repr(err))
 data = json.loads(out)
 if data["command"] != "assemble create" or data["dry_run"] is not False:
     sys.exit("unexpected assemble create apply envelope: " + repr(data))

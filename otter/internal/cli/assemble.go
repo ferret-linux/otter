@@ -12,6 +12,7 @@ import (
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/manifest"
 	"github.com/ferret-linux/otter/pkg/rootcheck"
+	"github.com/ferret-linux/otter/pkg/ui"
 )
 
 func newAssembleCommand(cfg *config.Values) *cli.Command {
@@ -62,7 +63,7 @@ func newAssembleCommand(cfg *config.Values) *cli.Command {
 	}
 }
 
-//nolint:gocognit // apply and plan branches stay explicit for auditability
+//nolint:gocognit,funlen // apply and plan branches stay explicit for auditability
 func assembleAction(ctx context.Context, cmd *cli.Command, cfg *config.Values, deleteFlag bool) error {
 	names, err := splitNames(cmd.Args().Slice())
 	if err != nil {
@@ -86,6 +87,11 @@ func assembleAction(ctx context.Context, cmd *cli.Command, cfg *config.Values, d
 	}
 
 	dryRun := cmd.Bool("no-apply")
+	jsonOutput := cmd.Bool(flagJSON)
+	if jsonOutput {
+		restoreLogs := ui.SilenceDefaultLogger()
+		defer restoreLogs()
+	}
 	sudoCommand := escalatorFromContext(ctx)
 	if sudoCommand == "" {
 		sudoCommand = cmd.Root().String("sudo-command")
@@ -103,7 +109,7 @@ func assembleAction(ctx context.Context, cmd *cli.Command, cfg *config.Values, d
 			Delete:       deleteFlag,
 			Replace:      cmd.Bool("replace"),
 			DryRun:       true,
-			JSON:         cmd.Bool(flagJSON),
+			JSON:         jsonOutput,
 		}
 		return runAssemblePlan(ctx, cmd, cfg, reader, opts)
 	}
@@ -126,7 +132,7 @@ func assembleAction(ctx context.Context, cmd *cli.Command, cfg *config.Values, d
 		Items:        items,
 		SudoCommand:  sudoCommand,
 		BoxNames:     names,
-		JSON:         cmd.Bool(flagJSON),
+		JSON:         jsonOutput,
 	}
 	if deleteFlag {
 		opts.Delete = true
@@ -147,7 +153,7 @@ func assembleAction(ctx context.Context, cmd *cli.Command, cfg *config.Values, d
 	assembleCmd := commands.NewAssembleCommand(cfg, containerManager)
 
 	result, err := assembleCmd.Execute(ctx, opts)
-	if !cmd.Bool(flagJSON) {
+	if !jsonOutput {
 		if err != nil {
 			return fmt.Errorf("failed to execute assemble command: %w", err)
 		}

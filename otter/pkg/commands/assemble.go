@@ -250,7 +250,12 @@ func (ac *AssembleCommand) deleteItem(ctx context.Context, item manifest.Item, j
 		rmCmd = ac.rmCmdRoot
 	}
 
-	_, err := rmCmd.Execute(ctx, opts)
+	var err error
+	if jsonOutput {
+		_, err = rmCmd.ExecuteReportOnly(ctx, opts)
+	} else {
+		_, err = rmCmd.Execute(ctx, opts)
+	}
 	if err != nil {
 		ac.progress.Fail()
 		return fmt.Errorf("failed to execute delete item '%s': %w", item.Name, err)
@@ -268,7 +273,7 @@ func (ac *AssembleCommand) replaceItem(ctx context.Context, item manifest.Item, 
 	return ac.createItem(ctx, item, jsonOutput)
 }
 
-//nolint:gocognit // manifest item assembly: explicit per-field branches are clearer than helpers
+//nolint:funlen,gocognit // manifest item assembly: explicit per-field branches are clearer than helpers
 func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item, jsonOutput bool) error {
 	ac.progress.Next("creating %s...", item.Name)
 	rootful := assembleItemRootful(item, ac.cfg.DefaultRootful)
@@ -336,12 +341,19 @@ func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item, j
 		if rootful {
 			rmCmd = ac.rmCmdRoot
 		}
-		if _, rmErr := rmCmd.Execute(cleanupCtx, RmOptions{
+		cleanupOpts := RmOptions{
 			Force:          true,
 			Root:           rootful,
 			JSON:           jsonOutput,
 			ContainerNames: []string{item.Name},
-		}); rmErr != nil && !jsonOutput {
+		}
+		var rmErr error
+		if jsonOutput {
+			_, rmErr = rmCmd.ExecuteReportOnly(cleanupCtx, cleanupOpts)
+		} else {
+			_, rmErr = rmCmd.Execute(cleanupCtx, cleanupOpts)
+		}
+		if rmErr != nil && !jsonOutput {
 			ui.DefaultLogger.Warn("failed to remove item", "name", item.Name, "err", rmErr)
 		}
 	}()
