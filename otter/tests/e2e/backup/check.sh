@@ -316,6 +316,11 @@ expect_envelope_fail 'restore --name rejects rootful mismatch' \
     "$OTTER" --container-manager=podman restore "$VALID_ARCHIVE" \
     --name otter-backup-target --root --no-apply --json
 
+expect_envelope_fail 'restore --no-apply rejects manager mismatch' \
+    '"status_code": "unsupported_archive"' \
+    "$OTTER" --container-manager=docker restore "$VALID_ARCHIVE" \
+    --name otter-backup-target --no-apply --json
+
 expect_envelope_fail 'restore --no-apply rejects corrupt archive' \
     '"status_code": "unsupported_archive"' \
     "$OTTER" --container-manager=podman restore "$CORRUPT" --name otter-backup-target --no-apply --json

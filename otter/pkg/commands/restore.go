@@ -21,6 +21,7 @@ import (
 type RestoreOptions struct {
 	Archive     string
 	Name        string
+	Manager     string
 	Replace     bool
 	ReplaceHome bool
 	NoApply     bool
@@ -182,6 +183,9 @@ func PlanRestore(ctx context.Context, opts RestoreOptions) (ActionEnvelope, erro
 	}
 	if opts.Rootful != info.Rootful {
 		return fail(StatusCodeUnsupportedArchive, errors.New("root flag does not match the archive's rootful mode"))
+	}
+	if opts.Manager != "" && opts.Manager != info.Manager {
+		return fail(StatusCodeUnsupportedArchive, fmt.Errorf("archive manager %q does not match selected manager %q", info.Manager, opts.Manager))
 	}
 
 	manifest, err := archive.Manifest()

@@ -54,6 +54,7 @@ func restoreAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) er
 	opts := commands.RestoreOptions{
 		Archive:     args[0],
 		Name:        cmd.String("name"),
+		Manager:     cmd.Root().String("container-manager"),
 		Replace:     cmd.Bool("replace"),
 		ReplaceHome: cmd.Bool("replace-home"),
 		NoApply:     cmd.Bool("no-apply"),

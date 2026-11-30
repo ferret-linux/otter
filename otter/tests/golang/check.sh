@@ -2008,6 +2008,22 @@ import (
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
+func unsetRegistryPropertiesFile(t *testing.T) {
+	t.Helper()
+	const key = "OTTER_REGISTRY_PROPERTIES_FILE"
+	previous, existed := os.LookupEnv(key)
+	if err := os.Unsetenv(key); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if existed {
+			_ = os.Setenv(key, previous)
+			return
+		}
+		_ = os.Unsetenv(key)
+	})
+}
+
 func TestImageStreamAndNoFetchProbe(t *testing.T) {
 	base := t.TempDir()
 	home := filepath.Join(base, "home")
@@ -2020,7 +2036,7 @@ func TestImageStreamAndNoFetchProbe(t *testing.T) {
 	}
 	t.Setenv("HOME", home)
 	t.Setenv("USER", "tester")
-	t.Setenv("OTTER_REGISTRY_PROPERTIES_FILE", "")
+	unsetRegistryPropertiesFile(t)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	engine := `#!/bin/sh
@@ -2202,6 +2218,22 @@ import (
 	"github.com/ferret-linux/otter/pkg/ocb"
 )
 
+func unsetRegistryPropertiesFile(t *testing.T) {
+	t.Helper()
+	const key = "OTTER_REGISTRY_PROPERTIES_FILE"
+	previous, existed := os.LookupEnv(key)
+	if err := os.Unsetenv(key); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if existed {
+			_ = os.Setenv(key, previous)
+			return
+		}
+		_ = os.Unsetenv(key)
+	})
+}
+
 func restoreProbeWriteMember(t *testing.T, tw *tar.Writer, name string, data []byte) {
 	t.Helper()
 	header := &tar.Header{Name: name, Mode: 0o600, Size: int64(len(data)), Typeflag: tar.TypeReg, Format: tar.FormatPAX}
@@ -2314,6 +2346,22 @@ import (
 	"github.com/ferret-linux/otter/pkg/ocb"
 )
 
+func unsetRegistryPropertiesFile(t *testing.T) {
+	t.Helper()
+	const key = "OTTER_REGISTRY_PROPERTIES_FILE"
+	previous, existed := os.LookupEnv(key)
+	if err := os.Unsetenv(key); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if existed {
+			_ = os.Setenv(key, previous)
+			return
+		}
+		_ = os.Unsetenv(key)
+	})
+}
+
 const (
 	restoreProbeArchivedBytes   = "ARCHIVED-BYTES"
 	restoreProbeRegeneratedText = "REGENERATED-BYTES"
@@ -2332,7 +2380,7 @@ func restoreProbeEnv(t *testing.T) (string, string) {
 	t.Setenv("HOME", home)
 	t.Setenv("USER", "tester")
 	t.Setenv("XDG_CONFIG_HOME", configDir)
-	t.Setenv("OTTER_REGISTRY_PROPERTIES_FILE", "")
+	unsetRegistryPropertiesFile(t)
 	return base, home
 }
 
