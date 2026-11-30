@@ -20,45 +20,9 @@
 
 import os
 import sys
-from pathlib import Path
 
 SCRIPTS_DIR = "/usr/lib/otter/scripts"
 VERSION     = "0.1.0"
-NO_HOST_FS_MARKER = "/usr/lib/otter/container.no-host-fs"
-HELP_VERSION_TOKENS = {"--help", "-h", "--version", "-V"}
-EXPORT_READ_ONLY_TOKENS = {
-    "-la", "--list-apps",
-    "-lb", "--list-binaries",
-    "-h", "--help",
-    "-V", "--version",
-}
-EXPORT_MUTATION_TOKENS = {
-    "-a", "--app", "-b", "--bin", "-n", "--as", "-S", "--sudo",
-    "-dl", "--delete", "-R", "--refresh", "--skip-ask",
-    "-el", "--export-label", "-ep", "--export-path", "-ef", "--extra-flags",
-    "-nf", "--enter-flags",
-}
-
-
-def export_mutation_command(argv):
-    for token in argv:
-        flag = token.split("=", 1)[0]
-        if flag in EXPORT_MUTATION_TOKENS:
-            return f"export {flag}"
-    return "export"
-
-
-def require_host_bridge(command):
-    if Path(NO_HOST_FS_MARKER).is_file():
-        print(
-            "otter: host filesystem sharing is disabled for this container "
-            "(/usr/lib/otter/container.no-host-fs; --unshare-host-fs/--unshare-all "
-            "or isolation.unshare-host-fs or backup metadata). "
-            f"'{command}' requires the /run/host bridge. "
-            "Recreate the container without those flags.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
 
 def render_help(text):
     color_green  = "\033[32m"
@@ -109,17 +73,10 @@ subcommand = sys.argv[1]
 remaining  = sys.argv[2:]
 
 if subcommand in ("export", "ex"):
-    if any(token not in EXPORT_READ_ONLY_TOKENS for token in remaining):
-        require_host_bridge(export_mutation_command(remaining))
     os.execv(f"{SCRIPTS_DIR}/otter-export", ["otter-export"] + remaining)
 elif subcommand in ("redirect", "rd"):
-    action = remaining[0] if remaining else ""
-    if action == "add" and not any(token in HELP_VERSION_TOKENS for token in remaining):
-        require_host_bridge("redirect add")
     os.execv(f"{SCRIPTS_DIR}/otter-redirect", ["otter-redirect"] + remaining)
 elif subcommand in ("host-exec", "hex"):
-    if not any(token in HELP_VERSION_TOKENS for token in remaining):
-        require_host_bridge("host-exec")
     os.execv(f"{SCRIPTS_DIR}/otter-host-exec", ["otter-host-exec"] + remaining)
 elif subcommand in ("doctor", "dr"):
     os.execv(f"{SCRIPTS_DIR}/otter-doctor", ["otter-doctor"] + remaining)

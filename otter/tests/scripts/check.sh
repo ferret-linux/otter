@@ -536,50 +536,36 @@ expect_no_guard() {
     pass "$name"
 }
 
-expect_guard_error 'dispatcher host-exec is guarded' host-exec "$guard_assets/otter" host-exec ls
-expect_guard_error 'dispatcher hex is guarded' host-exec "$guard_assets/otter" hex ls
+# The dispatcher stays a pure redirector: each command owns its own guard.
+expect_guard_error 'dispatcher host-exec reaches command guard' host-exec "$guard_assets/otter" host-exec ls
+expect_guard_error 'dispatcher hex reaches command guard' host-exec "$guard_assets/otter" hex ls
 expect_guard_error 'direct host-exec is guarded' host-exec "$guard_assets/otter-host-exec" ls
 expect_guard_error 'host-exec --yes is guarded' host-exec "$guard_assets/otter-host-exec" --yes ls
+expect_guard_error 'host-exec --help is guarded' host-exec "$guard_assets/otter-host-exec" --help
+expect_guard_error 'host-exec --version is guarded' host-exec "$guard_assets/otter-host-exec" --version
 
 ln -s "$guard_assets/otter-host-exec" "$tmp/xdg-open"
-expect_guard_error 'host-exec symlink uses invoked name' xdg-open "$tmp/xdg-open" https://example.invalid
+expect_guard_error 'host-exec symlink reports the fixed command' host-exec "$tmp/xdg-open" https://example.invalid
 
 expect_no_guard 'dispatcher help still works' "$guard_assets/otter" --help
 expect_no_guard 'dispatcher version still works' "$guard_assets/otter" --version
-expect_no_guard 'host-exec child help still works' "$guard_assets/otter" host-exec --help
-expect_no_guard 'host-exec child version still works' "$guard_assets/otter" host-exec --version
 expect_no_guard 'unknown dispatcher command is unchanged' "$guard_assets/otter" bogus
 grep -Fq "ERROR: unknown command 'bogus'" "$tmp/guard-err" ||
     fail 'unknown dispatcher command lost its stderr error'
 pass 'unknown dispatcher command keeps its original error'
 
-expect_guard_error 'dispatcher redirect add is guarded' 'redirect add' "$guard_assets/otter" redirect add --host-cmd x --as y
-expect_guard_error 'dispatcher rd add is guarded' 'redirect add' "$guard_assets/otter" rd add --host-cmd x --as y
-expect_guard_error 'direct redirect add is guarded' 'redirect add' "$guard_assets/otter-redirect" add --host-cmd x --as y
+expect_guard_error 'dispatcher redirect add is guarded' redirect "$guard_assets/otter" redirect add --host-cmd x --as y
+expect_guard_error 'dispatcher rd add is guarded' redirect "$guard_assets/otter" rd add --host-cmd x --as y
+expect_guard_error 'direct redirect add is guarded' redirect "$guard_assets/otter-redirect" add --host-cmd x --as y
+expect_guard_error 'redirect list is guarded' redirect "$guard_assets/otter-redirect" list
+expect_guard_error 'redirect remove is guarded' redirect "$guard_assets/otter-redirect" remove missing
+expect_guard_error 'redirect help is guarded' redirect "$guard_assets/otter-redirect" --help
 if find "$tmp/redirect-bin" -mindepth 1 -print -quit | grep -q .; then
-    fail 'redirect add wrote files before the guard'
+    fail 'redirect wrote files before the guard'
 fi
-pass 'redirect add writes nothing when guarded'
-expect_no_guard 'redirect add help still works' "$guard_assets/otter" redirect add --help
-expect_no_guard 'redirect list is local' "$guard_assets/otter" redirect list
-expect_no_guard 'redirect remove is local' "$guard_assets/otter" redirect remove missing
+pass 'redirect writes nothing when guarded'
 
-export_guard_command() {
-    local token
-    for token in "$@"; do
-        case "$token" in
-            -a|--app|-b|--bin|-n|--as|-S|--sudo|-dl|--delete|-R|--refresh|--skip-ask|-el|--export-label|-ep|--export-path|-ef|--extra-flags|-nf|--enter-flags)
-                printf 'export %s' "$token"
-                return
-                ;;
-            *)
-                ;;
-        esac
-    done
-    printf 'export'
-}
-
-export_mutations=(
+export_invocations=(
     '-a firefox'
     '--app firefox'
     '-b /bin/true'
@@ -590,28 +576,26 @@ export_mutations=(
     '--delete'
     '-R'
     '--refresh'
+    '-la'
+    '-lb'
     '-la -a firefox'
-    '-lb --delete'
     '--skip-ask'
     '-el label'
     '-ep /tmp/bin'
     '-ef flag'
     '-nf flag'
+    '--help'
+    '--version'
 )
-for mutation in "${export_mutations[@]}"; do
-    read -r -a mutation_argv <<< "$mutation"
-    expect_guard_error "export mutation is guarded: $mutation" \
-        "$(export_guard_command "${mutation_argv[@]}")" \
-        "$guard_assets/otter" export "${mutation_argv[@]}"
+for invocation in "${export_invocations[@]}"; do
+    read -r -a export_argv <<< "$invocation"
+    expect_guard_error "export is guarded: $invocation" export \
+        "$guard_assets/otter" export "${export_argv[@]}"
 done
+expect_guard_error 'direct export is guarded' export "$guard_assets/otter-export" -la
 read -r -a mixed_export_argv <<< '-a firefox --help'
-expect_guard_error 'direct export mutation with help is guarded' \
-    "$(export_guard_command "${mixed_export_argv[@]}")" \
+expect_guard_error 'direct export with help is guarded' export \
     "$guard_assets/otter-export" "${mixed_export_argv[@]}"
-expect_no_guard 'export list-apps is allowed' "$guard_assets/otter" export -la
-expect_no_guard 'export list-binaries is allowed' "$guard_assets/otter" export -lb
-expect_no_guard 'export child help is allowed' "$guard_assets/otter" export --help
-expect_no_guard 'export child version is allowed' "$guard_assets/otter" export --version
 
 expect_no_guard 'doctor passes through the dispatcher' "$guard_assets/otter" doctor
 expect_no_guard 'service passes through the dispatcher' "$guard_assets/otter" service
