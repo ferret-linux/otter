@@ -661,28 +661,29 @@ func removeFileIfExists(path string) bool {
 func (p *exportPaths) deleteRecordArtifacts(record ExportRecord) {
 	if safe, err := p.safePath(record.Path); err == nil {
 		removeFileIfExists(safe)
-		cleanupOtterArtifacts(safe)
+		_ = cleanupOtterArtifacts(safe)
 	} else if record.Path != "" {
 		ui.DefaultLogger.Warn("skipping unsafe export cleanup", "path", record.Path, "err", err)
 	}
 	if record.Kind == exportKindApp && p.validIconPath(record.Icon) {
 		removeFileIfExists(filepath.Clean(record.Icon))
-		cleanupOtterArtifacts(filepath.Clean(record.Icon))
+		_ = cleanupOtterArtifacts(filepath.Clean(record.Icon))
 	}
 }
 
 // cleanupOtterArtifacts removes the temp and backup siblings a staged export
-// may have left behind after a crash.
-func cleanupOtterArtifacts(path string) {
+// may have left behind after a crash and reports how many were removed.
+func cleanupOtterArtifacts(path string) int {
 	if path == "" {
-		return
+		return 0
 	}
 	dir := filepath.Dir(path)
 	base := filepath.Base(path)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return
+		return 0
 	}
+	removed := 0
 	for _, entry := range entries {
 		if entry.IsDir() {
 			continue
@@ -696,8 +697,11 @@ func cleanupOtterArtifacts(path string) {
 		if !isOtterArtifactName(name) {
 			continue
 		}
-		_ = removeFileIfExists(filepath.Join(dir, name))
+		if removeFileIfExists(filepath.Join(dir, name)) {
+			removed++
+		}
 	}
+	return removed
 }
 
 func cleanupTempArtifacts(root string, includeRootful bool) int {
@@ -996,10 +1000,11 @@ type ExportsPruneOptions struct {
 }
 
 type ExportsPruneResult struct {
-	RemovedRecords int
-	RemovedFiles   int
-	RemovedIcons   int
-	RemovedTemps   int
+	RemovedRecords   int
+	RemovedFiles     int
+	RemovedIcons     int
+	RemovedTemps     int
+	RemovedEmptyDirs int
 }
 
 // Envelope returns the stable apply-mode envelope for a prune result.
@@ -1009,10 +1014,10 @@ func (r *ExportsPruneResult) Envelope() ActionEnvelope {
 	}
 	status := ActionUnchanged
 	detail := "no stale exports or leftovers found"
-	if r.RemovedRecords+r.RemovedFiles+r.RemovedIcons+r.RemovedTemps > 0 {
+	if r.RemovedRecords+r.RemovedFiles+r.RemovedIcons+r.RemovedTemps+r.RemovedEmptyDirs > 0 {
 		status = ActionChanged
-		detail = fmt.Sprintf("stale_records=%d orphan_files=%d orphan_icons=%d temp_artifacts=%d",
-			r.RemovedRecords, r.RemovedFiles, r.RemovedIcons, r.RemovedTemps)
+		detail = fmt.Sprintf("stale_records=%d orphan_files=%d orphan_icons=%d temp_artifacts=%d empty_dirs=%d",
+			r.RemovedRecords, r.RemovedFiles, r.RemovedIcons, r.RemovedTemps, r.RemovedEmptyDirs)
 	}
 	return NewActionEnvelope("exports prune", false, []ActionResult{{
 		Name:    exportRowName,
@@ -1083,9 +1088,9 @@ func (c *ExportsPruneCommand) Execute(ctx context.Context, opts ExportsPruneOpti
 					result.RemovedIcons++
 				}
 			}
-			cleanupOtterArtifacts(candidate)
+			result.RemovedTemps += cleanupOtterArtifacts(candidate)
 			if paths.validIconPath(metadata.Icon) {
-				cleanupOtterArtifacts(filepath.Clean(metadata.Icon))
+				result.RemovedTemps += cleanupOtterArtifacts(filepath.Clean(metadata.Icon))
 			}
 		}
 
@@ -1101,7 +1106,7 @@ func (c *ExportsPruneCommand) Execute(ctx context.Context, opts ExportsPruneOpti
 			result.RemovedTemps += cleanupTempArtifacts(root, opts.Root)
 		}
 
-		removeEmptyDirs(paths.indexRoot)
+		result.RemovedEmptyDirs = removeEmptyDirs(paths.indexRoot)
 		return nil
 	})
 	if err != nil {
@@ -1115,6 +1120,7 @@ func (c *ExportsPruneCommand) Execute(ctx context.Context, opts ExportsPruneOpti
 			"files", result.RemovedFiles,
 			"icons", result.RemovedIcons,
 			"artifacts", result.RemovedTemps,
+			"empty_dirs", result.RemovedEmptyDirs,
 		)
 	}
 	return result, nil
@@ -1440,7 +1446,7 @@ func removeOrphanIcons(iconsDir string, referenced map[string]struct{}, includeR
 	return removed
 }
 
-func removeEmptyDirs(root string) {
+func removeEmptyDirs(root string) int {
 	var dirs []string
 	_ = filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
@@ -1454,9 +1460,13 @@ func removeEmptyDirs(root string) {
 	slices.SortFunc(dirs, func(a, b string) int {
 		return len(b) - len(a)
 	})
+	removed := 0
 	for _, dir := range dirs {
-		_ = os.Remove(dir)
+		if err := os.Remove(dir); err == nil {
+			removed++
+		}
 	}
+	return removed
 }
 
 // ExportsDeleteCommand deletes exactly one export by its host path. The path
@@ -1625,9 +1635,9 @@ func CleanupContainerExports(ctx context.Context, manager, container string, roo
 			}
 			if metadata.Kind == exportKindApp && paths.validIconPath(metadata.Icon) {
 				removeFileIfExists(filepath.Clean(metadata.Icon))
-				cleanupOtterArtifacts(filepath.Clean(metadata.Icon))
+				_ = cleanupOtterArtifacts(filepath.Clean(metadata.Icon))
 			}
-			cleanupOtterArtifacts(candidate)
+			_ = cleanupOtterArtifacts(candidate)
 		}
 
 		if prune {
@@ -1637,7 +1647,7 @@ func CleanupContainerExports(ctx context.Context, manager, container string, roo
 			} else {
 				ui.DefaultLogger.Warn("skipping unsafe owner cleanup", "path", paths.ownerDir(owner), "err", err)
 			}
-			removeEmptyDirs(paths.indexRoot)
+			_ = removeEmptyDirs(paths.indexRoot)
 		}
 		return nil
 	})

@@ -626,6 +626,14 @@ func TestPlanExportsPruneReadOnly(t *testing.T) {
 	if _, err := os.Lstat(lockPath); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("planner created export lock: %v", err)
 	}
+
+	result, err := NewExportsPruneCommand().Execute(context.Background(), ExportsPruneOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := result.Envelope().Results[0].Detail; got != want {
+		t.Fatalf("prune apply detail mismatch:\ngot:  %q\nwant: %q", got, want)
+	}
 }
 
 func snapshotHome(t *testing.T, root string) []string {
