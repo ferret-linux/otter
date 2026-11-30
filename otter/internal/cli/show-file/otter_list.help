@@ -26,7 +26,7 @@
 {2}│{R}{5}Default follows settings.rootful;{R}                         {2}│{R}
 {2}│{R}{5}rootless unless set; --root overrides.{R}                    {2}│{R}
 {2}│{R}{4}--all-managers{R}{5} queries every installed engine.{R}            {2}│{R}
-{2}│{R}{5}Cannot be combined with --container-manager.{R}              {2}│{R}
+{2}│{R}{5}Cannot be combined with a manager override.{R}               {2}│{R}
 {2}│{R}{5}Read-only, but --root validation still runs;{R}              {2}│{R}
 {2}│{R}{5}bounded rootful reads may prompt; use --root=false{R}        {2}│{R}
 {2}│{R}{5}or a noninteractive escalator.{R}                            {2}│{R}

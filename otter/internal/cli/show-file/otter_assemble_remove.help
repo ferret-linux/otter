@@ -22,8 +22,9 @@
 {2}│{R}{3}▸ Notes:{R}                                            {2}│{R}
 {2}│{R}{5}Without [box], every box in the manifest is removed.{R}{2}│{R}
 {2}│{R}{5}--no-apply plans remove without changes.            {R}{2}│{R}
-{2}│{R}{5}Bounded rootful reads may prompt if the escalator is not{R}{2}│{R}
-{2}│{R}{5}passwordless; use a noninteractive escalator.       {R}{2}│{R}
+{2}│{R}{5}Bounded rootful reads may prompt if the             {R}{2}│{R}
+{2}│{R}{5}escalator is not passwordless; use a                {R}{2}│{R}
+{2}│{R}{5}noninteractive escalator.                           {R}{2}│{R}
 {2}│{R}{5}rootful_unverified is a hard failure.               {R}{2}│{R}
 {2}├────────────────────────────────────────────────────┤{R}
 {2}│{R}{3}▸ See also:{R}                                         {2}│{R}

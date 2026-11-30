@@ -90,10 +90,83 @@ def check_holt_settings_migration() -> None:
         raise SystemExit("settings must not be added to Holt ROOTLESS_COMMANDS")
 
 
+def check_help_boxes(help_files: list[pathlib.Path]) -> None:
+    closing = {"╭": "╮", "├": "┤", "╰": "╯"}
+    for help_file in help_files:
+        widths: set[int] = set()
+        for number, raw in enumerate(help_file.read_text(encoding="utf-8").splitlines(), 1):
+            line = COLOR_TOKEN.sub("", raw)
+            if not line:
+                continue
+            if line[0] in closing:
+                if line[-1] != closing[line[0]]:
+                    raise SystemExit(f"{help_file.name}:{number}: mismatched box border: {line}")
+                widths.add(len(line))
+            elif line[0] == "│":
+                if line[-1] != "│":
+                    raise SystemExit(f"{help_file.name}:{number}: mismatched box border: {line}")
+                widths.add(len(line))
+        if len(widths) > 1:
+            raise SystemExit(f"{help_file.name}: inconsistent border widths: {sorted(widths)}")
+
+
+def check_hidden_flags() -> None:
+    forbidden = re.compile(r"--list-json|--apply-json")
+    excluded = {".git", "bin", "dist", "node_modules", "tests"}
+    search_roots = (ROOT, ROOT.parent / "holt" / "src", ROOT.parent / "holt" / "electron")
+    for base in search_roots:
+        if not base.exists():
+            continue
+        for path in base.rglob("*"):
+            if not path.is_file() or any(part in excluded for part in path.relative_to(base).parts):
+                continue
+            try:
+                text = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            if forbidden.search(text):
+                raise SystemExit(f"removed settings bridge flag still present in {path}")
+
+    settings_doc = (
+        ROOT / "pkg" / "commands" / "assets" / "docs" / "03.Commands" / "20.settings.md"
+    ).read_text(encoding="utf-8")
+    if forbidden.search(settings_doc) or "former hidden GUI bridge flags have been removed" not in settings_doc:
+        raise SystemExit("20.settings.md still documents the removed settings bridge flags")
+
+    hidden_doc = (ROOT / "pkg" / "commands" / "assets" / "docs" / "09.Hidden APIs.md").read_text(encoding="utf-8")
+    for flag in ("--sudo-command", "--container-manager"):
+        if flag not in hidden_doc:
+            raise SystemExit(f"hidden global flag {flag} is not documented")
+        for base in (ROOT / "completions", HELP_DIR):
+            for path in base.rglob("*"):
+                if not path.is_file():
+                    continue
+                try:
+                    text = path.read_text(encoding="utf-8")
+                except (OSError, UnicodeDecodeError):
+                    continue
+                if flag in text:
+                    raise SystemExit(f"hidden global flag {flag} leaked into {path}")
+
+
+def check_reciprocal_links() -> None:
+    backup_help = (HELP_DIR / "otter_backup.help").read_text(encoding="utf-8")
+    restore_help = (HELP_DIR / "otter_restore.help").read_text(encoding="utf-8")
+    if 'Commands › backup' not in restore_help or 'Commands › restore' not in backup_help:
+        raise SystemExit("backup and restore help files are not reciprocal")
+
+    docs = ROOT / "pkg" / "commands" / "assets" / "docs" / "03.Commands"
+    backup_doc = (docs / "27.backup.md").read_text(encoding="utf-8")
+    restore_doc = (docs / "28.restore.md").read_text(encoding="utf-8")
+    if "`otter backup`" not in restore_doc or "`otter restore`" not in backup_doc:
+        raise SystemExit("backup and restore documentation pages are not reciprocal")
+
+
 def main() -> int:
     help_files = sorted(HELP_DIR.glob("*.help"))
     if len(help_files) != EXPECTED_HELP_FILES:
         return fail(f"expected {EXPECTED_HELP_FILES} help files in {HELP_DIR}, found {len(help_files)}")
+    check_help_boxes(help_files)
 
     with tempfile.TemporaryDirectory(prefix="otter-help-") as scratch:
         tmp = pathlib.Path(scratch)
@@ -143,8 +216,13 @@ def main() -> int:
             return 1
 
     print(f"ok   golden help rendering: {len(help_files)} files, NO_COLOR=1")
+    print("ok   help box structure")
     check_holt_settings_migration()
     print("ok   Holt settings public CLI migration")
+    check_hidden_flags()
+    print("ok   hidden flag boundaries")
+    check_reciprocal_links()
+    print("ok   backup/restore reciprocal links")
     return 0
 
 

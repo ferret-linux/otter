@@ -26,8 +26,8 @@
 {2}│{R}{5}By default, eligible leftovers are deleted.{R}                {2}│{R}
 {2}│{R}{5}--no-apply plans only; no writes, locks, or config changes.{R}{2}│{R}
 {2}│{R}{5}Bounded rootful reads may prompt if the escalator is not   {R}{2}│{R}
-{2}│{R}{5}passwordless; use --root=false or a noninteractive escalator.{R}{2}│{R}
-{2}│{R}{5}rootful_unverified is a hard failure.                      {R}{2}│{R}
+{2}│{R}{5}passwordless; use --root=false or a noninteractive         {R}{2}│{R}
+{2}│{R}{5}escalator. rootful_unverified is a hard failure.           {R}{2}│{R}
 {2}│{R}{5}Outside-home scan paths are report-only, never deleted.{R}    {2}│{R}
 {2}│{R}{5}{R}                                                           {2}│{R}
 {2}│{R}{5}Scope: configured managers and root mode from settings.{R}    {2}│{R}
