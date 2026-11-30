@@ -116,26 +116,6 @@
       "build_number": 22
     },
     {
-      "name": "devuan-testing",
-      "official_image": "ghcr.io/ferret-linux/devuan-otr:testing",
-      "family": "devuan",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-11-30T00:36:34Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 633203967,
-          "disk_size": 1730307473
-        }
-      },
-      "fallback_vendor_image": "docker.io/devuan/devuan:testing",
-      "build_number": 584
-    },
-    {
       "name": "rocky-negativo17",
       "official_image": "ghcr.io/ferret-linux/rocky-otr:negativo17",
       "family": "rocky",
@@ -1426,6 +1406,26 @@
         }
       },
       "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
+      "build_number": 585
+    },
+    {
+      "name": "devuan-testing",
+      "official_image": "ghcr.io/ferret-linux/devuan-otr:testing",
+      "family": "devuan",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-11-30T10:51:39Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 633219947,
+          "disk_size": 1730315667
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:testing",
       "build_number": 585
     }
   ]
