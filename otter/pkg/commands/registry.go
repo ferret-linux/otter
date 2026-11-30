@@ -712,9 +712,6 @@ func registryListJSON(
 	return nil
 }
 
-// gib is bytes per gibibyte, used for SIZE cell formatting.
-const gib = 1024 * 1024 * 1024
-
 // formatSizeGiB renders a byte count as a value in GiB (binary, 1024-based)
 // with two decimal places.
 func formatSizeGiB(bytes int64) string {

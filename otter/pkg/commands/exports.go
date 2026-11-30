@@ -23,19 +23,6 @@ import (
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
-const (
-	exportIndexVersion  = 1
-	exportBinaryMarker  = "# otter_binary"
-	exportDesktopMarker = "X-Otter-Export=app"
-
-	exportKindBinary = "binary"
-	exportKindApp    = "app"
-
-	exportSummaryName = "exports"
-
-	exportRootfulPrefix = "rootful-"
-)
-
 var errExportNotManaged = errors.New("not an otter-managed export")
 
 // Only artifact names matching otter-export's generated suffixes are removed;

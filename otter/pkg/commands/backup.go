@@ -22,17 +22,6 @@ import (
 	"github.com/ferret-linux/otter/pkg/ocb"
 )
 
-const (
-	backupActionName    = "backup"
-	backupStoppedStatus = "exited"
-
-	backupHomeReasonNone   = "none"
-	backupHomeReasonNoHome = "no-home"
-	backupHomeReasonCustom = "custom-home"
-
-	backupTagPrefix = "otter-backup-"
-)
-
 // BackupOptions controls one archive write.
 type BackupOptions struct {
 	Name    string

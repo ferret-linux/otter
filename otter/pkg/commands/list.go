@@ -15,8 +15,6 @@ import (
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
-const containerIDDisplayLength = 12
-
 // ErrAllManagersScopeFailures is returned after a complete listing envelope
 // has been written when one or more manager scopes could not be queried.
 var ErrAllManagersScopeFailures = errors.New("one or more manager scopes failed")

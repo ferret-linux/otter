@@ -10,11 +10,6 @@ import (
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
-const (
-	lockFilePath   = "/usr/lib/otter/container.lock"
-	lockActionName = "lock"
-)
-
 var ErrAlreadyLocked = errors.New("container is already locked")
 
 type LockOptions struct {

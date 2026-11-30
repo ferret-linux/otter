@@ -31,24 +31,6 @@ import (
 //go:embed assets/docs
 var documentationFS embed.FS
 
-// glamourGutter accounts for the left-side margin glamour applies to
-// rendered output, on top of the viewport's own border/padding — see
-// bubbletea's examples/glamour, which calls out this exact adjustment.
-const glamourGutter = 2
-
-// treePaneFraction is the fraction of the terminal width the left tree
-// pane is always given. The split is fixed (25%/75%) so both panes always
-// add up to the full terminal width — content always reaches the right
-// edge, and any tree entry too long to fit is ellipsized by the delegate
-// rather than resizing the panes. This is deliberately non-dynamic: no
-// measurement, no resizing on expand/collapse.
-const treePaneFraction = 0.25
-
-// minTreeWidth ensures the tree pane never collapses below a usable width
-// on extremely narrow terminals, where 25% of the window could otherwise
-// be a few cells wide.
-const minTreeWidth = 12
-
 //nolint:gochecknoglobals // package-level styles are the idiomatic lipgloss pattern
 var (
 	// Palette mirrors otter's existing house colors from pkg/ui/colors.go
@@ -412,11 +394,6 @@ func docTreeItems(entries []docEntry) []list.Item {
 // docFocusPane identifies which pane currently has input focus.
 type docFocusPane int
 
-const (
-	docFocusTree docFocusPane = iota
-	docFocusContent
-)
-
 // DocumentationModel is `otter documentation`'s top-level bubbletea model:
 // a terminal UI for browsing otter's documentation, with a tree of
 // assets/docs on the left and the selected file's rendered markdown on
@@ -689,11 +666,6 @@ func (m DocumentationModel) setSize(width, height int) DocumentationModel {
 
 	return m.loadSelected()
 }
-
-// docPaneFrameSize is the width/height a RoundedBorder adds on each pane —
-// both panes use the same border style, so this is one constant rather
-// than a per-pane lipgloss.Style.GetHorizontalFrameSize() call.
-const docPaneFrameSize = 2
 
 func (m DocumentationModel) View() tea.View {
 	treeBorder := paneBorderStyle

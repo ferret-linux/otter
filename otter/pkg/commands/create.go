@@ -19,10 +19,6 @@ import (
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
-const (
-	maxHostnameLength = 64
-)
-
 var ErrHostnameTooLong = fmt.Errorf("hostname too long, must be less than %d characters", maxHostnameLength)
 
 type ContainerAlreadyExistsError struct {

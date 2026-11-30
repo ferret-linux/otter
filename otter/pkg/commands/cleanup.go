@@ -24,11 +24,6 @@ import (
 	"github.com/ferret-linux/otter/pkg/registry"
 )
 
-const (
-	cleanupPinMarkerKey   = "X-Otter-Pin"
-	cleanupPinMarkerValue = "v1:"
-)
-
 var (
 	cleanupCanonicalPinRe = regexp.MustCompile(`^(?:(rootful)-)?([a-z0-9]+)-(.+)\.desktop$`)
 	// Sentinel shared by apply actions and the counter.

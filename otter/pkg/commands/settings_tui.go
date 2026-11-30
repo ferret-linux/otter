@@ -56,11 +56,6 @@ var settingsKeys = settingsKeyMap{
 // of validating those two fields as textinput on commit.
 type settingsFieldKind int
 
-const (
-	settingsKindToggle settingsFieldKind = iota
-	settingsKindText
-)
-
 // settingsEntry is one row of the settings tree: either a section header
 // (container/images/settings/preferences — selectable, Enter
 // expands/collapses it) or a leaf field within a section. getText/setText
@@ -298,11 +293,6 @@ func (d settingsTreeDelegate) Render(w io.Writer, m list.Model, index int, it li
 // settingsFocusPane identifies which pane currently has input focus,
 // mirroring docFocusPane.
 type settingsFocusPane int
-
-const (
-	settingsFocusTree settingsFocusPane = iota
-	settingsFocusDetail
-)
 
 func toggleSettingsFocus(f settingsFocusPane) settingsFocusPane {
 	if f == settingsFocusTree {

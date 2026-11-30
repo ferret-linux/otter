@@ -1,5 +1,7 @@
 package commands
 
+import "time"
+
 const (
 	// Shared values used as metadata keys, settings sections, and export modes.
 	containerValue   = "container"
@@ -35,6 +37,115 @@ const (
 	managerNerdctl = "nerdctl"
 	managerPodman  = "podman"
 )
+
+// Action statuses are shared by every command that emits an action envelope.
+const (
+	ActionWouldChange = "would_change"
+	ActionChanged     = "changed"
+	ActionUnchanged   = "unchanged"
+	ActionSkipped     = "skipped"
+	ActionFailed      = "failed"
+
+	// actionSettingsSet is the field-scoped action label whose rows omit
+	// container-manager identity.
+	actionSettingsSet = "settings set"
+)
+
+// Closed status codes shared by action and listing envelopes.
+const (
+	StatusCodeLocked             = "locked"
+	StatusCodeLockStateUnknown   = "lock_state_unknown"
+	StatusCodeRootfulUnverified  = "rootful_unverified"
+	StatusCodeInvalidInput       = "invalid_input"
+	StatusCodeNotFound           = "not_found"
+	StatusCodeManagerError       = "manager_error"
+	StatusCodeChecksumMismatch   = "checksum_mismatch"
+	StatusCodeUnsupportedArchive = "unsupported_archive"
+	StatusCodeHomeConflict       = "home_conflict"
+	StatusCodeExportConflict     = "export_conflict"
+	StatusCodeImageInUse         = "image_in_use"
+	StatusCodeInvalidState       = "invalid_state"
+	StatusCodeCleanupError       = "cleanup_error"
+)
+
+// Shared detail text for target queries whose result cannot be trusted.
+const detailRootfulUnverified = "rootful query failed or escalator could not be resolved"
+
+// Operation limits and identifiers.
+const (
+	assembleCleanupTimeout   = 30 * time.Second
+	maxHostnameLength        = 64
+	containerIDDisplayLength = 12
+	lockFilePath             = "/usr/lib/otter/container.lock"
+	lockActionName           = "lock"
+	upgradeScript            = "" +
+		"command -v su-exec 2>/dev/null && su-exec root /usr/lib/otter/scripts/otter-init --upgrade || " +
+		"command -v doas 2>/dev/null && doas /usr/lib/otter/scripts/otter-init --upgrade || " +
+		"sudo -S /usr/lib/otter/scripts/otter-init --upgrade"
+)
+
+// Backup and cleanup metadata.
+const (
+	backupActionName    = "backup"
+	backupStoppedStatus = "exited"
+
+	backupHomeReasonNone   = "none"
+	backupHomeReasonNoHome = "no-home"
+	backupHomeReasonCustom = "custom-home"
+
+	backupTagPrefix = "otter-backup-"
+
+	cleanupPinMarkerKey   = "X-Otter-Pin"
+	cleanupPinMarkerValue = "v1:"
+)
+
+// Export index metadata and row values.
+const (
+	exportIndexVersion  = 1
+	exportBinaryMarker  = "# otter_binary"
+	exportDesktopMarker = "X-Otter-Export=app"
+
+	exportKindBinary = "binary"
+	exportKindApp    = "app"
+
+	exportSummaryName   = "exports"
+	exportRootfulPrefix = "rootful-"
+)
+
+// Documentation viewer layout constants.
+const (
+	// glamourGutter accounts for glamour's left margin on top of the
+	// viewport's own border/padding.
+	glamourGutter = 2
+
+	// treePaneFraction is the fixed left-pane fraction of terminal width.
+	treePaneFraction = 0.25
+
+	// minTreeWidth keeps the tree pane usable on narrow terminals.
+	minTreeWidth = 12
+
+	// docPaneFrameSize is the width/height a RoundedBorder adds per pane.
+	docPaneFrameSize = 2
+)
+
+const (
+	docFocusTree docFocusPane = iota
+	docFocusContent
+)
+
+// Settings TUI field kinds and focus panes.
+const (
+	settingsKindToggle settingsFieldKind = iota
+	settingsKindText
+)
+
+const (
+	settingsFocusTree settingsFocusPane = iota
+	settingsFocusDetail
+)
+
+// gib is bytes per gibibyte, used for SIZE cell formatting.
+const gib = 1024 * 1024 * 1024
 
 // supportedManagers is the canonical installed-manager preference order.
 //

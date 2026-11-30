@@ -9,39 +9,6 @@ import (
 	"strings"
 )
 
-// Action statuses are shared by every command that emits an action envelope.
-const (
-	ActionWouldChange = "would_change"
-	ActionChanged     = "changed"
-	ActionUnchanged   = "unchanged"
-	ActionSkipped     = "skipped"
-	ActionFailed      = "failed"
-
-	// actionSettingsSet is the field-scoped action label whose rows omit
-	// container-manager identity.
-	actionSettingsSet = "settings set"
-)
-
-// Closed status codes shared by action and listing envelopes.
-const (
-	StatusCodeLocked             = "locked"
-	StatusCodeLockStateUnknown   = "lock_state_unknown"
-	StatusCodeRootfulUnverified  = "rootful_unverified"
-	StatusCodeInvalidInput       = "invalid_input"
-	StatusCodeNotFound           = "not_found"
-	StatusCodeManagerError       = "manager_error"
-	StatusCodeChecksumMismatch   = "checksum_mismatch"
-	StatusCodeUnsupportedArchive = "unsupported_archive"
-	StatusCodeHomeConflict       = "home_conflict"
-	StatusCodeExportConflict     = "export_conflict"
-	StatusCodeImageInUse         = "image_in_use"
-	StatusCodeInvalidState       = "invalid_state"
-	StatusCodeCleanupError       = "cleanup_error"
-)
-
-// Shared detail text for target queries whose result cannot be trusted.
-const detailRootfulUnverified = "rootful query failed or escalator could not be resolved"
-
 // ActionSummary has a fixed six-key shape. Keep field order stable because the
 // JSON is a public machine-readable contract.
 type ActionSummary struct {

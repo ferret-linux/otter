@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/ferret-linux/otter/internal/userenv"
 	"github.com/ferret-linux/otter/pkg/config"
@@ -17,8 +16,6 @@ import (
 	"github.com/ferret-linux/otter/pkg/rootcheck"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
-
-const assembleCleanupTimeout = 30 * time.Second
 
 type AssembleOptions struct {
 	// ManifestPath is the path to the manifest file (from --file flag). Required.
