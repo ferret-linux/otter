@@ -43,6 +43,7 @@ FILES=(
     tests/shellcheck/check.sh
     tests/e2e/ci/*.sh
     tests/e2e/cli/check.sh
+    tests/e2e/backup/check.sh
     tests/e2e/images/check.sh
 )
 

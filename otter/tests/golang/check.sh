@@ -2182,3 +2182,712 @@ EOF
 run 'image stream and no-fetch create probe' go test -overlay="$tmp/image-stream-overlay.json" ./pkg/containermanager/providers \
     -run TestImageStreamAndNoFetchProbe -count=1
 
+cat > "$tmp/zz_restore_plan_probe_test.go" <<'EOF'
+package commands_test
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/commands"
+	"github.com/ferret-linux/otter/pkg/ocb"
+)
+
+func restoreProbeWriteMember(t *testing.T, tw *tar.Writer, name string, data []byte) {
+	t.Helper()
+	header := &tar.Header{Name: name, Mode: 0o600, Size: int64(len(data)), Typeflag: tar.TypeReg, Format: tar.FormatPAX}
+	if err := tw.WriteHeader(header); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write(data); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRestorePlanDoesNoPayloadWorkProbe(t *testing.T) {
+	base := t.TempDir()
+	manifest := ocb.Manifest{
+		Format:    ocb.Format,
+		Version:   ocb.Version,
+		CreatedAt: "2026-11-29T16:00:00Z",
+		Source: ocb.Source{
+			Name: "dev", Image: "example/image:latest", Manager: "podman",
+			Hostname: "host", Shell: "bash", Memory: "2g", CPUThreads: 1,
+			HomeIncludedReason: "none",
+		},
+		Locked:  false,
+		Exports: []ocb.ExportRecord{},
+	}
+	manifestJSON, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	version := []byte(ocb.VersionToken)
+	image := []byte("not-a-gzip-stream")
+
+	var raw bytes.Buffer
+	gz := gzip.NewWriter(&raw)
+	tw := tar.NewWriter(gz)
+	restoreProbeWriteMember(t, tw, "ocb-version", version)
+	restoreProbeWriteMember(t, tw, "manifest.json", manifestJSON)
+	restoreProbeWriteMember(t, tw, "image.tar.gz", image)
+	var sums bytes.Buffer
+	for _, member := range []struct {
+		name string
+		data []byte
+	}{
+		{name: "ocb-version", data: version},
+		{name: "manifest.json", data: manifestJSON},
+		{name: "image.tar.gz", data: image},
+	} {
+		digest := sha256.Sum256(member.data)
+		fmt.Fprintf(&sums, "%s  %s\n", hex.EncodeToString(digest[:]), member.name)
+	}
+	restoreProbeWriteMember(t, tw, "checksums.sha256", sums.Bytes())
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	archivePath := filepath.Join(base, "plan.ocb")
+	if err := os.WriteFile(archivePath, raw.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	planDir := filepath.Join(base, "tmp")
+	if err := os.MkdirAll(planDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", planDir)
+	envelope, err := commands.PlanRestore(context.Background(), commands.RestoreOptions{Archive: archivePath})
+	if err != nil {
+		t.Fatalf("plan restore: %v", err)
+	}
+	if !envelope.OK || len(envelope.Results) != 1 || envelope.Results[0].Status != commands.ActionWouldChange {
+		t.Fatalf("unexpected restore plan: %+v", envelope)
+	}
+	entries, err := os.ReadDir(planDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("plan created temp files: %v", entries)
+	}
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/commands/zz_restore_plan_probe_test.go" "$tmp/zz_restore_plan_probe_test.go" > "$tmp/restore-plan-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'restore plan payload-scope probe' go test -overlay="$tmp/restore-plan-overlay.json" ./pkg/commands \
+    -run TestRestorePlanDoesNoPayloadWorkProbe -count=1
+
+cat > "$tmp/zz_restore_behavior_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"archive/tar"
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/config"
+	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/ocb"
+)
+
+const (
+	restoreProbeArchivedBytes   = "ARCHIVED-BYTES"
+	restoreProbeRegeneratedText = "REGENERATED-BYTES"
+)
+
+func restoreProbeEnv(t *testing.T) (string, string) {
+	t.Helper()
+	base := t.TempDir()
+	home := filepath.Join(base, "home")
+	configDir := filepath.Join(base, "config")
+	for _, dir := range []string{home, configDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("USER", "tester")
+	t.Setenv("XDG_CONFIG_HOME", configDir)
+	t.Setenv("OTTER_REGISTRY_PROPERTIES_FILE", "")
+	return base, home
+}
+
+func restoreProbeManifest() ocb.Manifest {
+	return ocb.Manifest{
+		Format:    ocb.Format,
+		Version:   ocb.Version,
+		CreatedAt: "2026-11-29T16:00:00Z",
+		Source: ocb.Source{
+			Name:               "dev",
+			Image:              "example/image:latest",
+			Manager:            "podman",
+			Hostname:           "probe-host",
+			Shell:              "bash",
+			Memory:             "2g",
+			CPUThreads:         2,
+			HomeIncludedReason: "none",
+		},
+		Exports: []ocb.ExportRecord{},
+	}
+}
+
+func restoreProbeImageTar(t *testing.T, base string) string {
+	t.Helper()
+	dir, err := os.MkdirTemp(base, "image-tar-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "image.tar")
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw := tar.NewWriter(file)
+	payload := []byte("image")
+	header := &tar.Header{Name: "marker", Mode: 0o600, Size: int64(len(payload)), Typeflag: tar.TypeReg, Format: tar.FormatPAX}
+	if err := tw.WriteHeader(header); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write(payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func restoreProbeArchive(
+	t *testing.T,
+	base string,
+	mutate func(*ocb.Manifest),
+	homeDir string,
+	exports []ocb.ExportRecord,
+) string {
+	t.Helper()
+	dir, err := os.MkdirTemp(base, "archive-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := restoreProbeManifest()
+	if mutate != nil {
+		mutate(&manifest)
+	}
+	var archive bytes.Buffer
+	if err := ocb.Write(&archive, ocb.WriteSpec{
+		Manifest:     manifest,
+		ImageTarPath: restoreProbeImageTar(t, dir),
+		HomeDir:      homeDir,
+		Exports:      exports,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "backup.ocb")
+	if err := os.WriteFile(path, archive.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func restoreProbeAppExport(path string) ocb.ExportRecord {
+	return ocb.ExportRecord{
+		Version:     ocb.Version,
+		Kind:        "app",
+		Path:        filepath.ToSlash(path),
+		Source:      "/usr/bin/probe",
+		Requested:   "probe.desktop",
+		ExportLabel: "probe",
+		ExportPath:  filepath.ToSlash(filepath.Dir(path)),
+		ExportedAs:  "probe",
+		CreatedAt:   "2026-11-29T16:00:00Z",
+		UpdatedAt:   "2026-11-29T16:00:00Z",
+		Owner:       ocb.ExportOwner{Container: "dev", Manager: "podman"},
+	}
+}
+
+func restoreProbeBinaryExport(path, source string) ocb.ExportRecord {
+	return ocb.ExportRecord{
+		Version:     ocb.Version,
+		Kind:        "binary",
+		Path:        filepath.ToSlash(path),
+		Source:      filepath.ToSlash(source),
+		Requested:   "probe",
+		ExportPath:  filepath.ToSlash(path),
+		ExportedAs:  "probe",
+		CreatedAt:   "2026-11-29T16:00:00Z",
+		UpdatedAt:   "2026-11-29T16:00:00Z",
+		Owner:       ocb.ExportOwner{Container: "dev", Manager: "podman"},
+	}
+}
+
+type restoreProbeLoad struct {
+	archivePath string
+	targetTag   string
+}
+
+type restoreProbeCopy struct {
+	source string
+	dest   string
+}
+
+type restoreProbeManager struct {
+	containermanager.ContainerManager
+
+	name       string
+	exists     map[string]bool
+	inspect    *containermanager.InspectResult
+	inspectErr error
+	lock       bool
+	failEnter  bool
+	writeBytes bool
+
+	created      []containermanager.CreateOptions
+	removed      []string
+	started      []string
+	stopped      [][]string
+	loaded       []restoreProbeLoad
+	images       []string
+	written      []restoreProbeCopy
+	deleted      []string
+	entered      []containermanager.EnterOptions
+}
+
+func (m *restoreProbeManager) Name() string { return m.name }
+
+func (m *restoreProbeManager) CloneAsRoot() containermanager.ContainerManager { return m }
+
+func (m *restoreProbeManager) Exists(_ context.Context, name string) bool {
+	return m.exists[name]
+}
+
+func (m *restoreProbeManager) InspectContainer(_ context.Context, _ string) (*containermanager.InspectResult, error) {
+	if m.inspectErr != nil {
+		return nil, m.inspectErr
+	}
+	return m.inspect, nil
+}
+
+func (m *restoreProbeManager) FileExistsInContainer(_ context.Context, _, _ string) (bool, error) {
+	return m.lock, nil
+}
+
+func (m *restoreProbeManager) LoadImage(_ context.Context, archivePath, targetTag string) error {
+	m.loaded = append(m.loaded, restoreProbeLoad{archivePath: archivePath, targetTag: targetTag})
+	return nil
+}
+
+func (m *restoreProbeManager) Remove(_ context.Context, name string, _ containermanager.RmOptions) error {
+	m.removed = append(m.removed, name)
+	m.exists[name] = false
+	return nil
+}
+
+func (m *restoreProbeManager) Create(_ context.Context, opts containermanager.CreateOptions) error {
+	m.created = append(m.created, opts)
+	m.exists[opts.ContainerName] = true
+	return nil
+}
+
+func (m *restoreProbeManager) Start(_ context.Context, name string) error {
+	m.started = append(m.started, name)
+	return nil
+}
+
+func (m *restoreProbeManager) Stop(_ context.Context, names []string, _ bool) error {
+	m.stopped = append(m.stopped, append([]string{}, names...))
+	return nil
+}
+
+func (m *restoreProbeManager) DeleteFromContainer(_ context.Context, _, path string) error {
+	m.deleted = append(m.deleted, path)
+	return nil
+}
+
+func (m *restoreProbeManager) WriteToContainer(_ context.Context, _, source, dest string) error {
+	m.written = append(m.written, restoreProbeCopy{source: source, dest: dest})
+	return nil
+}
+
+func (m *restoreProbeManager) RemoveImage(_ context.Context, name string, _ bool) error {
+	m.images = append(m.images, name)
+	return nil
+}
+
+func (m *restoreProbeManager) IsSetupDone(_ context.Context, _ string) bool { return true }
+
+func (m *restoreProbeManager) ContainerImageID(_ context.Context, _ string) (string, bool) {
+	return "probe-image-id", true
+}
+
+func (m *restoreProbeManager) CopyFromContainer(_ context.Context, _, _, dest string) error {
+	return os.WriteFile(dest, []byte("ID=probe\n"), 0o644)
+}
+
+func (m *restoreProbeManager) Enter(_ context.Context, opts containermanager.EnterOptions) error {
+	m.entered = append(m.entered, opts)
+	if m.writeBytes {
+		for _, arg := range opts.CustomCommand {
+			if strings.HasPrefix(arg, "--export-path=") {
+				path := strings.TrimPrefix(arg, "--export-path=")
+				if err := os.WriteFile(path, []byte(restoreProbeRegeneratedText), 0o755); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	if m.failEnter {
+		return errors.New("probe export failure")
+	}
+	return nil
+}
+
+func restoreProbeStoppedInspect() *containermanager.InspectResult {
+	return &containermanager.InspectResult{
+		ContainerID:     "probe-container-id",
+		ContainerStatus: "exited",
+		ContainerImage:  "original/image:tag",
+		ContainerHome:   "/home/tester",
+	}
+}
+
+func restoreProbeWriteLiveRecord(t *testing.T, record ExportRecord) {
+	t.Helper()
+	paths, err := newExportPaths(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := paths.writeRecord(record); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func restoreProbeOwnerRecords(t *testing.T, owner ExportOwner) []ExportRecord {
+	t.Helper()
+	paths, err := newExportPaths(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return paths.loadOwnerRecords(owner)
+}
+
+func TestRestoreReplaceRollbackProbe(t *testing.T) {
+	base, home := restoreProbeEnv(t)
+	originalHome := filepath.Join(base, "original-home")
+	if err := os.MkdirAll(originalHome, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	exportPath := filepath.Join(home, ".local/share/applications/dev-probe.desktop")
+	owner := ExportOwner{Container: "dev", Manager: "podman"}
+	restoreProbeWriteLiveRecord(t, ExportRecord{
+		Version:   1,
+		Kind:      "app",
+		Owner:     owner,
+		Path:      exportPath,
+		Source:    "/usr/bin/probe",
+		CreatedAt: "2026-11-29T16:00:00Z",
+		UpdatedAt: "2026-11-29T16:00:00Z",
+	})
+
+	archive := restoreProbeArchive(t, base, func(m *ocb.Manifest) {
+		m.Source.InitHooks = "SENTINEL"
+		m.Source.PreInitHooks = "SENTINEL"
+	}, "", []ocb.ExportRecord{restoreProbeAppExport(exportPath)})
+
+	inspect := restoreProbeStoppedInspect()
+	inspect.ContainerHostname = "original-host"
+	inspect.ContainerCustomHomeSource = originalHome
+	inspect.GPU = "mesa"
+	inspect.Memory = "1g"
+	inspect.CPUThreads = 3
+	inspect.UnshareHostFs = true
+	mgr := &restoreProbeManager{
+		name:      "podman",
+		exists:    map[string]bool{"dev": true},
+		inspect:   inspect,
+		failEnter: true,
+	}
+	result, err := NewRestoreCommand(&config.Values{ScriptsDir: filepath.Join(base, "scripts")}, mgr).Execute(
+		context.Background(),
+		RestoreOptions{Archive: archive, Name: "dev", Replace: true, JSON: true},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Results) != 1 || result.Results[0].Status != ActionFailed ||
+		result.Results[0].StatusCode != StatusCodeManagerError {
+		t.Fatalf("rollback restore result = %+v", result.Results)
+	}
+	if len(mgr.created) != 2 {
+		t.Fatalf("created %d containers, want restored + original: %+v", len(mgr.created), mgr.created)
+	}
+	restored, original := mgr.created[0], mgr.created[1]
+	if !strings.HasPrefix(restored.ContainerImage, "otter-restore-") {
+		t.Errorf("restored image = %q, want scratch tag", restored.ContainerImage)
+	}
+	if restored.ContainerPreInitHook != "" || restored.ContainerInitHook != "" {
+		t.Errorf("restore replayed hooks: %+v", restored)
+	}
+	if original.ContainerImage != "original/image:tag" ||
+		original.ContainerUserCustomHome != originalHome ||
+		original.GPU != "mesa" || original.Memory != "1g" || original.CPUThreads != 3 ||
+		!original.UnshareHostFs {
+		t.Errorf("rollback did not recreate the live identity: %+v", original)
+	}
+	if len(mgr.removed) == 0 || mgr.removed[len(mgr.removed)-1] != "dev" {
+		t.Errorf("rollback did not remove the restored container: %v", mgr.removed)
+	}
+	if len(mgr.images) == 0 {
+		t.Error("rollback did not remove the scratch image")
+	}
+	records := restoreProbeOwnerRecords(t, owner)
+	if len(records) != 1 || records[0].Path != exportPath {
+		t.Errorf("replaced export record was not restored: %+v", records)
+	}
+	if len(mgr.entered) != 1 {
+		t.Fatalf("entered %d times, want 1", len(mgr.entered))
+	}
+	command := strings.Join(mgr.entered[0].CustomCommand, " ")
+	if !strings.Contains(command, "--app=probe.desktop") || strings.Contains(command, "SENTINEL") {
+		t.Errorf("regeneration command = %q", command)
+	}
+}
+
+func TestRestoreReplaceHomeSuccessProbe(t *testing.T) {
+	base, _ := restoreProbeEnv(t)
+	finalHome := filepath.Join(base, "restored-home")
+	sourceHome := filepath.Join(base, "home-source")
+	for _, dir := range []string{finalHome, sourceHome} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldMarker := filepath.Join(finalHome, "old.txt")
+	if err := os.WriteFile(oldMarker, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sourceHome, "restored.txt"), []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	archive := restoreProbeArchive(t, base, func(m *ocb.Manifest) {
+		m.Source.Home = finalHome
+		m.Source.HomeIncluded = true
+		m.Source.HomeIncludedReason = "custom-home"
+	}, sourceHome, nil)
+	mgr := &restoreProbeManager{
+		name:    "podman",
+		exists:  map[string]bool{},
+		inspect: restoreProbeStoppedInspect(),
+	}
+	result, err := NewRestoreCommand(&config.Values{ScriptsDir: filepath.Join(base, "scripts")}, mgr).Execute(
+		context.Background(),
+		RestoreOptions{Archive: archive, Name: "dev", ReplaceHome: true, JSON: true},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Results) != 1 || result.Results[0].Status != ActionChanged {
+		t.Fatalf("replace-home restore result = %+v", result.Results)
+	}
+	if _, err := os.Stat(oldMarker); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("old home survived success: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(finalHome, "restored.txt")); err != nil {
+		t.Errorf("restored home was not staged: %v", err)
+	}
+	if len(mgr.created) != 1 || mgr.created[0].ContainerUserCustomHome != finalHome {
+		t.Errorf("create did not use the final home path: %+v", mgr.created)
+	}
+	deleted := false
+	for _, path := range mgr.deleted {
+		if path == lockFilePath {
+			deleted = true
+		}
+	}
+	if !deleted {
+		t.Errorf("inherited lock marker was not cleared: %v", mgr.deleted)
+	}
+}
+
+func TestRestoreGenerateEntryAndHookProbe(t *testing.T) {
+	base, home := restoreProbeEnv(t)
+	archive := restoreProbeArchive(t, base, func(m *ocb.Manifest) {
+		m.Source.GenerateEntry = true
+		m.Source.InitHooks = "SENTINEL"
+		m.Source.PreInitHooks = "SENTINEL"
+	}, "", nil)
+	mgr := &restoreProbeManager{
+		name:    "podman",
+		exists:  map[string]bool{},
+		inspect: restoreProbeStoppedInspect(),
+	}
+	result, err := NewRestoreCommand(&config.Values{ScriptsDir: filepath.Join(base, "scripts")}, mgr).Execute(
+		context.Background(),
+		RestoreOptions{Archive: archive, Name: "dev", JSON: true},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Results) != 1 || result.Results[0].Status != ActionChanged {
+		t.Fatalf("generate-entry restore result = %+v", result.Results)
+	}
+	if len(mgr.created) != 1 {
+		t.Fatalf("created %d containers", len(mgr.created))
+	}
+	if mgr.created[0].ContainerPreInitHook != "" || mgr.created[0].ContainerInitHook != "" {
+		t.Errorf("restore replayed hooks: %+v", mgr.created[0])
+	}
+	entries, err := filepath.Glob(filepath.Join(home, ".local/share/applications/*.desktop"))
+	if err != nil || len(entries) == 0 {
+		t.Fatalf("no desktop entry generated: %v %v", entries, err)
+	}
+	data, err := os.ReadFile(entries[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "dev") || strings.Contains(string(data), "SENTINEL") {
+		t.Errorf("unexpected desktop entry: %s", data)
+	}
+}
+
+func TestRestoreHomeValidationProbe(t *testing.T) {
+	base, home := restoreProbeEnv(t)
+	outside := filepath.Join(base, "outside-home")
+	if err := os.MkdirAll(outside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := restoreValidateHomePath(outside, home, false); err != nil {
+		t.Errorf("outside-home path was refused: %v", err)
+	}
+	link := filepath.Join(base, "home-link")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(outside, "child"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err := restoreValidateHomePath(filepath.Join(link, "child"), home, false)
+	if err == nil || !strings.Contains(err.Error(), "refusing symlink component") {
+		t.Errorf("symlink traversal was not refused: %v", err)
+	}
+	err = restoreValidateHomePath("/etc", home, false)
+	if err == nil || !strings.Contains(err.Error(), "system path") {
+		t.Errorf("system home path was not refused: %v", err)
+	}
+	err = restoreValidateHomePath(home, home, false)
+	if err == nil || !strings.Contains(err.Error(), "target user's home") {
+		t.Errorf("target user home was not refused: %v", err)
+	}
+}
+
+func TestRestoreMultiOwnerExportCollisionProbe(t *testing.T) {
+	base, home := restoreProbeEnv(t)
+	exportPath := filepath.Join(home, ".local/share/applications/dev-probe.desktop")
+	restoreProbeWriteLiveRecord(t, ExportRecord{
+		Version:   1,
+		Kind:      "app",
+		Owner:     ExportOwner{Container: "other", Manager: "podman"},
+		Path:      exportPath,
+		Source:    "/usr/bin/other",
+		CreatedAt: "2026-11-29T16:00:00Z",
+		UpdatedAt: "2026-11-29T16:00:00Z",
+	})
+	archive := restoreProbeArchive(t, base, nil, "", []ocb.ExportRecord{restoreProbeAppExport(exportPath)})
+	mgr := &restoreProbeManager{name: "podman", exists: map[string]bool{}}
+	result, err := NewRestoreCommand(&config.Values{ScriptsDir: filepath.Join(base, "scripts")}, mgr).Execute(
+		context.Background(),
+		RestoreOptions{Archive: archive, Name: "dev", JSON: true},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Results) != 1 || result.Results[0].StatusCode != StatusCodeExportConflict {
+		t.Fatalf("collision restore result = %+v", result.Results)
+	}
+	if len(mgr.loaded) != 0 || len(mgr.created) != 0 {
+		t.Errorf("collision check mutated the manager: loaded=%v created=%v", mgr.loaded, mgr.created)
+	}
+}
+
+func TestRestoreBinaryExportRegenerationProbe(t *testing.T) {
+	base, home := restoreProbeEnv(t)
+	exportPath := filepath.Join(home, ".local/bin/probe")
+	if err := os.MkdirAll(filepath.Dir(exportPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sourcePath := filepath.Join(base, "archived-source")
+	if err := os.WriteFile(sourcePath, []byte(restoreProbeArchivedBytes), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	archive := restoreProbeArchive(t, base, nil, "", []ocb.ExportRecord{
+		restoreProbeBinaryExport(exportPath, sourcePath),
+	})
+	mgr := &restoreProbeManager{
+		name:       "podman",
+		exists:     map[string]bool{},
+		inspect:    restoreProbeStoppedInspect(),
+		writeBytes: true,
+	}
+	result, err := NewRestoreCommand(&config.Values{ScriptsDir: filepath.Join(base, "scripts")}, mgr).Execute(
+		context.Background(),
+		RestoreOptions{Archive: archive, Name: "dev", JSON: true},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Results) != 1 || result.Results[0].Status != ActionChanged {
+		t.Fatalf("regeneration restore result = %+v", result.Results)
+	}
+	data, err := os.ReadFile(exportPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != restoreProbeRegeneratedText {
+		t.Errorf("export bytes = %q, want generator output", data)
+	}
+	if len(mgr.entered) != 1 {
+		t.Fatalf("entered %d times, want 1", len(mgr.entered))
+	}
+	command := strings.Join(mgr.entered[0].CustomCommand, " ")
+	if !strings.Contains(command, fmt.Sprintf("--bin=%s", sourcePath)) ||
+		!strings.Contains(command, fmt.Sprintf("--export-path=%s", exportPath)) {
+		t.Errorf("regeneration command = %q", command)
+	}
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/commands/zz_restore_behavior_probe_test.go" "$tmp/zz_restore_behavior_probe_test.go" > "$tmp/restore-behavior-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'restore behavior probes' go test -overlay="$tmp/restore-behavior-overlay.json" ./pkg/commands \
+    -run 'TestRestoreReplaceRollbackProbe|TestRestoreReplaceHomeSuccessProbe|TestRestoreGenerateEntryAndHookProbe|TestRestoreHomeValidationProbe|TestRestoreMultiOwnerExportCollisionProbe|TestRestoreBinaryExportRegenerationProbe' -count=1

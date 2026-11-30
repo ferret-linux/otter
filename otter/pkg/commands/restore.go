@@ -1,0 +1,1123 @@
+package commands
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/ferret-linux/otter/internal/userenv"
+	"github.com/ferret-linux/otter/pkg/config"
+	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/ocb"
+	"github.com/ferret-linux/otter/pkg/ui"
+)
+
+// RestoreOptions is the caller-facing input for a restore operation.
+type RestoreOptions struct {
+	Archive     string
+	Name        string
+	Replace     bool
+	ReplaceHome bool
+	NoApply     bool
+	JSON        bool
+	Rootful     bool
+}
+
+// RestoreResult holds the single concrete action row produced by a restore.
+type RestoreResult struct {
+	Results []ActionResult
+}
+
+// RestoreCommand recreates a container from a portable .ocb archive.
+type RestoreCommand struct {
+	cfg *config.Values
+	cm  containermanager.ContainerManager
+}
+
+// NewRestoreCommand builds a restore command around the caller's config and
+// container manager. The manager is already configured for opts.Rootful.
+func NewRestoreCommand(cfg *config.Values, cm containermanager.ContainerManager) *RestoreCommand {
+	return &RestoreCommand{cfg: cfg, cm: cm}
+}
+
+// Envelope returns the apply-mode action envelope for this restore.
+func (r *RestoreResult) Envelope() ActionEnvelope {
+	return NewActionEnvelope("restore", false, r.Results, nil)
+}
+
+// restoreError carries one of the closed action status codes.
+type restoreError struct {
+	code   string
+	detail string
+}
+
+func (e *restoreError) Error() string { return e.detail }
+
+// restoreErr accepts either a ready detail (an error or string) or a format
+// string with arguments, so call sites can wrap both static and dynamic text.
+func restoreErr(code string, detailOrFormat any, args ...any) error {
+	detail := fmt.Sprint(detailOrFormat)
+	if format, ok := detailOrFormat.(string); ok && len(args) > 0 {
+		detail = fmt.Sprintf(format, args...)
+	}
+	return &restoreError{code: code, detail: detail}
+}
+
+func restoreCode(err error) string {
+	var failure *restoreError
+	if errors.As(err, &failure) {
+		return failure.code
+	}
+	return StatusCodeManagerError
+}
+
+func restoreDetail(err error) string {
+	return SanitizeDetail(err.Error())
+}
+
+// restoreIsChecksumSyntax identifies the bounded Open-time failures that come
+// from parsing checksums.sha256. A generic open failure is not proof of a
+// payload checksum mismatch.
+func restoreIsChecksumSyntax(err error) bool {
+	if err == nil {
+		return false
+	}
+	text := strings.ToLower(err.Error())
+	for _, marker := range []string{
+		"invalid checksum grammar",
+		"invalid checksum line",
+		"invalid checksum separator",
+		"checksum must be 64 lowercase hex characters",
+		"checksums.sha256 must not cover itself",
+		"unexpected checksum path",
+		"duplicate checksum path",
+		"missing checksum for",
+		"extra checksum entry",
+		"checksum mismatch for",
+	} {
+		if strings.Contains(text, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func restoreExtractError(err error) error {
+	if err == nil {
+		return nil
+	}
+	text := strings.ToLower(err.Error())
+	if strings.Contains(text, "checksum") {
+		return restoreErr(StatusCodeChecksumMismatch, "archive checksum verification failed: %v", err)
+	}
+	return restoreErr(StatusCodeUnsupportedArchive, "failed to extract archive: %v", err)
+}
+
+func restoreRow(opts RestoreOptions, manager, target, source string, homeIncluded bool, exports int) ActionResult {
+	if target == "" {
+		target = "restore"
+	}
+	if manager == "" {
+		manager = unknownManager
+	}
+	return ActionResult{
+		Name:         target,
+		Manager:      manager,
+		Rootful:      opts.Rootful,
+		Status:       ActionChanged,
+		Action:       "restore",
+		Archive:      opts.Archive,
+		TargetName:   target,
+		SourceName:   source,
+		HomeIncluded: homeIncluded,
+		Exports:      exports,
+	}
+}
+
+// PlanRestore performs only bounded ocb.Open+Probe reads. It never uses a
+// manager, temp files, payload hashes, locks, or writes.
+func PlanRestore(ctx context.Context, opts RestoreOptions) (ActionEnvelope, error) {
+	_ = ctx
+	target := opts.Name
+	row := restoreRow(opts, "unknown", target, "", false, 0)
+	fail := func(code string, err error) (ActionEnvelope, error) {
+		row.Status = ActionFailed
+		row.StatusCode = code
+		row.Detail = restoreDetail(err)
+		return NewActionEnvelope("restore", true, []ActionResult{row}, nil), nil
+	}
+
+	if opts.Archive == "" {
+		return fail(StatusCodeInvalidInput, errors.New("restore requires an archive path"))
+	}
+	if target != "" && !validContainerName(target) {
+		return fail(StatusCodeInvalidInput, fmt.Errorf("invalid target container name %q", target))
+	}
+
+	archive, err := ocb.Open(opts.Archive)
+	if err != nil {
+		code := StatusCodeUnsupportedArchive
+		if restoreIsChecksumSyntax(err) {
+			code = StatusCodeChecksumMismatch
+		}
+		return fail(code, err)
+	}
+	defer func() { _ = archive.Close() }()
+
+	info, err := archive.Probe()
+	if err != nil {
+		return fail(StatusCodeUnsupportedArchive, err)
+	}
+	if target == "" {
+		target = info.Name
+	}
+	row = restoreRow(opts, info.Manager, target, info.Name, info.HomeIncluded, info.Exports)
+	if !validContainerName(info.Name) {
+		return fail(StatusCodeUnsupportedArchive, fmt.Errorf("archive has invalid source name %q", info.Name))
+	}
+	if opts.Rootful != info.Rootful {
+		return fail(StatusCodeUnsupportedArchive, errors.New("root flag does not match the archive's rootful mode"))
+	}
+
+	manifest, err := archive.Manifest()
+	if err != nil {
+		return fail(StatusCodeUnsupportedArchive, err)
+	}
+	exports, err := archive.Exports()
+	if err != nil {
+		return fail(StatusCodeUnsupportedArchive, err)
+	}
+	if manifest.Source.Manager != info.Manager || manifest.Source.Rootful != info.Rootful ||
+		manifest.Source.Name != info.Name || manifest.Source.HomeIncluded != info.HomeIncluded {
+		return fail(StatusCodeUnsupportedArchive, errors.New("archive manifest disagrees with archive headers"))
+	}
+	owner := ExportOwner{
+		Container: manifest.Source.Name,
+		Manager:   manifest.Source.Manager,
+		Rootful:   manifest.Source.Rootful,
+	}
+	for _, record := range exports {
+		if record.Owner.Container != owner.Container ||
+			record.Owner.Manager != owner.Manager ||
+			record.Owner.Rootful != owner.Rootful {
+			return fail(StatusCodeUnsupportedArchive, errors.New("archive export owner disagrees with its source"))
+		}
+	}
+
+	row.Status = ActionWouldChange
+	row.Detail = "would restore archive"
+	return NewActionEnvelope("restore", true, []ActionResult{row}, nil), nil
+}
+
+// Execute validates the archive, stages its payloads, recreates the container
+// from a local scratch image tag, and regenerates its exports.
+func (c *RestoreCommand) Execute(ctx context.Context, opts RestoreOptions) (*RestoreResult, error) {
+	if opts.NoApply {
+		envelope, err := PlanRestore(ctx, opts)
+		if err != nil {
+			return nil, err
+		}
+		return &RestoreResult{Results: envelope.Results}, nil
+	}
+	if c == nil || c.cm == nil {
+		return nil, errors.New("container manager is required")
+	}
+	if c.cfg == nil {
+		return nil, errors.New("config values are required")
+	}
+
+	s := &restoreRun{
+		opts:    opts,
+		cfg:     c.cfg,
+		cm:      c.cm,
+		manager: c.cm.Name(),
+		target:  opts.Name,
+		status:  ActionChanged,
+		detail:  "restored archive",
+	}
+	result := &RestoreResult{Results: []ActionResult{}}
+	defer func() {
+		row := restoreRow(opts, s.manager, s.target, s.sourceName, s.homeIncluded, s.exportCount)
+		row.Status = s.status
+		row.StatusCode = s.statusCode
+		row.Detail = s.detail
+		result.Results = []ActionResult{row}
+	}()
+
+	if err := c.restoreApply(ctx, s); err != nil {
+		s.status = ActionFailed
+		s.statusCode = restoreCode(err)
+		s.detail = restoreDetail(err)
+	}
+	return result, nil
+}
+
+// restoreRun holds all mutable state for one apply, including rollback flags.
+type restoreRun struct {
+	opts    RestoreOptions
+	cfg     *config.Values
+	cm      containermanager.ContainerManager
+	manager string
+
+	target       string
+	sourceName   string
+	status       string
+	statusCode   string
+	detail       string
+	homeIncluded bool
+	exportCount  int
+
+	homePath   string
+	stageHome  string
+	oldHome    string
+	homeMoved  bool
+	homeStaged bool
+
+	workspace   string
+	imageTar    string
+	scratchTag  string
+	imageLoaded bool
+
+	targetExisted    bool
+	targetRemoved    bool
+	containerCreated bool
+	startedForExport bool
+
+	lockWritten bool
+
+	expandedPaths   []string
+	generatedPaths  []string
+	removedRecords  []ExportRecord
+	replacedRecords []ExportRecord
+	liveExports     []ExportRecord
+	createOpts      CreateOptions
+	originalOpts    *CreateOptions
+}
+
+//nolint:cyclop,funlen,gocognit,gocyclo // archive validation and collision checks stay explicit
+func (c *RestoreCommand) restoreApply(ctx context.Context, s *restoreRun) error {
+	if s.opts.Archive == "" {
+		return restoreErr(StatusCodeInvalidInput, errors.New("restore requires an archive path"))
+	}
+	if s.target != "" && !validContainerName(s.target) {
+		return restoreErr(StatusCodeInvalidInput, fmt.Errorf("invalid target container name %q", s.target))
+	}
+
+	archive, err := ocb.Open(s.opts.Archive)
+	if err != nil {
+		code := StatusCodeUnsupportedArchive
+		if restoreIsChecksumSyntax(err) {
+			code = StatusCodeChecksumMismatch
+		}
+		return restoreErr(code, "%v", err)
+	}
+	defer func() { _ = archive.Close() }()
+
+	// Apply must finish integrity verification before any archive metadata is
+	// used for a create, home, export, or lock decision.
+	if err := archive.Verify(); err != nil {
+		return restoreExtractError(err)
+	}
+	info, err := archive.Probe()
+	if err != nil {
+		return restoreErr(StatusCodeUnsupportedArchive, "%v", err)
+	}
+	s.sourceName = info.Name
+	if s.target == "" {
+		s.target = info.Name
+	}
+	s.homeIncluded = info.HomeIncluded
+	if !validContainerName(s.target) || !validContainerName(info.Name) {
+		return restoreErr(StatusCodeUnsupportedArchive, errors.New("archive carries an invalid container name"))
+	}
+
+	manifest, err := archive.Manifest()
+	if err != nil {
+		return restoreErr(StatusCodeUnsupportedArchive, "failed to read archive manifest: %v", err)
+	}
+	archiveExports, err := archive.Exports()
+	if err != nil {
+		return restoreErr(StatusCodeUnsupportedArchive, "failed to read archive exports: %v", err)
+	}
+	s.exportCount = len(archiveExports)
+
+	if info.Manager != c.cm.Name() || manifest.Source.Manager != c.cm.Name() {
+		return restoreErr(StatusCodeUnsupportedArchive, errors.New("archive manager does not match the active manager"))
+	}
+	if manifest.Source.Name != info.Name {
+		return restoreErr(StatusCodeUnsupportedArchive, errors.New("archive manifest name disagrees with probe"))
+	}
+	if manifest.Source.Rootful != s.opts.Rootful || info.Rootful != s.opts.Rootful {
+		return restoreErr(StatusCodeUnsupportedArchive, errors.New("archive rootful mode does not match the requested mode"))
+	}
+	if s.homeIncluded {
+		s.homePath = manifest.Source.Home
+	}
+
+	sourceOwner := ExportOwner{
+		Container: manifest.Source.Name,
+		Manager:   manifest.Source.Manager,
+		Rootful:   manifest.Source.Rootful,
+	}
+	targetOwner := ExportOwner{
+		Container: s.target,
+		Manager:   c.cm.Name(),
+		Rootful:   s.opts.Rootful,
+	}
+	records := make([]ExportRecord, 0, len(archiveExports))
+	for _, record := range archiveExports {
+		if record.Kind != "app" && record.Kind != "binary" {
+			return restoreErr(StatusCodeUnsupportedArchive, "archive has an unsupported export kind")
+		}
+		if record.Owner.Container != sourceOwner.Container ||
+			record.Owner.Manager != sourceOwner.Manager ||
+			record.Owner.Rootful != sourceOwner.Rootful {
+			return restoreErr(StatusCodeUnsupportedArchive, errors.New("archive export owner disagrees with its source"))
+		}
+		converted := fromOCBExportRecord(record)
+		converted.Owner = sourceOwner
+		records = append(records, converted)
+	}
+
+	paths, err := newExportPaths(ctx)
+	if err != nil {
+		return restoreErr(StatusCodeManagerError, "failed to resolve export paths: %v", err)
+	}
+	env := userenv.LoadTargetUserEnvironment(ctx)
+	if env == nil || env.Home == "" {
+		return restoreErr(StatusCodeManagerError, errors.New("cannot determine the target user's home directory"))
+	}
+	userHome := filepath.Clean(env.Home)
+
+	expandedPaths := make([]string, 0, len(archiveExports))
+	for _, record := range archiveExports {
+		path, err := restoreExpandPath(record.Path, userHome)
+		if err != nil {
+			return restoreErr(StatusCodeUnsupportedArchive, "archive has an unsafe export path: %v", err)
+		}
+		expandedPaths = append(expandedPaths, path)
+	}
+	s.expandedPaths = expandedPaths
+
+	if err := c.restorePreflight(ctx, s, userHome, targetOwner, expandedPaths); err != nil {
+		return err
+	}
+
+	defer func() {
+		if s.workspace != "" {
+			_ = os.RemoveAll(s.workspace)
+		}
+	}()
+
+	if err := paths.withCleanupLock(ctx, func() error {
+		if err := c.restorePreflight(ctx, s, userHome, targetOwner, expandedPaths); err != nil {
+			return err
+		}
+		return c.restoreApplyLocked(ctx, s, archive, manifest, archiveExports, records, paths, userHome, expandedPaths)
+	}); err != nil {
+		return err
+	}
+
+	s.detail = fmt.Sprintf("restored archive into '%s'", s.target)
+	return nil
+}
+
+// restorePreflight repeats all read-only collision checks both before and
+// inside the cleanup lock. It never changes the host or a container.
+//
+//nolint:gocognit // collision checks are intentionally explicit
+func (c *RestoreCommand) restorePreflight(
+	ctx context.Context,
+	s *restoreRun,
+	userHome string,
+	targetOwner ExportOwner,
+	expandedPaths []string,
+) error {
+	s.targetExisted = c.cm.Exists(ctx, s.target)
+	//nolint:nestif // target collision checks are intentionally explicit
+	if s.targetExisted {
+		if !s.opts.Replace {
+			return restoreErr(StatusCodeInvalidInput,
+				fmt.Errorf("container '%s' already exists; use --replace", s.target))
+		}
+		inspect, err := c.cm.InspectContainer(ctx, s.target)
+		if err != nil {
+			return restoreErr(StatusCodeManagerError, "failed to inspect target container: %v", err)
+		}
+		if inspect == nil {
+			return restoreErr(StatusCodeManagerError, errors.New("target inspection returned no result"))
+		}
+		switch inspect.ContainerStatus {
+		case containermanager.RunningStatus, containermanager.PausedStatus:
+			return restoreErr(StatusCodeInvalidState,
+				fmt.Errorf("target container '%s' must be stopped before restore", s.target))
+		}
+		locked, err := c.cm.FileExistsInContainer(ctx, s.target, lockFilePath)
+		if err != nil {
+			return restoreErr(StatusCodeManagerError, "failed to read target lock state: %v", err)
+		}
+		if locked {
+			return restoreErr(StatusCodeLocked, fmt.Errorf("container '%s' is locked", s.target))
+		}
+		originalHome, homeErr := backupCustomHome(ctx, inspect)
+		if homeErr != nil {
+			return restoreErr(StatusCodeManagerError, "failed to read target home settings: %v", homeErr)
+		}
+		s.originalOpts = &CreateOptions{
+			ContainerName:           s.target,
+			ContainerImage:          inspect.ContainerImage,
+			ContainerHostname:       inspect.ContainerHostname,
+			ContainerShell:          inspect.ContainerShell,
+			ContainerUserCustomHome: originalHome,
+			UnshareDevsys:           inspect.UnshareDevsys,
+			UnshareGroups:           inspect.UnshareGroups,
+			UnshareIpc:              inspect.UnshareIPC,
+			UnshareNetNs:            inspect.UnshareNetNS,
+			UnshareProcess:          inspect.UnshareProcess,
+			UnshareHostFs:           inspect.UnshareHostFs,
+			Init:                    inspect.Init,
+			GPU:                     inspect.GPU,
+			Memory:                  inspect.Memory,
+			CPUThreads:              inspect.CPUThreads,
+			Rootful:                 s.opts.Rootful,
+			NoFetch:                 true,
+			JSON:                    true,
+			ContainerAlwaysPull:     false,
+			ContainerPreInitHook:    "",
+			ContainerInitHook:       "",
+		}
+	}
+
+	if s.homeIncluded {
+		if err := restoreValidateHomePath(s.homePath, userHome, s.opts.ReplaceHome); err != nil {
+			return err
+		}
+	}
+
+	live, err := auditExportIndex(ctx)
+	if err != nil {
+		return restoreErr(StatusCodeManagerError, "failed to audit export index: %v", err)
+	}
+	claimed := make(map[string]bool, len(expandedPaths))
+	for _, path := range expandedPaths {
+		claimed[path] = true
+	}
+	for _, record := range live {
+		if sameExportOwner(record.Owner, targetOwner) {
+			// A replaced container owns its existing records. They are
+			// snapshotted before regeneration and restored on rollback; they
+			// must not be treated as a foreign collision.
+			if !s.opts.Replace || !s.targetExisted {
+				return restoreErr(StatusCodeExportConflict,
+					fmt.Errorf("export index already contains records owned by %s", targetOwner.label()))
+			}
+			continue
+		}
+		livePath, pathErr := restoreExpandPath(record.Path, userHome)
+		if pathErr == nil && claimed[livePath] {
+			return restoreErr(StatusCodeExportConflict,
+				fmt.Errorf("export path '%s' is already owned by %s", livePath, record.Owner.label()))
+		}
+	}
+	s.liveExports = live
+	return nil
+}
+
+//nolint:cyclop,funlen,gocognit,gocyclo // every staged mutation and rollback flag is intentionally visible
+func (c *RestoreCommand) restoreApplyLocked(
+	ctx context.Context,
+	s *restoreRun,
+	archive *ocb.Archive,
+	manifest ocb.Manifest,
+	archiveExports []ocb.ExportRecord,
+	records []ExportRecord,
+	paths *exportPaths,
+	userHome string,
+	expandedPaths []string,
+) (runErr error) {
+	committed := false
+	defer func() {
+		if runErr == nil && committed {
+			return
+		}
+		if rollbackErr := s.rollback(ctx, paths); rollbackErr != nil {
+			runErr = restoreErr(StatusCodeCleanupError, "%v; rollback failed: %v", runErr, rollbackErr)
+		}
+	}()
+
+	if s.homeIncluded {
+		s.homePath = manifest.Source.Home
+		if err := restoreValidateHomePath(s.homePath, userHome, s.opts.ReplaceHome); err != nil {
+			return err
+		}
+	}
+
+	workspaceParent := os.TempDir()
+	if s.homeIncluded {
+		workspaceParent = filepath.Dir(s.homePath)
+	}
+	workspace, err := os.MkdirTemp(workspaceParent, ".otter-restore-*")
+	if err != nil {
+		return restoreErr(StatusCodeManagerError, "failed to create restore workspace: %v", err)
+	}
+	s.workspace = workspace
+	s.stageHome = ""
+	if s.homeIncluded {
+		s.stageHome = filepath.Join(workspace, "home")
+		if err := os.Mkdir(s.stageHome, 0o700); err != nil {
+			return restoreErr(StatusCodeManagerError, "failed to create home staging directory: %v", err)
+		}
+	}
+	s.imageTar = filepath.Join(workspace, "image.tar")
+	if _, err := os.Lstat(s.imageTar); err == nil {
+		return restoreErr(StatusCodeUnsupportedArchive, "image tar destination already exists")
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return restoreErr(StatusCodeManagerError, "failed to inspect image tar destination: %v", err)
+	}
+
+	if err := archive.Extract(s.stageHome, s.imageTar); err != nil {
+		return restoreExtractError(err)
+	}
+	if s.homeIncluded {
+		if err := restoreChownTree(s.stageHome); err != nil {
+			return restoreErr(StatusCodeManagerError, "failed to hand staged home to target user: %v", err)
+		}
+		if err := s.stageHomeAtFinalPath(); err != nil {
+			return err
+		}
+	}
+
+	s.scratchTag = fmt.Sprintf("otter-restore-%s-%s",
+		strings.ToLower(s.target), time.Now().UTC().Format("20060102T150405.000000000"))
+	if err := c.cm.LoadImage(ctx, s.imageTar, s.scratchTag); err != nil {
+		return restoreErr(StatusCodeManagerError, "failed to load archived image: %v", err)
+	}
+	s.imageLoaded = true
+
+	if s.targetExisted {
+		if err := c.cm.Remove(ctx, s.target, containermanager.RmOptions{Force: true}); err != nil {
+			return restoreErr(StatusCodeManagerError, "failed to remove existing target container: %v", err)
+		}
+		s.targetRemoved = true
+	}
+
+	if s.opts.Replace && s.targetExisted && len(records) > 0 {
+		targetOwner := ExportOwner{Container: s.target, Manager: s.manager, Rootful: s.opts.Rootful}
+		for _, path := range expandedPaths {
+			if _, err := paths.safePath(path); err != nil {
+				// Out-of-home exports have no otter index record to repair.
+				continue
+			}
+			for _, live := range s.liveExports {
+				if !sameExportOwner(live.Owner, targetOwner) {
+					continue
+				}
+				livePath, err := restoreExpandPath(live.Path, userHome)
+				if err != nil || livePath != path {
+					continue
+				}
+				s.replacedRecords = append(s.replacedRecords, live)
+				if err := paths.removeRecord(targetOwner, path); err != nil {
+					return restoreErr(StatusCodeManagerError, "failed to clear replaced export record: %v", err)
+				}
+				break
+			}
+		}
+	}
+
+	s.createOpts = CreateOptions{
+		ContainerName:        s.target,
+		ContainerImage:       s.scratchTag,
+		ContainerHostname:    manifest.Source.Hostname,
+		ContainerShell:       manifest.Source.Shell,
+		UnshareDevsys:        manifest.Source.Unshare.Devsys,
+		UnshareGroups:        manifest.Source.Unshare.Groups,
+		UnshareIpc:           manifest.Source.Unshare.IPC,
+		UnshareNetNs:         manifest.Source.Unshare.Netns,
+		UnshareProcess:       manifest.Source.Unshare.Process,
+		UnshareHostFs:        manifest.Source.Unshare.HostFS,
+		Init:                 manifest.Source.Init,
+		GPU:                  manifest.Source.GPU,
+		Memory:               manifest.Source.Memory,
+		CPUThreads:           manifest.Source.CPUThreads,
+		GenerateEntry:        manifest.Source.GenerateEntry,
+		Rootful:              s.opts.Rootful,
+		NoFetch:              true,
+		JSON:                 true,
+		ContainerPreInitHook: "",
+		ContainerInitHook:    "",
+		ContainerAlwaysPull:  false,
+	}
+	if s.homeIncluded {
+		s.createOpts.ContainerUserCustomHome = manifest.Source.Home
+	}
+	created, err := NewCreateCommand(s.cfg, c.cm, ui.NewDevNullProgress()).Execute(ctx, s.createOpts)
+	if err != nil {
+		return restoreErr(StatusCodeManagerError, "failed to create restored container: %v", err)
+	}
+	if created == nil || created.AlreadyExisted {
+		return restoreErr(StatusCodeInvalidState, errors.New("target container appeared during restore"))
+	}
+	s.containerCreated = true
+
+	// The lock marker is a file inside the container, so the container must
+	// be running for the manager's read/write primitives to reach it. Keep it
+	// running for export regeneration and leave it stopped on success.
+	if err := c.cm.Start(ctx, s.target); err != nil {
+		return restoreErr(StatusCodeManagerError, "failed to start restored container: %v", err)
+	}
+	s.startedForExport = true
+
+	if err := s.restoreLockMarker(ctx, manifest.Locked); err != nil {
+		return err
+	}
+	if len(records) > 0 {
+		if err := s.regenerateExports(ctx, records, archiveExports, expandedPaths, userHome); err != nil {
+			return err
+		}
+	}
+	if err := c.cm.Stop(ctx, []string{s.target}, false); err != nil {
+		return restoreErr(StatusCodeManagerError, "failed to stop restored container: %v", err)
+	}
+	s.startedForExport = false
+
+	if s.target != manifest.Source.Name {
+		oldOwner := ExportOwner{
+			Container: manifest.Source.Name,
+			Manager:   c.cm.Name(),
+			Rootful:   s.opts.Rootful,
+		}
+		for _, path := range expandedPaths {
+			if _, err := paths.safePath(path); err != nil {
+				// Out-of-home exports have no otter index record to repair.
+				continue
+			}
+			for _, live := range s.liveExports {
+				if !sameExportOwner(live.Owner, oldOwner) {
+					continue
+				}
+				livePath, err := restoreExpandPath(live.Path, userHome)
+				if err != nil || livePath != path {
+					continue
+				}
+				s.removedRecords = append(s.removedRecords, live)
+				break
+			}
+			if err := paths.removeRecord(oldOwner, path); err != nil {
+				return restoreErr(StatusCodeManagerError, "failed to remove stale export record: %v", err)
+			}
+		}
+	}
+
+	if s.homeMoved && s.oldHome != "" {
+		if err := os.RemoveAll(s.oldHome); err != nil {
+			return restoreErr(StatusCodeCleanupError, "failed to remove replaced home: %v", err)
+		}
+		s.homeMoved = false
+		s.oldHome = ""
+	}
+
+	if err := c.cm.RemoveImage(ctx, s.scratchTag, true); err != nil {
+		return restoreErr(StatusCodeImageInUse, "failed to remove scratch image tag: %v", err)
+	}
+	s.imageLoaded = false
+
+	committed = true
+	return nil
+}
+
+func (s *restoreRun) stageHomeAtFinalPath() error {
+	home := s.homePath
+	if err := restoreCheckRealPath(home, true); err != nil {
+		return restoreErr(StatusCodeHomeConflict, "unsafe restore home path: %v", err)
+	}
+	info, err := os.Lstat(home)
+	switch {
+	case err == nil:
+		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+			return restoreErr(StatusCodeHomeConflict, errors.New("restore home exists and is not a real directory"))
+		}
+		if !s.opts.ReplaceHome {
+			entries, readErr := os.ReadDir(home)
+			if readErr != nil {
+				return restoreErr(StatusCodeHomeConflict, "failed to inspect existing restore home: %v", readErr)
+			}
+			if len(entries) > 0 {
+				return restoreErr(StatusCodeHomeConflict, errors.New("restore home is not empty; use --replace-home"))
+			}
+		}
+		old, tempErr := restoreTempSibling(home)
+		if tempErr != nil {
+			return restoreErr(StatusCodeHomeConflict, "failed to reserve old home path: %v", tempErr)
+		}
+		if renameErr := os.Rename(home, old); renameErr != nil {
+			_ = os.Remove(old)
+			return restoreErr(StatusCodeHomeConflict, "failed to move old home aside: %v", renameErr)
+		}
+		s.oldHome = old
+		s.homeMoved = true
+	case errors.Is(err, fs.ErrNotExist):
+		// A missing final component is created by the rename below.
+	default:
+		return restoreErr(StatusCodeHomeConflict, "failed to inspect restore home: %v", err)
+	}
+
+	if err := restoreCheckRealPath(home, true); err != nil {
+		return restoreErr(StatusCodeHomeConflict, "restore home changed before staging: %v", err)
+	}
+	if err := os.Rename(s.stageHome, home); err != nil {
+		return restoreErr(StatusCodeHomeConflict, "failed to stage restored home: %v", err)
+	}
+	s.homeStaged = true
+	return nil
+}
+
+func (s *restoreRun) restoreLockMarker(ctx context.Context, locked bool) error {
+	if !locked {
+		if err := s.cm.DeleteFromContainer(ctx, s.target, lockFilePath); err != nil {
+			return restoreErr(StatusCodeManagerError, "failed to clear lock marker: %v", err)
+		}
+		return nil
+	}
+	file, err := os.CreateTemp("", "otter-restore-lock-*")
+	if err != nil {
+		return restoreErr(StatusCodeManagerError, "failed to create lock marker: %v", err)
+	}
+	path := file.Name()
+	defer os.Remove(path)
+	if err := file.Close(); err != nil {
+		return restoreErr(StatusCodeManagerError, "failed to close lock marker: %v", err)
+	}
+	if err := s.cm.WriteToContainer(ctx, s.target, path, lockFilePath); err != nil {
+		return restoreErr(StatusCodeManagerError, "failed to restore lock marker: %v", err)
+	}
+	s.lockWritten = true
+	return nil
+}
+
+//nolint:gocognit // each archived generator input is validated at the point of use
+func (s *restoreRun) regenerateExports(
+	ctx context.Context,
+	records []ExportRecord,
+	archiveExports []ocb.ExportRecord,
+	expandedPaths []string,
+	userHome string,
+) error {
+	enter := NewEnterCommand(s.cm)
+	for i, record := range records {
+		archived := ocb.ExportRecord{}
+		if i < len(archiveExports) {
+			archived = archiveExports[i]
+		}
+
+		var command []string
+		switch record.Kind {
+		case "app":
+			requested := restoreArchiveText(archived.Requested, record.Requested, record.Source)
+			command = []string{otterExportCommand, "--app=" + requested, "--skip-ask"}
+			if archived.ExportLabel != "" {
+				command = append(command, "--export-label="+archived.ExportLabel)
+			}
+		case "binary":
+			pathValue := restoreArchiveText(archived.ExportPath, archived.Path, record.Path)
+			exportPath, err := restoreExpandPath(pathValue, userHome)
+			if err != nil {
+				return restoreErr(StatusCodeUnsupportedArchive, "archive has an unsafe binary export path: %v", err)
+			}
+			command = []string{otterExportCommand, "--bin=" + record.Source, "--export-path=" + exportPath}
+			if archived.ExportedAs != "" {
+				command = append(command, "--as="+archived.ExportedAs)
+			}
+		default:
+			return restoreErr(StatusCodeUnsupportedArchive, "archive has an unsupported export kind")
+		}
+		if archived.Sudo {
+			command = append(command, "--sudo")
+		}
+		if archived.ExtraFlags != "" {
+			command = append(command, "--extra-flags="+archived.ExtraFlags)
+		}
+		if archived.EnterFlags != "" {
+			command = append(command, "--enter-flags="+archived.EnterFlags)
+		}
+
+		if _, err := enter.Execute(ctx, EnterOptions{
+			ContainerName: s.target,
+			CustomCommand: command,
+			JSON:          true,
+		}); err != nil {
+			return restoreErr(StatusCodeManagerError, "failed to regenerate export: %v", err)
+		}
+		if i < len(expandedPaths) {
+			s.generatedPaths = append(s.generatedPaths, expandedPaths[i])
+		}
+	}
+	return nil
+}
+
+// restoreArchiveText returns the first non-empty candidate. Archived generator
+// inputs are safe to replay as flags; wrapper and icon bytes are never read.
+func restoreArchiveText(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+	return ""
+}
+
+// rollback reverses every mutation restoreApplyLocked performed. Its caller
+// converts any rollback error into cleanup_error.
+//
+//nolint:cyclop,funlen,gocognit,gocyclo // rollback mirrors the staged mutation order and rejects partial recovery
+func (s *restoreRun) rollback(ctx context.Context, paths *exportPaths) error {
+	var problems []error
+
+	// The lock marker lives inside the container, so clear it while the
+	// container is still running and before either container is removed.
+	if s.lockWritten && s.startedForExport {
+		if err := s.cm.DeleteFromContainer(ctx, s.target, lockFilePath); err != nil {
+			problems = append(problems, fmt.Errorf("remove lock marker: %w", err))
+		}
+		s.lockWritten = false
+	}
+	if s.startedForExport {
+		if err := s.cm.Stop(ctx, []string{s.target}, false); err != nil {
+			problems = append(problems, fmt.Errorf("stop restored container: %w", err))
+		}
+		s.startedForExport = false
+	}
+
+	needOriginal := s.targetRemoved
+	if s.containerCreated {
+		if err := s.cm.Remove(ctx, s.target, containermanager.RmOptions{Force: true}); err != nil {
+			problems = append(problems, fmt.Errorf("remove restored container: %w", err))
+			needOriginal = false
+		}
+		s.containerCreated = false
+	}
+
+	if paths != nil {
+		targetOwner := ExportOwner{Container: s.target, Manager: s.manager, Rootful: s.opts.Rootful}
+		for _, path := range s.generatedPaths {
+			if _, err := paths.safePath(path); err != nil {
+				continue
+			}
+			if err := paths.removeRecord(targetOwner, path); err != nil {
+				problems = append(problems, fmt.Errorf("remove regenerated export record: %w", err))
+			}
+		}
+		for _, record := range s.removedRecords {
+			if err := paths.writeRecord(record); err != nil {
+				problems = append(problems, fmt.Errorf("restore stale export record: %w", err))
+			}
+		}
+		for _, record := range s.replacedRecords {
+			if err := paths.writeRecord(record); err != nil {
+				problems = append(problems, fmt.Errorf("restore replaced export record: %w", err))
+			}
+		}
+	}
+	s.generatedPaths = nil
+	s.removedRecords = nil
+	s.replacedRecords = nil
+
+	//nolint:nestif // home rollback must refuse an unexpected filesystem shape
+	if s.homeStaged && s.homePath != "" {
+		if err := restoreCheckRealPath(s.homePath, false); err == nil {
+			info, statErr := os.Lstat(s.homePath)
+			if statErr == nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
+				if err := os.RemoveAll(s.homePath); err != nil {
+					problems = append(problems, fmt.Errorf("remove staged home: %w", err))
+				}
+			} else {
+				problems = append(problems, errors.New("staged home is no longer a real directory"))
+			}
+		} else {
+			problems = append(problems, fmt.Errorf("inspect staged home: %w", err))
+		}
+		s.homeStaged = false
+	}
+	if s.homeMoved {
+		if err := os.Rename(s.oldHome, s.homePath); err != nil {
+			problems = append(problems, fmt.Errorf("restore old home: %w", err))
+		} else {
+			s.homeMoved = false
+			s.oldHome = ""
+		}
+	}
+
+	// If --replace removed the original container, put it back using the live
+	// image and flags captured before removal, not the archive's settings.
+	if needOriginal && s.originalOpts != nil {
+		original := *s.originalOpts
+		created, err := NewCreateCommand(s.cfg, s.cm, ui.NewDevNullProgress()).Execute(ctx, original)
+		switch {
+		case err != nil:
+			problems = append(problems, fmt.Errorf("restore replaced container: %w", err))
+		case created == nil || created.AlreadyExisted:
+			problems = append(problems, errors.New("restored replacement container did not report success"))
+		default:
+			s.targetRemoved = false
+		}
+	}
+
+	if s.imageLoaded && s.scratchTag != "" {
+		if err := s.cm.RemoveImage(ctx, s.scratchTag, true); err != nil {
+			problems = append(problems, fmt.Errorf("remove scratch image: %w", err))
+		}
+		s.imageLoaded = false
+	}
+	if s.workspace != "" {
+		if err := os.RemoveAll(s.workspace); err != nil {
+			problems = append(problems, fmt.Errorf("remove restore workspace: %w", err))
+		}
+		s.workspace = ""
+	}
+
+	return errors.Join(problems...)
+}
+
+func restoreValidateHomePath(path, userHome string, replaceHome bool) error {
+	if path == "" || !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return restoreErr(StatusCodeHomeConflict, errors.New("restore home path must be absolute and canonical"))
+	}
+	cleanHome := filepath.Clean(userHome)
+	switch path {
+	case string(os.PathSeparator), "/home", "/root", "/usr", "/etc", "/var", "/opt", "/srv", "/boot", "/dev", "/proc", "/sys":
+		return restoreErr(StatusCodeHomeConflict, fmt.Errorf("refusing to restore home to system path %q", path))
+	}
+	if path == cleanHome {
+		return restoreErr(StatusCodeHomeConflict, errors.New("refusing to replace the target user's home directory"))
+	}
+	if err := restoreCheckRealPath(path, true); err != nil {
+		return restoreErr(StatusCodeHomeConflict, "unsafe restore home path: %v", err)
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			return restoreErr(StatusCodeHomeConflict, "failed to inspect restore home: %v", err)
+		}
+		return nil
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return restoreErr(StatusCodeHomeConflict, errors.New("restore home exists and is not a real directory"))
+	}
+	if replaceHome {
+		return nil
+	}
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return restoreErr(StatusCodeHomeConflict, "failed to inspect restore home: %v", err)
+	}
+	if len(entries) > 0 {
+		return restoreErr(StatusCodeHomeConflict, errors.New("restore home is not empty; use --replace-home"))
+	}
+	return nil
+}
+
+// restoreCheckRealPath verifies an absolute canonical path has no symlink
+// components. The final component may be missing when allowMissingFinal is set.
+func restoreCheckRealPath(path string, allowMissingFinal bool) error {
+	if path == "" || !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return errors.New("path must be absolute and canonical")
+	}
+	parts := strings.Split(strings.TrimPrefix(path, string(os.PathSeparator)), string(os.PathSeparator))
+	current := string(os.PathSeparator)
+	for i, part := range parts {
+		if part == "" {
+			continue
+		}
+		current = filepath.Join(current, part)
+		info, err := os.Lstat(current)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) && allowMissingFinal && i == len(parts)-1 {
+				return nil
+			}
+			return fmt.Errorf("inspect path component %s: %w", current, err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("refusing symlink component %s", current)
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("path component %s is not a directory", current)
+		}
+	}
+	return nil
+}
+
+func restoreTempSibling(path string) (string, error) {
+	parent := filepath.Dir(path)
+	if err := restoreCheckRealPath(parent, false); err != nil {
+		return "", err
+	}
+	candidate, err := os.MkdirTemp(parent, ".otter-restore-old-*")
+	if err != nil {
+		return "", fmt.Errorf("create temporary old-home path: %w", err)
+	}
+	if err := os.Remove(candidate); err != nil {
+		return "", fmt.Errorf("remove temporary old-home directory: %w", err)
+	}
+	return candidate, nil
+}
+
+func restoreChownTree(root string) error {
+	uid, gid, ok := config.EscalatedTargetOwner()
+	if !ok {
+		return nil
+	}
+	if err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		//nolint:gosec // the staged tree was written by otter and each component was path-checked
+		if err := os.Lchown(path, uid, gid); err != nil {
+			return fmt.Errorf("chown %s: %w", path, err)
+		}
+		_ = entry
+		return nil
+	}); err != nil {
+		return fmt.Errorf("walk staged home: %w", err)
+	}
+	return nil
+}
+
+func restoreExpandPath(value, home string) (string, error) {
+	if value == "" {
+		return "", errors.New("empty export path")
+	}
+	if strings.HasPrefix(value, "~") {
+		if !strings.HasPrefix(value, "~/") || home == "" {
+			return "", fmt.Errorf("invalid export path %q", value)
+		}
+		return filepath.Join(home, strings.TrimPrefix(value, "~/")), nil
+	}
+	if !filepath.IsAbs(value) {
+		return "", fmt.Errorf("export path %q is not absolute", value)
+	}
+	clean := filepath.Clean(value)
+	if clean != value {
+		return "", fmt.Errorf("export path %q is not canonical", value)
+	}
+	return clean, nil
+}
+
+func fromOCBExportRecord(record ocb.ExportRecord) ExportRecord {
+	return ExportRecord{
+		Version:      record.Version,
+		Kind:         record.Kind,
+		Owner:        ExportOwner{Container: record.Owner.Container, Manager: record.Owner.Manager, Rootful: record.Owner.Rootful},
+		Path:         record.Path,
+		Icon:         record.Icon,
+		Source:       record.Source,
+		Requested:    record.Requested,
+		OriginalName: record.OriginalName,
+		CreatedAt:    record.CreatedAt,
+		UpdatedAt:    record.UpdatedAt,
+	}
+}

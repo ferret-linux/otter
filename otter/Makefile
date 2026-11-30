@@ -105,4 +105,5 @@ tests-local:
 	bash tests/shellcheck/check.sh
 	bash tests/scripts/check.sh
 	bash tests/e2e/cli/check.sh
+	bash tests/e2e/backup/check.sh
 	bash tests/e2e/images/check.sh

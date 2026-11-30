@@ -17,6 +17,8 @@ E2E_OTTER=()
 E2E_ROOT_FLAGS=()
 E2E_CONTAINER=''
 E2E_CLONE=''
+E2E_RESTORE=''
+E2E_BACKUP_ARCHIVE=''
 E2E_FAILURES=()
 
 pass() { printf 'ok   %s\n' "$1"; }
@@ -37,6 +39,12 @@ cleanup_containers() {
     fi
     if [[ -n "$E2E_CLONE" ]]; then
         "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force "$E2E_CLONE" >/dev/null 2>&1 || true
+    fi
+    if [[ -n "$E2E_RESTORE" ]]; then
+        "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force "$E2E_RESTORE" >/dev/null 2>&1 || true
+    fi
+    if [[ -n "$E2E_BACKUP_ARCHIVE" ]]; then
+        rm -f "$E2E_BACKUP_ARCHIVE"
     fi
     "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force "$E2E_CONTAINER" >/dev/null 2>&1 || true
 }
@@ -122,6 +130,8 @@ run_distro_e2e() {
     E2E_FAILURES=()
     E2E_CONTAINER="otter-test-${distro}-${suffix}"
     E2E_CLONE="${E2E_CONTAINER}-clone"
+    E2E_RESTORE="${E2E_CONTAINER}-restore"
+    E2E_BACKUP_ARCHIVE="$(mktemp)"
     E2E_OTTER=(otter --container-manager="$runtime")
     E2E_ROOT_FLAGS=()
     if [[ "$mode" == "rootful" ]]; then
@@ -185,6 +195,16 @@ run_distro_e2e() {
             "${E2E_OTTER[@]}" create "${E2E_ROOT_FLAGS[@]}" --clone "$E2E_CONTAINER" "$E2E_CLONE"
         run_step 'remove clone' 'removed' \
             "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force "$E2E_CLONE"
+        run_step 'backup stopped container' "$E2E_CONTAINER" \
+            "${E2E_OTTER[@]}" backup "${E2E_ROOT_FLAGS[@]}" --output "$E2E_BACKUP_ARCHIVE" "$E2E_CONTAINER"
+        run_step 'restore plan' '"status": "would_change"' \
+            "${E2E_OTTER[@]}" restore "${E2E_ROOT_FLAGS[@]}" --name "$E2E_RESTORE" --no-apply --json "$E2E_BACKUP_ARCHIVE"
+        run_step 'restore stopped container' "$E2E_RESTORE" \
+            "${E2E_OTTER[@]}" restore "${E2E_ROOT_FLAGS[@]}" --name "$E2E_RESTORE" "$E2E_BACKUP_ARCHIVE"
+        run_step 'inspect restored container' "\"name\": \"$E2E_RESTORE\"" \
+            "${E2E_OTTER[@]}" inspect "${E2E_ROOT_FLAGS[@]}" --json "$E2E_RESTORE"
+        run_step 'remove restored container' 'removed' \
+            "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force "$E2E_RESTORE"
         run_step 'remove' 'removed' \
             "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force "$E2E_CONTAINER"
     fi

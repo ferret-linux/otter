@@ -250,6 +250,15 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		withContainerManager,
 		withContainerNameCompletion,
 	}
+	// restore takes an archive path rather than a container name, so it has no
+	// container-name completion.
+	planRestoreOpts := []func(*config.Values, *cli.Command) *cli.Command{
+		withUsageErrorHandler,
+		withPlanFlags,
+		withApplyJSONOK,
+		withPlanRootful,
+		withContainerManager,
+	}
 	// Assemble builds its own manager after resolving the escalator, because
 	// its rootful boxes need a concrete escalate program even though the
 	// command itself has no --root flag.
@@ -288,6 +297,7 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		{newRegistryCommand, nil},
 		{newRmCommand, planRootfulContainerNameOpts},
 		{newRestartCommand, rootfulContainerNameOpts},
+		{newRestoreCommand, planRestoreOpts},
 		{newSettingsCommand, documentationOpts},
 		{newStartCommand, rootfulContainerNameOpts},
 		{newStopCommand, rootfulContainerNameOpts},
