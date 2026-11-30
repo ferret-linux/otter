@@ -33,9 +33,9 @@
 {2}│{R} {0}generate-entry{R} {2}┆{R} {0}pin{R}   {5}Create desktop launchers{R}      {2}│{R}
 {2}│{R}{3}▸ Help & Tooling:{R}                                     {2}│{R}
 {2}│{R} {0}help{R}           {2}┆{R} {0}h{R}     {5}Show help for a command{R}       {2}│{R}
+{2}│{R} {0}settings{R}       {2}┆{R} {0}conf{R}  {5}View/edit otter settings{R}      {2}│{R}
 {2}│{R} {0}completion{R}     {2}┆{R}       {5}Generate shell completions{R}    {2}│{R}
 {2}│{R} {0}documentation{R}  {2}┆{R} {0}docs{R}  {5}Browse otter's documentation{R}  {2}│{R}
-{2}│{R} {0}settings{R}       {2}┆{R} {0}conf{R}  {5}View/edit otter settings{R}      {2}│{R}
 {2}├────────────────┴─────────────────────────────────────┤{R}
 {2}│{R}{3}▸ Extras:{R}                                             {2}│{R}
 {2}│{R}  {4}--help{R}    {2}┆{R} {4}-h{R} {5}Show this help message{R}               {2}│{R}
