@@ -292,6 +292,34 @@ PY
     pass "$name"
 }
 
+expect_failed_apply_json() {
+    local name="$1"
+    shift
+    printf '  $ %s (expected failed envelope)\n' "$*"
+    if "$@" >"$OUT" 2>"$ERR"; then
+        fail "$name (unexpected success)"
+    fi
+    python3 - "$OUT" <<'PY'
+import json
+import sys
+
+out = open(sys.argv[1], encoding="utf-8").read()
+if "\x1b" in out:
+    sys.exit("ANSI escape in JSON stdout")
+data = json.loads(out)
+required = {"ok", "dry_run", "command", "summary", "results", "errors"}
+if set(data) != required:
+    sys.exit("unexpected envelope keys: " + repr(sorted(data)))
+if data["ok"] is not False or data["dry_run"] is not False:
+    sys.exit("failed apply envelope must be ok:false and dry_run:false")
+if data["errors"] != []:
+    sys.exit("per-target rows must be authoritative, got scope errors: " + repr(data["errors"]))
+if not data["results"]:
+    sys.exit("failed apply envelope must keep its target rows")
+PY
+    pass "$name"
+}
+
 expect_action_json() {
     local name="$1"
     shift
@@ -784,7 +812,11 @@ PY
 pass 'assemble remove --json apply emits the envelope'
 
 for batch_cmd in start stop restart pause lock unlock upgrade; do
-    expect_apply_json "$batch_cmd --json apply" "$OTTER" --container-manager=podman "$batch_cmd" --json otter-smoke
+    if [[ "$batch_cmd" == "upgrade" ]]; then
+        expect_failed_apply_json "$batch_cmd --json apply" "$OTTER" --container-manager=podman "$batch_cmd" --json otter-smoke
+    else
+        expect_apply_json "$batch_cmd --json apply" "$OTTER" --container-manager=podman "$batch_cmd" --json otter-smoke
+    fi
     python3 - "$OUT" "$batch_cmd" <<'PY'
 import json
 import sys

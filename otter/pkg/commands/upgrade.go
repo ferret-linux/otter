@@ -115,15 +115,16 @@ func (c *UpgradeCommand) Execute(ctx context.Context, opts *UpgradeOptions) (*Ba
 		return false, result, nil
 	})
 
-	if opts.JSON {
-		return &BatchResult{Results: outcome.Results}, nil
-	}
-	return &BatchResult{Results: outcome.Results}, summarizeBatch(outcome, batchSummaryConfig{
+	summary := batchSummaryConfig{
 		PastVerb:          "upgraded",
 		BaseVerb:          "upgrade",
 		AllSkippedMessage: "all requested containers are locked, run 'otter unlock' first",
 		AllSkippedIsError: true,
-	})
+	}
+	if opts.JSON {
+		return &BatchResult{Results: outcome.Results}, batchExitError(outcome, summary)
+	}
+	return &BatchResult{Results: outcome.Results}, summarizeBatch(outcome, summary)
 }
 
 func (c *UpgradeCommand) upgradeContainer(ctx context.Context, name string, jsonOutput bool) error {

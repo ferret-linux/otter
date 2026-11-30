@@ -216,6 +216,16 @@ func runLockLikeBatch(
 // summarizeBatch logs the final summary line for a batch run and returns
 // the error Execute should return (nil for success).
 func summarizeBatch(outcome batchOutcome, cfg batchSummaryConfig) error {
+	return finishBatch(outcome, cfg, true)
+}
+
+// batchExitError computes summarizeBatch's exit decision without logging so
+// JSON mode can keep stderr pure.
+func batchExitError(outcome batchOutcome, cfg batchSummaryConfig) error {
+	return finishBatch(outcome, cfg, false)
+}
+
+func finishBatch(outcome batchOutcome, cfg batchSummaryConfig, report bool) error {
 	total := len(outcome.Succeeded) + len(outcome.Failed) + outcome.Skipped
 	succeeded := len(outcome.Succeeded)
 	failed := len(outcome.Failed)
@@ -243,13 +253,19 @@ func summarizeBatch(outcome batchOutcome, cfg batchSummaryConfig) error {
 		if cfg.AllSkippedIsError {
 			return errors.New(msg)
 		}
-		ui.DefaultLogger.Info(msg)
+		if report {
+			ui.DefaultLogger.Info(msg)
+		}
 		return nil
 	case outcome.Skipped == 0:
-		ui.DefaultLogger.Info(fmt.Sprintf("%s all %d containers", cfg.PastVerb, total))
+		if report {
+			ui.DefaultLogger.Info(fmt.Sprintf("%s all %d containers", cfg.PastVerb, total))
+		}
 		return nil
 	default:
-		ui.DefaultLogger.Info(fmt.Sprintf("%d/%d containers %s%s", succeeded, total, cfg.PastVerb, skipNote))
+		if report {
+			ui.DefaultLogger.Info(fmt.Sprintf("%d/%d containers %s%s", succeeded, total, cfg.PastVerb, skipNote))
+		}
 		return nil
 	}
 }
