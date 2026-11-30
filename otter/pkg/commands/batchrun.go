@@ -57,6 +57,17 @@ type BatchResult struct {
 	Results []ActionResult
 }
 
+// Envelope returns the finalized apply-mode envelope for this batch result.
+// The command label comes from the caller because the same result shape is
+// shared by start, stop, restart, pause, upgrade, remove, assemble, generate-
+// entry, and registry commands.
+func (r *BatchResult) Envelope(command string) ActionEnvelope {
+	if r == nil {
+		return NewActionEnvelope(command, false, nil, nil)
+	}
+	return NewActionEnvelope(command, false, r.Results, nil)
+}
+
 // batchItemFunc runs the action for a single container name. It returns
 // skipped=true when the container was intentionally not acted on (e.g.
 // already in the target state, or blocked by a precondition), and err when

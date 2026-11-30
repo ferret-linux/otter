@@ -143,6 +143,14 @@ type RegistryPullResult struct {
 	Results []ActionResult
 }
 
+// Envelope returns the finalized apply-mode envelope for a pull result.
+func (r *RegistryPullResult) Envelope() ActionEnvelope {
+	if r == nil {
+		return NewActionEnvelope("registry pull", false, nil, nil)
+	}
+	return NewActionEnvelope("registry pull", false, r.Results, nil)
+}
+
 type RegistryPullCommand struct {
 	containerManager containermanager.ContainerManager
 	progress         *ui.Progress
@@ -203,6 +211,14 @@ type RegistryRemoveOptions struct {
 // RegistryRemoveResult carries per-image rows from an apply-mode remove.
 type RegistryRemoveResult struct {
 	Results []ActionResult
+}
+
+// Envelope returns the finalized apply-mode envelope for a remove result.
+func (r *RegistryRemoveResult) Envelope() ActionEnvelope {
+	if r == nil {
+		return NewActionEnvelope("registry remove", false, nil, nil)
+	}
+	return NewActionEnvelope("registry remove", false, r.Results, nil)
 }
 
 type RegistryRemoveCommand struct {

@@ -16,6 +16,10 @@ const (
 	ActionUnchanged   = "unchanged"
 	ActionSkipped     = "skipped"
 	ActionFailed      = "failed"
+
+	// actionSettingsSet is the field-scoped action label whose rows omit
+	// container-manager identity.
+	actionSettingsSet = "settings set"
 )
 
 // Closed status codes shared by action and listing envelopes.
@@ -86,7 +90,7 @@ type ActionResult struct {
 func (r ActionResult) MarshalJSON() ([]byte, error) {
 	var manager *string
 	var rootful *bool
-	if r.Action != "settings set" {
+	if r.Action != actionSettingsSet {
 		manager = &r.Manager
 		rootful = &r.Rootful
 	}
@@ -213,7 +217,7 @@ func validateActionResult(result ActionResult) error {
 		return errors.New("action row name and action are required")
 	}
 	// Settings rows are field-scoped and have no container-manager identity.
-	if result.Action != "settings set" && result.Manager == "" {
+	if result.Action != actionSettingsSet && result.Manager == "" {
 		return errors.New("action row manager is required")
 	}
 	if !validActionStatus(result.Status) {
@@ -279,6 +283,45 @@ func WriteActionEnvelope(w io.Writer, envelope ActionEnvelope) error {
 	data = append(data, '\n')
 	if _, err := w.Write(data); err != nil {
 		return fmt.Errorf("failed to write action envelope: %w", err)
+	}
+	return nil
+}
+
+// ActionEnvelopeScope identifies the manager scope responsible for a
+// command-level error that has no per-target row.
+type ActionEnvelopeScope struct {
+	Manager string
+	Rootful bool
+}
+
+// WriteActionEnvelopeResult writes one apply-mode result envelope and returns
+// the standard non-zero exit error when any target failed. A command-level
+// error is attached as a scope error only when no target rows exist; when rows
+// exist they already carry the authoritative per-target status and detail.
+func WriteActionEnvelopeResult(
+	w io.Writer,
+	envelope ActionEnvelope,
+	err error,
+	scope ActionEnvelopeScope,
+	failureMessage string,
+) error {
+	if err != nil && len(envelope.Results) == 0 {
+		envelope.Errors = append(envelope.Errors, ActionError{
+			Manager:    scope.Manager,
+			Rootful:    scope.Rootful,
+			StatusCode: StatusCodeManagerError,
+			Detail:     SanitizeDetail(err.Error()),
+		})
+		envelope.Finalize()
+	}
+	if writeErr := WriteActionEnvelope(w, envelope); writeErr != nil {
+		return fmt.Errorf("failed to write %s JSON: %w", envelope.Command, writeErr)
+	}
+	if !envelope.OK {
+		if failureMessage == "" {
+			failureMessage = envelope.Command + " failed"
+		}
+		return fmt.Errorf("%s: %d target(s)", failureMessage, envelope.Summary.Failed)
 	}
 	return nil
 }

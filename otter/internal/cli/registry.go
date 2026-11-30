@@ -107,41 +107,18 @@ func newRegistryPullCommand(_ *config.Values) *cli.Command {
 	}
 }
 
-//nolint:dupl // pull and remove share the same apply-envelope plumbing
 func registryPullAction(ctx context.Context, cmd *cli.Command) error {
-	containerManager, ok := ctx.Value(containerManagerKey).(containermanager.ContainerManager)
-	if !ok {
-		return errors.New("container manager not found in context")
-	}
-
-	names, err := splitNames(cmd.Args().Slice())
-	if err != nil {
-		return err
-	}
-
-	opts := commands.RegistryPullOptions{
-		Names:   names,
-		All:     cmd.Bool("all"),
-		Force:   cmd.Bool("force"),
-		Rootful: cmd.Bool("root"),
-		JSON:    cmd.Bool(flagJSON),
-	}
-	if opts.JSON {
-		restoreLogs := ui.SilenceDefaultLogger()
-		defer restoreLogs()
-	}
-	result, err := commands.NewRegistryPullCommand(containerManager).Execute(ctx, opts)
-	if !opts.JSON {
-		if err != nil {
-			return fmt.Errorf("failed to pull from registry: %w", err)
-		}
-		return nil
-	}
-	var results []commands.ActionResult
-	if err == nil && result != nil {
-		results = result.Results
-	}
-	return writeRegistryEnvelope(cmd, "registry pull", results, err)
+	return runRegistryAction(ctx, cmd, "registry pull", "failed to pull from registry",
+		func(ctx context.Context, cm containermanager.ContainerManager, names []string, rootful, jsonOutput bool) (commands.ActionEnvelope, error) {
+			result, err := commands.NewRegistryPullCommand(cm).Execute(ctx, commands.RegistryPullOptions{
+				Names:   names,
+				All:     cmd.Bool("all"),
+				Force:   cmd.Bool("force"),
+				Rootful: rootful,
+				JSON:    jsonOutput,
+			})
+			return result.Envelope(), err
+		})
 }
 
 func newRegistryRemoveCommand(_ *config.Values) *cli.Command {
@@ -169,8 +146,29 @@ func newRegistryRemoveCommand(_ *config.Values) *cli.Command {
 	}
 }
 
-//nolint:dupl // pull and remove share the same apply-envelope plumbing
 func registryRemoveAction(ctx context.Context, cmd *cli.Command) error {
+	return runRegistryAction(ctx, cmd, "registry remove", "failed to remove from registry",
+		func(ctx context.Context, cm containermanager.ContainerManager, names []string, rootful, jsonOutput bool) (commands.ActionEnvelope, error) {
+			result, err := commands.NewRegistryRemoveCommand(cm).Execute(ctx, commands.RegistryRemoveOptions{
+				Names:   names,
+				All:     cmd.Bool("all"),
+				Force:   cmd.Bool("force"),
+				Rootful: rootful,
+				JSON:    jsonOutput,
+			})
+			return result.Envelope(), err
+		})
+}
+
+// runRegistryAction owns the wiring shared by registry pull and remove:
+// manager lookup, name parsing, logger silencing, and apply-mode envelopes.
+func runRegistryAction(
+	ctx context.Context,
+	cmd *cli.Command,
+	command string,
+	failMsg string,
+	execute func(context.Context, containermanager.ContainerManager, []string, bool, bool) (commands.ActionEnvelope, error),
+) error {
 	containerManager, ok := ctx.Value(containerManagerKey).(containermanager.ContainerManager)
 	if !ok {
 		return errors.New("container manager not found in context")
@@ -181,50 +179,27 @@ func registryRemoveAction(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	opts := commands.RegistryRemoveOptions{
-		Names:   names,
-		All:     cmd.Bool("all"),
-		Force:   cmd.Bool("force"),
-		Rootful: cmd.Bool("root"),
-		JSON:    cmd.Bool(flagJSON),
-	}
-	if opts.JSON {
+	rootful := cmd.Bool("root")
+	jsonOutput := cmd.Bool(flagJSON)
+	if jsonOutput {
 		restoreLogs := ui.SilenceDefaultLogger()
 		defer restoreLogs()
 	}
-	result, err := commands.NewRegistryRemoveCommand(containerManager).Execute(ctx, opts)
-	if !opts.JSON {
+	envelope, err := execute(ctx, containerManager, names, rootful, jsonOutput)
+	if !jsonOutput {
 		if err != nil {
-			return fmt.Errorf("failed to remove from registry: %w", err)
+			return fmt.Errorf("%s: %w", failMsg, err)
 		}
 		return nil
 	}
-	var results []commands.ActionResult
-	if err == nil && result != nil {
-		results = result.Results
-	}
-	return writeRegistryEnvelope(cmd, "registry remove", results, err)
-}
-
-func writeRegistryEnvelope(
-	cmd *cli.Command,
-	command string,
-	results []commands.ActionResult,
-	err error,
-) error {
-	var scopeErrors []commands.ActionError
-	if err != nil {
-		scopeErrors = append(scopeErrors, commands.ActionError{
-			StatusCode: commands.StatusCodeManagerError,
-			Detail:     commands.SanitizeDetail(err.Error()),
-		})
-	}
-	envelope := commands.NewActionEnvelope(command, false, results, scopeErrors)
-	if writeErr := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); writeErr != nil {
-		return fmt.Errorf("failed to write %s JSON: %w", command, writeErr)
-	}
-	if !envelope.OK {
-		return fmt.Errorf("%s failed: %d target(s)", command, envelope.Summary.Failed)
+	if err := commands.WriteActionEnvelopeResult(
+		cmd.Root().Writer,
+		envelope,
+		err,
+		commands.ActionEnvelopeScope{},
+		command+" failed",
+	); err != nil {
+		return fmt.Errorf("%w", err)
 	}
 	return nil
 }

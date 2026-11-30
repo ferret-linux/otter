@@ -88,22 +88,14 @@ func generateEntryAction(ctx context.Context, cmd *cli.Command) error {
 		}
 		return nil
 	}
-	var results []commands.ActionResult
-	var scopeErrors []commands.ActionError
-	if err != nil {
-		scopeErrors = append(scopeErrors, commands.ActionError{
-			StatusCode: commands.StatusCodeManagerError,
-			Detail:     commands.SanitizeDetail(err.Error()),
-		})
-	} else if result != nil {
-		results = result.Results
-	}
-	envelope := commands.NewActionEnvelope("generate-entry", false, results, scopeErrors)
-	if writeErr := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); writeErr != nil {
-		return fmt.Errorf("failed to write generate-entry JSON: %w", writeErr)
-	}
-	if !envelope.OK {
-		return fmt.Errorf("generate-entry failed: %d target(s)", envelope.Summary.Failed)
+	if err := commands.WriteActionEnvelopeResult(
+		cmd.Root().Writer,
+		result.Envelope("generate-entry"),
+		err,
+		commands.ActionEnvelopeScope{},
+		"generate-entry failed",
+	); err != nil {
+		return fmt.Errorf("%w", err)
 	}
 	return nil
 }

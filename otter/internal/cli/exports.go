@@ -82,24 +82,14 @@ func newExportsRebuildCommand(_ *config.Values) *cli.Command {
 			if !jsonOutput {
 				return nil
 			}
-			status := commands.ActionUnchanged
-			if result.Added+result.Updated > 0 {
-				status = commands.ActionChanged
-			}
-			detail := fmt.Sprintf("added=%d updated=%d skipped=%d", result.Added, result.Updated, result.Skipped)
-			envelope := commands.NewActionEnvelope("exports rebuild", false, []commands.ActionResult{{
-				Name:    "exports",
-				Manager: "host",
-				Status:  status,
-				Detail:  detail,
-				Action:  "rebuild",
-				Exports: result.Added + result.Updated,
-			}}, nil)
-			if err := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); err != nil {
-				return fmt.Errorf("failed to write exports rebuild JSON: %w", err)
-			}
-			if !envelope.OK {
-				return fmt.Errorf("exports rebuild failed: %d target(s)", envelope.Summary.Failed)
+			if err := commands.WriteActionEnvelopeResult(
+				cmd.Root().Writer,
+				result.Envelope(),
+				nil,
+				commands.ActionEnvelopeScope{},
+				"exports rebuild failed",
+			); err != nil {
+				return fmt.Errorf("%w", err)
 			}
 			return nil
 		},
@@ -137,26 +127,14 @@ func newExportsPruneCommand(cfg *config.Values) *cli.Command {
 			if !cmd.Bool(flagJSON) {
 				return nil
 			}
-			status := commands.ActionUnchanged
-			detail := "no stale exports or leftovers found"
-			if result.RemovedRecords+result.RemovedFiles+result.RemovedIcons+result.RemovedTemps > 0 {
-				status = commands.ActionChanged
-				detail = fmt.Sprintf("stale_records=%d orphan_files=%d orphan_icons=%d temp_artifacts=%d",
-					result.RemovedRecords, result.RemovedFiles, result.RemovedIcons, result.RemovedTemps)
-			}
-			envelope := commands.NewActionEnvelope("exports prune", false, []commands.ActionResult{{
-				Name:    "exports",
-				Manager: "host",
-				Status:  status,
-				Detail:  detail,
-				Action:  "prune",
-				Exports: result.RemovedRecords + result.RemovedFiles,
-			}}, nil)
-			if err := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); err != nil {
-				return fmt.Errorf("failed to write exports prune JSON: %w", err)
-			}
-			if !envelope.OK {
-				return fmt.Errorf("exports prune failed: %d target(s)", envelope.Summary.Failed)
+			if err := commands.WriteActionEnvelopeResult(
+				cmd.Root().Writer,
+				result.Envelope(),
+				nil,
+				commands.ActionEnvelopeScope{},
+				"exports prune failed",
+			); err != nil {
+				return fmt.Errorf("%w", err)
 			}
 			return nil
 		},
@@ -208,27 +186,14 @@ func newExportsDeleteCommand(_ *config.Values) *cli.Command {
 			if !cmd.Bool(flagJSON) {
 				return nil
 			}
-			status := commands.ActionUnchanged
-			if result.Changed {
-				status = commands.ActionChanged
-			}
-			manager := result.Owner.Manager
-			if manager == "" {
-				manager = "host"
-			}
-			envelope := commands.NewActionEnvelope("exports delete", false, []commands.ActionResult{{
-				Name:    result.Name,
-				Manager: manager,
-				Rootful: result.Owner.Rootful,
-				Status:  status,
-				Detail:  result.Detail,
-				Action:  "delete",
-			}}, nil)
-			if err := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); err != nil {
-				return fmt.Errorf("failed to write exports delete JSON: %w", err)
-			}
-			if !envelope.OK {
-				return fmt.Errorf("exports delete failed: %d target(s)", envelope.Summary.Failed)
+			if err := commands.WriteActionEnvelopeResult(
+				cmd.Root().Writer,
+				result.Envelope(),
+				nil,
+				commands.ActionEnvelopeScope{},
+				"exports delete failed",
+			); err != nil {
+				return fmt.Errorf("%w", err)
 			}
 			return nil
 		},

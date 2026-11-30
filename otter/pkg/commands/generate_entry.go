@@ -75,6 +75,14 @@ type GenerateEntryResult struct {
 	Results []ActionResult
 }
 
+// Envelope returns the finalized apply-mode envelope for this result.
+func (r *GenerateEntryResult) Envelope(command string) ActionEnvelope {
+	if r == nil {
+		return NewActionEnvelope(command, false, nil, nil)
+	}
+	return NewActionEnvelope(command, false, r.Results, nil)
+}
+
 type GenerateEntryCommand struct {
 	listCommand      *ListCommand
 	containerManager containermanager.ContainerManager

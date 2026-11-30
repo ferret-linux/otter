@@ -19,6 +19,14 @@ type RmResult struct {
 	Results    []ActionResult
 }
 
+// Envelope returns the finalized apply-mode envelope for this remove result.
+func (r *RmResult) Envelope(command string) ActionEnvelope {
+	if r == nil {
+		return NewActionEnvelope(command, false, nil, nil)
+	}
+	return NewActionEnvelope(command, false, r.Results, nil)
+}
+
 type RmCommand struct {
 	containerManager containermanager.ContainerManager
 	listCmd          *ListCommand

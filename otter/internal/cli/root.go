@@ -372,9 +372,14 @@ func runContainerCommand(
 	result, err := execute(containerManager, names, rootful, jsonOutput)
 	if errors.Is(err, commands.ErrNoContainersFound) {
 		if jsonOutput {
-			envelope := commands.NewActionEnvelope(cmd.Name, false, nil, nil)
-			if writeErr := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); writeErr != nil {
-				return fmt.Errorf("failed to write %s JSON: %w", cmd.Name, writeErr)
+			if err := commands.WriteActionEnvelopeResult(
+				cmd.Root().Writer,
+				commands.NewActionEnvelope(cmd.Name, false, nil, nil),
+				nil,
+				commands.ActionEnvelopeScope{},
+				"",
+			); err != nil {
+				return fmt.Errorf("%w", err)
 			}
 			return nil
 		}
@@ -382,23 +387,14 @@ func runContainerCommand(
 		return nil
 	}
 	if jsonOutput {
-		var results []commands.ActionResult
-		var scopeErrors []commands.ActionError
-		if result != nil {
-			results = result.Results
-		}
-		if err != nil {
-			scopeErrors = append(scopeErrors, commands.ActionError{
-				StatusCode: commands.StatusCodeManagerError,
-				Detail:     commands.SanitizeDetail(err.Error()),
-			})
-		}
-		envelope := commands.NewActionEnvelope(cmd.Name, false, results, scopeErrors)
-		if writeErr := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); writeErr != nil {
-			return fmt.Errorf("failed to write %s JSON: %w", cmd.Name, writeErr)
-		}
-		if !envelope.OK {
-			return fmt.Errorf("%s: %d target(s)", failMsg, envelope.Summary.Failed)
+		if err := commands.WriteActionEnvelopeResult(
+			cmd.Root().Writer,
+			result.Envelope(cmd.Name),
+			err,
+			commands.ActionEnvelopeScope{},
+			failMsg,
+		); err != nil {
+			return fmt.Errorf("%w", err)
 		}
 		return nil
 	}
@@ -551,10 +547,17 @@ func withContainerManager(_ *config.Values, cmd *cli.Command) *cli.Command {
 	return cmd
 }
 
-// buildPlanReaderContext builds only the narrow read facade used by --no-apply
-// plans. It never stores a mutation-capable manager in the context and uses
-// rootcheck.Resolve, never rootcheck.Validate, for rootful reads.
-func buildPlanReaderContext(ctx context.Context, c *cli.Command) (context.Context, error) {
+// buildPlanReadManager builds the narrow read facade used by --no-apply plans.
+// It never returns a mutation-capable manager and uses rootcheck.Resolve, never
+// rootcheck.Validate, for rootful reads. Callers pass an already-resolved
+// escalator when one is available; otherwise it is resolved here from the
+// configured sudo program.
+func buildPlanReadManager(
+	ctx context.Context,
+	c *cli.Command,
+	needsRoot bool,
+	escalator string,
+) (commands.PlanReader, error) {
 	managerType := c.Root().String("container-manager")
 	sudoCommand := c.Root().String("sudo-command")
 
@@ -564,8 +567,8 @@ func buildPlanReaderContext(ctx context.Context, c *cli.Command) (context.Contex
 	}
 
 	var rootful containermanager.ContainerManager
-	if c.Bool("root") {
-		resolved := planEscalatorFromContext(ctx)
+	if needsRoot {
+		resolved := escalator
 		if resolved == "" {
 			resolved, err = rootcheck.Resolve(sudoCommand)
 			if err != nil {
@@ -577,32 +580,23 @@ func buildPlanReaderContext(ctx context.Context, c *cli.Command) (context.Contex
 			return nil, err
 		}
 	}
-	return withPlanReaderContext(ctx, commands.NewPlanReadManager(rootless, rootful)), nil
+	return commands.NewPlanReadManager(rootless, rootful), nil
+}
+
+// buildPlanReaderContext builds the context-scoped facade for ordinary
+// --no-apply commands. It never stores a mutation-capable manager in ctx.
+func buildPlanReaderContext(ctx context.Context, c *cli.Command) (context.Context, error) {
+	reader, err := buildPlanReadManager(ctx, c, c.Bool("root"), planEscalatorFromContext(ctx))
+	if err != nil {
+		return nil, err
+	}
+	return withPlanReaderContext(ctx, reader), nil
 }
 
 // buildAssemblePlanReader builds manifest-aware plan readers. Assemble has no
 // --root flag, so its root requirement comes from the selected manifest items.
 func buildAssemblePlanReader(ctx context.Context, c *cli.Command, needsRoot bool) (commands.PlanReader, error) {
-	managerType := c.Root().String("container-manager")
-	sudoCommand := c.Root().String("sudo-command")
-
-	rootless, err := buildContainerManager(ctx, managerType, sudoCommand, false)
-	if err != nil {
-		return nil, err
-	}
-
-	var rootful containermanager.ContainerManager
-	if needsRoot {
-		resolved, err := rootcheck.Resolve(sudoCommand)
-		if err != nil {
-			return nil, fmt.Errorf("cannot plan rootful operation: %w", err)
-		}
-		rootful, err = buildContainerManager(ctx, managerType, resolved, true)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return commands.NewPlanReadManager(rootless, rootful), nil
+	return buildPlanReadManager(ctx, c, needsRoot, "")
 }
 
 func completingFlagValue(c *cli.Command, args []string) bool {

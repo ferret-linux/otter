@@ -35,6 +35,7 @@ const (
 	cleanupActionReplace  = "replace"
 	cleanupVerbRemoved    = "removed"
 	cleanupManagerDocker  = "docker"
+	cleanupManagerHost    = "host"
 	cleanupManagerNerdctl = "nerdctl"
 	cleanupManagerPodman  = "podman"
 	cleanupStateUnknown   = "unknown"
@@ -228,7 +229,7 @@ func (c *CleanupCommand) Execute(ctx context.Context, opts CleanupOptions) (*Cle
 			result.Problems = append(result.Problems, CleanupProblem{
 				Severity: "error",
 				Category: "lock",
-				Scope:    "host",
+				Scope:    cleanupManagerHost,
 				Path:     paths.lockPath,
 				Message:  lockErr.Error(),
 				Hard:     true,
@@ -517,7 +518,7 @@ func (p *cleanupPlanner) buildScopes() {
 	managerType := p.opts.ManagerType
 	if managerType != "" && managerType != cleanupAutodetect &&
 		!slices.Contains(cleanupSupportedManagers, managerType) {
-		p.fail("manager", "host", "", fmt.Sprintf("invalid container manager %q", managerType))
+		p.fail("manager", cleanupManagerHost, "", fmt.Sprintf("invalid container manager %q", managerType))
 		return
 	}
 
@@ -666,7 +667,7 @@ func (p *cleanupPlanner) loadRawRecords(report bool) ([]rawExportRecord, bool) {
 			return
 		}
 		p.indexUnreadable = true
-		p.fail("record", "host", path, reason)
+		p.fail("record", cleanupManagerHost, path, reason)
 	}
 	badRecord := func(dir, path, reason string) {
 		// A bad record is never proof of absence, including during apply-time
@@ -676,7 +677,7 @@ func (p *cleanupPlanner) loadRawRecords(report bool) ([]rawExportRecord, bool) {
 			return
 		}
 		p.unverifiableOwners[dir] = struct{}{}
-		p.fail("record", "host", path, "unverifiable export record; "+reason)
+		p.fail("record", cleanupManagerHost, path, "unverifiable export record; "+reason)
 	}
 
 	managerEntries, err := os.ReadDir(p.paths.indexRoot)
@@ -838,7 +839,7 @@ func (p *cleanupPlanner) planExports() {
 			}
 			if len(owners) > 1 {
 				p.manualReview[path] = struct{}{}
-				p.fail("export", "host", path, "conflicting export owners; manual review required")
+				p.fail("export", cleanupManagerHost, path, "conflicting export owners; manual review required")
 				continue
 			}
 		}
@@ -890,7 +891,7 @@ func (p *cleanupPlanner) planExports() {
 	roots := append([]string{p.paths.binDir, p.paths.appsDir}, p.scanRoots()...)
 	candidates, err := collectExportCandidates(roots)
 	if err != nil {
-		p.fail("export", "host", "", err.Error())
+		p.fail("export", cleanupManagerHost, "", err.Error())
 		return
 	}
 	for _, candidate := range candidates {
@@ -906,7 +907,7 @@ func (p *cleanupPlanner) planExports() {
 			continue
 		}
 		if !p.paths.underHome(candidate) || !p.realPathInHome(candidate) {
-			p.note("export", "host", candidate, "candidate outside target home")
+			p.note("export", cleanupManagerHost, candidate, "candidate outside target home")
 			p.protectedPaths[clean] = struct{}{}
 			continue
 		}
@@ -1001,7 +1002,7 @@ func (p *cleanupPlanner) ownedByTarget(info os.FileInfo) bool {
 //nolint:gocognit,gocyclo,cyclop // ownership and containment checks stay explicit in the walk callback
 func (p *cleanupPlanner) queueTemps(root string, referenced map[string]struct{}) {
 	if !managedDirInHome(p.paths.home, root) {
-		p.note("artifact", "host", root, "artifact root outside target home; report only")
+		p.note("artifact", cleanupManagerHost, root, "artifact root outside target home; report only")
 		return
 	}
 	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
@@ -1035,11 +1036,11 @@ func (p *cleanupPlanner) queueTemps(root string, referenced map[string]struct{})
 			return nil
 		}
 		if !p.paths.underHome(path) || !p.realPathInHome(path) {
-			p.note("artifact", "host", path, "candidate outside target home")
+			p.note("artifact", cleanupManagerHost, path, "candidate outside target home")
 			return nil
 		}
 		if !p.opts.Root && !p.ownedByTarget(info) {
-			p.note("artifact", "host", path, "artifact owned by another user; manual review required")
+			p.note("artifact", cleanupManagerHost, path, "artifact owned by another user; manual review required")
 			return nil
 		}
 		// Snapshot plan-time markers so an already-marked leftover in an
@@ -1050,7 +1051,7 @@ func (p *cleanupPlanner) queueTemps(root string, referenced map[string]struct{})
 			snapshot := *metadata
 			planned = &snapshot
 		}
-		p.queueRemove("artifact", "host", path, "leftover otter temp/backup artifact", path, func() error {
+		p.queueRemove("artifact", cleanupManagerHost, path, "leftover otter temp/backup artifact", path, func() error {
 			current, err := readExportMetadata(path)
 			if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errExportNotManaged) {
 				return nil
@@ -1075,7 +1076,7 @@ func (p *cleanupPlanner) queueTemps(root string, referenced map[string]struct{})
 		return nil
 	})
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		p.fail("artifact", "host", root, err.Error())
+		p.fail("artifact", cleanupManagerHost, root, err.Error())
 	}
 }
 
@@ -1118,7 +1119,7 @@ func (p *cleanupPlanner) planPins() {
 	entries, err := os.ReadDir(appsDir)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
-			p.fail("pin", "host", appsDir, err.Error())
+			p.fail("pin", cleanupManagerHost, appsDir, err.Error())
 		}
 		return
 	}
@@ -1142,12 +1143,12 @@ func (p *cleanupPlanner) planPins() {
 
 		manager, container, root, ok := parseCanonicalPinName(name)
 		if !ok {
-			p.note("pin", "host", path, "legacy unmarked launcher reported only")
+			p.note("pin", cleanupManagerHost, path, "legacy unmarked launcher reported only")
 			continue
 		}
 		marker, hasMarker := values[cleanupPinMarkerKey]
 		if !hasMarker {
-			p.note("pin", "host", path, "unmarked launcher reported only")
+			p.note("pin", cleanupManagerHost, path, "unmarked launcher reported only")
 			continue
 		}
 		payload, err := parsePinMarker(marker)
@@ -1324,7 +1325,7 @@ func (p *cleanupPlanner) planIcons() {
 		return
 	}
 	if p.indexUnreadable || len(p.unverifiableOwners) > 0 {
-		p.note("icon", "host", "", "unverifiable index records; icon cleanup vetoed")
+		p.note("icon", cleanupManagerHost, "", "unverifiable index records; icon cleanup vetoed")
 		return
 	}
 	referenced, bareNames := p.collectIconReferences(p.rawRecords)
@@ -1335,7 +1336,7 @@ func (p *cleanupPlanner) planIcons() {
 	}
 	for _, dir := range managedIcons {
 		if !managedDirInHome(p.paths.home, dir) {
-			p.note("icon", "host", dir, "managed icon root resolves outside target home")
+			p.note("icon", cleanupManagerHost, dir, "managed icon root resolves outside target home")
 			continue
 		}
 		err := filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
@@ -1363,16 +1364,16 @@ func (p *cleanupPlanner) planIcons() {
 				return nil
 			}
 			if !p.opts.Root && !p.ownedByTarget(info) {
-				p.note("icon", "host", path, "icon owned by another user; manual review required")
+				p.note("icon", cleanupManagerHost, path, "icon owned by another user; manual review required")
 				return nil
 			}
-			p.queueRemove("icon", "host", path, "unreferenced managed icon", path, func() error {
+			p.queueRemove("icon", cleanupManagerHost, path, "unreferenced managed icon", path, func() error {
 				return p.recheckIconRemoval(path, base)
 			})
 			return nil
 		})
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			p.fail("icon", "host", dir, err.Error())
+			p.fail("icon", cleanupManagerHost, dir, err.Error())
 		}
 	}
 }

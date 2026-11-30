@@ -2,10 +2,8 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/urfave/cli/v3"
@@ -58,10 +56,13 @@ func settingsListAction(_ context.Context, cmd *cli.Command) error {
 	}
 	writer := cmd.Root().Writer
 	if cmd.Bool(flagJSON) {
-		return writeSettingsJSON(writer, entries)
+		if err := commands.WriteSettingsJSON(writer, entries); err != nil {
+			return fmt.Errorf("%w", err)
+		}
+		return nil
 	}
 	for _, entry := range entries {
-		printSettingsEntry(writer, entry, "")
+		fmt.Fprintf(writer, "%s=%v\n", entry.Field, entry.Value)
 	}
 	return nil
 }
@@ -76,9 +77,12 @@ func settingsGetAction(_ context.Context, cmd *cli.Command) error {
 	}
 	writer := cmd.Root().Writer
 	if cmd.Bool(flagJSON) {
-		return writeSettingsJSON(writer, entry)
+		if err := commands.WriteSettingsJSON(writer, entry); err != nil {
+			return fmt.Errorf("%w", err)
+		}
+		return nil
 	}
-	printSettingsEntry(writer, entry, "")
+	fmt.Fprintf(writer, "%s=%v\n", entry.Field, entry.Value)
 	return nil
 }
 
@@ -97,20 +101,14 @@ func settingsSetAction(_ context.Context, cmd *cli.Command) error {
 	}
 	writer := cmd.Root().Writer
 	if cmd.Bool(flagJSON) {
-		rows := make([]commands.ActionResult, 0, len(results))
-		for _, result := range results {
-			rows = append(rows, commands.ActionResult{
-				Name:   result.Field,
-				Status: result.Status,
-				Action: "settings set",
-			})
-		}
-		envelope := commands.NewActionEnvelope("settings set", false, rows, nil)
-		if err := commands.WriteActionEnvelope(writer, envelope); err != nil {
-			return fmt.Errorf("write settings result: %w", err)
-		}
-		if !envelope.OK {
-			return fmt.Errorf("settings set failed: %d target(s)", envelope.Summary.Failed)
+		if err := commands.WriteActionEnvelopeResult(
+			writer,
+			commands.SettingsSetEnvelope(results),
+			nil,
+			commands.ActionEnvelopeScope{},
+			"settings set failed",
+		); err != nil {
+			return fmt.Errorf("%w", err)
 		}
 		return nil
 	}
@@ -118,19 +116,6 @@ func settingsSetAction(_ context.Context, cmd *cli.Command) error {
 		fmt.Fprintf(writer, "%s %s=%s\n", result.Status, result.Field, result.Value)
 	}
 	return nil
-}
-
-func writeSettingsJSON(writer io.Writer, value any) error {
-	enc := json.NewEncoder(writer)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(value); err != nil {
-		return fmt.Errorf("encode settings JSON: %w", err)
-	}
-	return nil
-}
-
-func printSettingsEntry(writer io.Writer, entry commands.SettingsEntry, prefix string) {
-	fmt.Fprintf(writer, "%s%s=%v\n", prefix, entry.Field, entry.Value)
 }
 
 func settingsAction(_ context.Context, _ *cli.Command) error {

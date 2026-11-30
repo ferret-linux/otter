@@ -51,6 +51,14 @@ type AssembleResult struct {
 	Results []ActionResult
 }
 
+// Envelope returns the apply-mode envelope for this result and command label.
+func (r *AssembleResult) Envelope(command string) ActionEnvelope {
+	if r == nil {
+		return NewActionEnvelope(command, false, nil, nil)
+	}
+	return NewActionEnvelope(command, false, r.Results, nil)
+}
+
 type AssembleCommand struct {
 	createCmd            *CreateCommand
 	rmCmd                *RmCommand

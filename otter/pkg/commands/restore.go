@@ -48,6 +48,9 @@ func NewRestoreCommand(cfg *config.Values, cm containermanager.ContainerManager)
 
 // Envelope returns the apply-mode action envelope for this restore.
 func (r *RestoreResult) Envelope() ActionEnvelope {
+	if r == nil {
+		return NewActionEnvelope("restore", false, nil, nil)
+	}
 	return NewActionEnvelope("restore", false, r.Results, nil)
 }
 

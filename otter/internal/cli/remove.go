@@ -80,22 +80,17 @@ func rmAction(ctx context.Context, cmd *cli.Command) error {
 		}
 		return nil
 	}
-	var results []commands.ActionResult
-	var scopeErrors []commands.ActionError
-	if err != nil {
-		scopeErrors = append(scopeErrors, commands.ActionError{
-			StatusCode: commands.StatusCodeManagerError,
-			Detail:     commands.SanitizeDetail(err.Error()),
-		})
-	} else {
-		results = result.Results
-	}
-	envelope := commands.NewActionEnvelope("remove", false, results, scopeErrors)
-	if err := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); err != nil {
-		return fmt.Errorf("failed to write remove JSON: %w", err)
-	}
-	if !envelope.OK {
-		return fmt.Errorf("remove failed: %d target(s)", envelope.Summary.Failed)
+	if err := commands.WriteActionEnvelopeResult(
+		cmd.Root().Writer,
+		result.Envelope("remove"),
+		err,
+		commands.ActionEnvelopeScope{
+			Manager: containerManager.Name(),
+			Rootful: options.Root,
+		},
+		"remove failed",
+	); err != nil {
+		return fmt.Errorf("%w", err)
 	}
 	return nil
 }

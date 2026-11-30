@@ -1,8 +1,10 @@
 package commands
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,6 +35,34 @@ type SettingsSetResult struct {
 	Field  string
 	Status string
 	Value  string
+}
+
+// SettingsSetEnvelope converts settings results into the field-scoped action
+// envelope used by `settings set --json`.
+func SettingsSetEnvelope(results []SettingsSetResult) ActionEnvelope {
+	rows := make([]ActionResult, 0, len(results))
+	for _, result := range results {
+		rows = append(rows, ActionResult{
+			Name:   result.Field,
+			Status: result.Status,
+			Action: actionSettingsSet,
+		})
+	}
+	return NewActionEnvelope(actionSettingsSet, false, rows, nil)
+}
+
+// WriteSettingsJSON writes one indented JSON document plus a newline. It is
+// the shared output contract for settings list/get --json.
+func WriteSettingsJSON(w io.Writer, value any) error {
+	data, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return fmt.Errorf("failed to encode settings JSON: %w", err)
+	}
+	data = append(data, '\n')
+	if _, err := w.Write(data); err != nil {
+		return fmt.Errorf("failed to write settings JSON: %w", err)
+	}
+	return nil
 }
 
 func settingsEntryFromInternal(e settingsEntry, cfg *config.FileConfig) SettingsEntry {

@@ -62,7 +62,7 @@ func newAssembleCommand(cfg *config.Values) *cli.Command {
 	}
 }
 
-//nolint:gocognit,funlen // apply and plan branches stay explicit for auditability
+//nolint:gocognit // apply and plan branches stay explicit for auditability
 func assembleAction(ctx context.Context, cmd *cli.Command, cfg *config.Values, deleteFlag bool) error {
 	names, err := splitNames(cmd.Args().Slice())
 	if err != nil {
@@ -157,23 +157,14 @@ func assembleAction(ctx context.Context, cmd *cli.Command, cfg *config.Values, d
 	if deleteFlag {
 		command = "assemble remove"
 	}
-	var results []commands.ActionResult
-	var scopeErrors []commands.ActionError
-	if result != nil {
-		results = result.Results
-	}
-	if err != nil {
-		scopeErrors = append(scopeErrors, commands.ActionError{
-			StatusCode: commands.StatusCodeManagerError,
-			Detail:     commands.SanitizeDetail(err.Error()),
-		})
-	}
-	envelope := commands.NewActionEnvelope(command, false, results, scopeErrors)
-	if err := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); err != nil {
-		return fmt.Errorf("failed to write assemble JSON: %w", err)
-	}
-	if !envelope.OK {
-		return fmt.Errorf("assemble failed: %d target(s)", envelope.Summary.Failed)
+	if err := commands.WriteActionEnvelopeResult(
+		cmd.Root().Writer,
+		result.Envelope(command),
+		err,
+		commands.ActionEnvelopeScope{},
+		"assemble failed",
+	); err != nil {
+		return fmt.Errorf("%w", err)
 	}
 	return nil
 }

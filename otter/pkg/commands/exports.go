@@ -31,6 +31,9 @@ const (
 	exportKindBinary = "binary"
 	exportKindApp    = "app"
 
+	exportRowName    = "exports"
+	exportRowManager = "host"
+
 	exportRootfulPrefix = "rootful-"
 )
 
@@ -824,6 +827,25 @@ type ExportsRebuildResult struct {
 	Skipped int
 }
 
+// Envelope returns the stable apply-mode envelope for a rebuild result.
+func (r *ExportsRebuildResult) Envelope() ActionEnvelope {
+	if r == nil {
+		return NewActionEnvelope("exports rebuild", false, nil, nil)
+	}
+	status := ActionUnchanged
+	if r.Added+r.Updated > 0 {
+		status = ActionChanged
+	}
+	return NewActionEnvelope("exports rebuild", false, []ActionResult{{
+		Name:    exportRowName,
+		Manager: exportRowManager,
+		Status:  status,
+		Detail:  fmt.Sprintf("added=%d updated=%d skipped=%d", r.Added, r.Updated, r.Skipped),
+		Action:  "rebuild",
+		Exports: r.Added + r.Updated,
+	}}, nil)
+}
+
 func NewExportsRebuildCommand() *ExportsRebuildCommand {
 	return &ExportsRebuildCommand{}
 }
@@ -978,6 +1000,28 @@ type ExportsPruneResult struct {
 	RemovedFiles   int
 	RemovedIcons   int
 	RemovedTemps   int
+}
+
+// Envelope returns the stable apply-mode envelope for a prune result.
+func (r *ExportsPruneResult) Envelope() ActionEnvelope {
+	if r == nil {
+		return NewActionEnvelope("exports prune", false, nil, nil)
+	}
+	status := ActionUnchanged
+	detail := "no stale exports or leftovers found"
+	if r.RemovedRecords+r.RemovedFiles+r.RemovedIcons+r.RemovedTemps > 0 {
+		status = ActionChanged
+		detail = fmt.Sprintf("stale_records=%d orphan_files=%d orphan_icons=%d temp_artifacts=%d",
+			r.RemovedRecords, r.RemovedFiles, r.RemovedIcons, r.RemovedTemps)
+	}
+	return NewActionEnvelope("exports prune", false, []ActionResult{{
+		Name:    exportRowName,
+		Manager: exportRowManager,
+		Status:  status,
+		Detail:  detail,
+		Action:  "prune",
+		Exports: r.RemovedRecords + r.RemovedFiles,
+	}}, nil)
 }
 
 func NewExportsPruneCommand() *ExportsPruneCommand {
@@ -1190,8 +1234,8 @@ func PlanExportsPrune(ctx context.Context, opts ExportsPruneOptions) (ActionEnve
 		detail = "no stale exports or leftovers found"
 	}
 	result := ActionResult{
-		Name:    "exports",
-		Manager: "host",
+		Name:    exportRowName,
+		Manager: exportRowManager,
 		Status:  status,
 		Detail:  detail,
 		Action:  "prune",
@@ -1430,6 +1474,29 @@ type ExportsDeleteResult struct {
 	Owner   ExportOwner
 	Changed bool
 	Detail  string
+}
+
+// Envelope returns the stable apply-mode envelope for a delete result.
+func (r *ExportsDeleteResult) Envelope() ActionEnvelope {
+	if r == nil {
+		return NewActionEnvelope("exports delete", false, nil, nil)
+	}
+	status := ActionUnchanged
+	if r.Changed {
+		status = ActionChanged
+	}
+	manager := r.Owner.Manager
+	if manager == "" {
+		manager = exportRowManager
+	}
+	return NewActionEnvelope("exports delete", false, []ActionResult{{
+		Name:    r.Name,
+		Manager: manager,
+		Rootful: r.Owner.Rootful,
+		Status:  status,
+		Detail:  r.Detail,
+		Action:  "delete",
+	}}, nil)
 }
 
 func NewExportsDeleteCommand() *ExportsDeleteCommand {

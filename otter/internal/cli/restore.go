@@ -96,25 +96,17 @@ func restoreAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) er
 		return nil
 	}
 
-	var results []commands.ActionResult
-	if result != nil {
-		results = result.Results
-	}
-	var scopeErrors []commands.ActionError
-	if err != nil && len(results) == 0 {
-		scopeErrors = append(scopeErrors, commands.ActionError{
-			Manager:    containerManager.Name(),
-			Rootful:    opts.Rootful,
-			StatusCode: commands.StatusCodeManagerError,
-			Detail:     commands.SanitizeDetail(err.Error()),
-		})
-	}
-	envelope := commands.NewActionEnvelope("restore", false, results, scopeErrors)
-	if err := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); err != nil {
-		return fmt.Errorf("failed to write restore JSON: %w", err)
-	}
-	if !envelope.OK {
-		return fmt.Errorf("restore failed: %d target(s)", envelope.Summary.Failed)
+	if err := commands.WriteActionEnvelopeResult(
+		cmd.Root().Writer,
+		result.Envelope(),
+		err,
+		commands.ActionEnvelopeScope{
+			Manager: containerManager.Name(),
+			Rootful: opts.Rootful,
+		},
+		"restore failed",
+	); err != nil {
+		return fmt.Errorf("%w", err)
 	}
 	return nil
 }
