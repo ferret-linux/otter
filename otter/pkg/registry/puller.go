@@ -43,18 +43,6 @@ func scaledSize(x int, k, floor float64) int {
 	return int(math.Round(float64(x) * fraction))
 }
 
-// k and floor below are fit so that fraction(120 cols) = 50% (width) and
-// fraction(20 rows) ≈ 70%, fraction(40 rows) ≈ 35% (height), while
-// keeping the box's absolute size non-decreasing as the terminal grows;
-// see scaledSize. Shared by newPullModel and pullModel's WindowSizeMsg
-// handling so both use the same curve.
-const (
-	widthK      = 110.47
-	widthFloor  = 0.05
-	heightK     = 28.3
-	heightFloor = 0.05
-)
-
 // scaledDimensions returns the box's window-line count and total width for
 // a terminal of the given size, per scaledSize.
 func scaledDimensions(width, height int) (int, int) {
@@ -296,10 +284,6 @@ func runPull(ctx context.Context, cm containermanager.ContainerManager, imageRef
 
 	return pm.pullErr
 }
-
-// ImageBuildKey is the OCI label baked into every official otter image,
-// carrying a monotonically increasing build number (see images/*.Containerfile).
-const ImageBuildKey = "otter.image_build"
 
 func pullerImageIDsEqual(a, b string) bool {
 	a = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(a), "sha256:"))

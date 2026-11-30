@@ -9,8 +9,6 @@ import (
 	"time"
 )
 
-const propertiesURL = "https://raw.githubusercontent.com/ferret-linux/otter/stable/images/images-properties.json"
-
 // ImageSize holds per-architecture size data for an image.
 type ImageSize struct {
 	CompressedSize int64 `json:"compressed_size"`

@@ -23,15 +23,6 @@ func (e *UnknownShortNameError) Error() string {
 	return fmt.Sprintf("unknown image %q", e.Name)
 }
 
-// canonical variants. "generic" is runtime-only and never appears in props.
-const (
-	VariantGeneric  = "generic"
-	VariantFree     = "free"
-	VariantNonfree  = "nonfree"
-	VariantNegativo = "negativo17"
-	OfficialPrefix  = "ghcr.io/ferret-linux/"
-)
-
 // ResolveResult carries the effective image reference and the metadata needed
 // for first-time setup. Props is non-nil only for images that belong to the
 // Otter registry ("ours").
