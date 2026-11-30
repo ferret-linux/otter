@@ -306,31 +306,6 @@
       "build_number": 22
     },
     {
-      "name": "alma",
-      "official_image": "ghcr.io/ferret-linux/alma-otr:stable",
-      "family": "alma",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-11-29T21:07:36Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 467553198,
-          "disk_size": 1423555657
-        },
-        "arm64": {
-          "compressed_size": 456286484,
-          "disk_size": 1448387164
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/almalinux:latest",
-      "build_number": 594
-    },
-    {
       "name": "ubuntu-lts",
       "official_image": "ghcr.io/ferret-linux/ubuntu-otr:lts",
       "family": "ubuntu",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
       "build_number": 598
+    },
+    {
+      "name": "alma",
+      "official_image": "ghcr.io/ferret-linux/alma-otr:stable",
+      "family": "alma",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-11-30T01:14:28Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 467552721,
+          "disk_size": 1423557194
+        },
+        "arm64": {
+          "compressed_size": 456285387,
+          "disk_size": 1448385628
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/almalinux:latest",
+      "build_number": 595
     }
   ]
 }
