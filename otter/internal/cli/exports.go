@@ -17,7 +17,13 @@ func newExportsCommand(cfg *config.Values) *cli.Command {
 
 	list := cc.apply(newExportsListCommand, withUsageErrorHandler)
 	rebuild := cc.apply(newExportsRebuildCommand, withUsageErrorHandler)
-	prune := cc.apply(newExportsPruneCommand, withUsageErrorHandler)
+	prune := cc.apply(
+		newExportsPruneCommand,
+		withUsageErrorHandler,
+		withPlanFlags,
+		withApplyJSONOK,
+		withPlanMode,
+	)
 	deleteCmd := cc.apply(newExportsDeleteCommand, withUsageErrorHandler)
 
 	return &cli.Command{
@@ -96,7 +102,7 @@ func newExportsRebuildCommand(_ *config.Values) *cli.Command {
 	}
 }
 
-func newExportsPruneCommand(cfg *config.Values) *cli.Command {
+func newExportsPruneCommand(_ *config.Values) *cli.Command {
 	prune := &cli.Command{
 		Name:  "prune",
 		Usage: "Drop stale records and orphans",
@@ -139,7 +145,7 @@ func newExportsPruneCommand(cfg *config.Values) *cli.Command {
 			return nil
 		},
 	}
-	return withPlanMode(cfg, withPlanFlags(cfg, withApplyJSONOK(cfg, prune)))
+	return prune
 }
 
 func runExportsPrunePlan(ctx context.Context, cmd *cli.Command, opts commands.ExportsPruneOptions) error {
