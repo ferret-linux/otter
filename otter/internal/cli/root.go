@@ -24,15 +24,6 @@ type contextKey string
 
 type errorReportedKey struct{}
 
-const (
-	rootUsageCleanup    = "Use settings.rootful by default"
-	rootUsagePrivileges = "Use root privileges"
-	rootUsageRootful    = "Use rootful containers"
-	flagJSON            = "json"
-	flagJSONUsage       = "Output as JSON"
-	flagAllManagers     = "all-managers"
-)
-
 // WithErrorReportFlag attaches a flag that the root ExitErrHandler sets when
 // it has already reported an error. urfave/cli bypasses that handler on some
 // paths (notably an unknown command followed by --help), so main uses the flag
@@ -40,17 +31,6 @@ const (
 func WithErrorReportFlag(ctx context.Context, reported *bool) context.Context {
 	return context.WithValue(ctx, errorReportedKey{}, reported)
 }
-
-const autodetectEscalator = "autodetect"
-
-const (
-	containerManagerKey contextKey = "containerManager"
-	escalatorKey        contextKey = "escalator"
-	planModeKey         contextKey = "planMode"
-	applyJSONOKKey      contextKey = "applyJSONOK"
-	planEscalatorKey    contextKey = "planEscalator"
-	planReaderKey       contextKey = "planReader"
-)
 
 // withEscalator records the privilege escalator resolved for this command
 // invocation so later layers never re-detect or re-interpret the flag.

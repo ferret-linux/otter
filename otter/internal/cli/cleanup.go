@@ -13,8 +13,6 @@ import (
 	"github.com/ferret-linux/otter/pkg/rootcheck"
 )
 
-const flagScanPath = "scan-path"
-
 func newCleanupCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "cleanup",
