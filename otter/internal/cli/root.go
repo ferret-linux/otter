@@ -275,7 +275,7 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		{newLockCommand, rootfulContainerNameOpts},
 		{newPauseCommand, rootfulContainerNameOpts},
 		{newRegistryCommand, nil},
-		{newRmCommand, planRootfulContainerNameOpts},
+		{newRemoveCommand, planRootfulContainerNameOpts},
 		{newRestartCommand, rootfulContainerNameOpts},
 		{newRestoreCommand, planRestoreOpts},
 		{newSettingsCommand, documentationOpts},

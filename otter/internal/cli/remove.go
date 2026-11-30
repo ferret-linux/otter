@@ -13,7 +13,7 @@ import (
 	"github.com/ferret-linux/otter/pkg/containermanager"
 )
 
-func newRmCommand(_ *config.Values) *cli.Command {
+func newRemoveCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "remove",
 		Aliases: []string{"rm"},
@@ -45,11 +45,11 @@ func newRmCommand(_ *config.Values) *cli.Command {
 			},
 		},
 
-		Action: rmAction,
+		Action: removeAction,
 	}
 }
 
-func rmAction(ctx context.Context, cmd *cli.Command) error {
+func removeAction(ctx context.Context, cmd *cli.Command) error {
 	names, err := splitNames(cmd.Args().Slice())
 	if err != nil {
 		return err
