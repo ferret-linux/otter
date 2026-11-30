@@ -229,11 +229,8 @@ func (o ExportOwner) valid() bool {
 	if o.Manager != "podman" && o.Manager != "docker" && o.Manager != "nerdctl" {
 		return false
 	}
-	for _, value := range []string{o.Container, o.Manager} {
-		if value == "" || value == "." || value == ".." ||
-			strings.ContainsAny(value, "/\\\x00\n\r") {
-			return false
-		}
+	if !validContainerName(o.Container) {
+		return false
 	}
 	return true
 }

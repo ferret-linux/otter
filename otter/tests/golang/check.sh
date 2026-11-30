@@ -2929,6 +2929,27 @@ func TestRestoreBinaryExportRegenerationProbe(t *testing.T) {
 		t.Errorf("regeneration command = %q", command)
 	}
 }
+
+func TestExportOwnerValidationProbe(t *testing.T) {
+	cases := []struct {
+		name  string
+		owner ExportOwner
+		want  bool
+	}{
+		{name: "valid", owner: ExportOwner{Container: "dev", Manager: "podman"}, want: true},
+		{name: "leading dash", owner: ExportOwner{Container: "-dev", Manager: "podman"}},
+		{name: "too long", owner: ExportOwner{Container: strings.Repeat("x", 256), Manager: "podman"}},
+		{name: "path separator", owner: ExportOwner{Container: "a/b", Manager: "podman"}},
+		{name: "bad manager", owner: ExportOwner{Container: "dev", Manager: "lxd"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.owner.valid(); got != tc.want {
+				t.Errorf("valid() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
 EOF
 
 python3 - "$ROOT_DIR/pkg/commands/zz_restore_behavior_probe_test.go" "$tmp/zz_restore_behavior_probe_test.go" > "$tmp/restore-behavior-overlay.json" <<'EOF'
@@ -2938,4 +2959,4 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'restore behavior probes' go test -overlay="$tmp/restore-behavior-overlay.json" ./pkg/commands \
-    -run 'TestRestoreReplaceRollbackProbe|TestRestoreReplaceHomeSuccessProbe|TestRestoreGenerateEntryAndHookProbe|TestRestoreHomeValidationProbe|TestRestoreMultiOwnerExportCollisionProbe|TestRestoreBinaryExportRegenerationProbe' -count=1
+    -run 'TestRestoreReplaceRollbackProbe|TestRestoreReplaceHomeSuccessProbe|TestRestoreGenerateEntryAndHookProbe|TestRestoreHomeValidationProbe|TestRestoreMultiOwnerExportCollisionProbe|TestRestoreBinaryExportRegenerationProbe|TestExportOwnerValidationProbe' -count=1
