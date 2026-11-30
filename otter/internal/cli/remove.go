@@ -73,13 +73,15 @@ func rmAction(ctx context.Context, cmd *cli.Command) error {
 	if !ok {
 		return errors.New("container manager not found in context")
 	}
-	result, err := commands.NewRmCommand(containerManager).Execute(ctx, options)
+	rmCommand := commands.NewRmCommand(containerManager)
 	if !cmd.Bool(flagJSON) {
+		_, err := rmCommand.Execute(ctx, options)
 		if err != nil {
 			return fmt.Errorf("failed to execute rm command: %w", err)
 		}
 		return nil
 	}
+	result, err := rmCommand.ExecuteReportOnly(ctx, options)
 	if err := commands.WriteActionEnvelopeResult(
 		cmd.Root().Writer,
 		result.Envelope("remove"),

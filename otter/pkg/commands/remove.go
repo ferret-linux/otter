@@ -54,8 +54,21 @@ func NewRmCommand(cm containermanager.ContainerManager) *RmCommand {
 	}
 }
 
-//nolint:gocognit,funlen,gocyclo,nestif,cyclop // remove flow: explicit per-resource cleanup and JSON result collection
 func (c *RmCommand) Execute(ctx context.Context, options RmOptions) (*RmResult, error) {
+	return c.execute(ctx, options, false)
+}
+
+// ExecuteReportOnly performs remove with the same exit semantics but without
+// human-oriented logging, so --json can keep stdout and stderr pure.
+func (c *RmCommand) ExecuteReportOnly(ctx context.Context, options RmOptions) (*RmResult, error) {
+	return c.execute(ctx, options, true)
+}
+
+//nolint:gocognit,funlen,gocyclo,nestif,cyclop // remove flow: explicit per-resource cleanup and JSON result collection
+func (c *RmCommand) execute(ctx context.Context, options RmOptions, reportOnly bool) (*RmResult, error) {
+	if reportOnly {
+		options.JSON = true
+	}
 	if !options.All && len(options.ContainerNames) == 0 {
 		return nil, errors.New("please specify a container name or use --all")
 	}
@@ -204,13 +217,16 @@ func (c *RmCommand) Execute(ctx context.Context, options RmOptions) (*RmResult, 
 		return &RmResult{Containers: removedOtterContainers, Results: results}, nil
 	}
 
-	if !options.JSON {
-		err = summarizeBatch(outcome, batchSummaryConfig{
-			PastVerb:          cleanupVerbRemoved,
-			BaseVerb:          cleanupActionRemove,
-			AllSkippedMessage: "all requested containers are locked, run 'otter unlock' first",
-			AllSkippedIsError: true,
-		})
+	summary := batchSummaryConfig{
+		PastVerb:          cleanupVerbRemoved,
+		BaseVerb:          cleanupActionRemove,
+		AllSkippedMessage: "all requested containers are locked, run 'otter unlock' first",
+		AllSkippedIsError: true,
+	}
+	if reportOnly {
+		err = batchExitError(outcome, summary)
+	} else {
+		err = summarizeBatch(outcome, summary)
 	}
 
 	return &RmResult{Containers: removedOtterContainers, Results: results}, err

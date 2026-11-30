@@ -654,6 +654,7 @@ if row["manager"] != "podman" or row["rootful"] is not False:
     sys.exit("remove apply row must carry owner scope: " + repr(row))
 PY
 pass 'remove --json apply emits the envelope'
+expect_failed_apply_json 'remove --json all locked' "$OTTER" --container-manager=podman remove --json otter-smoke
 
 : > "$OTTER_FAKE_MANAGER_LOG"
 snapshot_tree > "$SCRATCH/fs.before"
