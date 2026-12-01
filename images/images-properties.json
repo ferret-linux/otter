@@ -366,31 +366,6 @@
       "build_number": 481
     },
     {
-      "name": "centos-negativo17",
-      "official_image": "ghcr.io/ferret-linux/centos-otr:negativo17",
-      "family": "centos",
-      "image_variant": "negativo17",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-01T04:48:59Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 614258700,
-          "disk_size": 1917541180
-        },
-        "arm64": {
-          "compressed_size": 575955651,
-          "disk_size": 1832702779
-        }
-      },
-      "fallback_vendor_image": "quay.io/centos/centos:stream10",
-      "build_number": 26
-    },
-    {
       "name": "fedora-nonfree",
       "official_image": "ghcr.io/ferret-linux/fedora-otr:nonfree",
       "family": "fedora",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/devuan/devuan:testing",
       "build_number": 14
+    },
+    {
+      "name": "centos-negativo17",
+      "official_image": "ghcr.io/ferret-linux/centos-otr:negativo17",
+      "family": "centos",
+      "image_variant": "negativo17",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-01T10:52:56Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 614259690,
+          "disk_size": 1917542715
+        },
+        "arm64": {
+          "compressed_size": 575953236,
+          "disk_size": 1832702779
+        }
+      },
+      "fallback_vendor_image": "quay.io/centos/centos:stream10",
+      "build_number": 27
     }
   ]
 }
