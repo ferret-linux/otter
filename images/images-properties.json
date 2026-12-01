@@ -670,26 +670,6 @@
       "build_number": 25
     },
     {
-      "name": "slackware-current",
-      "official_image": "ghcr.io/ferret-linux/slackware-otr:current",
-      "family": "slackware",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-01T05:13:51Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1521290888,
-          "disk_size": 5726047859
-        }
-      },
-      "fallback_vendor_image": "docker.io/aclemons/slackware:current",
-      "build_number": 471
-    },
-    {
       "name": "amazonlinux",
       "official_image": "ghcr.io/ferret-linux/amazon-otr:latest",
       "family": "amazonlinux",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
       "build_number": 12
+    },
+    {
+      "name": "slackware-current",
+      "official_image": "ghcr.io/ferret-linux/slackware-otr:current",
+      "family": "slackware",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-01T10:45:53Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1521293101,
+          "disk_size": 5726047860
+        }
+      },
+      "fallback_vendor_image": "docker.io/aclemons/slackware:current",
+      "build_number": 472
     }
   ]
 }
