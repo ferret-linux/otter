@@ -111,31 +111,6 @@
       "build_number": 587
     },
     {
-      "name": "rocky",
-      "official_image": "ghcr.io/ferret-linux/rocky-otr:stable",
-      "family": "rocky",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-01T04:55:01Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 474278055,
-          "disk_size": 1449759795
-        },
-        "arm64": {
-          "compressed_size": 461243153,
-          "disk_size": 1481236547
-        }
-      },
-      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
-      "build_number": 601
-    },
-    {
       "name": "oracle",
       "official_image": "ghcr.io/ferret-linux/oracle-otr:stable",
       "family": "oracle",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest",
       "build_number": 537
+    },
+    {
+      "name": "rocky",
+      "official_image": "ghcr.io/ferret-linux/rocky-otr:stable",
+      "family": "rocky",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-01T20:05:45Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 475162319,
+          "disk_size": 1451361840
+        },
+        "arm64": {
+          "compressed_size": 462110835,
+          "disk_size": 1482816066
+        }
+      },
+      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
+      "build_number": 602
     }
   ]
 }
