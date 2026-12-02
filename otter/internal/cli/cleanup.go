@@ -16,28 +16,33 @@ import (
 func newCleanupCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "cleanup",
-		Aliases: []string{"purge"},
+		Aliases: []string{"gc", "mop"},
 		Usage:   "Clean up host leftovers",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
-				Name:  "no-apply",
-				Usage: "Plan only; make no changes",
+				Name:    "no-apply",
+				Aliases: []string{"p"},
+				Usage:   "Plan only; make no changes",
 			},
 			&cli.BoolFlag{
-				Name:  flagJSON,
-				Usage: flagJSONUsage,
+				Name:    flagJSON,
+				Aliases: []string{"j"},
+				Usage:   flagJSONUsage,
 			},
 			&cli.BoolFlag{
-				Name:  flagAllManagers,
-				Usage: "Include all installed managers",
+				Name:    flagAllManagers,
+				Aliases: []string{"a"},
+				Usage:   "Include all installed managers",
 			},
 			&cli.BoolFlag{
-				Name:  "images",
-				Usage: "Allow image deletion",
+				Name:    "images",
+				Aliases: []string{"i"},
+				Usage:   "Allow image deletion",
 			},
 			&cli.StringSliceFlag{
-				Name:  flagScanPath,
-				Usage: "Extra export path to scan",
+				Name:    flagScanPath,
+				Aliases: []string{"s"},
+				Usage:   "Extra export path to scan",
 			},
 		},
 		Action: cleanupAction,
