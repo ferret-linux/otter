@@ -14,7 +14,7 @@ import (
 func newUpgradeCommand(cfg *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "upgrade",
-		Aliases: []string{"syu"},
+		Aliases: []string{"ug", "upd"},
 		Usage:   "Upgrade packages in containers",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
@@ -24,12 +24,13 @@ func newUpgradeCommand(cfg *config.Values) *cli.Command {
 			},
 			&cli.BoolFlag{
 				Name:    "running",
-				Aliases: []string{"R"},
+				Aliases: []string{"g"},
 				Usage:   "Only running containers",
 			},
 			&cli.BoolFlag{
-				Name:  flagJSON,
-				Usage: flagJSONUsage,
+				Name:    flagJSON,
+				Aliases: []string{"j"},
+				Usage:   flagJSONUsage,
 			},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
