@@ -11,17 +11,17 @@ import (
 	"github.com/ferret-linux/otter/pkg/config"
 )
 
-func newDocumentationCommand(_ *config.Values) *cli.Command {
+func newDocsCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
-		Name:    "documentation",
-		Aliases: []string{"docs"},
+		Name:    "docs",
+		Aliases: []string{"dc", "man"},
 		Usage:   "Browse otter's documentation",
-		Action:  documentationAction,
+		Action:  docsAction,
 	}
 }
 
-func documentationAction(_ context.Context, _ *cli.Command) error {
-	m, err := commands.NewDocumentationModel()
+func docsAction(_ context.Context, _ *cli.Command) error {
+	m, err := commands.NewDocsModel()
 	if err != nil {
 		return fmt.Errorf("failed to start docs viewer: %w", err)
 	}

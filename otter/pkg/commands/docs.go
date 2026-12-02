@@ -22,14 +22,14 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// documentationFS is the embedded contents of assets/docs (the repository's
+// docsFS is the embedded contents of assets/docs (the repository's
 // docs/ directory, relocated under pkg/commands/assets/ so it can be
 // embedded directly alongside the command that serves it), rooted at
 // "assets/docs" (i.e. paths look like "assets/docs/getting-started.md",
 // "assets/docs/commands/otter-list.md").
 //
 //go:embed assets/docs
-var documentationFS embed.FS
+var docsFS embed.FS
 
 //nolint:gochecknoglobals // package-level styles are the idiomatic lipgloss pattern
 var (
@@ -110,7 +110,7 @@ type docEntry struct {
 	// extension stripped, e.g. "getting-started" or "commands".
 	name string
 
-	// embedPath is the full path within documentationFS, e.g.
+	// embedPath is the full path within docsFS, e.g.
 	// "assets/docs/getting-started.md", used to load content on selection.
 	embedPath string
 
@@ -134,7 +134,7 @@ type docEntry struct {
 // but list.Item requires this method.
 func (e docEntry) FilterValue() string { return e.name }
 
-// buildDocsTree walks documentationFS and returns a flat, depth-ordered
+// buildDocsTree walks docsFS and returns a flat, depth-ordered
 // slice of entries suitable for rendering as a connector-drawn tree.
 // Directories and files are sorted together alphabetically within each
 // directory (matching the layout the tree is meant to mirror), with
@@ -166,9 +166,9 @@ func stripSRPrefix(name string) string {
 }
 
 // docChildrenOf returns the sorted, immediate directory entries of dir
-// within documentationFS.
+// within docsFS.
 func docChildrenOf(dir string) ([]fs.DirEntry, error) {
-	children, err := fs.ReadDir(documentationFS, dir)
+	children, err := fs.ReadDir(docsFS, dir)
 	if err != nil {
 		return nil, fmt.Errorf("read documentation directory %s: %w", dir, err)
 	}
@@ -197,7 +197,7 @@ func walkDocs(dir string, depth int, parentIsLast []bool, children []fs.DirEntry
 			})
 			// Errors reading a subdirectory are treated as "no children"
 			// rather than failing the whole tree — buildDocsTree's caller
-			// (NewDocumentationModel) already surfaces a hard failure if
+			// (NewDocsModel) already surfaces a hard failure if
 			// assets/docs itself can't be read at all, which is the only
 			// case that should stop the command outright.
 			if grandchildren, err := docChildrenOf(path.Join(dir, c.Name())); err == nil {
@@ -262,7 +262,7 @@ func (i docTreeItem) FilterValue() string { return i.entry.FilterValue() }
 // (├──/└──/│) and highlights the selected row with a solid background
 // fill rather than a left-edge bar, since the bar glyph (│) would be
 // visually ambiguous next to the tree's own continuation columns.
-// collapsed is shared with DocumentationModel.collapsed (the same map,
+// collapsed is shared with DocsModel.collapsed (the same map,
 // not a copy), so a toggle there is immediately visible here without
 // having to reconstruct the delegate.
 type docTreeDelegate struct {
@@ -394,11 +394,11 @@ func docTreeItems(entries []docEntry) []list.Item {
 // docFocusPane identifies which pane currently has input focus.
 type docFocusPane int
 
-// DocumentationModel is `otter documentation`'s top-level bubbletea model:
+// DocsModel is `otter docs`'s top-level bubbletea model:
 // a terminal UI for browsing otter's documentation, with a tree of
 // assets/docs on the left and the selected file's rendered markdown on
 // the right.
-type DocumentationModel struct {
+type DocsModel struct {
 	tree      list.Model
 	content   viewport.Model
 	entries   []docEntry
@@ -415,15 +415,15 @@ type DocumentationModel struct {
 	treeWidth int
 }
 
-// NewDocumentationModel builds the initial docs UI model, walking the
+// NewDocsModel builds the initial docs UI model, walking the
 // embedded assets/docs tree and preparing the markdown renderer. Returns
 // an error if assets/docs itself can't be walked (a build-time embedding
 // problem, not something a user action can trigger) or if the renderer
 // can't be constructed.
-func NewDocumentationModel() (DocumentationModel, error) {
+func NewDocsModel() (DocsModel, error) {
 	entries, err := buildDocsTree()
 	if err != nil {
-		return DocumentationModel{}, fmt.Errorf("failed to read embedded docs: %w", err)
+		return DocsModel{}, fmt.Errorf("failed to read embedded docs: %w", err)
 	}
 
 	collapsed := map[string]bool{}
@@ -438,7 +438,7 @@ func NewDocumentationModel() (DocumentationModel, error) {
 
 	renderer, err := glamour.NewTermRenderer(glamour.WithStyles(styles.DarkStyleConfig))
 	if err != nil {
-		return DocumentationModel{}, fmt.Errorf("failed to build markdown renderer: %w", err)
+		return DocsModel{}, fmt.Errorf("failed to build markdown renderer: %w", err)
 	}
 
 	vp := viewport.New()
@@ -448,7 +448,7 @@ func NewDocumentationModel() (DocumentationModel, error) {
 	h.Styles.ShortDesc = helpStyle
 	h.Styles.ShortSeparator = helpStyle
 
-	m := DocumentationModel{
+	m := DocsModel{
 		tree:      l,
 		content:   vp,
 		entries:   entries,
@@ -460,10 +460,10 @@ func NewDocumentationModel() (DocumentationModel, error) {
 	return m.loadSelected(), nil
 }
 
-func (m DocumentationModel) Init() tea.Cmd { return nil }
+func (m DocsModel) Init() tea.Cmd { return nil }
 
 //nolint:gocognit // event dispatcher: explicit branches keep focus and message handling readable
-func (m DocumentationModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m DocsModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		switch {
@@ -545,7 +545,7 @@ func (m DocumentationModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // itself — so a further enter immediately re-expands it, and the cursor
 // never ends up pointing at a row that just became hidden (e.g. a file
 // that was selected somewhere inside the subtree being collapsed).
-func (m DocumentationModel) toggleCollapsed(dir docEntry) DocumentationModel {
+func (m DocsModel) toggleCollapsed(dir docEntry) DocsModel {
 	m.collapsed[dir.embedPath] = !m.collapsed[dir.embedPath]
 	m.visible = visibleDocEntries(m.entries, m.collapsed)
 	m.tree.SetItems(docTreeItems(m.visible))
@@ -571,7 +571,7 @@ func (m DocumentationModel) toggleCollapsed(dir docEntry) DocumentationModel {
 // rendering (see bubbles/list.Model.populatedView, which computes
 // start, end via Paginator.GetSliceBounds and steps by one delegate row
 // per item).
-func (m DocumentationModel) treeRowAt(y int) int {
+func (m DocsModel) treeRowAt(y int) int {
 	const treeContentTop = 1 // RoundedBorder's top edge occupies screen row 0
 	row := y - treeContentTop
 	if row < 0 {
@@ -594,7 +594,7 @@ func (m DocumentationModel) treeRowAt(y int) int {
 // message in the content pane rather than failing the whole program,
 // since either can happen from ordinary navigation (selecting a
 // directory heading) rather than a program-level fault.
-func (m DocumentationModel) loadSelected() DocumentationModel {
+func (m DocsModel) loadSelected() DocsModel {
 	item, ok := m.tree.SelectedItem().(docTreeItem)
 	if !ok {
 		return m
@@ -606,7 +606,7 @@ func (m DocumentationModel) loadSelected() DocumentationModel {
 		return m
 	}
 
-	raw, err := documentationFS.ReadFile(e.embedPath)
+	raw, err := docsFS.ReadFile(e.embedPath)
 	if err != nil {
 		m.content.SetContent(fmt.Sprintf("failed to read %s: %s", e.embedPath, err))
 		return m
@@ -622,7 +622,7 @@ func (m DocumentationModel) loadSelected() DocumentationModel {
 	return m
 }
 
-func (m DocumentationModel) setSize(width, height int) DocumentationModel {
+func (m DocsModel) setSize(width, height int) DocsModel {
 	const helpRows = 1
 
 	m.treeWidth = int(float64(width) * treePaneFraction)
@@ -667,7 +667,7 @@ func (m DocumentationModel) setSize(width, height int) DocumentationModel {
 	return m.loadSelected()
 }
 
-func (m DocumentationModel) View() tea.View {
+func (m DocsModel) View() tea.View {
 	treeBorder := paneBorderStyle
 	contentBorder := paneBorderStyle
 	if m.focus == docFocusTree {

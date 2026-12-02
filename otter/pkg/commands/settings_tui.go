@@ -303,7 +303,7 @@ func toggleSettingsFocus(f settingsFocusPane) settingsFocusPane {
 
 // SettingsModel is `otter settings`'s top-level bubbletea model: a
 // two-pane terminal UI for viewing and editing otter.conf, structurally
-// mirroring DocumentationModel (tree pane + detail pane, same border and
+// mirroring DocsModel (tree pane + detail pane, same border and
 // tree styles).
 type SettingsModel struct {
 	tree      list.Model
@@ -481,7 +481,7 @@ func (m SettingsModel) handleEnter() (tea.Model, tea.Cmd) {
 
 // toggleCollapsed flips section's collapsed state, rebuilds the tree's
 // visible entries and list items to match, and keeps the cursor resting on
-// section's own header row — mirroring DocumentationModel.toggleCollapsed.
+// section's own header row — mirroring DocsModel.toggleCollapsed.
 func (m SettingsModel) toggleCollapsed(section string) SettingsModel {
 	m.collapsed[section] = !m.collapsed[section]
 	m.visible = visibleSettingsEntries(m.entries, m.collapsed)

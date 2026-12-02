@@ -247,7 +247,7 @@ func subcommands(cfg *config.Values) []*cli.Command {
 	noRootOpts := []func(*config.Values, *cli.Command) *cli.Command{
 		withUsageErrorHandler,
 	}
-	documentationOpts := []func(*config.Values, *cli.Command) *cli.Command{
+	docsOpts := []func(*config.Values, *cli.Command) *cli.Command{
 		withUsageErrorHandler,
 	}
 
@@ -267,7 +267,7 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		{newBackupCommand, rootfulContainerNameOpts},
 		{newCleanupCommand, cleanupOpts},
 		{newCreateCommand, rootPrivilegesOpts},
-		{newDocumentationCommand, documentationOpts},
+		{newDocsCommand, docsOpts},
 		{newEnterCommand, rootPrivilegesContainerNameOpts},
 		{newIndexCommand, nil},
 		{newEntryCommand, rootfulContainerNameOpts},
@@ -280,7 +280,7 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		{newRemoveCommand, planRootfulContainerNameOpts},
 		{newRestartCommand, rootfulContainerNameOpts},
 		{newRestoreCommand, planRestoreOpts},
-		{newSettingsCommand, documentationOpts},
+		{newSettingsCommand, docsOpts},
 		{newStartCommand, rootfulContainerNameOpts},
 		{newStopCommand, rootfulContainerNameOpts},
 		{newUnlockCommand, rootfulContainerNameOpts},
@@ -668,7 +668,7 @@ func buildContainerManager(
 		cm, err := providers.NewAutoDetect(root, sudoCommand)
 		if err != nil {
 			if errors.Is(err, providers.ErrNoContainerManager) {
-				return nil, errors.New("missing dependency: we need a container manager; install one of podman, nerdctl, or docker (run `otter documentation` for details)")
+				return nil, errors.New("missing dependency: we need a container manager; install one of podman, nerdctl, or docker (run `otter docs` for details)")
 			}
 			return nil, fmt.Errorf("failed to auto-detect container manager: %w", err)
 		}
