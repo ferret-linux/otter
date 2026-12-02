@@ -152,7 +152,7 @@ func NewRootCommand(cfg *config.Values) *cli.Command {
 	}
 	return &cli.Command{
 		Name:                  "otter",
-		Usage:                 "Use any Linux distribution inside your terminal",
+		Usage:                 "Create, manage & run every OS from one terminal",
 		Version:               version,
 		EnableShellCompletion: true,
 		ConfigureShellCompletionCommand: func(c *cli.Command) {
