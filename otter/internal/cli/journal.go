@@ -15,7 +15,7 @@ import (
 func newJournalCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "journal",
-		Aliases: []string{"logs"},
+		Aliases: []string{"lg", "log", "logs"},
 		Usage:   "Show logs of a container",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{

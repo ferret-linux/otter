@@ -15,7 +15,7 @@ import (
 func newInspectCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "inspect",
-		Aliases: []string{"info"},
+		Aliases: []string{"ck", "pry", "info"},
 		Usage:   "Show container information",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{

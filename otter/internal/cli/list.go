@@ -17,7 +17,7 @@ import (
 func newListCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "list",
-		Aliases: []string{"ls"},
+		Aliases: []string{"lst", "ls"},
 		Usage:   "List all containers",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
@@ -26,8 +26,9 @@ func newListCommand(_ *config.Values) *cli.Command {
 				Usage:   flagJSONUsage,
 			},
 			&cli.BoolFlag{
-				Name:  flagAllManagers,
-				Usage: "List containers from all installed managers",
+				Name:    flagAllManagers,
+				Aliases: []string{"a"},
+				Usage:   "List containers from all installed managers",
 			},
 		},
 		Action: listAction,

@@ -38,8 +38,9 @@ func newEntryCommand(_ *config.Values) *cli.Command {
 				Usage:   "Use all containers",
 			},
 			&cli.BoolFlag{
-				Name:  flagJSON,
-				Usage: flagJSONUsage,
+				Name:    flagJSON,
+				Aliases: []string{"j"},
+				Usage:   flagJSONUsage,
 			},
 		},
 		Action: entryAction,
