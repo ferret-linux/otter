@@ -97,12 +97,14 @@ func planModeFromContext(ctx context.Context) bool {
 func withPlanFlags(_ *config.Values, cmd *cli.Command) *cli.Command {
 	cmd.Flags = append(cmd.Flags,
 		&cli.BoolFlag{
-			Name:  "no-apply",
-			Usage: "Plan only; make no changes",
+			Name:    "no-apply",
+			Aliases: []string{"p"},
+			Usage:   "Plan only; make no changes",
 		},
 		&cli.BoolFlag{
-			Name:  flagJSON,
-			Usage: flagJSONUsage,
+			Name:    flagJSON,
+			Aliases: []string{"j"},
+			Usage:   flagJSONUsage,
 		},
 	)
 	return cmd
