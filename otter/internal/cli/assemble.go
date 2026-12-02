@@ -29,7 +29,7 @@ func newAssembleCommand(cfg *config.Values) *cli.Command {
 
 	return &cli.Command{
 		Name:     "assemble",
-		Aliases:  []string{"dmf"},
+		Aliases:  []string{"dmk", "am"},
 		Usage:    "Manage containers by manifest",
 		Commands: []*cli.Command{create, remove},
 	}
@@ -38,7 +38,7 @@ func newAssembleCommand(cfg *config.Values) *cli.Command {
 func newAssembleCreateCommand(cfg *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "create",
-		Aliases: []string{"mk"},
+		Aliases: []string{"bld", "mk"},
 		Usage:   "Create boxes from manifest",
 		Flags: []cli.Flag{
 			&cli.StringFlag{
@@ -48,7 +48,7 @@ func newAssembleCreateCommand(cfg *config.Values) *cli.Command {
 			},
 			&cli.BoolFlag{
 				Name:    "replace",
-				Aliases: []string{"R"},
+				Aliases: []string{"e"},
 				Usage:   "Replace matching boxes",
 			},
 		},
@@ -61,7 +61,7 @@ func newAssembleCreateCommand(cfg *config.Values) *cli.Command {
 func newAssembleRemoveCommand(cfg *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "remove",
-		Aliases: []string{"rm"},
+		Aliases: []string{"del", "rm"},
 		Usage:   "Remove boxes from manifest",
 		Flags: []cli.Flag{
 			&cli.StringFlag{
