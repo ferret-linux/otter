@@ -17,7 +17,7 @@ func newBackupCommand(cfg *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "backup",
 		Aliases: []string{"bak", "bk"},
-		Usage:   "Write a portable container archive",
+		Usage:   "Write backup archives",
 		Flags: []cli.Flag{
 			&cli.StringFlag{
 				Name:    "output",

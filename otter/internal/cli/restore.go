@@ -18,7 +18,7 @@ func newRestoreCommand(cfg *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "restore",
 		Aliases: []string{"rst", "re"},
-		Usage:   "Restore a portable container archive",
+		Usage:   "Restore .ocb archives",
 		Flags: []cli.Flag{
 			&cli.StringFlag{
 				Name:    "name",
@@ -28,7 +28,7 @@ func newRestoreCommand(cfg *config.Values) *cli.Command {
 			&cli.BoolFlag{
 				Name:    "replace",
 				Aliases: []string{"e"},
-				Usage:   "Replace an existing stopped container",
+				Usage:   "Replace an existing container",
 			},
 			&cli.BoolFlag{
 				Name:    "replace-home",

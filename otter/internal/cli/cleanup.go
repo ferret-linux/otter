@@ -32,7 +32,7 @@ func newCleanupCommand(_ *config.Values) *cli.Command {
 			&cli.BoolFlag{
 				Name:    flagAllManagers,
 				Aliases: []string{"a"},
-				Usage:   "Include all installed managers",
+				Usage:   flagAllManagersUsageCleanup,
 			},
 			&cli.BoolFlag{
 				Name:    "images",

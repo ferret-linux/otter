@@ -18,7 +18,7 @@ import (
 func newCreateCommand(cfg *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:                      "create",
-		Aliases:                   []string{"mk"},
+		Aliases:                   []string{"bld", "mk"},
 		Usage:                     "Create new containers",
 		DisableSliceFlagSeparator: true,
 		Flags: []cli.Flag{

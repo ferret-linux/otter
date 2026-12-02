@@ -28,7 +28,7 @@ func newListCommand(_ *config.Values) *cli.Command {
 			&cli.BoolFlag{
 				Name:    flagAllManagers,
 				Aliases: []string{"a"},
-				Usage:   "List containers from all installed managers",
+				Usage:   flagAllManagersUsageList,
 			},
 		},
 		Action: listAction,

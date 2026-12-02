@@ -5,10 +5,12 @@ const (
 	rootUsagePrivileges = "Use root privileges"
 	rootUsageRootful    = "Use rootful containers"
 
-	flagJSON        = "json"
-	flagJSONUsage   = "Output as JSON"
-	flagAllManagers = "all-managers"
-	flagScanPath    = "scan-path"
+	flagJSON                    = "json"
+	flagJSONUsage               = "Output as JSON"
+	flagAllManagers             = "all-managers"
+	flagAllManagersUsageCleanup = "Include all installed managers"
+	flagAllManagersUsageList    = "try all available engines"
+	flagScanPath                = "scan-path"
 
 	autodetectEscalator = "autodetect"
 )
