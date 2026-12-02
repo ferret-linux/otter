@@ -378,8 +378,8 @@ snapshot_tree() {
 
 printf '==> local CLI smoke checks (%s)\n' "$OTTER"
 
-expect_ok 'root help' 'otter <command> [args]' "$OTTER" --help
-expect_ok 'root help alias' 'Use any Linux distribution inside your terminal' "$OTTER" help
+expect_ok 'root help' 'otter ⟮command⟯' "$OTTER" --help
+expect_ok 'root help alias' 'Create, manage & run every OS from one terminal' "$OTTER" help
 expect_ok 'version fields' 'go version' "$OTTER" --version
 expect_ok 'version build time' 'build time' "$OTTER" --version
 expect_ok 'bash completion' '__otter_init_completion' "$OTTER" completion bash

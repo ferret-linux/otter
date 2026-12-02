@@ -151,8 +151,8 @@ def check_hidden_flags() -> None:
 
 
 def check_reciprocal_links() -> None:
-    backup_help = (HELP_DIR / "otter_backup.help").read_text(encoding="utf-8")
-    restore_help = (HELP_DIR / "otter_restore.help").read_text(encoding="utf-8")
+    backup_help = COLOR_TOKEN.sub("", (HELP_DIR / "otter_backup.help").read_text(encoding="utf-8"))
+    restore_help = COLOR_TOKEN.sub("", (HELP_DIR / "otter_restore.help").read_text(encoding="utf-8"))
     if 'Commands › backup' not in restore_help or 'Commands › restore' not in backup_help:
         raise SystemExit("backup and restore help files are not reciprocal")
 
