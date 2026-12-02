@@ -14,7 +14,7 @@ import (
 func newStopCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "stop",
-		Aliases: []string{"dn"},
+		Aliases: []string{"end", "ko"},
 		Usage:   "Stop running containers",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
@@ -28,8 +28,9 @@ func newStopCommand(_ *config.Values) *cli.Command {
 				Usage:   "Force the operation",
 			},
 			&cli.BoolFlag{
-				Name:  flagJSON,
-				Usage: flagJSONUsage,
+				Name:    flagJSON,
+				Aliases: []string{"j"},
+				Usage:   flagJSONUsage,
 			},
 		},
 		Action: stopAction,

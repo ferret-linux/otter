@@ -3,12 +3,12 @@
 {2}├─────────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ Usage:{R}                                        {2}│{R}
 {2}│{R} {5}otter rb      ⟮options...⟯ ⟮container...⟯{R}       {2}│{R}
-{2}│{R} {5}otter rbt     ⟮options...⟯ ⟮container...⟯{R}       {2}│{R}
+{2}│{R} {5}otter reb     ⟮options...⟯ ⟮container...⟯{R}       {2}│{R}
 {2}│{R} {5}otter restart ⟮options...⟯ ⟮container...⟯{R}       {2}│{R}
 {2}├─────────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ Examples:{R}                                     {2}│{R}
 {2}│{R} {5}otter rb -a -r{R}                                  {2}│{R}
-{2}│{R} {5}otter rbt my-box{R}                                {2}│{R}
+{2}│{R} {5}otter reb my-box{R}                                {2}│{R}
 {2}│{R} {5}otter restart my-box{R}                            {2}│{R}
 {2}├─────────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ Options:{R}                                      {2}│{R}

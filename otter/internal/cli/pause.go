@@ -14,7 +14,7 @@ import (
 func newPauseCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "pause",
-		Aliases: []string{"zz"},
+		Aliases: []string{"hlt", "zz"},
 		Usage:   "Pause running containers",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
@@ -23,8 +23,9 @@ func newPauseCommand(_ *config.Values) *cli.Command {
 				Usage:   "Use all containers",
 			},
 			&cli.BoolFlag{
-				Name:  flagJSON,
-				Usage: flagJSONUsage,
+				Name:    flagJSON,
+				Aliases: []string{"j"},
+				Usage:   flagJSONUsage,
 			},
 		},
 		Action: pauseAction,

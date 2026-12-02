@@ -14,7 +14,7 @@ import (
 func newRestartCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "restart",
-		Aliases: []string{"rbt"},
+		Aliases: []string{"reb", "rb"},
 		Usage:   "Restart containers",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
@@ -28,8 +28,9 @@ func newRestartCommand(_ *config.Values) *cli.Command {
 				Usage:   "Force the operation",
 			},
 			&cli.BoolFlag{
-				Name:  flagJSON,
-				Usage: flagJSONUsage,
+				Name:    flagJSON,
+				Aliases: []string{"j"},
+				Usage:   flagJSONUsage,
 			},
 		},
 		Action: restartAction,

@@ -14,7 +14,7 @@ import (
 func newUnlockCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "unlock",
-		Aliases: []string{"ulk"},
+		Aliases: []string{"ulk", "ul"},
 		Usage:   "Unlock a locked container",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
@@ -23,8 +23,9 @@ func newUnlockCommand(_ *config.Values) *cli.Command {
 				Usage:   "Use all containers",
 			},
 			&cli.BoolFlag{
-				Name:  flagJSON,
-				Usage: flagJSONUsage,
+				Name:    flagJSON,
+				Aliases: []string{"j"},
+				Usage:   flagJSONUsage,
 			},
 		},
 		Action: unlockAction,
