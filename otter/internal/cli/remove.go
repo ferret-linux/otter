@@ -16,7 +16,7 @@ import (
 func newRemoveCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "remove",
-		Aliases: []string{"rm"},
+		Aliases: []string{"del", "rm"},
 		Usage:   "Remove containers",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
@@ -31,17 +31,18 @@ func newRemoveCommand(_ *config.Values) *cli.Command {
 			},
 			&cli.BoolFlag{
 				Name:    "rm-home",
-				Aliases: []string{"H"},
+				Aliases: []string{"m"},
 				Usage:   "Remove custom home directory",
 			},
 			&cli.BoolFlag{
 				Name:    "bypass-lock",
-				Aliases: []string{"B"},
+				Aliases: []string{"b"},
 				Usage:   "Remove even when locked",
 			},
 			&cli.BoolFlag{
-				Name:  "prune",
-				Usage: "Remove exports and leftovers",
+				Name:    "prune",
+				Aliases: []string{"c"},
+				Usage:   "Remove exports and leftovers",
 			},
 		},
 
