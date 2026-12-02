@@ -15,10 +15,10 @@ import (
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
-func newGenerateEntryCommand(_ *config.Values) *cli.Command {
+func newEntryCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
-		Name:    "generate-entry",
-		Aliases: []string{"pin"},
+		Name:    "entry",
+		Aliases: []string{"pin", "pn"},
 		Usage:   "Create desktop launchers",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
@@ -42,11 +42,11 @@ func newGenerateEntryCommand(_ *config.Values) *cli.Command {
 				Usage: flagJSONUsage,
 			},
 		},
-		Action: generateEntryAction,
+		Action: entryAction,
 	}
 }
 
-func generateEntryAction(ctx context.Context, cmd *cli.Command) error {
+func entryAction(ctx context.Context, cmd *cli.Command) error {
 	// The current executable is used as otter path
 	otterPath, err := os.Executable()
 	if err != nil {
@@ -63,7 +63,7 @@ func generateEntryAction(ctx context.Context, cmd *cli.Command) error {
 		restoreLogs := ui.SilenceDefaultLogger()
 		defer restoreLogs()
 	}
-	opts := &commands.GenerateEntryOptions{
+	opts := &commands.EntryOptions{
 		Delete:    cmd.Bool("delete"),
 		Root:      cmd.Bool("root"),
 		JSON:      jsonOutput,
@@ -80,7 +80,7 @@ func generateEntryAction(ctx context.Context, cmd *cli.Command) error {
 		opts.Icon = cmd.String("icon")
 	}
 
-	result, err := commands.NewGenerateEntryCommand(
+	result, err := commands.NewEntryCommand(
 		commands.NewListCommand(containerManager), containerManager).Execute(ctx, opts)
 	if !jsonOutput {
 		if err != nil {
@@ -90,10 +90,10 @@ func generateEntryAction(ctx context.Context, cmd *cli.Command) error {
 	}
 	if err := commands.WriteActionEnvelopeResult(
 		cmd.Root().Writer,
-		result.Envelope("generate-entry"),
+		result.Envelope("entry"),
 		err,
 		commands.ActionEnvelopeScope{},
-		"generate-entry failed",
+		"entry failed",
 	); err != nil {
 		return fmt.Errorf("%w", err)
 	}

@@ -857,30 +857,30 @@ if data["summary"]["targets"] != 0 or data["summary"]["failed"] != 0:
 PY
 pass 'start --all --json emits a zero-target envelope'
 
-GE_HOME="$SCRATCH/generate-entry-home"
-GE_CONFIG="$SCRATCH/generate-entry-config"
+GE_HOME="$SCRATCH/entry-home"
+GE_CONFIG="$SCRATCH/entry-config"
 mkdir -p "$GE_HOME" "$GE_CONFIG"
-expect_apply_json 'generate-entry --json apply' env HOME="$GE_HOME" XDG_CONFIG_HOME="$GE_CONFIG" "$OTTER" --container-manager=podman generate-entry --json otter-smoke
+expect_apply_json 'entry --json apply' env HOME="$GE_HOME" XDG_CONFIG_HOME="$GE_CONFIG" "$OTTER" --container-manager=podman entry --json otter-smoke
 python3 - "$OUT" <<'PY'
 import json
 import sys
 
 data = json.load(open(sys.argv[1], encoding="utf-8"))
-if data["command"] != "generate-entry" or data["dry_run"] is not False:
-    sys.exit("unexpected generate-entry envelope: " + repr(data))
+if data["command"] != "entry" or data["dry_run"] is not False:
+    sys.exit("unexpected entry envelope: " + repr(data))
 if len(data["results"]) != 1:
-    sys.exit("generate-entry apply must emit one row")
+    sys.exit("entry apply must emit one row")
 row = data["results"][0]
-if row["name"] != "otter-smoke" or row["action"] != "generate-entry":
-    sys.exit("unexpected generate-entry row: " + repr(row))
+if row["name"] != "otter-smoke" or row["action"] != "entry":
+    sys.exit("unexpected entry row: " + repr(row))
 if row["status"] != "changed":
-    sys.exit("unexpected generate-entry status: " + repr(row))
+    sys.exit("unexpected entry status: " + repr(row))
 if row["manager"] != "podman" or row["rootful"] is not False:
-    sys.exit("generate-entry row must carry owner scope: " + repr(row))
+    sys.exit("entry row must carry owner scope: " + repr(row))
 PY
-pass 'generate-entry --json apply emits the envelope'
+pass 'entry --json apply emits the envelope'
 
-expect_apply_json 'generate-entry --delete --json apply' env HOME="$GE_HOME" XDG_CONFIG_HOME="$GE_CONFIG" "$OTTER" --container-manager=podman generate-entry --delete --json otter-smoke
+expect_apply_json 'entry --delete --json apply' env HOME="$GE_HOME" XDG_CONFIG_HOME="$GE_CONFIG" "$OTTER" --container-manager=podman entry --delete --json otter-smoke
 python3 - "$OUT" <<'PY'
 import json
 import sys
@@ -888,11 +888,11 @@ import sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 row = data["results"][0]
 if row["status"] != "changed" or row["detail"] != "desktop entry removed":
-    sys.exit("unexpected generate-entry delete row: " + repr(row))
+    sys.exit("unexpected entry delete row: " + repr(row))
 PY
-pass 'generate-entry --delete --json apply removes the entry'
+pass 'entry --delete --json apply removes the entry'
 
-expect_apply_json 'generate-entry --delete --json unchanged' env HOME="$GE_HOME" XDG_CONFIG_HOME="$GE_CONFIG" "$OTTER" --container-manager=podman generate-entry --delete --json otter-smoke
+expect_apply_json 'entry --delete --json unchanged' env HOME="$GE_HOME" XDG_CONFIG_HOME="$GE_CONFIG" "$OTTER" --container-manager=podman entry --delete --json otter-smoke
 python3 - "$OUT" <<'PY'
 import json
 import sys
@@ -900,9 +900,9 @@ import sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 row = data["results"][0]
 if row["status"] != "unchanged" or data["summary"]["unchanged"] != 1:
-    sys.exit("unexpected generate-entry unchanged row: " + repr(row))
+    sys.exit("unexpected entry unchanged row: " + repr(row))
 PY
-pass 'generate-entry --delete --json reports unchanged for a missing entry'
+pass 'entry --delete --json reports unchanged for a missing entry'
 
 # Settings CLI checks use their own config dir so the global
 # "no configuration written" assertion below stays meaningful.

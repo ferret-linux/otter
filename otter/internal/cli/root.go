@@ -270,7 +270,7 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		{newDocumentationCommand, documentationOpts},
 		{newEnterCommand, rootPrivilegesContainerNameOpts},
 		{newExportsCommand, nil},
-		{newGenerateEntryCommand, rootfulContainerNameOpts},
+		{newEntryCommand, rootfulContainerNameOpts},
 		{newInspectCommand, rootfulContainerNameOpts},
 		{newJournalCommand, rootfulContainerNameOpts},
 		{newListCommand, allManagersOpts},

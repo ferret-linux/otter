@@ -30,7 +30,7 @@ func (r *RmResult) Envelope(command string) ActionEnvelope {
 type RmCommand struct {
 	containerManager containermanager.ContainerManager
 	listCmd          *ListCommand
-	generateEntryCmd *GenerateEntryCommand
+	entryCmd         *EntryCommand
 }
 
 type RmOptions struct {
@@ -46,11 +46,11 @@ type RmOptions struct {
 
 func NewRmCommand(cm containermanager.ContainerManager) *RmCommand {
 	listCmd := NewListCommand(cm)
-	generateEntryCmd := NewGenerateEntryCommand(listCmd, cm)
+	entryCmd := NewEntryCommand(listCmd, cm)
 	return &RmCommand{
 		containerManager: cm,
 		listCmd:          listCmd,
-		generateEntryCmd: generateEntryCmd,
+		entryCmd:         entryCmd,
 	}
 }
 
@@ -143,9 +143,9 @@ func (c *RmCommand) execute(ctx context.Context, options RmOptions, reportOnly b
 				appendResult(name, ActionFailed, StatusCodeCleanupError, err.Error())
 				return false, err
 			}
-			if _, err := c.generateEntryCmd.Execute(
+			if _, err := c.entryCmd.Execute(
 				ctx,
-				&GenerateEntryOptions{
+				&EntryOptions{
 					ContainerNames: []string{name},
 					Delete:         true,
 					Root:           options.Root,
@@ -299,9 +299,9 @@ func (c *RmCommand) cleanup(ctx context.Context, owner ExportOwner, prune, jsonO
 		err = fmt.Errorf("failed to clean exports: %w", err)
 	}
 
-	_, entryErr := c.generateEntryCmd.Execute(
+	_, entryErr := c.entryCmd.Execute(
 		ctx,
-		&GenerateEntryOptions{
+		&EntryOptions{
 			ContainerNames: []string{owner.Container},
 			Delete:         true,
 			Root:           owner.Rootful,

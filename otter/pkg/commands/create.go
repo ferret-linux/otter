@@ -32,7 +32,7 @@ func (e *ContainerAlreadyExistsError) Error() string {
 type CreateCommand struct {
 	cfg              *config.Values
 	containerManager containermanager.ContainerManager
-	generateEntryCmd *GenerateEntryCommand
+	entryCmd         *EntryCommand
 	progress         *ui.Progress
 }
 
@@ -107,7 +107,7 @@ func NewCreateCommand(cfg *config.Values, cm containermanager.ContainerManager, 
 	return &CreateCommand{
 		cfg:              cfg,
 		containerManager: cm,
-		generateEntryCmd: NewGenerateEntryCommand(NewListCommand(cm), cm),
+		entryCmd:         NewEntryCommand(NewListCommand(cm), cm),
 		progress:         progress,
 	}
 }
@@ -265,9 +265,9 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 	c.progress.Done()
 
 	if opts.GenerateEntry {
-		_, err := c.generateEntryCmd.Execute(
+		_, err := c.entryCmd.Execute(
 			ctx,
-			&GenerateEntryOptions{
+			&EntryOptions{
 				ContainerNames: []string{containerName},
 				Root:           opts.Rootful,
 				JSON:           opts.JSON,

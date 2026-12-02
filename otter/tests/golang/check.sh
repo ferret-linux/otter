@@ -2969,7 +2969,7 @@ func TestRestoreGenerateEntryAndHookProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(result.Results) != 1 || result.Results[0].Status != ActionChanged {
-		t.Fatalf("generate-entry restore result = %+v", result.Results)
+		t.Fatalf("entry restore result = %+v", result.Results)
 	}
 	if len(mgr.created) != 1 {
 		t.Fatalf("created %d containers", len(mgr.created))

@@ -59,7 +59,7 @@ var distroIconMap = map[string]string{
 	"cachyos": "steamos-box.svg",
 }
 
-type GenerateEntryOptions struct {
+type EntryOptions struct {
 	Delete              bool
 	Root                bool
 	JSON                bool
@@ -70,35 +70,35 @@ type GenerateEntryOptions struct {
 	ContainerNames      []string // ignored when All=true
 }
 
-// GenerateEntryResult carries per-container rows from an apply-mode run.
-type GenerateEntryResult struct {
+// EntryResult carries per-container rows from an apply-mode run.
+type EntryResult struct {
 	Results []ActionResult
 }
 
 // Envelope returns the finalized apply-mode envelope for this result.
-func (r *GenerateEntryResult) Envelope(command string) ActionEnvelope {
+func (r *EntryResult) Envelope(command string) ActionEnvelope {
 	if r == nil {
 		return NewActionEnvelope(command, false, nil, nil)
 	}
 	return NewActionEnvelope(command, false, r.Results, nil)
 }
 
-type GenerateEntryCommand struct {
+type EntryCommand struct {
 	listCommand      *ListCommand
 	containerManager containermanager.ContainerManager
 }
 
-func NewGenerateEntryCommand(listCommand *ListCommand, cm containermanager.ContainerManager) *GenerateEntryCommand {
-	return &GenerateEntryCommand{
+func NewEntryCommand(listCommand *ListCommand, cm containermanager.ContainerManager) *EntryCommand {
+	return &EntryCommand{
 		listCommand:      listCommand,
 		containerManager: cm,
 	}
 }
 
 //nolint:gocognit,funlen,nestif // function orchestrates multi-step desktop entry generation with JSON log suppression
-func (c *GenerateEntryCommand) Execute(
+func (c *EntryCommand) Execute(
 	ctx context.Context,
-	opts *GenerateEntryOptions) (*GenerateEntryResult, error) {
+	opts *EntryOptions) (*EntryResult, error) {
 	// Determine whether is a single or all entries generation
 	// If all is set, fetch the list of all containers
 	// If not, use the provided container name or the default one
@@ -158,7 +158,7 @@ func (c *GenerateEntryCommand) Execute(
 			Status:     status,
 			StatusCode: statusCode,
 			Detail:     SanitizeDetail(detail),
-			Action:     "generate-entry",
+			Action:     "entry",
 		})
 	}
 
@@ -187,7 +187,7 @@ func (c *GenerateEntryCommand) Execute(
 			}
 		}
 
-		return &GenerateEntryResult{Results: results}, nil
+		return &EntryResult{Results: results}, nil
 	}
 
 	// Determine OtterPath
@@ -216,10 +216,10 @@ func (c *GenerateEntryCommand) Execute(
 		}
 	}
 
-	return &GenerateEntryResult{Results: results}, nil
+	return &EntryResult{Results: results}, nil
 }
 
-func (c *GenerateEntryCommand) deleteEntry(containerName string, desktopEntryBaseDir string, root bool) (bool, error) {
+func (c *EntryCommand) deleteEntry(containerName string, desktopEntryBaseDir string, root bool) (bool, error) {
 	desktopEntryAppsDir := filepath.Join(desktopEntryBaseDir, "applications")
 	removed := false
 	entryFilePath, err := c.getEntryFilePath(desktopEntryAppsDir, c.managerName(), containerName, root)
@@ -250,7 +250,7 @@ func (c *GenerateEntryCommand) deleteEntry(containerName string, desktopEntryBas
 	return removed, nil
 }
 
-func (c *GenerateEntryCommand) createEntry(
+func (c *EntryCommand) createEntry(
 	ctx context.Context,
 	containerName string,
 	icon string,
@@ -290,7 +290,7 @@ func (c *GenerateEntryCommand) createEntry(
 	return nil
 }
 
-func (c *GenerateEntryCommand) ensureDesktopEntryDirExists(desktopEntryBaseDir string) (string, string, error) {
+func (c *EntryCommand) ensureDesktopEntryDirExists(desktopEntryBaseDir string) (string, string, error) {
 	desktopEntryAppsDir := filepath.Join(desktopEntryBaseDir, "applications")
 	if err := os.MkdirAll(desktopEntryAppsDir, 0750); err != nil {
 		return "", "", fmt.Errorf("failed to create desktop entry applications directory: %w", err)
@@ -303,7 +303,7 @@ func (c *GenerateEntryCommand) ensureDesktopEntryDirExists(desktopEntryBaseDir s
 }
 
 // composeDesktopEntry generates the desktop entry for a single container
-func (c *GenerateEntryCommand) composeDesktopEntryData(
+func (c *EntryCommand) composeDesktopEntryData(
 	containerName string,
 	icon string,
 	otterPath string,
@@ -351,7 +351,7 @@ func getEntryName(containerName string, root bool) string {
 	return name
 }
 
-func (c *GenerateEntryCommand) writeDesktopEntryFile(
+func (c *EntryCommand) writeDesktopEntryFile(
 	entryFilePath string,
 	data map[string]string,
 ) error {
@@ -369,7 +369,7 @@ func (c *GenerateEntryCommand) writeDesktopEntryFile(
 	return nil
 }
 
-func (c *GenerateEntryCommand) getEntryFilePath(desktopEntryDir, manager, containerName string, root bool) (string, error) {
+func (c *EntryCommand) getEntryFilePath(desktopEntryDir, manager, containerName string, root bool) (string, error) {
 	if !validContainerName(containerName) {
 		return "", fmt.Errorf("invalid container name %q", containerName)
 	}
@@ -419,7 +419,7 @@ func sanitizeTempPrefix(value string) string {
 	return prefix
 }
 
-func (c *GenerateEntryCommand) getLegacyEntryFilePath(desktopEntryDir, containerName string, root bool) (string, error) {
+func (c *EntryCommand) getLegacyEntryFilePath(desktopEntryDir, containerName string, root bool) (string, error) {
 	if !validContainerName(containerName) {
 		return "", fmt.Errorf("invalid container name %q", containerName)
 	}
@@ -434,7 +434,7 @@ func (c *GenerateEntryCommand) getLegacyEntryFilePath(desktopEntryDir, container
 	return path, nil
 }
 
-func (c *GenerateEntryCommand) managerName() string {
+func (c *EntryCommand) managerName() string {
 	if name := c.containerManager.Name(); name != "" {
 		return name
 	}
@@ -445,7 +445,7 @@ func (c *GenerateEntryCommand) managerName() string {
 // If icon is "auto", reads /etc/os-release from the container to detect the distro,
 // writes the matching embedded SVG to iconsDir, and returns the path.
 // Falls back to the generic otter icon silently on any failure.
-func (c *GenerateEntryCommand) getIconPath(ctx context.Context, containerName string, icon string, iconsDir string) string {
+func (c *EntryCommand) getIconPath(ctx context.Context, containerName string, icon string, iconsDir string) string {
 	if icon != "auto" && icon != "" {
 		return icon
 	}
@@ -482,7 +482,7 @@ func (c *GenerateEntryCommand) getIconPath(ctx context.Context, containerName st
 
 // readDistroID copies /etc/os-release from the container and returns the ID= value.
 // Returns empty string if detection fails.
-func (c *GenerateEntryCommand) readDistroID(ctx context.Context, containerName string) string {
+func (c *EntryCommand) readDistroID(ctx context.Context, containerName string) string {
 	prefix := "otter-os-release-" + sanitizeTempPrefix(containerName) + "-"
 	tmp, err := os.CreateTemp("", prefix)
 	if err != nil {
