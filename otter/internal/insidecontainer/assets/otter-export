@@ -1123,7 +1123,7 @@ def rewrite_desktop(content, source, icon_host, requested, dest_host_path):
         result.append("")
     result.append(f"[Desktop Action {action_id}]")
     result.append(f"Name=Remove {requested}")
-    result.append(f"Exec={desktop_quote(otter_path)} exports delete {desktop_quote(dest_host_path)}")
+    result.append(f"Exec={desktop_quote(otter_path)} index delete {desktop_quote(dest_host_path)}")
     result.append("")
 
     return "\n".join(result), original_name, action_id
@@ -1436,7 +1436,7 @@ def delete_application():
         kind, metadata = read_owner_metadata(path_container)
         if kind is None and os.path.lexists(path_container):
             print(
-                f"Error: {path_host} is no longer an otter-managed export; run 'otter exports rebuild'.",
+                f"Error: {path_host} is no longer an otter-managed export; run 'otter index rebuild'.",
                 file=sys.stderr,
             )
             return 1
@@ -1446,7 +1446,7 @@ def delete_application():
                 return 1
             if metadata.get("source") != record.get("source"):
                 print(
-                    f"Error: the export index entry for {path_host} is stale; run 'otter exports rebuild' first.",
+                    f"Error: the export index entry for {path_host} is stale; run 'otter index rebuild' first.",
                     file=sys.stderr,
                 )
                 return 1
@@ -1476,7 +1476,7 @@ def refresh_application():
     kind, metadata = read_owner_metadata(f"/run/host{record.get('path', '')}")
     if kind != "app" or not same_owner(metadata, owner):
         print(
-            "Error: the export index entry is stale; run 'otter exports rebuild' first.",
+            "Error: the export index entry is stale; run 'otter index rebuild' first.",
             file=sys.stderr,
         )
         return 1

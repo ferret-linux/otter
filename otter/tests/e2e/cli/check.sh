@@ -404,7 +404,7 @@ cmp -s "$OUT" "$SCRATCH/default-list-expected.json" ||
     fail 'default list --json changed'
 pass 'default list --json stays byte-identical'
 
-"$OTTER" exports list --json > "$OUT" 2> "$ERR"
+"$OTTER" index list --json > "$OUT" 2> "$ERR"
 python3 - "$OUT" "$ERR" "$HOME_DIR" <<'PY'
 import json
 import os
@@ -414,19 +414,19 @@ out = open(sys.argv[1], encoding="utf-8").read()
 err = open(sys.argv[2], encoding="utf-8").read()
 home = sys.argv[3]
 if "\x1b" in out:
-    sys.exit("ANSI escape in exports list JSON stdout")
+    sys.exit("ANSI escape in index list JSON stdout")
 if err:
-    sys.exit("unexpected stderr for exports list --json: " + err)
+    sys.exit("unexpected stderr for index list --json: " + err)
 if not out.endswith("\n") or out.endswith("\n\n"):
-    sys.exit("exports list JSON must end with exactly one newline")
+    sys.exit("index list JSON must end with exactly one newline")
 records = json.loads(out)
 if not isinstance(records, list) or len(records) != 1:
-    sys.exit("exports list --json must be one bare array with one record")
+    sys.exit("index list --json must be one bare array with one record")
 record = records[0]
 if list(record) != ["version", "path", "source", "kind", "owner"]:
-    sys.exit("unexpected exports list record key order: " + repr(list(record)))
+    sys.exit("unexpected index list record key order: " + repr(list(record)))
 if list(record["owner"]) != ["container", "manager", "rootful"]:
-    sys.exit("unexpected exports list owner key order: " + repr(list(record["owner"])))
+    sys.exit("unexpected index list owner key order: " + repr(list(record["owner"])))
 expected_path = os.path.join(home, ".local", "bin", "missing-export")
 if record != {
     "version": 1,
@@ -435,9 +435,9 @@ if record != {
     "kind": "binary",
     "owner": {"container": "planned-box", "manager": "podman", "rootful": False},
 }:
-    sys.exit("unexpected exports list record: " + repr(record))
+    sys.exit("unexpected index list record: " + repr(record))
 PY
-pass 'exports list --json has the frozen bare-array shape'
+pass 'index list --json has the frozen bare-array shape'
 
 expect_ok 'list --all-managers' 'MANAGER' "$OTTER" list --all-managers
 cat > "$SCRATCH/all-managers-expected.json" <<'JSON'
@@ -673,100 +673,100 @@ pass 'assemble remove plan made no filesystem changes'
 
 : > "$OTTER_FAKE_MANAGER_LOG"
 snapshot_tree > "$SCRATCH/fs.before"
-expect_action_json 'exports prune --no-apply --json' "$OTTER" exports prune --no-apply --json
+expect_action_json 'index prune --no-apply --json' "$OTTER" index prune --no-apply --json
 python3 - "$OUT" <<'PY'
 import json
 import sys
 
 data = json.load(open(sys.argv[1], encoding="utf-8"))
-if data["command"] != "exports prune":
-    sys.exit("unexpected exports prune command: " + data["command"])
+if data["command"] != "index prune":
+    sys.exit("unexpected index prune command: " + data["command"])
 if len(data["results"]) != 1:
-    sys.exit("exports prune must emit one host-scope row")
+    sys.exit("index prune must emit one host-scope row")
 result = data["results"][0]
 want = "stale_records=1 orphan_files=1 orphan_icons=1 temp_artifacts=1 empty_dirs=3"
 if result["detail"] != want:
     sys.exit("unexpected prune detail: " + result["detail"])
 PY
-pass 'exports prune plan reports every prune counter'
-assert_manager_readonly 'exports prune plan makes no manager calls'
+pass 'index prune plan reports every prune counter'
+assert_manager_readonly 'index prune plan makes no manager calls'
 snapshot_tree > "$SCRATCH/fs.after"
-diff -u "$SCRATCH/fs.before" "$SCRATCH/fs.after" >/dev/null || fail 'exports prune plan changed the filesystem'
-pass 'exports prune plan made no filesystem changes'
+diff -u "$SCRATCH/fs.before" "$SCRATCH/fs.after" >/dev/null || fail 'index prune plan changed the filesystem'
+pass 'index prune plan made no filesystem changes'
 expect_fail 'unknown command' "No help topic for 'frobnicate'" "$OTTER" frobnicate
 expect_fail 'unknown flag' 'flag provided but not defined' "$OTTER" --not-a-real-flag
 expect_fail 'inspect arity' 'too many arguments' "$OTTER" inspect a b
 expect_fail 'registry pull without target' 'specify at least one image name' "$OTTER" registry pull
 expect_fail 'assemble without manifest' 'manifest path is required' "$OTTER" assemble create
 
-expect_apply_json 'exports rebuild --json' "$OTTER" exports rebuild --json
+expect_apply_json 'index rebuild --json' "$OTTER" index rebuild --json
 python3 - "$OUT" <<'PY'
 import json
 import sys
 
 data = json.load(open(sys.argv[1], encoding="utf-8"))
-if data["command"] != "exports rebuild":
-    sys.exit("unexpected exports rebuild command: " + data["command"])
+if data["command"] != "index rebuild":
+    sys.exit("unexpected index rebuild command: " + data["command"])
 if len(data["results"]) != 1:
-    sys.exit("exports rebuild must emit one host-scope row")
+    sys.exit("index rebuild must emit one host-scope row")
 row = data["results"][0]
 if row["name"] != "exports" or row["manager"] != "host":
-    sys.exit("unexpected exports rebuild row identity: " + repr(row))
+    sys.exit("unexpected index rebuild row identity: " + repr(row))
 if row["action"] != "rebuild":
-    sys.exit("unexpected exports rebuild action: " + row["action"])
+    sys.exit("unexpected index rebuild action: " + row["action"])
 if row["status"] not in ("changed", "unchanged"):
-    sys.exit("unexpected exports rebuild status: " + row["status"])
+    sys.exit("unexpected index rebuild status: " + row["status"])
 if not row["detail"].startswith("added="):
-    sys.exit("unexpected exports rebuild detail: " + row["detail"])
+    sys.exit("unexpected index rebuild detail: " + row["detail"])
 PY
-pass 'exports rebuild --json emits the apply envelope'
+pass 'index rebuild --json emits the apply envelope'
 
-expect_apply_json 'exports delete --json' "$OTTER" exports delete --json "$EXPORT_BIN/orphan-export"
+expect_apply_json 'index delete --json' "$OTTER" index delete --json "$EXPORT_BIN/orphan-export"
 python3 - "$OUT" <<'PY'
 import json
 import sys
 
 data = json.load(open(sys.argv[1], encoding="utf-8"))
-if data["command"] != "exports delete":
-    sys.exit("unexpected exports delete command: " + data["command"])
+if data["command"] != "index delete":
+    sys.exit("unexpected index delete command: " + data["command"])
 if len(data["results"]) != 1:
-    sys.exit("exports delete must emit one row")
+    sys.exit("index delete must emit one row")
 row = data["results"][0]
 if row["name"] != "orphan-export" or row["action"] != "delete":
-    sys.exit("unexpected exports delete row: " + repr(row))
+    sys.exit("unexpected index delete row: " + repr(row))
 if row["status"] != "changed":
-    sys.exit("exports delete must report changed: " + repr(row))
+    sys.exit("index delete must report changed: " + repr(row))
 if row["manager"] != "podman" or row["rootful"] is not False:
-    sys.exit("exports delete must report the export owner: " + repr(row))
+    sys.exit("index delete must report the export owner: " + repr(row))
 PY
-pass 'exports delete --json emits the apply envelope'
+pass 'index delete --json emits the apply envelope'
 
-expect_apply_json 'exports delete --json absent' "$OTTER" exports delete --json "$HOME_DIR/.local/bin/not-an-export"
+expect_apply_json 'index delete --json absent' "$OTTER" index delete --json "$HOME_DIR/.local/bin/not-an-export"
 python3 - "$OUT" <<'PY'
 import json
 import sys
 
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 if len(data["results"]) != 1 or data["results"][0]["status"] != "unchanged":
-    sys.exit("absent exports delete must report unchanged: " + repr(data["results"]))
+    sys.exit("absent index delete must report unchanged: " + repr(data["results"]))
 PY
-pass 'exports delete --json reports absent export as unchanged'
+pass 'index delete --json reports absent export as unchanged'
 
-expect_apply_json 'exports prune --json apply' "$OTTER" exports prune --json
+expect_apply_json 'index prune --json apply' "$OTTER" index prune --json
 python3 - "$OUT" <<'PY'
 import json
 import sys
 
 data = json.load(open(sys.argv[1], encoding="utf-8"))
-if data["command"] != "exports prune" or data["dry_run"] is not False:
-    sys.exit("unexpected exports prune apply envelope: " + repr(data))
+if data["command"] != "index prune" or data["dry_run"] is not False:
+    sys.exit("unexpected index prune apply envelope: " + repr(data))
 if len(data["results"]) != 1:
-    sys.exit("exports prune apply must emit one host-scope row")
+    sys.exit("index prune apply must emit one host-scope row")
 row = data["results"][0]
 if row["status"] not in ("changed", "unchanged"):
-    sys.exit("unexpected exports prune apply status: " + row["status"])
+    sys.exit("unexpected index prune apply status: " + row["status"])
 PY
-pass 'exports prune --json apply emits the envelope'
+pass 'index prune --json apply emits the envelope'
 
 printf '  $ %s\n' "$OTTER --container-manager=podman assemble create --json --file $MANIFEST otter-smoke"
 if "$OTTER" --container-manager=podman assemble create --json --file "$MANIFEST" otter-smoke >"$OUT" 2>"$ERR"; then
@@ -1286,7 +1286,7 @@ ln -s "$SYMLINK_HOME/.data" "$SYMLINK_HOME/.local/share"
 (
     export HOME="$SYMLINK_HOME"
     export XDG_CONFIG_HOME="$SYMLINK_HOME/.config"
-    expect_ok 'exports with in-home symlinked data dir' 'no exports found' "$OTTER" exports list
+    expect_ok 'exports with in-home symlinked data dir' 'no exports found' "$OTTER" index list
 )
 
 if [[ -e "$XDG_DIR/otter" ]]; then

@@ -716,21 +716,21 @@ func cleanupTempArtifacts(root string, includeRootful bool) int {
 	return removed
 }
 
-// ExportsListCommand lists every export recorded in this user's export index,
+// IndexListCommand lists every export recorded in this user's export index,
 // across every container, manager, and mode.
-type ExportsListCommand struct{}
+type IndexListCommand struct{}
 
-type ExportsListOptions struct {
+type IndexListOptions struct {
 	JSON bool
 }
 
-type ExportsListResult struct {
+type IndexListResult struct {
 	Exports []ExportRecord
 }
 
-// ExportsListJSONRecord is the stable machine-readable export record. Its
-// field order is part of the public `exports list --json` contract.
-type ExportsListJSONRecord struct {
+// IndexListJSONRecord is the stable machine-readable export record. Its
+// field order is part of the public `index list --json` contract.
+type IndexListJSONRecord struct {
 	Version int         `json:"version"`
 	Path    string      `json:"path"`
 	Source  string      `json:"source"`
@@ -738,15 +738,15 @@ type ExportsListJSONRecord struct {
 	Owner   ExportOwner `json:"owner"`
 }
 
-func NewExportsListCommand() *ExportsListCommand {
-	return &ExportsListCommand{}
+func NewIndexListCommand() *IndexListCommand {
+	return &IndexListCommand{}
 }
 
-// WriteExportsListJSON writes one bare JSON array and exactly one newline.
-func WriteExportsListJSON(w io.Writer, exports []ExportRecord) error {
-	records := make([]ExportsListJSONRecord, 0, len(exports))
+// WriteIndexListJSON writes one bare JSON array and exactly one newline.
+func WriteIndexListJSON(w io.Writer, exports []ExportRecord) error {
+	records := make([]IndexListJSONRecord, 0, len(exports))
 	for _, export := range exports {
-		records = append(records, ExportsListJSONRecord{
+		records = append(records, IndexListJSONRecord{
 			Version: export.Version,
 			Path:    export.Path,
 			Source:  export.Source,
@@ -756,27 +756,27 @@ func WriteExportsListJSON(w io.Writer, exports []ExportRecord) error {
 	}
 	data, err := json.MarshalIndent(records, "", "  ")
 	if err != nil {
-		return fmt.Errorf("failed to marshal exports list JSON: %w", err)
+		return fmt.Errorf("failed to marshal index list JSON: %w", err)
 	}
 	data = append(data, '\n')
 	if _, err := w.Write(data); err != nil {
-		return fmt.Errorf("failed to write exports list JSON: %w", err)
+		return fmt.Errorf("failed to write index list JSON: %w", err)
 	}
 	return nil
 }
 
-func (c *ExportsListCommand) Execute(ctx context.Context, opts ExportsListOptions) (*ExportsListResult, error) {
+func (c *IndexListCommand) Execute(ctx context.Context, opts IndexListOptions) (*IndexListResult, error) {
 	paths, err := newExportPaths(ctx)
 	if err != nil {
 		return nil, err
 	}
 	records := paths.loadAllRecords()
 	if opts.JSON {
-		return &ExportsListResult{Exports: records}, nil
+		return &IndexListResult{Exports: records}, nil
 	}
 	if len(records) == 0 {
 		ui.DefaultLogger.Info("no exports found")
-		return &ExportsListResult{}, nil
+		return &IndexListResult{}, nil
 	}
 
 	table := ui.NewTable(os.Stdout, "NAME", "TYPE", "CONTAINER", "MANAGER", "MODE", "PATH")
@@ -798,35 +798,35 @@ func (c *ExportsListCommand) Execute(ctx context.Context, opts ExportsListOption
 		)
 	}
 	table.Render()
-	return &ExportsListResult{Exports: records}, nil
+	return &IndexListResult{Exports: records}, nil
 }
 
-// ExportsRebuildCommand re-indexes otter-managed export files found on disk.
+// IndexRebuildCommand re-indexes otter-managed export files found on disk.
 // It is additive and metadata-refreshing only: it never deletes an export file
 // and it can move a record when the ownership metadata inside a file changed.
-type ExportsRebuildCommand struct{}
+type IndexRebuildCommand struct{}
 
-type ExportsRebuildOptions struct {
+type IndexRebuildOptions struct {
 	ScanPaths []string
 	JSON      bool
 }
 
-type ExportsRebuildResult struct {
+type IndexRebuildResult struct {
 	Added   int
 	Updated int
 	Skipped int
 }
 
 // Envelope returns the stable apply-mode envelope for a rebuild result.
-func (r *ExportsRebuildResult) Envelope() ActionEnvelope {
+func (r *IndexRebuildResult) Envelope() ActionEnvelope {
 	if r == nil {
-		return NewActionEnvelope("exports rebuild", false, nil, nil)
+		return NewActionEnvelope("index rebuild", false, nil, nil)
 	}
 	status := ActionUnchanged
 	if r.Added+r.Updated > 0 {
 		status = ActionChanged
 	}
-	return NewActionEnvelope("exports rebuild", false, []ActionResult{{
+	return NewActionEnvelope("index rebuild", false, []ActionResult{{
 		Name:    exportSummaryName,
 		Manager: managerHost,
 		Status:  status,
@@ -836,12 +836,12 @@ func (r *ExportsRebuildResult) Envelope() ActionEnvelope {
 	}}, nil)
 }
 
-func NewExportsRebuildCommand() *ExportsRebuildCommand {
-	return &ExportsRebuildCommand{}
+func NewIndexRebuildCommand() *IndexRebuildCommand {
+	return &IndexRebuildCommand{}
 }
 
 //nolint:gocognit // rebuild flow: explicit validation and scan steps
-func (c *ExportsRebuildCommand) Execute(ctx context.Context, opts ExportsRebuildOptions) (*ExportsRebuildResult, error) {
+func (c *IndexRebuildCommand) Execute(ctx context.Context, opts IndexRebuildOptions) (*IndexRebuildResult, error) {
 	paths, err := newExportPaths(ctx)
 	if err != nil {
 		return nil, err
@@ -851,7 +851,7 @@ func (c *ExportsRebuildCommand) Execute(ctx context.Context, opts ExportsRebuild
 		return nil, fmt.Errorf("unsafe export scan path: %w", err)
 	}
 
-	result := &ExportsRebuildResult{}
+	result := &IndexRebuildResult{}
 	err = paths.withExportLock(func() error {
 		// Scan while holding the lock so records cannot change between the
 		// candidate scan and the index updates below.
@@ -974,18 +974,18 @@ func collectExportCandidates(roots []string) ([]string, error) {
 	return candidates, nil
 }
 
-// ExportsPruneCommand removes stale records, orphaned otter-managed files,
+// IndexPruneCommand removes stale records, orphaned otter-managed files,
 // unreferenced icons, and leftover temp/backup artifacts. It is global and
 // destructive, but only within the target user's own export locations.
-type ExportsPruneCommand struct{}
+type IndexPruneCommand struct{}
 
-type ExportsPruneOptions struct {
+type IndexPruneOptions struct {
 	ScanPaths []string
 	Root      bool
 	JSON      bool
 }
 
-type ExportsPruneResult struct {
+type IndexPruneResult struct {
 	RemovedRecords   int
 	RemovedFiles     int
 	RemovedIcons     int
@@ -994,9 +994,9 @@ type ExportsPruneResult struct {
 }
 
 // Envelope returns the stable apply-mode envelope for a prune result.
-func (r *ExportsPruneResult) Envelope() ActionEnvelope {
+func (r *IndexPruneResult) Envelope() ActionEnvelope {
 	if r == nil {
-		return NewActionEnvelope("exports prune", false, nil, nil)
+		return NewActionEnvelope("index prune", false, nil, nil)
 	}
 	status := ActionUnchanged
 	detail := "no stale exports or leftovers found"
@@ -1005,7 +1005,7 @@ func (r *ExportsPruneResult) Envelope() ActionEnvelope {
 		detail = fmt.Sprintf("stale_records=%d orphan_files=%d orphan_icons=%d temp_artifacts=%d empty_dirs=%d",
 			r.RemovedRecords, r.RemovedFiles, r.RemovedIcons, r.RemovedTemps, r.RemovedEmptyDirs)
 	}
-	return NewActionEnvelope("exports prune", false, []ActionResult{{
+	return NewActionEnvelope("index prune", false, []ActionResult{{
 		Name:    exportSummaryName,
 		Manager: managerHost,
 		Status:  status,
@@ -1015,12 +1015,12 @@ func (r *ExportsPruneResult) Envelope() ActionEnvelope {
 	}}, nil)
 }
 
-func NewExportsPruneCommand() *ExportsPruneCommand {
-	return &ExportsPruneCommand{}
+func NewIndexPruneCommand() *IndexPruneCommand {
+	return &IndexPruneCommand{}
 }
 
 //nolint:gocognit // prune flow: explicit confirmation and scan steps
-func (c *ExportsPruneCommand) Execute(ctx context.Context, opts ExportsPruneOptions) (*ExportsPruneResult, error) {
+func (c *IndexPruneCommand) Execute(ctx context.Context, opts IndexPruneOptions) (*IndexPruneResult, error) {
 	paths, err := newExportPaths(ctx)
 	if err != nil {
 		return nil, err
@@ -1030,7 +1030,7 @@ func (c *ExportsPruneCommand) Execute(ctx context.Context, opts ExportsPruneOpti
 		return nil, fmt.Errorf("unsafe export scan path: %w", err)
 	}
 
-	result := &ExportsPruneResult{}
+	result := &IndexPruneResult{}
 	err = paths.withExportLock(func() error {
 		records := paths.loadAllRecords()
 		validRecords := make(map[string]ExportRecord)
@@ -1112,12 +1112,12 @@ func (c *ExportsPruneCommand) Execute(ctx context.Context, opts ExportsPruneOpti
 	return result, nil
 }
 
-// PlanExportsPrune mirrors the prune decision tree without taking the export
+// PlanIndexPrune mirrors the prune decision tree without taking the export
 // lock or removing anything. It reports one host-scope row whose detail carries
 // the individual counters used by the apply path.
 //
 //nolint:cyclop,funlen,gocognit,gocyclo // prune planning mirrors the apply decision tree explicitly
-func PlanExportsPrune(ctx context.Context, opts ExportsPruneOptions) (ActionEnvelope, error) {
+func PlanIndexPrune(ctx context.Context, opts IndexPruneOptions) (ActionEnvelope, error) {
 	paths, err := newExportPaths(ctx)
 	if err != nil {
 		return ActionEnvelope{}, err
@@ -1233,7 +1233,7 @@ func PlanExportsPrune(ctx context.Context, opts ExportsPruneOptions) (ActionEnve
 		Action:  "prune",
 		Exports: staleRecords + len(orphanFiles),
 	}
-	return NewActionEnvelope("exports prune", true, []ActionResult{result}, nil), nil
+	return NewActionEnvelope("index prune", true, []ActionResult{result}, nil), nil
 }
 
 func pathKeys(set map[string]struct{}) []string {
@@ -1455,16 +1455,16 @@ func removeEmptyDirs(root string) int {
 	return removed
 }
 
-// ExportsDeleteCommand deletes exactly one export by its host path. The path
+// IndexDeleteCommand deletes exactly one export by its host path. The path
 // is validated against the target user's home and the file must carry a valid
 // owner marker, so a desktop action cannot delete an arbitrary host file.
-type ExportsDeleteCommand struct{}
+type IndexDeleteCommand struct{}
 
-type ExportsDeleteOptions struct {
+type IndexDeleteOptions struct {
 	Path string
 }
 
-type ExportsDeleteResult struct {
+type IndexDeleteResult struct {
 	Name    string
 	Path    string
 	Owner   ExportOwner
@@ -1473,9 +1473,9 @@ type ExportsDeleteResult struct {
 }
 
 // Envelope returns the stable apply-mode envelope for a delete result.
-func (r *ExportsDeleteResult) Envelope() ActionEnvelope {
+func (r *IndexDeleteResult) Envelope() ActionEnvelope {
 	if r == nil {
-		return NewActionEnvelope("exports delete", false, nil, nil)
+		return NewActionEnvelope("index delete", false, nil, nil)
 	}
 	status := ActionUnchanged
 	if r.Changed {
@@ -1485,7 +1485,7 @@ func (r *ExportsDeleteResult) Envelope() ActionEnvelope {
 	if manager == "" {
 		manager = managerHost
 	}
-	return NewActionEnvelope("exports delete", false, []ActionResult{{
+	return NewActionEnvelope("index delete", false, []ActionResult{{
 		Name:    r.Name,
 		Manager: manager,
 		Rootful: r.Owner.Rootful,
@@ -1495,12 +1495,12 @@ func (r *ExportsDeleteResult) Envelope() ActionEnvelope {
 	}}, nil)
 }
 
-func NewExportsDeleteCommand() *ExportsDeleteCommand {
-	return &ExportsDeleteCommand{}
+func NewIndexDeleteCommand() *IndexDeleteCommand {
+	return &IndexDeleteCommand{}
 }
 
 //nolint:gocognit // delete flow: explicit validation and cleanup steps
-func (c *ExportsDeleteCommand) Execute(ctx context.Context, opts ExportsDeleteOptions) (*ExportsDeleteResult, error) {
+func (c *IndexDeleteCommand) Execute(ctx context.Context, opts IndexDeleteOptions) (*IndexDeleteResult, error) {
 	if strings.TrimSpace(opts.Path) == "" {
 		return nil, errors.New("export path is required")
 	}
@@ -1513,7 +1513,7 @@ func (c *ExportsDeleteCommand) Execute(ctx context.Context, opts ExportsDeleteOp
 	if err != nil {
 		return nil, fmt.Errorf("refusing to delete %s: %w", opts.Path, err)
 	}
-	result := &ExportsDeleteResult{
+	result := &IndexDeleteResult{
 		Name: filepath.Base(exportPath),
 		Path: exportPath,
 	}

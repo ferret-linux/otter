@@ -12,49 +12,50 @@ import (
 	"github.com/ferret-linux/otter/pkg/config"
 )
 
-func newExportsCommand(cfg *config.Values) *cli.Command {
+func newIndexCommand(cfg *config.Values) *cli.Command {
 	cc := &CommandComposer[config.Values]{cfg: cfg}
 
-	list := cc.apply(newExportsListCommand, withUsageErrorHandler)
-	rebuild := cc.apply(newExportsRebuildCommand, withUsageErrorHandler)
+	list := cc.apply(newIndexListCommand, withUsageErrorHandler)
+	rebuild := cc.apply(newIndexRebuildCommand, withUsageErrorHandler)
 	prune := cc.apply(
-		newExportsPruneCommand,
+		newIndexPruneCommand,
 		withUsageErrorHandler,
 		withPlanFlags,
 		withApplyJSONOK,
 		withPlanMode,
 	)
-	deleteCmd := cc.apply(newExportsDeleteCommand, withUsageErrorHandler)
+	deleteCmd := cc.apply(newIndexDeleteCommand, withUsageErrorHandler)
 
 	return &cli.Command{
-		Name:     "exports",
-		Aliases:  []string{"exp"},
+		Name:     "index",
+		Aliases:  []string{"idx", "ix"},
 		Usage:    "Manage host export index",
 		Commands: []*cli.Command{list, rebuild, prune, deleteCmd},
 	}
 }
 
-func newExportsListCommand(_ *config.Values) *cli.Command {
+func newIndexListCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "list",
-		Aliases: []string{"ls"},
+		Aliases: []string{"ls", "lst"},
 		Usage:   "List all recorded exports",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
-				Name:  flagJSON,
-				Usage: flagJSONUsage,
+				Name:    flagJSON,
+				Aliases: []string{"j"},
+				Usage:   flagJSONUsage,
 			},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
-			result, err := commands.NewExportsListCommand().Execute(ctx, commands.ExportsListOptions{
+			result, err := commands.NewIndexListCommand().Execute(ctx, commands.IndexListOptions{
 				JSON: cmd.Bool(flagJSON),
 			})
 			if err != nil {
 				return fmt.Errorf("failed to list exports: %w", err)
 			}
 			if cmd.Bool(flagJSON) {
-				if err := commands.WriteExportsListJSON(cmd.Root().Writer, result.Exports); err != nil {
-					return fmt.Errorf("failed to write exports list JSON: %w", err)
+				if err := commands.WriteIndexListJSON(cmd.Root().Writer, result.Exports); err != nil {
+					return fmt.Errorf("failed to write index list JSON: %w", err)
 				}
 			}
 			return nil
@@ -62,23 +63,26 @@ func newExportsListCommand(_ *config.Values) *cli.Command {
 	}
 }
 
-func newExportsRebuildCommand(_ *config.Values) *cli.Command {
+func newIndexRebuildCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
-		Name:  "rebuild",
-		Usage: "Rebuild index from markers",
+		Name:    "rebuild",
+		Aliases: []string{"mk", "bld"},
+		Usage:   "Rebuild index from markers",
 		Flags: []cli.Flag{
 			&cli.StringSliceFlag{
-				Name:  flagScanPath,
-				Usage: "Extra export path to scan",
+				Name:    flagScanPath,
+				Aliases: []string{"s"},
+				Usage:   "Extra export path to scan",
 			},
 			&cli.BoolFlag{
-				Name:  flagJSON,
-				Usage: flagJSONUsage,
+				Name:    flagJSON,
+				Aliases: []string{"j"},
+				Usage:   flagJSONUsage,
 			},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			jsonOutput := cmd.Bool(flagJSON)
-			result, err := commands.NewExportsRebuildCommand().Execute(ctx, commands.ExportsRebuildOptions{
+			result, err := commands.NewIndexRebuildCommand().Execute(ctx, commands.IndexRebuildOptions{
 				ScanPaths: cmd.StringSlice(flagScanPath),
 				JSON:      jsonOutput,
 			})
@@ -93,7 +97,7 @@ func newExportsRebuildCommand(_ *config.Values) *cli.Command {
 				result.Envelope(),
 				nil,
 				commands.ActionEnvelopeScope{},
-				"exports rebuild failed",
+				"index rebuild failed",
 			); err != nil {
 				return fmt.Errorf("%w", err)
 			}
@@ -102,14 +106,16 @@ func newExportsRebuildCommand(_ *config.Values) *cli.Command {
 	}
 }
 
-func newExportsPruneCommand(_ *config.Values) *cli.Command {
+func newIndexPruneCommand(_ *config.Values) *cli.Command {
 	prune := &cli.Command{
-		Name:  "prune",
-		Usage: "Drop stale records and orphans",
+		Name:    "prune",
+		Aliases: []string{"pn", "prn"},
+		Usage:   "Drop stale records and orphans",
 		Flags: []cli.Flag{
 			&cli.StringSliceFlag{
-				Name:  flagScanPath,
-				Usage: "Extra export path to scan",
+				Name:    flagScanPath,
+				Aliases: []string{"s"},
+				Usage:   "Extra export path to scan",
 			},
 			&cli.BoolFlag{
 				Name:    "root",
@@ -118,15 +124,15 @@ func newExportsPruneCommand(_ *config.Values) *cli.Command {
 			},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
-			opts := commands.ExportsPruneOptions{
+			opts := commands.IndexPruneOptions{
 				ScanPaths: cmd.StringSlice(flagScanPath),
 				Root:      cmd.Bool("root"),
 				JSON:      cmd.Bool(flagJSON),
 			}
 			if cmd.Bool("no-apply") {
-				return runExportsPrunePlan(ctx, cmd, opts)
+				return runIndexPrunePlan(ctx, cmd, opts)
 			}
-			result, err := commands.NewExportsPruneCommand().Execute(ctx, opts)
+			result, err := commands.NewIndexPruneCommand().Execute(ctx, opts)
 			if err != nil {
 				return fmt.Errorf("failed to prune exports: %w", err)
 			}
@@ -138,7 +144,7 @@ func newExportsPruneCommand(_ *config.Values) *cli.Command {
 				result.Envelope(),
 				nil,
 				commands.ActionEnvelopeScope{},
-				"exports prune failed",
+				"index prune failed",
 			); err != nil {
 				return fmt.Errorf("%w", err)
 			}
@@ -148,42 +154,43 @@ func newExportsPruneCommand(_ *config.Values) *cli.Command {
 	return prune
 }
 
-func runExportsPrunePlan(ctx context.Context, cmd *cli.Command, opts commands.ExportsPruneOptions) error {
-	envelope, err := commands.PlanExportsPrune(ctx, opts)
+func runIndexPrunePlan(ctx context.Context, cmd *cli.Command, opts commands.IndexPruneOptions) error {
+	envelope, err := commands.PlanIndexPrune(ctx, opts)
 	if err != nil {
-		return fmt.Errorf("failed to plan exports prune: %w", err)
+		return fmt.Errorf("failed to plan index prune: %w", err)
 	}
 	if cmd.Bool(flagJSON) {
 		if err := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); err != nil {
-			return fmt.Errorf("failed to write exports prune plan: %w", err)
+			return fmt.Errorf("failed to write index prune plan: %w", err)
 		}
 	} else {
 		result := envelope.Results[0]
 		fmt.Fprintf(cmd.Root().Writer, "Would prune exports: %s\n", result.Detail)
 	}
 	if !envelope.OK {
-		return fmt.Errorf("exports prune plan failed: %d target(s)", envelope.Summary.Failed)
+		return fmt.Errorf("index prune plan failed: %d target(s)", envelope.Summary.Failed)
 	}
 	return nil
 }
 
-func newExportsDeleteCommand(_ *config.Values) *cli.Command {
+func newIndexDeleteCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:      "delete",
-		Aliases:   []string{"rm"},
+		Aliases:   []string{"rm", "del"},
 		Usage:     "Delete one export by path",
 		ArgsUsage: "<path>",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
-				Name:  flagJSON,
-				Usage: flagJSONUsage,
+				Name:    flagJSON,
+				Aliases: []string{"j"},
+				Usage:   flagJSONUsage,
 			},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			if cmd.Args().Len() != 1 {
 				return errors.New("expected exactly one export path")
 			}
-			result, err := commands.NewExportsDeleteCommand().Execute(ctx, commands.ExportsDeleteOptions{
+			result, err := commands.NewIndexDeleteCommand().Execute(ctx, commands.IndexDeleteOptions{
 				Path: cmd.Args().First(),
 			})
 			if err != nil {
@@ -197,7 +204,7 @@ func newExportsDeleteCommand(_ *config.Values) *cli.Command {
 				result.Envelope(),
 				nil,
 				commands.ActionEnvelopeScope{},
-				"exports delete failed",
+				"index delete failed",
 			); err != nil {
 				return fmt.Errorf("%w", err)
 			}

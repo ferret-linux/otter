@@ -556,7 +556,7 @@ func TestActionResultEnvelopeRejectsMalformedRows(t *testing.T) {
 	}
 }
 
-func TestPlanExportsPruneReadOnly(t *testing.T) {
+func TestPlanIndexPruneReadOnly(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USER", "tester")
@@ -605,11 +605,11 @@ func TestPlanExportsPruneReadOnly(t *testing.T) {
 	}
 
 	before := snapshotHome(t, home)
-	envelope, err := PlanExportsPrune(context.Background(), ExportsPruneOptions{})
+	envelope, err := PlanIndexPrune(context.Background(), IndexPruneOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !envelope.OK || envelope.DryRun != true || envelope.Command != "exports prune" {
+	if !envelope.OK || envelope.DryRun != true || envelope.Command != "index prune" {
 		t.Fatalf("unexpected prune envelope: %+v", envelope)
 	}
 	if len(envelope.Results) != 1 {
@@ -627,7 +627,7 @@ func TestPlanExportsPruneReadOnly(t *testing.T) {
 		t.Fatalf("planner created export lock: %v", err)
 	}
 
-	result, err := NewExportsPruneCommand().Execute(context.Background(), ExportsPruneOptions{})
+	result, err := NewIndexPruneCommand().Execute(context.Background(), IndexPruneOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -689,7 +689,7 @@ import sys
 
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
-run 'action result probe' go test -overlay="$tmp/action-result-overlay.json" ./pkg/commands -run 'TestActionResult|TestSettingsActionResultShape|TestPlanExportsPrune|TestPlanReaderSurface' -count=1
+run 'action result probe' go test -overlay="$tmp/action-result-overlay.json" ./pkg/commands -run 'TestActionResult|TestSettingsActionResultShape|TestPlanIndexPrune|TestPlanReaderSurface' -count=1
 
 # Instrument config lock/save calls through the overlay so the settings CLI
 # foundation probe can assert one critical section and one whole-file write.
@@ -1024,7 +1024,7 @@ print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'all-managers listing probe' go test -overlay="$tmp/all-managers-overlay.json" ./pkg/commands -run TestListAllManagersProbe -count=1
 
-cat > "$tmp/zz_exports_list_probe_test.go" <<'EOF'
+cat > "$tmp/zz_index_list_probe_test.go" <<'EOF'
 package commands
 
 import (
@@ -1036,7 +1036,7 @@ import (
 	"testing"
 )
 
-func writeExportsListProbeRecord(t *testing.T, index, home, container, file, path string) {
+func writeIndexListProbeRecord(t *testing.T, index, home, container, file, path string) {
 	t.Helper()
 	dir := filepath.Join(index, "podman", rootlessValue, container)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -1058,7 +1058,7 @@ func writeExportsListProbeRecord(t *testing.T, index, home, container, file, pat
 	}
 }
 
-func TestExportsListJSONProbe(t *testing.T) {
+func TestIndexListJSONProbe(t *testing.T) {
 	root := t.TempDir()
 	home := filepath.Join(root, "home")
 	if err := os.MkdirAll(home, 0o755); err != nil {
@@ -1069,9 +1069,9 @@ func TestExportsListJSONProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	writeExportsListProbeRecord(t, index, home, "zeta", "a", filepath.Join(home, "bin", "a"))
-	writeExportsListProbeRecord(t, index, home, "alpha", "b", filepath.Join(home, "bin", "z"))
-	writeExportsListProbeRecord(t, index, home, "alpha", "c", filepath.Join(home, "bin", "b"))
+	writeIndexListProbeRecord(t, index, home, "zeta", "a", filepath.Join(home, "bin", "a"))
+	writeIndexListProbeRecord(t, index, home, "alpha", "b", filepath.Join(home, "bin", "z"))
+	writeIndexListProbeRecord(t, index, home, "alpha", "c", filepath.Join(home, "bin", "b"))
 
 	paths := exportPaths{home: home, indexRoot: index}
 	records := paths.loadAllRecords()
@@ -1094,7 +1094,7 @@ func TestExportsListJSONProbe(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	if err := WriteExportsListJSON(&buf, records); err != nil {
+	if err := WriteIndexListJSON(&buf, records); err != nil {
 		t.Fatal(err)
 	}
 	raw := buf.String()
@@ -1113,7 +1113,7 @@ func TestExportsListJSONProbe(t *testing.T) {
 		}
 		offset += index + len(key)
 	}
-	var decoded []ExportsListJSONRecord
+	var decoded []IndexListJSONRecord
 	if err := json.Unmarshal([]byte(raw), &decoded); err != nil {
 		t.Fatal(err)
 	}
@@ -1122,7 +1122,7 @@ func TestExportsListJSONProbe(t *testing.T) {
 	}
 
 	buf.Reset()
-	if err := WriteExportsListJSON(&buf, nil); err != nil {
+	if err := WriteIndexListJSON(&buf, nil); err != nil {
 		t.Fatal(err)
 	}
 	if buf.String() != "[]\n" {
@@ -1131,13 +1131,13 @@ func TestExportsListJSONProbe(t *testing.T) {
 }
 EOF
 
-python3 - "$ROOT_DIR/pkg/commands/zz_exports_list_probe_test.go" "$tmp/zz_exports_list_probe_test.go" > "$tmp/exports-list-overlay.json" <<'EOF'
+python3 - "$ROOT_DIR/pkg/commands/zz_index_list_probe_test.go" "$tmp/zz_index_list_probe_test.go" > "$tmp/index-list-overlay.json" <<'EOF'
 import json
 import sys
 
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
-run 'exports list JSON probe' go test -overlay="$tmp/exports-list-overlay.json" ./pkg/commands -run TestExportsListJSONProbe -count=1
+run 'index list JSON probe' go test -overlay="$tmp/index-list-overlay.json" ./pkg/commands -run TestIndexListJSONProbe -count=1
 
 cat > "$tmp/zz_host_fs_helpers_probe_test.go" <<'EOF'
 package containermanager

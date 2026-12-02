@@ -269,7 +269,7 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		{newCreateCommand, rootPrivilegesOpts},
 		{newDocumentationCommand, documentationOpts},
 		{newEnterCommand, rootPrivilegesContainerNameOpts},
-		{newExportsCommand, nil},
+		{newIndexCommand, nil},
 		{newEntryCommand, rootfulContainerNameOpts},
 		{newInspectCommand, rootfulContainerNameOpts},
 		{newJournalCommand, rootfulContainerNameOpts},
