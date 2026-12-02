@@ -914,9 +914,9 @@ ORIGINAL_XDG_CONFIG_HOME="$XDG_CONFIG_HOME"
 export HOME="$SETTINGS_HOME"
 export XDG_CONFIG_HOME="$SETTINGS_CONFIG"
 
-expect_ok 'conf list' 'shell=' "$OTTER" conf list
+expect_ok 'cfg list' 'shell=' "$OTTER" cfg list
 expect_ok 'settings get' 'shell=' "$OTTER" settings get shell
-expect_ok 'conf get parity' 'shell=' "$OTTER" conf get shell
+expect_ok 'cfg get parity' 'shell=' "$OTTER" cfg get shell
 expect_ok 'settings list --json' '"field": "shell"' "$OTTER" settings list --json
 
 "$OTTER" settings list --json > "$SCRATCH/settings-list.json"
@@ -1072,7 +1072,7 @@ expect_pre_envelope_fail 'settings set empty numeric' 'must be a whole number' \
 expect_ok 'settings set human output' 'changed shell=zsh' \
     "$OTTER" settings set shell zsh init-system true
 expect_ok 'settings set unchanged output' 'unchanged shell=zsh' \
-    "$OTTER" conf set shell zsh
+    "$OTTER" cfg set shell zsh
 expect_ok 'settings set empty text accepted' 'changed hostname=' \
     "$OTTER" settings set hostname ''
 expect_ok 'settings get empty text' 'hostname=' "$OTTER" settings get hostname

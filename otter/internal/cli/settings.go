@@ -15,32 +15,35 @@ import (
 func newSettingsCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "settings",
-		Aliases: []string{"conf"},
+		Aliases: []string{"cfg"},
 		Usage:   "View/edit otter settings",
 		Commands: []*cli.Command{
 			{
-				Name:  "list", //nolint:goconst // command names stay literal at registration sites
-				Usage: "List settings",
+				Name:    "list", //nolint:goconst // command names stay literal at registration sites
+				Aliases: []string{"ls"},
+				Usage:   "List settings",
 				Flags: []cli.Flag{
-					&cli.BoolFlag{Name: flagJSON, Usage: flagJSONUsage},
+					&cli.BoolFlag{Name: flagJSON, Aliases: []string{"j"}, Usage: flagJSONUsage},
 				},
 				Action: settingsListAction,
 			},
 			{
 				Name:      "get",
+				Aliases:   []string{"pl"},
 				Usage:     "Get one setting",
 				ArgsUsage: "<field>",
 				Flags: []cli.Flag{
-					&cli.BoolFlag{Name: flagJSON, Usage: flagJSONUsage},
+					&cli.BoolFlag{Name: flagJSON, Aliases: []string{"j"}, Usage: flagJSONUsage},
 				},
 				Action: settingsGetAction,
 			},
 			{
 				Name:      "set",
+				Aliases:   []string{"up"},
 				Usage:     "Set one or more settings",
 				ArgsUsage: "<field> <value> [field value ...]",
 				Flags: []cli.Flag{
-					&cli.BoolFlag{Name: flagJSON, Usage: flagJSONUsage},
+					&cli.BoolFlag{Name: flagJSON, Aliases: []string{"j"}, Usage: flagJSONUsage},
 				},
 				Action: settingsSetAction,
 			},
