@@ -7,8 +7,8 @@
 {2}│{R} {5}otter create ⟮container?⟯ ⟮options...⟯{R}                                               {2}│{R}
 {2}├──────────────────────────────────────────────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ Examples:{R}                                                                          {2}│{R}
-{2}│{R} {5}otter mk -i ubuntu-lts -p -v /opt/my-dir:/usr/local/my-dir:rw{R}                        {2}│{R}
-{2}│{R} {5}otter bld -i ubuntu-lts -p -v /opt/my-dir:/usr/local/my-dir:rw{R}                       {2}│{R}
+{2}│{R} {5}otter mk -i ubuntu-lts -q -v /opt/my-dir:/usr/local/my-dir:rw{R}                        {2}│{R}
+{2}│{R} {5}otter bld -i ubuntu-lts -q -v /opt/my-dir:/usr/local/my-dir:rw{R}                       {2}│{R}
 {2}│{R} {5}otter create --image alpine:latest --additional-packages "git tmux vim"{R}              {2}│{R}
 {2}├──────────────────────────────────────────────────────────────────────────────────────┤{R}
 {2}│{R} {3}● Options ➜{R}                                                                          {2}│{R}

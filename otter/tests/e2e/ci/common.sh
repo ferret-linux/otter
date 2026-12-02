@@ -202,7 +202,7 @@ run_distro_e2e() {
     if (( mutate )); then
         run_step 'registry pull' "$image" "${E2E_OTTER[@]}" registry pull "${E2E_ROOT_FLAGS[@]}" "$image"
         run_step 'create' "$E2E_CONTAINER" \
-            "${E2E_OTTER[@]}" create "${E2E_ROOT_FLAGS[@]}" --image "$image" --init \
+            "${E2E_OTTER[@]}" create "${E2E_ROOT_FLAGS[@]}" --image "$image" --initsystem \
             --additional-packages git --shell bash "$E2E_CONTAINER"
         run_step 'start' '' "${E2E_OTTER[@]}" start "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER"
         run_step 'list created container' "\"name\": \"$E2E_CONTAINER\"" \
