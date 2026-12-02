@@ -16,7 +16,7 @@ import (
 func newEnterCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:                      "enter",
-		Aliases:                   []string{"sh"},
+		Aliases:                   []string{"tty", "sh"},
 		Usage:                     "Enter running containers",
 		DisableSliceFlagSeparator: true,
 		Flags: []cli.Flag{
@@ -37,7 +37,7 @@ func newEnterCommand(_ *config.Values) *cli.Command {
 			},
 			&cli.BoolFlag{
 				Name:    "no-workdir",
-				Aliases: []string{"nw"},
+				Aliases: []string{"n"},
 				Usage:   "Start from container home",
 			},
 			&cli.StringSliceFlag{
@@ -47,7 +47,7 @@ func newEnterCommand(_ *config.Values) *cli.Command {
 			},
 			&cli.BoolFlag{
 				Name:    "empty-env",
-				Aliases: []string{"E"},
+				Aliases: []string{"s"},
 				Usage:   "Do not copy host environment",
 			},
 		},
