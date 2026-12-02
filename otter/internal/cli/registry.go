@@ -40,7 +40,7 @@ func newRegistryCommand(cfg *config.Values) *cli.Command {
 
 	return &cli.Command{
 		Name:     "registry",
-		Aliases:  []string{"reg"},
+		Aliases:  []string{"hub", "rg"},
 		Usage:    "Browse and manage otter images",
 		Commands: []*cli.Command{list, pull, remove},
 	}
@@ -49,7 +49,7 @@ func newRegistryCommand(cfg *config.Values) *cli.Command {
 func newRegistryListCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "list",
-		Aliases: []string{"ls"},
+		Aliases: []string{"lst", "ls"},
 		Usage:   "List otter images available in the registry",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
@@ -85,7 +85,7 @@ func registryListAction(ctx context.Context, cmd *cli.Command) error {
 func newRegistryPullCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "pull",
-		Aliases: []string{"pl"},
+		Aliases: []string{"get", "pl"},
 		Usage:   "Pull otter images from the registry",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
@@ -99,8 +99,9 @@ func newRegistryPullCommand(_ *config.Values) *cli.Command {
 				Usage:   "Force the operation",
 			},
 			&cli.BoolFlag{
-				Name:  flagJSON,
-				Usage: flagJSONUsage,
+				Name:    flagJSON,
+				Aliases: []string{"j"},
+				Usage:   flagJSONUsage,
 			},
 		},
 		Action: registryPullAction,
@@ -124,7 +125,7 @@ func registryPullAction(ctx context.Context, cmd *cli.Command) error {
 func newRegistryRemoveCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "remove",
-		Aliases: []string{"rm"},
+		Aliases: []string{"del", "rm"},
 		Usage:   "Remove otter images from the local registry cache",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
@@ -138,8 +139,9 @@ func newRegistryRemoveCommand(_ *config.Values) *cli.Command {
 				Usage:   "Force the operation",
 			},
 			&cli.BoolFlag{
-				Name:  flagJSON,
-				Usage: flagJSONUsage,
+				Name:    flagJSON,
+				Aliases: []string{"j"},
+				Usage:   flagJSONUsage,
 			},
 		},
 		Action: registryRemoveAction,
