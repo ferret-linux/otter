@@ -16,20 +16,24 @@ import (
 
 func newRestoreCommand(cfg *config.Values) *cli.Command {
 	return &cli.Command{
-		Name:  "restore",
-		Usage: "Restore a portable container archive",
+		Name:    "restore",
+		Aliases: []string{"rst", "re"},
+		Usage:   "Restore a portable container archive",
 		Flags: []cli.Flag{
 			&cli.StringFlag{
-				Name:  "name",
-				Usage: "Restore under a different name",
+				Name:    "name",
+				Aliases: []string{"n"},
+				Usage:   "Restore under a different name",
 			},
 			&cli.BoolFlag{
-				Name:  "replace",
-				Usage: "Replace an existing stopped container",
+				Name:    "replace",
+				Aliases: []string{"e"},
+				Usage:   "Replace an existing stopped container",
 			},
 			&cli.BoolFlag{
-				Name:  "replace-home",
-				Usage: "Replace a non-empty custom home",
+				Name:    "replace-home",
+				Aliases: []string{"m"},
+				Usage:   "Replace a non-empty custom home",
 			},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
