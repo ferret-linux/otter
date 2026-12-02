@@ -1,24 +1,28 @@
-{2}╭─────────────────────────────────────────────╮{R}
-{2}│{R}{1}⦿ Delete one export by its absolute host path{R}{2}│{R}
-{2}├─────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Usage:{R}                                     {2}│{R}
-{2}│{R}{5}  otter exports delete [options] <path>{R}      {2}│{R}
-{2}├─────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Examples:{R}                                  {2}│{R}
-{2}│{R}{5}  otter exports delete ~/.local/bin/htop-box{R} {2}│{R}
-{2}├─────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Options:{R}                                   {2}│{R}
-{2}│{R} {4}--json{R}      {2}┆{R}      {5}Output as JSON{R}           {2}│{R}
-{2}├─────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Extras:{R}                                    {2}│{R}
-{2}│{R} {4}--help{R}      {2}┆{R} {4}-h{R}   {5}Show this help message{R}   {2}│{R}
-{2}├─────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Notes:{R}                                     {2}│{R}
-{2}│{R}{5}Path must be inside the target user's home{R}   {2}│{R}
-{2}│{R}{5}and carry valid ownership markers.{R}           {2}│{R}
-{2}│{R}{5}Apps delete their managed icon too.{R}          {2}│{R}
-{2}├─────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ See also:{R}                                  {2}│{R}
-{2}│{R}{5}See "Commands › {R}{3}exports{R}{5}" in documentation.{R}   {2}│{R}
-{2}│{R}{5}Run 'otter docs' to browse the docs offline.{R} {2}│{R}
-{2}╰─────────────────────────────────────────────╯{R}
+{2}╭────────────────────────────────────────────╮{R}
+{2}│{R} {1}⦿  Delete exports by their absolute path ⦿{R} {2}│{R}
+{2}├────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Usage:{R}                                   {2}│{R}
+{2}│{R} {5}otter ix    rm     ⟮path⟯ ⟮options...⟯{R}     {2}│{R}
+{2}│{R} {5}otter idx   del    ⟮path⟯ ⟮options...⟯{R}     {2}│{R}
+{2}│{R} {5}otter index delete ⟮path⟯ ⟮options...⟯{R}     {2}│{R}
+{2}├────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Examples:{R}                                {2}│{R}
+{2}│{R} {5}otter ix rm ~/.local/bin/htop-box{R}          {2}│{R}
+{2}│{R} {5}otter idx del ~/.local/bin/htop-box{R}        {2}│{R}
+{2}│{R} {5}otter index delete ~/.local/bin/htop-box{R}   {2}│{R}
+{2}├────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Options:{R}                                 {2}│{R}
+{2}│{R} {4}--json{R} {2}╷{R} {4}-j{R}  {5}Output as JSON{R}                {2}│{R}
+{2}├────────┴───────────────────────────────────┤{R}
+{2}│{R} {3}▸ Extras:{R}                                  {2}│{R}
+{2}│{R} {4}--help{R} {2}╷{R} {4}-h{R}  {5}Show this help message{R}        {2}│{R}
+{2}├────────┴───────────────────────────────────┤{R}
+{2}│{R} {3}▸ Notes:{R}                                   {2}│{R}
+{2}│{R} {5}Path must be inside the target user's home{R} {2}│{R}
+{2}│{R} {5}and carry valid ownership markers.{R}         {2}│{R}
+{2}│{R} {5}Apps delete their managed icon too.{R}        {2}│{R}
+{2}├────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ See also:{R}                                {2}│{R}
+{2}│{R} {5}See "Commands › {R}{3}index{R}{5}" in documentation.{R}   {2}│{R}
+{2}│{R} {5}Run 'otter docs' to browse them offline.{R}   {2}│{R}
+{2}╰────────────────────────────────────────────╯{R}

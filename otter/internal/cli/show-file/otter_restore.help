@@ -1,33 +1,35 @@
-{2}╭────────────────────────────────────────────────────╮{R}
-{2}│{R}{1}⦿ Restore a portable container archive              {R}{2}│{R}
-{2}├────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Usage:                                            {R}{2}│{R}
-{2}│{R}  {5}otter restore [options] ARCHIVE.ocb               {R}{2}│{R}
-{2}├────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Examples:                                         {R}{2}│{R}
-{2}│{R}  {5}otter restore my-box.ocb --no-apply               {R}{2}│{R}
-{2}│{R}  {5}otter restore my-box.ocb                          {R}{2}│{R}
-{2}│{R}  {5}otter restore my-box.ocb --name my-box-2 --json   {R}{2}│{R}
-{2}├────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Options:                                          {R}{2}│{R}
-{2}│{R} {4}--json        {2}┆{R}     {5}Output as JSON                 {R}{2}│{R}
-{2}│{R} {4}--name        {2}┆{R}     {5}Restore under a different name {R}{2}│{R}
-{2}│{R} {4}--replace     {2}┆{R}     {5}Replace an existing container  {R}{2}│{R}
-{2}│{R} {4}--no-apply    {2}┆{R}     {5}Plan only; make no changes     {R}{2}│{R}
-{2}│{R} {4}--replace-home{2}┆{R}     {5}Replace a non-empty custom home{R}{2}│{R}
-{2}├────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Extras:                                           {R}{2}│{R}
-{2}│{R} {4}--root        {2}┆{R} -r  {5}Use rootful containers         {R}{2}│{R}
-{2}│{R} {4}--help        {2}┆{R} -h  {5}Show this help message         {R}{2}│{R}
-{2}├────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Notes:                                            {R}{2}│{R}
-{2}│{R}{5}--no-apply reads metadata only; no hashes.          {R}{2}│{R}
-{2}│{R}{5}Archived hooks are never replayed on restore.       {R}{2}│{R}
-{2}│{R}{5}Images load into a local scratch tag; no fetch.     {R}{2}│{R}
-{2}│{R}{5}Checksums detect corruption, not authenticity.      {R}{2}│{R}
-{2}├────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ See also:                                         {R}{2}│{R}
-{2}│{R}{5}See "Commands › restore" in documentation.          {R}{2}│{R}
-{2}│{R}{5}See "Commands › backup" in documentation.           {R}{2}│{R}
-{2}│{R}{5}Run 'otter docs' to browse the docs offline.        {R}{2}│{R}
-{2}╰────────────────────────────────────────────────────╯{R}
+{2}╭──────────────────────────────────────────────────────╮{R}
+{2}│{R} {1}⦿  Restore a container archive into an environment ⦿ {2}│{R}
+{2}├──────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Usage:{R}                                             {2}│{R}
+{2}│{R} {5}otter re      ⟮options...⟯ ⟮archive...⟯{R}              {2}│{R}
+{2}│{R} {5}otter rst     ⟮options...⟯ ⟮archive...⟯{R}              {2}│{R}
+{2}│{R} {5}otter restore ⟮options...⟯ ⟮archive...⟯{R}              {2}│{R}
+{2}├──────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Examples:{R}                                          {2}│{R}
+{2}│{R} {5}otter re my-box.ocb -p{R}                               {2}│{R}
+{2}│{R} {5}otter rst my-box.ocx --name my-box-2 --json{R}          {2}│{R}
+{2}│{R} {5}otter restore my-box.ocl --replace --root --json{R}     {2}│{R}
+{2}├──────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Options:{R}                                           {2}│{R}
+{2}│{R} {4}--json{R}         {2}╷{R} {4}-j{R}  {5}Output as JSON{R}                  {2}│{R}
+{2}│{R} {4}--name{R}         {2}┆{R} {4}-n{R}  {5}Restore under a different name{R}  {2}│{R}
+{2}│{R} {4}--replace{R}      {2}┆{R} {4}-e{R}  {5}Replace an existing container{R}   {2}│{R}
+{2}│{R} {4}--no-apply{R}     {2}┆{R} {4}-p{R}  {5}Plan only; make no changes{R}      {2}│{R}
+{2}│{R} {4}--replace-home{R} {2}┆{R} {4}-m{R}  {5}Replace a non-empty custom home{R} {2}│{R}
+{2}├────────────────┴─────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Extras:{R}                                            {2}│{R}
+{2}│{R} {4}--root{R}         {2}╷{R} {4}-r{R}  {5}Use rootful containers{R}          {2}│{R}
+{2}│{R} {4}--help{R}         {2}┆{R} {4}-h{R}  {5}Show this help message{R}          {2}│{R}
+{2}├────────────────┴─────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Notes:{R}                                             {2}│{R}
+{2}│{R} {5}--no-apply reads metadata only; no hashes.{R}           {2}│{R}
+{2}│{R} {5}Archived hooks are never replayed on restore.{R}        {2}│{R}
+{2}│{R} {5}Images load into a local scratch tag; no fetch.{R}      {2}│{R}
+{2}│{R} {5}Checksums detect corruption, not authenticity.{R}       {2}│{R}
+{2}├──────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ See also:{R}                                          {2}│{R}
+{2}│{R} {5}See "Commands › restore" in documentation.{R}           {2}│{R}
+{2}│{R} {5}See "Commands › backup" in documentation.{R}            {2}│{R}
+{2}│{R} {5}Run 'otter docs' to browse the docs offline.{R}         {2}│{R}
+{2}╰──────────────────────────────────────────────────────╯{R}

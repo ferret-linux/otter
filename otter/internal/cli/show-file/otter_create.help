@@ -1,85 +1,74 @@
-{2}╭─────────────────────────────────────────────────────────────────────────────────────╮{R}
-{2}│{R}{1}⦿ Create native distro like container environments using otter{R}                       {2}│{R}
-{2}├─────────────────────────────────────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Usage:{R}                                                                             {2}│{R}
-{2}│{R}  {5}otter mk     [container] [options] [--image image]{R}                                 {2}│{R}
-{2}│{R}  {5}otter create [container] [options] [--image image]{R}                                 {2}│{R}
-{2}├─────────────────────────────────────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Examples:{R}                                                                          {2}│{R}
-{2}│{R}  {5}otter mk --image alpine my-alpinebox{R}                                               {2}│{R}
-{2}│{R}  {5}otter mk --init --volume /opt/my-dir:/usr/local/my-dir:rw{R}                          {2}│{R}
-{2}│{R}  {5}otter create --image alpine:latest --additional-packages "git tmux vim"{R}            {2}│{R}
-{2}│{R}  {5}otter create --image centos:stream10 --always-pull --home ~/otter/centos10{R}         {2}│{R}
-{2}├─────────────────────────────────────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}● Options ➜{R}                                                                          {2}│{R}
-{2}│{R}{3}▸ General:{R}                                                                           {2}│{R}
-{2}│{R} {4}--home{R}                {2}┆{R} {4}-H{R}   {5}Custom HOME directory for the container{R}                {2}│{R}
-{2}│{R} {4}--init{R}                {2}┆{R} {4}-I{R}   {5}Use an init system{R}                                     {2}│{R}
-{2}│{R} {4}--image{R}               {2}┆{R} {4}-i{R}   {5}Image to use for the container{R}                         {2}│{R}
-{2}│{R} {4}--clone{R}               {2}┆{R} {4}-C{R}   {5}Use an existing container as base{R}                      {2}│{R}
-{2}│{R} {4}--shell{R}               {2}┆{R} {4}-s{R}   {5}Shell to use inside the container{R}                      {2}│{R}
-{2}│{R} {4}--hostname{R}            {2}┆{R} {4}-n{R}   {5}Hostname for the container{R}                             {2}│{R}
-{2}│{R}{3}▸ Resources:{R}                                                                         {2}│{R}
-{2}│{R} {4}--gpu{R}                 {2}┆{R} {4}-g{R}   {5}GPU mode: mesa, nvidia, or nvidia-toolkit{R}              {2}│{R}
-{2}│{R} {4}--memory{R}              {2}┆{R} {4}-m{R}   {5}Memory limit for the container (e.g. 512m, 2g){R}         {2}│{R}
-{2}│{R} {4}--cpu-threads{R}         {2}┆{R} {4}-t{R}   {5}Number of CPU threads the container can use{R}            {2}│{R}
-{2}│{R}{3}▸ Integration:{R}                                                                       {2}│{R}
-{2}│{R} {4}--volume{R}              {2}┆{R} {4}-v{R}   {5}Additional volumes to add to the container{R}             {2}│{R}
-{2}│{R} {4}--no-entry{R}            {2}┆{R} {4}-E{R}   {5}Skip host container entry{R}                              {2}│{R}
-{2}│{R}{3}▸ Initialization:{R}                                                                    {2}│{R}
-{2}│{R} {4}--init-hooks{R}          {2}┆{R} {4}-ih{R}  {5}Commands to run at end of container initialization{R}     {2}│{R}
-{2}│{R} {4}--pre-init-hooks{R}      {2}┆{R} {4}-ph{R}  {5}Commands to run at start of container initialization{R}   {2}│{R}
-{2}│{R} {4}--additional-packages{R} {2}┆{R} {4}-ap{R}  {5}Additional packages to install during container setup{R}  {2}│{R}
-{2}│{R}{3}▸ Isolation:{R}                                                                         {2}│{R}
-{2}│{R} {4}--unshare-all{R}         {2}┆{R} {4}-ua{R}  {5}Activate all unshare flags{R}                             {2}│{R}
-{2}│{R} {4}--unshare-ipc{R}         {2}┆{R} {4}-ui{R}  {5}Do not share IPC namespace with host{R}                   {2}│{R}
-{2}│{R} {4}--unshare-netns{R}       {2}┆{R} {4}-un{R}  {5}Do not share net namespace with host{R}                   {2}│{R}
-{2}│{R} {4}--unshare-groups{R}      {2}┆{R} {4}-ug{R}  {5}Do not forward user's additional groups into container{R} {2}│{R}
-{2}│{R} {4}--unshare-devsys{R}      {2}┆{R} {4}-ud{R}  {5}Do not share host devices and sysfs dirs{R}               {2}│{R}
-{2}│{R} {4}--unshare-process{R}     {2}┆{R} {4}-up{R}  {5}Do not share process namespace with host{R}               {2}│{R}
-{2}│{R} {4}--unshare-host-fs{R}     {2}┆{R} {4}-uh{R}  {5}Do not share the host root filesystem at /run/host{R}     {2}│{R}
-{2}│{R}{3}▸ Image & Platform:{R}                                                                  {2}│{R}
-{2}│{R} {4}--platform{R}            {2}┆{R} {4}-P{R}   {5}Specify the target platform, e.g. linux/arm64{R}          {2}│{R}
-{2}│{R} {4}--always-pull{R}         {2}┆{R} {4}-p{R}   {5}Pull image even if it exists locally{R}                   {2}│{R}
-{2}│{R}{3}▸ Advanced:{R}                                                                          {2}│{R}
-{2}│{R} {4}--root{R}                {2}┆{R} {4}-r{R}   {5}Use root privileges{R}                                    {2}│{R}
-{2}│{R} {4}--no-userns-limit{R}     {2}┆{R} {4}-ul{R}  {5}Skip the size-capped userns range for podman{R}           {2}│{R}
-{2}│{R} {4}--additional-flags{R}    {2}┆{R} {4}-a{R}   {5}Extra flags for manager{R}                                {2}│{R}
-{2}├───────────────────────┴─────────────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Extras:{R}                                                                            {2}│{R}
-{2}│{R} {4}--help{R}    {2}┆{R} {4}-h{R}  {5}Show this help message{R}                                              {2}│{R}
-{2}│{R} {4}--json{R}    {2}┆{R}     {5}Output as JSON{R}                                                      {2}│{R}
-{2}│{R} {4}--disable-root-password-i-fully-understand-the-risks-and-accept-the-responsibilities{R}{2}│{R}
-{2}│{R}     {2}┆{R}     {5}Disable root password; throwaway boxes only.{R}                              {2}│{R}
-{2}├─────────────────────────────────────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Notes:{R}                                                                             {2}│{R}
-{2}│{R}{4}--gpu{R}{5}  GPU mode: 'mesa' needs no setup.{R}                                              {2}│{R}
-{2}│{R}{5}        'nvidia' mirrors host drivers.{R}                                               {2}│{R}
-{2}│{R}{5}        Prefer 'nvidia-toolkit' for CDI injection.{R}                                   {2}│{R}
-{2}│{R}{5}{R}                                                                                     {2}│{R}
-{2}│{R}{4}--root{R}{5}  Prefer '--root' over 'sudo otter'.{R}                                           {2}│{R}
-{2}│{R}{5}        Use 'preferences.sudo-program' for a{R}                                         {2}│{R}
-{2}│{R}{5}        different escalator.{R}                                                         {2}│{R}
-{2}│{R}{5}{R}                                                                                     {2}│{R}
-{2}│{R}{4}--init{R}{5}  Hides host processes; assumes{R}                                                {2}│{R}
-{2}│{R}{5}        --unshare-process and --unshare-groups.{R}                                      {2}│{R}
-{2}│{R}{5}        May need extra packages, like systemd.{R}                                       {2}│{R}
-{2}│{R}{5}{R}                                                                                     {2}│{R}
-{2}│{R}{4}--clone{R}{5}  Creates a renameable copy of an existing{R}                                    {2}│{R}
-{2}│{R}{5}        container environment.{R}                                                       {2}│{R}
-{2}│{R}{5}{R}                                                                                     {2}│{R}
-{2}│{R}{5}Pulling  Missing images are pulled automatically.{R}                                    {2}│{R}
-{2}│{R}{5}        Existing images are re-pulled when they{R}                                      {2}│{R}
-{2}│{R}{5}        fall behind upstream thresholds.{R}                                             {2}│{R}
-{2}├─────────────────────────────────────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Images:{R}                                                                            {2}│{R}
-{2}│{R}{5}To browse available images run:{R}                                                      {2}│{R}
-{2}│{R}{5}otter registry list{R}                                                                  {2}│{R}
-{2}│{R}{5}Short names include variants, e.g. fedora-nonfree.{R}                                   {2}│{R}
-{2}│{R}{5}Unreliable fallbacks report the image as unavailable.{R}                                {2}│{R}
-{2}├─────────────────────────────────────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ See also:{R}                                                                          {2}│{R}
-{2}│{R}{5}See "Commands › {R}{3}create{R}{5}" in documentation.{R}                                            {2}│{R}
-{2}│{R}{5}See "Concepts › {R}{3}Images{R}{5}" in documentation.{R}                                            {2}│{R}
-{2}│{R}{5}Run 'otter docs' to browse the docs offline.{R}                                         {2}│{R}
-{2}╰─────────────────────────────────────────────────────────────────────────────────────╯{R}
+{2}╭──────────────────────────────────────────────────────────────────────────────────────╮{R}
+{2}│{R} {1}⦿         Create native distro like container environments using otter            ⦿{R}  {2}│{R}
+{2}├──────────────────────────────────────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Usage:{R}                                                                             {2}│{R}
+{2}│{R} {5}otter mk     ⟮container?⟯ ⟮options...⟯{R}                                               {2}│{R}
+{2}│{R} {5}otter bld    ⟮container?⟯ ⟮options...⟯{R}                                               {2}│{R}
+{2}│{R} {5}otter create ⟮container?⟯ ⟮options...⟯{R}                                               {2}│{R}
+{2}├──────────────────────────────────────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Examples:{R}                                                                          {2}│{R}
+{2}│{R} {5}otter mk -i ubuntu-lts -p -v /opt/my-dir:/usr/local/my-dir:rw{R}                        {2}│{R}
+{2}│{R} {5}otter bld -i ubuntu-lts -p -v /opt/my-dir:/usr/local/my-dir:rw{R}                       {2}│{R}
+{2}│{R} {5}otter create --image alpine:latest --additional-packages "git tmux vim"{R}              {2}│{R}
+{2}├──────────────────────────────────────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}● Options ➜{R}                                                                          {2}│{R}
+{2}│{R} {3}▸ General:{R}                                                                           {2}│{R}
+{2}│{R} {4}--home{R}                {2}╷{R} {4}-o{R}   {5}Custom HOME directory for the container{R}                 {2}│{R}
+{2}│{R} {4}--image{R}               {2}┆{R} {4}-i{R}   {5}Image to use for the container{R}                          {2}│{R}
+{2}│{R} {4}--clone{R}               {2}┆{R} {4}-c{R}   {5}Use an existing container as base{R}                       {2}│{R}
+{2}│{R} {4}--shell{R}               {2}┆{R} {4}-s{R}   {5}Shell to use inside the container{R}                       {2}│{R}
+{2}│{R} {4}--hostname{R}            {2}╵{R} {4}-n{R}   {5}Hostname for the container{R}                              {2}│{R}
+{2}│{R} {3}▸ Resources:{R}                                                                         {2}│{R}
+{2}│{R} {4}--gpu{R}                 {2}╷{R} {4}-g{R}   {5}GPU mode: mesa, nvidia, or nvidia-toolkit{R}               {2}│{R}
+{2}│{R} {4}--memory{R}              {2}┆{R} {4}-m{R}   {5}Memory limit for the container (e.g. 512m, 2g){R}          {2}│{R}
+{2}│{R} {4}--cpu-threads{R}         {2}╵{R} {4}-t{R}   {5}Number of CPU threads the container can use{R}             {2}│{R}
+{2}│{R} {3}▸ Integration:{R}                                                                       {2}│{R}
+{2}│{R} {4}--volume{R}              {2}╷{R} {4}-v{R}   {5}Additional volumes to add to the container{R}              {2}│{R}
+{2}│{R} {4}--no-entry{R}            {2}╵{R} {4}-e{R}   {5}Skip host container entry{R}                               {2}│{R}
+{2}│{R} {3}▸ Initialization:{R}                                                                    {2}│{R}
+{2}│{R} {4}--initsystem{R}          {2}╷{R} {4}-is{R}  {5}Setup & start an initsystem during container setup{R}      {2}│{R}
+{2}│{R} {4}--pre-init-hooks{R}      {2}┆{R} {4}-ih{R}  {5}Commands to run at start of container initialization{R}    {2}│{R}
+{2}│{R} {4}--post-init-hooks{R}     {2}┆{R} {4}-ip{R}  {5}Commands to run at end of container initialization{R}      {2}│{R}
+{2}│{R} {4}--additional-packages{R} {2}╵{R} {4}-ap{R}  {5}Additional packages to install during container setup{R}   {2}│{R}
+{2}│{R} {3}▸ Isolation:{R}                                                                         {2}│{R}
+{2}│{R} {4}--unshare-all{R}         {2}╷{R} {4}-ua{R}  {5}Activate all unshare flags{R}                              {2}│{R}
+{2}│{R} {4}--unshare-ipc{R}         {2}┆{R} {4}-ui{R}  {5}Do not share IPC namespace with host{R}                    {2}│{R}
+{2}│{R} {4}--unshare-netns{R}       {2}┆{R} {4}-un{R}  {5}Do not share net namespace with host{R}                    {2}│{R}
+{2}│{R} {4}--unshare-groups{R}      {2}┆{R} {4}-ug{R}  {5}Do not forward user's additional groups into container{R}  {2}│{R}
+{2}│{R} {4}--unshare-devsys{R}      {2}┆{R} {4}-ud{R}  {5}Do not share host devices and sysfs dirs{R}                {2}│{R}
+{2}│{R} {4}--unshare-process{R}     {2}┆{R} {4}-up{R}  {5}Do not share process namespace with host{R}                {2}│{R}
+{2}│{R} {4}--unshare-host-fs{R}     {2}╵{R} {4}-uh{R}  {5}Do not share the host root filesystem at /run/host{R}      {2}│{R}
+{2}│{R} {3}▸ Image & Platform:{R}                                                                  {2}│{R}
+{2}│{R} {4}--platform{R}            {2}╷{R} {4}-p{R}   {5}Specify the target platform, e.g. linux/arm64{R}           {2}│{R}
+{2}│{R} {4}--always-pull{R}         {2}╵{R} {4}-q{R}   {5}Pull image even if it exists locally{R}                    {2}│{R}
+{2}│{R} {3}▸ Advanced:{R}                                                                          {2}│{R}
+{2}│{R} {4}--root{R}                {2}╷{R} {4}-r{R}   {5}Use root privileges{R}                                     {2}│{R}
+{2}│{R} {4}--no-userns-limit{R}     {2}┆{R} {4}-l{R}   {5}Skip the size-capped userns range for podman{R}            {2}│{R}
+{2}│{R} {4}--additional-flags{R}    {2}┆{R} {4}-a{R}   {5}Extra flags for manager{R}                                 {2}│{R}
+{2}├───────────────────────┴──────────────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Extras:{R}                                                                            {2}│{R}
+{2}│{R} {4}--json{R}                {2}╷{R} {4}-j{R}   {5}Output as JSON{R}                                          {2}│{R}
+{2}│{R} {4}--help{R}                {2}╵{R} {4}-h{R}   {5}Show this help message{R}                                  {2}│{R}
+{2}│{R} {4}--disable-root-password-i-fully-understand-the-risks-and-accept-the-responsibilities{R} {2}│{R}
+{2}├──────────────────────────────────────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Notes:{R}                                                                             {2}│{R}
+{2}│{R} {4}--gpu{R}{5}  gpu mode 'mesa' needs no setup as it uses the build in kernel module.{R}         {2}│{R}
+{2}│{R} {5}       'nvidia' mirrors host drivers into the container ,So it needs a working host.{R} {2}│{R}
+{2}│{R} {5}       'nvidia-toolkit' to use the CDI injection method ,This is the official way.{R}   {2}│{R}
+{2}│{R} {5}{R}                                                                                     {2}│{R}
+{2}│{R} {4}--root{R}{5}  Prefer '--root' over 'sudo otter'. As 'sudo otter' will error out & not work{R} {2}│{R}
+{2}│{R} {5}        instead use 'preferences.sudo-program' to configure a default & then use{R}     {2}│{R}
+{2}│{R} {5}        'otter --root' to use rootful escalated container runtime managers.{R}          {2}│{R}
+{2}│{R} {5}{R}                                                                                     {2}│{R}
+{2}│{R} {4}--clone{R}{5}  Creates a renameable copy of an existing container environment. The target{R}  {2}│{R}
+{2}│{R} {5}         container environment it clones is used a base image for the new container.{R} {2}│{R}
+{2}│{R} {5}{R}                                                                                     {2}│{R}
+{2}│{R} {4}--initsystem{R}{5}  Hides host processes;it assumes --unshare-process and --unshare-groups{R} {2}│{R}
+{2}│{R} {5}              by default , this is needed for initsystem to work inside a container.{R} {2}│{R}
+{2}│{R} {5}              External non-official images may need extra packages, like 'systemd'.{R}  {2}│{R}
+{2}├──────────────────────────────────────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ See also:{R}                                                                          {2}│{R}
+{2}│{R} {5}See "Commands › {R}{3}create{R}{5}" in documentation.{R}                                            {2}│{R}
+{2}│{R} {5}See "Concepts › {R}{3}Images{R}{5}" in documentation.{R}                                            {2}│{R}
+{2}│{R} {5}Run 'otter docs' to browse the docs offline.{R}                                         {2}│{R}
+{2}╰──────────────────────────────────────────────────────────────────────────────────────╯{R}

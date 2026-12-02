@@ -1,33 +1,32 @@
-{2}╭────────────────────────────────────────────────────╮{R}
-{2}│{R}{1}⦿ Remove otters defined in a manifest file{R}          {2}│{R}
-{2}├────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Usage:{R}                                            {2}│{R}
-{2}│{R}  {5}otter dmf rm          --file manifest.toml [box]{R}  {2}│{R}
-{2}│{R}  {5}otter assemble remove --file manifest.toml [box]{R}  {2}│{R}
-{2}├────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Examples:{R}                                         {2}│{R}
-{2}│{R}  {5}otter dmf rm --file manifest.toml{R}                 {2}│{R}
-{2}│{R}  {5}otter dmf rm -f manifest.toml my-box{R}              {2}│{R}
-{2}│{R}  {5}otter assemble remove -f manifest.toml my-box{R}     {2}│{R}
-{2}│{R}  {5}otter assemble remove --file manifest.toml my-box{R} {2}│{R}
-{2}├────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Options:{R}                                          {2}│{R}
-{2}│{R} --file    {2}┆{R} -f  {5}Manifest path (required)           {2}│{R}
-{2}│{R} --json    {2}┆{R}     {5}Output as JSON                     {2}│{R}
-{2}│{R} --no-apply{2}┆{R}     {5}Plan only; make no changes         {2}│{R}
-{2}├────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Extras:{R}                                           {2}│{R}
-{2}│{R} {4}--help{R}    {2}┆{R} {4}-h{R}  {5}Show this help message{R}             {2}│{R}
-{2}├────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Notes:{R}                                            {2}│{R}
-{2}│{R}{5}Without [box], every box in the manifest is removed.{R}{2}│{R}
-{2}│{R}{5}--no-apply plans remove without changes.            {R}{2}│{R}
-{2}│{R}{5}Bounded rootful reads may prompt if the             {R}{2}│{R}
-{2}│{R}{5}escalator is not passwordless; use a                {R}{2}│{R}
-{2}│{R}{5}noninteractive escalator.                           {R}{2}│{R}
-{2}│{R}{5}rootful_unverified is a hard failure.               {R}{2}│{R}
-{2}├────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ See also:{R}                                         {2}│{R}
-{2}│{R}{5}See "Commands › {R}{3}assemble{R}{5}" in documentation.{R}         {2}│{R}
-{2}│{R}{5}Run 'otter docs' to browse the docs offline.{R}        {2}│{R}
-{2}╰────────────────────────────────────────────────────╯{R}
+{2}╭──────────────────────────────────────────────────────╮{R}
+{2}│{R} {1}⦿  Remove otters defined in a manifest TOML file  ⦿{R}  {2}│{R}
+{2}├──────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Usage:{R}                                             {2}│{R}
+{2}│{R} {5}otter am       rm     ⟮options...⟯ ⟮box...⟯{R}          {2}│{R}
+{2}│{R} {5}otter dmk      del    ⟮options...⟯ ⟮box...⟯{R}          {2}│{R}
+{2}│{R} {5}otter assemble remove ⟮options...⟯ ⟮box...⟯{R}          {2}│{R}
+{2}├──────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Examples:{R}                                          {2}│{R}
+{2}│{R} {5}otter am rm -f manifest.toml my-box{R}                  {2}│{R}
+{2}│{R} {5}otter dmk del -f manifest.toml my-box{R}                {2}│{R}
+{2}│{R} {5}otter assemble remove --file manifest.toml my-box{R}    {2}│{R}
+{2}├──────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Options:{R}                                           {2}│{R}
+{2}│{R} {4}--file{R}     {2}╷{R} {4}-f{R}  {5}Manifest path (required){R}            {2}│{R}
+{2}│{R} {4}--json{R}     {2}┆{R} {4}-j{R}  {5}Output as JSON{R}                      {2}│{R}
+{2}│{R} {4}--no-apply{R} {2}┆{R} {4}-p{R}  {5}Plan only; make no changes{R}          {2}│{R}
+{2}├────────────┴─────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Extras:{R}                                            {2}│{R}
+{2}│{R} {4}--help{R}     {2}╷{R} {4}-h{R}  {5}Show this help message{R}              {2}│{R}
+{2}├────────────┴─────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Notes:{R}                                             {2}│{R}
+{2}│{R} {5}Without ⟮box⟯, every box in the manifest is removed.{R} {2}│{R}
+{2}│{R} {4}--no-apply{R} {5}plans removal without making changes.{R}     {2}│{R}
+{2}│{R} {5}Bounded rootful reads may prompt if the escalator is{R} {2}│{R}
+{2}│{R} {5}not passwordless; use a noninteractive escalator.{R}    {2}│{R}
+{2}│{R} {5}rootful_unverified is a hard failure.{R}                {2}│{R}
+{2}├──────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ See also:{R}                                          {2}│{R}
+{2}│{R} {5}See "Commands › {R}{3}assemble{R}{5}" in documentation.{R}          {2}│{R}
+{2}│{R} {5}Run 'otter docs' to browse the docs offline.{R}         {2}│{R}
+{2}╰──────────────────────────────────────────────────────╯{R}
