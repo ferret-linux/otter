@@ -15,20 +15,24 @@ import (
 
 func newBackupCommand(cfg *config.Values) *cli.Command {
 	return &cli.Command{
-		Name:  "backup",
-		Usage: "Write a portable container archive",
+		Name:    "backup",
+		Aliases: []string{"bak", "bk"},
+		Usage:   "Write a portable container archive",
 		Flags: []cli.Flag{
 			&cli.StringFlag{
-				Name:  "output",
-				Usage: "Archive output path",
+				Name:    "output",
+				Aliases: []string{"o"},
+				Usage:   "Archive output path",
 			},
 			&cli.BoolFlag{
-				Name:  "no-home",
-				Usage: "Omit custom home payload",
+				Name:    "no-home",
+				Aliases: []string{"n"},
+				Usage:   "Omit custom home payload",
 			},
 			&cli.BoolFlag{
-				Name:  flagJSON,
-				Usage: flagJSONUsage,
+				Name:    flagJSON,
+				Aliases: []string{"j"},
+				Usage:   flagJSONUsage,
 			},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
