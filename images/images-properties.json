@@ -321,31 +321,6 @@
       "build_number": 593
     },
     {
-      "name": "kali-edge",
-      "official_image": "ghcr.io/ferret-linux/kali-otr:edge",
-      "family": "kali",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-03T03:52:03Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 634712756,
-          "disk_size": 1714696577
-        },
-        "arm64": {
-          "compressed_size": 610762508,
-          "disk_size": 1726617473
-        }
-      },
-      "fallback_vendor_image": "docker.io/kalilinux/kali-bleeding-edge:latest",
-      "build_number": 591
-    },
-    {
       "name": "centos",
       "official_image": "ghcr.io/ferret-linux/centos-otr:stable",
       "family": "centos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
       "build_number": 32
+    },
+    {
+      "name": "kali-edge",
+      "official_image": "ghcr.io/ferret-linux/kali-otr:edge",
+      "family": "kali",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-03T12:22:06Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 634712987,
+          "disk_size": 1714696575
+        },
+        "arm64": {
+          "compressed_size": 610766269,
+          "disk_size": 1726617475
+        }
+      },
+      "fallback_vendor_image": "docker.io/kalilinux/kali-bleeding-edge:latest",
+      "build_number": 592
     }
   ]
 }
