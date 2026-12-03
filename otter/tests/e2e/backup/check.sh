@@ -125,7 +125,8 @@ import json
 import sys
 
 manifest = {
-    "format": "otter-container-backup",
+    "kind": "otter-image-backup",
+    "profile": "ocb",
     "version": 1,
     "created_at": "2026-11-29T16:00:00Z",
     "source": {
@@ -222,7 +223,7 @@ path = sys.argv[1]
 with open(path) as handle:
     data = handle.read()
 with open(path, "w") as handle:
-    handle.write(data.replace('"format":"otter-container-backup",', '"format":"otter-container-backup","format":"otter-container-backup",', 1))
+    handle.write(data.replace('"kind":"otter-image-backup",', '"kind":"otter-image-backup","kind":"otter-image-backup",', 1))
 PY
 rechecksum_payload "$JSON_DIR"
 JSON_ARCHIVE="$VALID_DIR/json-corrupt.ocb"

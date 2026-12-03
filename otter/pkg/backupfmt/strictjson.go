@@ -15,7 +15,7 @@ import (
 
 //nolint:gochecknoglobals // immutable JSON schema tables shared by the strict decoder
 var manifestKeys = map[string][]string{
-	"": {"format", "version", "created_at", "source", "locked", "exports"},
+	"": {"kind", "profile", "version", "created_at", "source", "locked", "exports"},
 	".source": {
 		"name", "image", "manager", "rootful", "hostname", "shell", "init", "gpu",
 		"unshare", "home", "home_included", "home_included_reason", "memory",
@@ -206,8 +206,11 @@ func parseExportsJSON(data []byte) ([]ExportRecord, error) {
 }
 
 func validateManifest(m Manifest) error {
-	if m.Format != Format {
-		return fmt.Errorf("invalid format %q", m.Format)
+	if m.Kind != Kind {
+		return fmt.Errorf("invalid kind %q", m.Kind)
+	}
+	if m.Profile != ProfileOCB {
+		return fmt.Errorf("invalid profile %q", m.Profile)
 	}
 	if m.Version != Version {
 		return fmt.Errorf("invalid version %d", m.Version)

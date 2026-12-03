@@ -219,7 +219,8 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 
 	hostname := backupHostname(inspect.ContainerHostname, opts.Name, c.cfg)
 	manifest := backupfmt.Manifest{
-		Format:    backupfmt.Format,
+		Kind:      backupfmt.Kind,
+		Profile:   backupfmt.ProfileOCB,
 		Version:   backupfmt.Version,
 		CreatedAt: time.Now().UTC().Format(time.RFC3339),
 		Source: backupfmt.Source{

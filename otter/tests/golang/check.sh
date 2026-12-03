@@ -1429,7 +1429,8 @@ type ocbProbeMember struct {
 
 func ocbProbeManifest(reason string, included bool, home string) Manifest {
 	return Manifest{
-		Format:    Format,
+		Kind:      Kind,
+		Profile:   ProfileOCB,
 		Version:   Version,
 		CreatedAt: "2026-11-29T16:00:00Z",
 		Source: Source{
@@ -1676,7 +1677,7 @@ func TestOCBOuterDuplicateRejectionProbe(t *testing.T) {
 
 func TestOCBDuplicateJSONKeyProbe(t *testing.T) {
 	manifest := string(ocbProbeManifestJSON(t, "none", false, ""))
-	bad := strings.Replace(manifest, `"format":`, `"format":"otter-container-backup","format":`, 1)
+	bad := strings.Replace(manifest, `"kind":`, `"kind":"otter-image-backup","kind":`, 1)
 	data := ocbProbeBuild(t, ocbProbeMembers([]byte(bad), []byte("image"), nil, nil))
 	_, err := Read(bytes.NewReader(data), int64(len(data)))
 	if err == nil || !strings.Contains(err.Error(), "duplicate JSON key") {
@@ -2331,7 +2332,8 @@ func restoreProbeWriteMember(t *testing.T, tw *tar.Writer, name string, data []b
 func TestRestorePlanDoesNoPayloadWorkProbe(t *testing.T) {
 	base := t.TempDir()
 	manifest := backupfmt.Manifest{
-		Format:    backupfmt.Format,
+		Kind:      backupfmt.Kind,
+		Profile:   backupfmt.ProfileOCB,
 		Version:   backupfmt.Version,
 		CreatedAt: "2026-11-29T16:00:00Z",
 		Source: backupfmt.Source{
@@ -2485,7 +2487,8 @@ func restoreProbeEnv(t *testing.T) (string, string) {
 
 func restoreProbeManifest() backupfmt.Manifest {
 	return backupfmt.Manifest{
-		Format:    backupfmt.Format,
+		Kind:      backupfmt.Kind,
+		Profile:   backupfmt.ProfileOCB,
 		Version:   backupfmt.Version,
 		CreatedAt: "2026-11-29T16:00:00Z",
 		Source: backupfmt.Source{

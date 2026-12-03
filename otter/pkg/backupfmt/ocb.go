@@ -6,11 +6,14 @@
 // repair, container-manager operations, or caller-side rollback.
 package backupfmt
 
-// Format is the only accepted value of Manifest.Format.
-const Format = "otter-container-backup"
+// Kind is the value identifying an otter image backup in manifest metadata.
+const Kind = "otter-image-backup"
 
 // Version is the only supported archive format version.
 const Version = 1
+
+// ProfileOCB is the gzip-compressed archive profile identifier.
+const ProfileOCB = "ocb"
 
 // VersionToken is the exact byte content of the ocb-version member.
 const VersionToken = "otter-container-backup-v1"
@@ -81,7 +84,8 @@ const dangerousModeBits = 0o4000 | 0o2000 | 0o1000 | 0o0002
 
 // Manifest is the complete, required manifest.json schema.
 type Manifest struct {
-	Format    string         `json:"format"`
+	Kind      string         `json:"kind"`
+	Profile   string         `json:"profile"`
 	Version   int            `json:"version"`
 	CreatedAt string         `json:"created_at"`
 	Source    Source         `json:"source"`
