@@ -655,26 +655,6 @@
       "build_number": 587
     },
     {
-      "name": "steamos",
-      "official_image": "ghcr.io/ferret-linux/steamos-otr:latest",
-      "family": "steamos",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-02T17:39:36Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 3572711638,
-          "disk_size": 9024565125
-        }
-      },
-      "fallback_vendor_image": "docker.io/cachyos/cachyos-v3:latest",
-      "build_number": 485
-    },
-    {
       "name": "opensuse-tumbleweed",
       "official_image": "ghcr.io/ferret-linux/opensuse-otr:tumbleweed",
       "family": "opensuse",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
       "build_number": 30
+    },
+    {
+      "name": "steamos",
+      "official_image": "ghcr.io/ferret-linux/steamos-otr:latest",
+      "family": "steamos",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-03T04:02:34Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 3586895927,
+          "disk_size": 9087792002
+        }
+      },
+      "fallback_vendor_image": "docker.io/cachyos/cachyos-v3:latest",
+      "build_number": 486
     }
   ]
 }
