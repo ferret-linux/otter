@@ -9,7 +9,7 @@ const (
 	flagJSONUsage               = "Output as JSON"
 	flagAllManagers             = "all-managers"
 	flagAllManagersUsageCleanup = "Include all installed managers"
-	flagAllManagersUsageList    = "try all available engines"
+	flagAllManagersUsageList    = "Try all installed engines"
 	flagScanPath                = "scan-path"
 
 	autodetectEscalator = "autodetect"
