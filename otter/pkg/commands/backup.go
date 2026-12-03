@@ -17,9 +17,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/ferret-linux/otter/internal/userenv"
+	"github.com/ferret-linux/otter/pkg/backupfmt"
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/ocb"
 )
 
 // BackupOptions controls one archive write.
@@ -122,7 +122,7 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 		return fail(StatusCodeManagerError, detail, auditErr)
 	}
 	owner := ExportOwner{Container: opts.Name, Manager: managerName, Rootful: opts.Rootful}
-	exports := make([]ocb.ExportRecord, 0, len(records))
+	exports := make([]backupfmt.ExportRecord, 0, len(records))
 	for _, record := range records {
 		if sameExportOwner(record.Owner, owner) {
 			exports = append(exports, toOCBExportRecord(record))
@@ -218,11 +218,11 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 	}
 
 	hostname := backupHostname(inspect.ContainerHostname, opts.Name, c.cfg)
-	manifest := ocb.Manifest{
-		Format:    ocb.Format,
-		Version:   ocb.Version,
+	manifest := backupfmt.Manifest{
+		Format:    backupfmt.Format,
+		Version:   backupfmt.Version,
 		CreatedAt: time.Now().UTC().Format(time.RFC3339),
-		Source: ocb.Source{
+		Source: backupfmt.Source{
 			Name:               opts.Name,
 			Image:              inspect.ContainerImage,
 			Manager:            managerName,
@@ -251,7 +251,7 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 		detail := fmt.Sprintf("failed to write archive: %v", err)
 		return fail(StatusCodeManagerError, detail, err)
 	}
-	archive, openErr := ocb.Open(archiveTemp)
+	archive, openErr := backupfmt.Open(archiveTemp)
 	if openErr != nil {
 		detail := fmt.Sprintf("archive validation failed: %v", openErr)
 		return fail(StatusCodeManagerError, detail, openErr)
@@ -283,9 +283,9 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 
 func backupWriteArchive(
 	path string,
-	manifest ocb.Manifest,
+	manifest backupfmt.Manifest,
 	imageTarPath, homeDir string,
-	exports []ocb.ExportRecord,
+	exports []backupfmt.ExportRecord,
 ) error {
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
@@ -299,7 +299,7 @@ func backupWriteArchive(
 		}
 	}()
 
-	if err := ocb.Write(file, ocb.WriteSpec{
+	if err := backupfmt.Write(file, backupfmt.WriteSpec{
 		Manifest:     manifest,
 		ImageTarPath: imageTarPath,
 		HomeDir:      homeDir,
@@ -445,8 +445,8 @@ func backupValidateHomeDir(path string) (string, error) {
 	return clean, nil
 }
 
-func backupUnshare(inspect *containermanager.InspectResult) ocb.Unshare {
-	return ocb.Unshare{
+func backupUnshare(inspect *containermanager.InspectResult) backupfmt.Unshare {
+	return backupfmt.Unshare{
 		Devsys:  inspect.UnshareDevsys,
 		Groups:  inspect.UnshareGroups,
 		IPC:     inspect.UnshareIPC,
@@ -843,13 +843,13 @@ func backupCheckExportMetadata(record ExportRecord) error {
 	return fmt.Errorf("read export metadata: %w", metaErr)
 }
 
-func toOCBExportRecord(record ExportRecord) ocb.ExportRecord {
+func toOCBExportRecord(record ExportRecord) backupfmt.ExportRecord {
 	base := strings.TrimSuffix(filepath.Base(record.Path), filepath.Ext(record.Path))
 	requested := backupTextValue(record.Requested, backupTextValue(record.OriginalName, base, 256), 256)
 	source := backupTextValue(record.Source, requested, 1024)
 	originalName := backupTextValue(record.OriginalName, "", 256)
 
-	return ocb.ExportRecord{
+	return backupfmt.ExportRecord{
 		Version:      record.Version,
 		Kind:         record.Kind,
 		Path:         filepath.ToSlash(record.Path),
@@ -866,7 +866,7 @@ func toOCBExportRecord(record ExportRecord) ocb.ExportRecord {
 		SkipAsk:      false,
 		CreatedAt:    record.CreatedAt,
 		UpdatedAt:    record.UpdatedAt,
-		Owner: ocb.ExportOwner{
+		Owner: backupfmt.ExportOwner{
 			Container: record.Owner.Container,
 			Manager:   record.Owner.Manager,
 			Rootful:   record.Owner.Rootful,

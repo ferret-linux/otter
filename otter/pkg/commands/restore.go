@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/ferret-linux/otter/internal/userenv"
+	"github.com/ferret-linux/otter/pkg/backupfmt"
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/ocb"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
@@ -143,7 +143,7 @@ func restoreRow(opts RestoreOptions, manager, target, source string, homeInclude
 	}
 }
 
-// PlanRestore performs only bounded ocb.Open+Probe reads. It never uses a
+// PlanRestore performs only bounded backupfmt.Open+Probe reads. It never uses a
 // manager, temp files, payload hashes, locks, or writes.
 func PlanRestore(ctx context.Context, opts RestoreOptions) (ActionEnvelope, error) {
 	_ = ctx
@@ -163,7 +163,7 @@ func PlanRestore(ctx context.Context, opts RestoreOptions) (ActionEnvelope, erro
 		return fail(StatusCodeInvalidInput, fmt.Errorf("invalid target container name %q", target))
 	}
 
-	archive, err := ocb.Open(opts.Archive)
+	archive, err := backupfmt.Open(opts.Archive)
 	if err != nil {
 		code := StatusCodeUnsupportedArchive
 		if restoreIsChecksumSyntax(err) {
@@ -318,7 +318,7 @@ func (c *RestoreCommand) restoreApply(ctx context.Context, s *restoreRun) error 
 		return restoreErr(StatusCodeInvalidInput, fmt.Errorf("invalid target container name %q", s.target))
 	}
 
-	archive, err := ocb.Open(s.opts.Archive)
+	archive, err := backupfmt.Open(s.opts.Archive)
 	if err != nil {
 		code := StatusCodeUnsupportedArchive
 		if restoreIsChecksumSyntax(err) {
@@ -557,9 +557,9 @@ func (c *RestoreCommand) restorePreflight(
 func (c *RestoreCommand) restoreApplyLocked(
 	ctx context.Context,
 	s *restoreRun,
-	archive *ocb.Archive,
-	manifest ocb.Manifest,
-	archiveExports []ocb.ExportRecord,
+	archive *backupfmt.Archive,
+	manifest backupfmt.Manifest,
+	archiveExports []backupfmt.ExportRecord,
 	records []ExportRecord,
 	paths *exportPaths,
 	userHome string,
@@ -831,7 +831,7 @@ func (s *restoreRun) restoreLockMarker(ctx context.Context, locked bool) error {
 func (s *restoreRun) regenerateExports(
 	ctx context.Context,
 	records []ExportRecord,
-	archiveExports []ocb.ExportRecord,
+	archiveExports []backupfmt.ExportRecord,
 	expandedPaths []string,
 ) error {
 	enter := NewEnterCommand(s.cm)
@@ -839,7 +839,7 @@ func (s *restoreRun) regenerateExports(
 		if i >= len(expandedPaths) {
 			return restoreErr(StatusCodeUnsupportedArchive, errors.New("archive export paths are incomplete"))
 		}
-		archived := ocb.ExportRecord{}
+		archived := backupfmt.ExportRecord{}
 		if i < len(archiveExports) {
 			archived = archiveExports[i]
 		}
@@ -892,7 +892,7 @@ func (s *restoreRun) regenerateExports(
 // restoreExportDestination derives the one path restore will claim, generate,
 // snapshot, and roll back. Binary paths are recomputed from export_path and
 // exported_as; app paths must sit directly in the fixed applications dir.
-func restoreExportDestination(record ocb.ExportRecord, paths *exportPaths, userHome string) (string, error) {
+func restoreExportDestination(record backupfmt.ExportRecord, paths *exportPaths, userHome string) (string, error) {
 	switch record.Kind {
 	case exportKindApp:
 		dest, err := restoreExpandPath(record.Path, userHome)
@@ -1186,7 +1186,7 @@ func restoreExpandPath(value, home string) (string, error) {
 	return clean, nil
 }
 
-func fromOCBExportRecord(record ocb.ExportRecord) ExportRecord {
+func fromOCBExportRecord(record backupfmt.ExportRecord) ExportRecord {
 	return ExportRecord{
 		Version:      record.Version,
 		Kind:         record.Kind,

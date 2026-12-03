@@ -1,4 +1,4 @@
-package ocb
+package backupfmt
 
 import (
 	"archive/tar"
@@ -109,7 +109,7 @@ func Open(filePath string) (*Archive, error) {
 func Read(reader io.Reader, compressedLimit int64) (*Archive, error) {
 	seeker, ok := reader.(io.ReadSeeker)
 	if !ok {
-		return nil, errors.New("ocb.Read requires an io.ReadSeeker; use Open for file paths")
+		return nil, errors.New("backupfmt.Read requires an io.ReadSeeker; use Open for file paths")
 	}
 	if compressedLimit <= 0 {
 		compressedLimit = maxOuterCompressed

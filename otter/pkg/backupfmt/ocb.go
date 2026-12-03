@@ -1,10 +1,10 @@
-// Package ocb implements the shared .ocb container-backup archive format.
+// Package backupfmt implements the shared container-backup archive format.
 //
 // An archive is one gzip-compressed tar stream with a pinned member order.
 // This package owns stream framing, strict validation, checksum verification
 // and safe extraction; it deliberately does not own output atomicity, owner
 // repair, container-manager operations, or caller-side rollback.
-package ocb
+package backupfmt
 
 // Format is the only accepted value of Manifest.Format.
 const Format = "otter-container-backup"

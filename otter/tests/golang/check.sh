@@ -1398,7 +1398,7 @@ tar --format=pax --sparse -cf "$PAX_SPARSE_DIR/sparse.tar" -C "$PAX_SPARSE_DIR" 
 PAX_SPARSE_B64="$(base64 -w0 "$PAX_SPARSE_DIR/sparse.tar")"
 
 cat > "$tmp/zz_ocb_probe_test.go" <<'EOF'
-package ocb
+package backupfmt
 
 import (
 	"archive/tar"
@@ -2065,13 +2065,13 @@ import sys
 print("var ocbProbePaxSparseTar = " + json.dumps(sys.argv[1]))
 PY
 
-python3 - "$ROOT_DIR/pkg/ocb/zz_probe_test.go" "$tmp/zz_ocb_probe_test.go" > "$tmp/ocb-overlay.json" <<'EOF'
+python3 - "$ROOT_DIR/pkg/backupfmt/zz_probe_test.go" "$tmp/zz_ocb_probe_test.go" > "$tmp/ocb-overlay.json" <<'EOF'
 import json
 import sys
 
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
-run 'ocb archive probes' go test -overlay="$tmp/ocb-overlay.json" ./pkg/ocb \
+run 'ocb archive probes' go test -overlay="$tmp/ocb-overlay.json" ./pkg/backupfmt \
     -run 'TestOCBRoundTripProbe|TestOCBOuterDuplicate|TestOCBDuplicateJSONKeyProbe|TestOCBUnknownJSONFieldProbe|TestOCBChecksumCorruptionProbe|TestOCBNonCanonicalTarPathProbe|TestOCBSymlinkProbe|TestOCBProbeDoesNotDecompressInnerPayloadProbe|TestOCBAggregateEntryCapProbe|TestOCBPinnedMemberOrderProbe|TestOCBStrictOuterRejectionProbe|TestOCBPaxGlobalHeaderProbe|TestOCBChecksumGrammarProbe|TestOCBInnerLimitsProbe|TestOCBPaxSparseProbe|TestOCBReadOnlyHomeDirProbe' -count=1
 
 cat > "$tmp/zz_image_stream_probe_test.go" <<'EOF'
@@ -2298,7 +2298,7 @@ import (
 	"testing"
 
 	"github.com/ferret-linux/otter/pkg/commands"
-	"github.com/ferret-linux/otter/pkg/ocb"
+	"github.com/ferret-linux/otter/pkg/backupfmt"
 )
 
 func unsetRegistryPropertiesFile(t *testing.T) {
@@ -2330,23 +2330,23 @@ func restoreProbeWriteMember(t *testing.T, tw *tar.Writer, name string, data []b
 
 func TestRestorePlanDoesNoPayloadWorkProbe(t *testing.T) {
 	base := t.TempDir()
-	manifest := ocb.Manifest{
-		Format:    ocb.Format,
-		Version:   ocb.Version,
+	manifest := backupfmt.Manifest{
+		Format:    backupfmt.Format,
+		Version:   backupfmt.Version,
 		CreatedAt: "2026-11-29T16:00:00Z",
-		Source: ocb.Source{
+		Source: backupfmt.Source{
 			Name: "dev", Image: "example/image:latest", Manager: "podman",
 			Hostname: "host", Shell: "bash", Memory: "2g", CPUThreads: 1,
 			HomeIncludedReason: "none",
 		},
 		Locked:  false,
-		Exports: []ocb.ExportRecord{},
+		Exports: []backupfmt.ExportRecord{},
 	}
 	manifestJSON, err := json.Marshal(manifest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	version := []byte(ocb.VersionToken)
+	version := []byte(backupfmt.VersionToken)
 	image := []byte("not-a-gzip-stream")
 
 	var raw bytes.Buffer
@@ -2442,7 +2442,7 @@ import (
 
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/ocb"
+	"github.com/ferret-linux/otter/pkg/backupfmt"
 )
 
 func unsetRegistryPropertiesFile(t *testing.T) {
@@ -2483,12 +2483,12 @@ func restoreProbeEnv(t *testing.T) (string, string) {
 	return base, home
 }
 
-func restoreProbeManifest() ocb.Manifest {
-	return ocb.Manifest{
-		Format:    ocb.Format,
-		Version:   ocb.Version,
+func restoreProbeManifest() backupfmt.Manifest {
+	return backupfmt.Manifest{
+		Format:    backupfmt.Format,
+		Version:   backupfmt.Version,
 		CreatedAt: "2026-11-29T16:00:00Z",
-		Source: ocb.Source{
+		Source: backupfmt.Source{
 			Name:               "dev",
 			Image:              "example/image:latest",
 			Manager:            "podman",
@@ -2498,7 +2498,7 @@ func restoreProbeManifest() ocb.Manifest {
 			CPUThreads:         2,
 			HomeIncludedReason: "none",
 		},
-		Exports: []ocb.ExportRecord{},
+		Exports: []backupfmt.ExportRecord{},
 	}
 }
 
@@ -2534,9 +2534,9 @@ func restoreProbeImageTar(t *testing.T, base string) string {
 func restoreProbeArchive(
 	t *testing.T,
 	base string,
-	mutate func(*ocb.Manifest),
+	mutate func(*backupfmt.Manifest),
 	homeDir string,
-	exports []ocb.ExportRecord,
+	exports []backupfmt.ExportRecord,
 ) string {
 	t.Helper()
 	dir, err := os.MkdirTemp(base, "archive-*")
@@ -2548,7 +2548,7 @@ func restoreProbeArchive(
 		mutate(&manifest)
 	}
 	var archive bytes.Buffer
-	if err := ocb.Write(&archive, ocb.WriteSpec{
+	if err := backupfmt.Write(&archive, backupfmt.WriteSpec{
 		Manifest:     manifest,
 		ImageTarPath: restoreProbeImageTar(t, dir),
 		HomeDir:      homeDir,
@@ -2563,9 +2563,9 @@ func restoreProbeArchive(
 	return path
 }
 
-func restoreProbeAppExport(path string) ocb.ExportRecord {
-	return ocb.ExportRecord{
-		Version:     ocb.Version,
+func restoreProbeAppExport(path string) backupfmt.ExportRecord {
+	return backupfmt.ExportRecord{
+		Version:     backupfmt.Version,
 		Kind:        "app",
 		Path:        filepath.ToSlash(path),
 		Source:      "/usr/bin/probe",
@@ -2575,13 +2575,13 @@ func restoreProbeAppExport(path string) ocb.ExportRecord {
 		ExportedAs:  "probe",
 		CreatedAt:   "2026-11-29T16:00:00Z",
 		UpdatedAt:   "2026-11-29T16:00:00Z",
-		Owner:       ocb.ExportOwner{Container: "dev", Manager: "podman"},
+		Owner:       backupfmt.ExportOwner{Container: "dev", Manager: "podman"},
 	}
 }
 
-func restoreProbeBinaryExport(path, source string) ocb.ExportRecord {
-	return ocb.ExportRecord{
-		Version:     ocb.Version,
+func restoreProbeBinaryExport(path, source string) backupfmt.ExportRecord {
+	return backupfmt.ExportRecord{
+		Version:     backupfmt.Version,
 		Kind:        "binary",
 		Path:        filepath.ToSlash(path),
 		Source:      filepath.ToSlash(source),
@@ -2590,7 +2590,7 @@ func restoreProbeBinaryExport(path, source string) ocb.ExportRecord {
 		ExportedAs:  "probe",
 		CreatedAt:   "2026-11-29T16:00:00Z",
 		UpdatedAt:   "2026-11-29T16:00:00Z",
-		Owner:       ocb.ExportOwner{Container: "dev", Manager: "podman"},
+		Owner:       backupfmt.ExportOwner{Container: "dev", Manager: "podman"},
 	}
 }
 
@@ -2772,10 +2772,10 @@ func TestRestoreReplaceRollbackProbe(t *testing.T) {
 		UpdatedAt: "2026-11-29T16:00:00Z",
 	})
 
-	archive := restoreProbeArchive(t, base, func(m *ocb.Manifest) {
+	archive := restoreProbeArchive(t, base, func(m *backupfmt.Manifest) {
 		m.Source.InitHooks = "SENTINEL"
 		m.Source.PreInitHooks = "SENTINEL"
-	}, "", []ocb.ExportRecord{restoreProbeAppExport(exportPath)})
+	}, "", []backupfmt.ExportRecord{restoreProbeAppExport(exportPath)})
 
 	inspect := restoreProbeStoppedInspect()
 	inspect.ContainerHostname = "original-host"
@@ -2853,7 +2853,7 @@ func TestRestoreReplaceHomeSuccessProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	archive := restoreProbeArchive(t, base, func(m *ocb.Manifest) {
+	archive := restoreProbeArchive(t, base, func(m *backupfmt.Manifest) {
 		m.Source.Home = finalHome
 		m.Source.HomeIncluded = true
 		m.Source.HomeIncludedReason = "custom-home"
@@ -2911,7 +2911,7 @@ func TestRestoreReplaceHomeScratchCleanupRollbackProbe(t *testing.T) {
 	}
 	stagedMarker := filepath.Join(finalHome, "restored.txt")
 
-	archive := restoreProbeArchive(t, base, func(m *ocb.Manifest) {
+	archive := restoreProbeArchive(t, base, func(m *backupfmt.Manifest) {
 		m.Source.Home = finalHome
 		m.Source.HomeIncluded = true
 		m.Source.HomeIncludedReason = "custom-home"
@@ -2951,7 +2951,7 @@ func TestRestoreReplaceHomeScratchCleanupRollbackProbe(t *testing.T) {
 
 func TestRestoreGenerateEntryAndHookProbe(t *testing.T) {
 	base, home := restoreProbeEnv(t)
-	archive := restoreProbeArchive(t, base, func(m *ocb.Manifest) {
+	archive := restoreProbeArchive(t, base, func(m *backupfmt.Manifest) {
 		m.Source.GenerateEntry = true
 		m.Source.InitHooks = "SENTINEL"
 		m.Source.PreInitHooks = "SENTINEL"
@@ -3032,7 +3032,7 @@ func TestRestoreMultiOwnerExportCollisionProbe(t *testing.T) {
 		CreatedAt: "2026-11-29T16:00:00Z",
 		UpdatedAt: "2026-11-29T16:00:00Z",
 	})
-	archive := restoreProbeArchive(t, base, nil, "", []ocb.ExportRecord{restoreProbeAppExport(exportPath)})
+	archive := restoreProbeArchive(t, base, nil, "", []backupfmt.ExportRecord{restoreProbeAppExport(exportPath)})
 	mgr := &restoreProbeManager{name: "podman", exists: map[string]bool{}}
 	result, err := NewRestoreCommand(&config.Values{ScriptsDir: filepath.Join(base, "scripts")}, mgr).Execute(
 		context.Background(),
@@ -3059,7 +3059,7 @@ func TestRestoreBinaryExportRegenerationProbe(t *testing.T) {
 	if err := os.WriteFile(sourcePath, []byte(restoreProbeArchivedBytes), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	archive := restoreProbeArchive(t, base, nil, "", []ocb.ExportRecord{
+	archive := restoreProbeArchive(t, base, nil, "", []backupfmt.ExportRecord{
 		restoreProbeBinaryExport(exportPath, sourcePath),
 	})
 	mgr := &restoreProbeManager{
@@ -3103,7 +3103,7 @@ func TestRestoreRejectsExportPathMismatchProbe(t *testing.T) {
 	record := restoreProbeBinaryExport(claimed, "/usr/bin/probe")
 	record.ExportPath = filepath.ToSlash(filepath.Dir(other))
 	record.ExportedAs = "target"
-	archive := restoreProbeArchive(t, base, nil, "", []ocb.ExportRecord{record})
+	archive := restoreProbeArchive(t, base, nil, "", []backupfmt.ExportRecord{record})
 	mgr := &restoreProbeManager{name: "podman", exists: map[string]bool{}}
 	result, err := NewRestoreCommand(&config.Values{ScriptsDir: filepath.Join(base, "scripts")}, mgr).Execute(
 		context.Background(),
@@ -3123,7 +3123,7 @@ func TestRestoreRejectsExportPathMismatchProbe(t *testing.T) {
 func TestRestoreRejectsOutsideHomeExportProbe(t *testing.T) {
 	base, _ := restoreProbeEnv(t)
 	outside := filepath.Join(base, "outside", "escape")
-	archive := restoreProbeArchive(t, base, nil, "", []ocb.ExportRecord{
+	archive := restoreProbeArchive(t, base, nil, "", []backupfmt.ExportRecord{
 		restoreProbeBinaryExport(outside, "/usr/bin/probe"),
 	})
 	mgr := &restoreProbeManager{name: "podman", exists: map[string]bool{}}

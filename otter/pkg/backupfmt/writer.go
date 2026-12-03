@@ -1,4 +1,4 @@
-package ocb
+package backupfmt
 
 import (
 	"archive/tar"
