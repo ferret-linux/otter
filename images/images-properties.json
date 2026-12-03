@@ -46,31 +46,6 @@
       "build_number": 33
     },
     {
-      "name": "void-glibc",
-      "official_image": "ghcr.io/ferret-linux/void-otr:glibc",
-      "family": "void",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-03T13:06:15Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 413747822,
-          "disk_size": 1187179697
-        },
-        "arm64": {
-          "compressed_size": 395960792,
-          "disk_size": 1165049522
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
-      "build_number": 588
-    },
-    {
       "name": "debian-testing-nonfree",
       "official_image": "ghcr.io/ferret-linux/debian-otr:testing-nonfree",
       "family": "debian",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
       "build_number": 39
+    },
+    {
+      "name": "void-glibc",
+      "official_image": "ghcr.io/ferret-linux/void-otr:glibc",
+      "family": "void",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-03T19:32:14Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 413747882,
+          "disk_size": 1187180208
+        },
+        "arm64": {
+          "compressed_size": 395959817,
+          "disk_size": 1165049520
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
+      "build_number": 589
     }
   ]
 }
