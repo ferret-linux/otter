@@ -879,31 +879,6 @@
       "build_number": 470
     },
     {
-      "name": "void-glibc-nonfree",
-      "official_image": "ghcr.io/ferret-linux/void-otr:glibc-nonfree",
-      "family": "void",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-04T10:06:44Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 413832312,
-          "disk_size": 1187328259
-        },
-        "arm64": {
-          "compressed_size": 396008754,
-          "disk_size": 1165197057
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
-      "build_number": 43
-    },
-    {
       "name": "devuan-unstable-nonfree",
       "official_image": "ghcr.io/ferret-linux/devuan-otr:unstable-nonfree",
       "family": "devuan",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest",
       "build_number": 618
+    },
+    {
+      "name": "void-glibc-nonfree",
+      "official_image": "ghcr.io/ferret-linux/void-otr:glibc-nonfree",
+      "family": "void",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-04T12:04:43Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 413835563,
+          "disk_size": 1187328259
+        },
+        "arm64": {
+          "compressed_size": 396009727,
+          "disk_size": 1165197059
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
+      "build_number": 44
     }
   ]
 }
