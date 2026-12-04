@@ -426,30 +426,6 @@
       "build_number": 471
     },
     {
-      "name": "guix",
-      "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
-      "family": "guix",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-04T12:09:36Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1078910103,
-          "disk_size": 3404347021
-        },
-        "arm64": {
-          "compressed_size": 1040484878,
-          "disk_size": 3558972068
-        }
-      },
-      "build_number": 424
-    },
-    {
       "name": "debian-unstable",
       "official_image": "ghcr.io/ferret-linux/debian-otr:unstable",
       "family": "debian",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "quay.io/centos/centos:stream10",
       "build_number": 38
+    },
+    {
+      "name": "guix",
+      "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
+      "family": "guix",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-04T14:39:30Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1078909188,
+          "disk_size": 3404347020
+        },
+        "arm64": {
+          "compressed_size": 1040484788,
+          "disk_size": 3558972068
+        }
+      },
+      "build_number": 425
     }
   ]
 }
