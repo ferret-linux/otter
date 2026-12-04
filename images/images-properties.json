@@ -96,30 +96,6 @@
       "build_number": 40
     },
     {
-      "name": "guix",
-      "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
-      "family": "guix",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-03T21:34:50Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1075987133,
-          "disk_size": 3396168852
-        },
-        "arm64": {
-          "compressed_size": 1037233772,
-          "disk_size": 3550909601
-        }
-      },
-      "build_number": 420
-    },
-    {
       "name": "ubuntu",
       "official_image": "ghcr.io/ferret-linux/ubuntu-otr:stable",
       "family": "ubuntu",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "docker.io/cachyos/cachyos-v3:latest",
       "build_number": 490
+    },
+    {
+      "name": "guix",
+      "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
+      "family": "guix",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-04T06:07:35Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1078906839,
+          "disk_size": 3404346511
+        },
+        "arm64": {
+          "compressed_size": 1040483347,
+          "disk_size": 3558972068
+        }
+      },
+      "build_number": 421
     }
   ]
 }
