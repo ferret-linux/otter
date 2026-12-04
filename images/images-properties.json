@@ -944,31 +944,6 @@
       "build_number": 37
     },
     {
-      "name": "centos-nonfree",
-      "official_image": "ghcr.io/ferret-linux/centos-otr:nonfree",
-      "family": "centos",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-04T15:12:37Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 612852491,
-          "disk_size": 1904300304
-        },
-        "arm64": {
-          "compressed_size": 557947861,
-          "disk_size": 1732785936
-        }
-      },
-      "fallback_vendor_image": "quay.io/centos/centos:stream10",
-      "build_number": 35
-    },
-    {
       "name": "kali-edge",
       "official_image": "ghcr.io/ferret-linux/kali-otr:edge",
       "family": "kali",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/artixlinux/artixlinux:base-openrc",
       "build_number": 473
+    },
+    {
+      "name": "centos-nonfree",
+      "official_image": "ghcr.io/ferret-linux/centos-otr:nonfree",
+      "family": "centos",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-04T20:46:41Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 612852300,
+          "disk_size": 1904298769
+        },
+        "arm64": {
+          "compressed_size": 557946565,
+          "disk_size": 1732789008
+        }
+      },
+      "fallback_vendor_image": "quay.io/centos/centos:stream10",
+      "build_number": 36
     }
   ]
 }
