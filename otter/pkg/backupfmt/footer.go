@@ -178,26 +178,6 @@ func validateFooterMetadata(meta footerMetadata) error {
 	return nil
 }
 
-// sniffProfile selects the decoder from payload magic only. Profile names in
-// the footer, the manifest, an extension or a --format request never do.
-func sniffProfile(reader io.ReaderAt, payloadEnd int64) (string, error) {
-	if payloadEnd < 2 {
-		return "", fmt.Errorf("%w: payload is too short", ErrTruncated)
-	}
-	var head [10]byte
-	length := int64(len(head))
-	if payloadEnd < length {
-		length = payloadEnd
-	}
-	if _, err := reader.ReadAt(head[:length], 0); err != nil {
-		return "", fmt.Errorf("failed to read payload magic: %w", err)
-	}
-	if head[0] == 0x1f && head[1] == 0x8b {
-		return ProfileOCB, nil
-	}
-	return "", fmt.Errorf("%w: no known payload magic", ErrAmbiguousMagic)
-}
-
 // hashPayloadSection hashes exactly the encoded payload bytes before the
 // footer. It never decompresses them.
 func hashPayloadSection(reader io.ReaderAt, payloadEnd int64) ([footerDigestLen]byte, error) {

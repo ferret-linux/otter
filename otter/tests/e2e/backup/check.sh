@@ -16,6 +16,11 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$ROOT_DIR"
 
+# The fixture build runs after HOME is isolated, so keep using the caller's
+# populated module cache instead of an empty cache under the temporary HOME.
+GOMODCACHE="$(go env GOMODCACHE)"
+export GOMODCACHE
+
 pass() { printf 'ok   %s\n' "$1"; }
 fail() {
     printf 'FAIL %s\n' "$1" >&2

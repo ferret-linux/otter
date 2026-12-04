@@ -2,7 +2,6 @@ package backupfmt
 
 import (
 	"archive/tar"
-	"compress/gzip"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -27,11 +26,18 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 	if err != nil {
 		return err
 	}
+	profile := spec.Manifest.Profile
+	order := memberOrderFor(profile)
+	imageName := imageMember(profile)
+	homeName := homeMember(profile)
 
 	payloadDigest := sha256.New()
-	payload := &countingWriter{writer: io.MultiWriter(w, payloadDigest), max: maxOuterCompressed}
-	gz := gzip.NewWriter(payload)
-	outerRaw := &countingWriter{writer: gz, max: maxOuterDecompressed}
+	payload := &countingWriter{writer: io.MultiWriter(w, payloadDigest), max: archivePayloadLimit(profile)}
+	encoder, err := newPayloadWriter(profile, payload)
+	if err != nil {
+		return err
+	}
+	outerRaw := &countingWriter{writer: encoder, max: maxOuterDecompressed}
 	tw := tar.NewWriter(outerRaw)
 	closed := false
 	defer func() {
@@ -39,15 +45,15 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 			return
 		}
 		_ = tw.Close()
-		_ = gz.Close()
+		_ = encoder.Close()
 	}()
 	checkOuter := func() error {
-		if exceedsGzipRatio(outerRaw.n, payload.n) {
-			return errors.New("outer archive exceeds gzip ratio limit")
+		if exceedsExpansionRatio(outerRaw.n, payload.n) {
+			return errors.New("outer archive exceeds expansion ratio limit")
 		}
 		return nil
 	}
-	totalEntries := len(memberOrder)
+	totalEntries := len(order)
 	addEntries := func(count int) error {
 		totalEntries += count
 		if totalEntries > maxEntries {
@@ -60,7 +66,7 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 	present := map[string]bool{
 		memberVersion:   true,
 		memberManifest:  true,
-		memberImage:     true,
+		imageName:       true,
 		memberChecksums: true,
 	}
 
@@ -107,7 +113,7 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 	}
 
 	imageEntries := 0
-	imageTemp, imageSize, err := compressImageFile(spec.ImageTarPath, &imageEntries)
+	imageTemp, imageSize, err := compressImageFile(profile, spec.ImageTarPath, &imageEntries)
 	if err != nil {
 		return err
 	}
@@ -115,7 +121,7 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 	if writeErr = addEntries(imageEntries); writeErr != nil {
 		return writeErr
 	}
-	if writeErr = writeFileMember(tw, memberImage, imageTemp, imageSize, hashes); writeErr != nil {
+	if writeErr = writeFileMember(tw, imageName, imageTemp, imageSize, hashes); writeErr != nil {
 		return writeErr
 	}
 	if writeErr = checkOuter(); writeErr != nil {
@@ -128,7 +134,7 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 	var homeSize int64
 	homeEntries := 0
 	if spec.HomeDir != "" {
-		homeTemp, size, err := compressHomeDir(spec.HomeDir, &homeEntries)
+		homeTemp, size, err := compressHomeDir(profile, spec.HomeDir, &homeEntries)
 		if err != nil {
 			return err
 		}
@@ -137,7 +143,7 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 		if writeErr = addEntries(homeEntries); writeErr != nil {
 			return writeErr
 		}
-		if writeErr = writeFileMember(tw, memberHome, homeTemp, homeSize, hashes); writeErr != nil {
+		if writeErr = writeFileMember(tw, homeName, homeTemp, homeSize, hashes); writeErr != nil {
 			return writeErr
 		}
 		if writeErr = checkOuter(); writeErr != nil {
@@ -146,10 +152,10 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 		if err := os.Remove(homeTemp); err != nil {
 			return fmt.Errorf("failed to remove temporary home payload: %w", err)
 		}
-		present[memberHome] = true
+		present[homeName] = true
 	}
 
-	checksumData, err := buildChecksums(hashes, present)
+	checksumData, err := buildChecksums(order, hashes, present)
 	if err != nil {
 		return err
 	}
@@ -162,8 +168,8 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 	if writeErr = tw.Close(); writeErr != nil {
 		return fmt.Errorf("failed to finish archive tar stream: %w", writeErr)
 	}
-	if writeErr = gz.Close(); writeErr != nil {
-		return fmt.Errorf("failed to finish archive gzip stream: %w", writeErr)
+	if writeErr = encoder.Close(); writeErr != nil {
+		return fmt.Errorf("failed to finish archive payload stream: %w", writeErr)
 	}
 	closed = true
 
@@ -175,8 +181,8 @@ func normalizeWriteSpec(spec WriteSpec) (WriteSpec, error) {
 	if err := validateManifest(spec.Manifest); err != nil {
 		return spec, err
 	}
-	if spec.Manifest.Profile != ProfileOCB {
-		return spec, fmt.Errorf("%w: profile %q is not implemented", ErrProfile, spec.Manifest.Profile)
+	if _, err := ParseProfile(spec.Manifest.Profile); err != nil {
+		return spec, err
 	}
 
 	exports := spec.Exports
@@ -301,9 +307,9 @@ func writeFileMember(tw *tar.Writer, name, source string, size int64, hashes map
 	return nil
 }
 
-func buildChecksums(hashes map[string][]byte, present map[string]bool) ([]byte, error) {
+func buildChecksums(order []string, hashes map[string][]byte, present map[string]bool) ([]byte, error) {
 	var out strings.Builder
-	for _, name := range memberOrder {
+	for _, name := range order {
 		if name == memberChecksums {
 			continue
 		}
@@ -323,7 +329,7 @@ func buildChecksums(hashes map[string][]byte, present map[string]bool) ([]byte, 
 }
 
 //nolint:funlen,gocognit,nonamedreturns // named returns drive the failure-only temp cleanup
-func compressImageFile(imagePath string, entries *int) (path string, size int64, err error) {
+func compressImageFile(profile, imagePath string, entries *int) (path string, size int64, err error) {
 	*entries = 0
 	info, err := os.Lstat(imagePath)
 	if err != nil {
@@ -336,7 +342,7 @@ func compressImageFile(imagePath string, entries *int) (path string, size int64,
 		return "", 0, errors.New("image tar exceeds decompressed limit")
 	}
 
-	temp, err := os.CreateTemp("", "ocb-image-*.gz")
+	temp, err := os.CreateTemp("", "otter-image-*")
 	if err != nil {
 		return "", 0, fmt.Errorf("failed to create temporary image payload: %w", err)
 	}
@@ -353,12 +359,15 @@ func compressImageFile(imagePath string, entries *int) (path string, size int64,
 	}
 	defer source.Close()
 
-	compressed := &countingWriter{writer: temp, max: maxImageCompressed}
-	gz := gzip.NewWriter(compressed)
+	compressed := &countingWriter{writer: temp, max: imagePayloadLimit(profile)}
+	encoder, err := newPayloadWriter(profile, compressed)
+	if err != nil {
+		return "", 0, err
+	}
 	decompressed := &countingReader{reader: source}
 
 	seen := make(map[string]bool)
-	teeReader := io.TeeReader(decompressed, gz)
+	teeReader := io.TeeReader(decompressed, encoder)
 	guarded := newPaxGlobalGuard(teeReader)
 	tarReader := tar.NewReader(guarded)
 	for {
@@ -372,8 +381,8 @@ func compressImageFile(imagePath string, entries *int) (path string, size int64,
 		if decompressed.n > maxImageDecompressed {
 			return "", 0, errors.New("image tar exceeds decompressed limit")
 		}
-		if exceedsGzipRatio(decompressed.n, compressed.n) {
-			return "", 0, errors.New("image payload exceeds gzip ratio limit")
+		if exceedsExpansionRatio(decompressed.n, compressed.n) {
+			return "", 0, errors.New("image payload exceeds expansion ratio limit")
 		}
 		if err := validateTarPath(header.Name, false); err != nil {
 			return "", 0, fmt.Errorf("invalid image tar entry %s: %w", header.Name, err)
@@ -395,26 +404,26 @@ func compressImageFile(imagePath string, entries *int) (path string, size int64,
 		if _, err := io.CopyN(io.Discard, tarReader, header.Size); err != nil {
 			return "", 0, fmt.Errorf("failed to copy image tar entry %s: %w", header.Name, err)
 		}
-		if exceedsGzipRatio(decompressed.n, compressed.n) {
-			return "", 0, errors.New("image payload exceeds gzip ratio limit")
+		if exceedsExpansionRatio(decompressed.n, compressed.n) {
+			return "", 0, errors.New("image payload exceeds expansion ratio limit")
 		}
 	}
 	// tar.Reader stops at its end marker; drain any trailing engine bytes so
-	// image.tar.gz remains byte-for-byte identical to the save output.
+	// the image payload remains byte-for-byte identical to the save output.
 	if _, err := io.Copy(io.Discard, guarded); err != nil {
 		return "", 0, fmt.Errorf("failed to drain image tar: %w", err)
 	}
 	if decompressed.n > maxImageDecompressed {
 		return "", 0, errors.New("image tar exceeds decompressed limit")
 	}
-	if exceedsGzipRatio(decompressed.n, compressed.n) {
-		return "", 0, errors.New("image payload exceeds gzip ratio limit")
+	if exceedsExpansionRatio(decompressed.n, compressed.n) {
+		return "", 0, errors.New("image payload exceeds expansion ratio limit")
 	}
-	if err := gz.Close(); err != nil {
+	if err := encoder.Close(); err != nil {
 		return "", 0, fmt.Errorf("failed to finish image compression: %w", err)
 	}
-	if exceedsGzipRatio(decompressed.n, compressed.n) {
-		return "", 0, errors.New("image payload exceeds gzip ratio limit")
+	if exceedsExpansionRatio(decompressed.n, compressed.n) {
+		return "", 0, errors.New("image payload exceeds expansion ratio limit")
 	}
 	if err := temp.Close(); err != nil {
 		return "", 0, fmt.Errorf("failed to close temporary image payload: %w", err)
@@ -427,13 +436,13 @@ func compressImageFile(imagePath string, entries *int) (path string, size int64,
 }
 
 //nolint:cyclop,funlen,gocognit,gocyclo,nonamedreturns // named returns drive cleanup; traversal keeps every check explicit
-func compressHomeDir(homeDir string, entries *int) (path string, size int64, err error) {
+func compressHomeDir(profile, homeDir string, entries *int) (path string, size int64, err error) {
 	*entries = 0
 	if err := checkSourceHomeDir(homeDir); err != nil {
 		return "", 0, err
 	}
 
-	temp, err := os.CreateTemp("", "ocb-home-*.gz")
+	temp, err := os.CreateTemp("", "otter-home-*")
 	if err != nil {
 		return "", 0, fmt.Errorf("failed to create temporary home payload: %w", err)
 	}
@@ -444,9 +453,12 @@ func compressHomeDir(homeDir string, entries *int) (path string, size int64, err
 		}
 	}()
 
-	compressed := &countingWriter{writer: temp, max: maxHomeCompressed}
-	gz := gzip.NewWriter(compressed)
-	decompressed := &countingWriter{writer: gz, max: maxHomeDecompressed}
+	compressed := &countingWriter{writer: temp, max: homePayloadLimit(profile)}
+	encoder, err := newPayloadWriter(profile, compressed)
+	if err != nil {
+		return "", 0, err
+	}
+	decompressed := &countingWriter{writer: encoder, max: maxHomeDecompressed}
 	inner := tar.NewWriter(decompressed)
 
 	walkErr := filepath.WalkDir(homeDir, func(entryPath string, entry fs.DirEntry, walkErr error) error {
@@ -502,8 +514,8 @@ func compressHomeDir(homeDir string, entries *int) (path string, size int64, err
 		if err := inner.WriteHeader(header); err != nil {
 			return fmt.Errorf("failed to write home entry %s: %w", name, err)
 		}
-		if exceedsGzipRatio(decompressed.n, compressed.n) {
-			return errors.New("home payload exceeds gzip ratio limit")
+		if exceedsExpansionRatio(decompressed.n, compressed.n) {
+			return errors.New("home payload exceeds expansion ratio limit")
 		}
 		if !mode.IsRegular() || info.Size() == 0 {
 			return nil
@@ -522,9 +534,9 @@ func compressHomeDir(homeDir string, entries *int) (path string, size int64, err
 					_ = file.Close()
 					return fmt.Errorf("failed to write home entry %s: %w", name, err)
 				}
-				if exceedsGzipRatio(decompressed.n, compressed.n) {
+				if exceedsExpansionRatio(decompressed.n, compressed.n) {
 					_ = file.Close()
-					return errors.New("home payload exceeds gzip ratio limit")
+					return errors.New("home payload exceeds expansion ratio limit")
 				}
 			}
 			if errors.Is(readErr, io.EOF) {
@@ -546,11 +558,11 @@ func compressHomeDir(homeDir string, entries *int) (path string, size int64, err
 	if err := inner.Close(); err != nil {
 		return "", 0, fmt.Errorf("failed to finish home tar: %w", err)
 	}
-	if err := gz.Close(); err != nil {
+	if err := encoder.Close(); err != nil {
 		return "", 0, fmt.Errorf("failed to finish home compression: %w", err)
 	}
-	if exceedsGzipRatio(decompressed.n, compressed.n) {
-		return "", 0, errors.New("home payload exceeds gzip ratio limit")
+	if exceedsExpansionRatio(decompressed.n, compressed.n) {
+		return "", 0, errors.New("home payload exceeds expansion ratio limit")
 	}
 	if err := temp.Close(); err != nil {
 		return "", 0, fmt.Errorf("failed to close temporary home payload: %w", err)

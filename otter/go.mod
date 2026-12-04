@@ -11,6 +11,7 @@ require (
 	github.com/BurntSushi/toml v1.6.0
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/x/ansi v0.12.0
+	github.com/klauspost/compress v1.20.5
 	github.com/taigrr/bubbleterm v0.3.5
 	github.com/urfave/cli/v3 v3.14.0
 	golang.org/x/term v0.48.0

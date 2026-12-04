@@ -4,7 +4,6 @@ import (
 	"archive/tar"
 	"bufio"
 	"bytes"
-	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -230,7 +229,7 @@ func (a *Archive) Verify() error {
 }
 
 // Probe returns the plan-facing view of an archive. It performs no temp-file
-// creation, payload buffering, inner gzip decompression, or extraction.
+// creation, payload buffering, inner payload decompression, or extraction.
 func (a *Archive) Probe() (ProbeInfo, error) {
 	meta := a.activeMeta()
 	if meta == nil {
@@ -281,7 +280,7 @@ func cloneExports(records []ExportRecord) []ExportRecord {
 // source changed between passes cannot be extracted.
 //
 // homeDir must be an existing, empty, non-symlinked directory and is used only
-// when the archive contains home.tar.gz. imageTarPath must be an absolute path
+// when the archive contains a home payload. imageTarPath must be an absolute path
 // whose parent has no symlink components and which does not yet exist. All
 // created paths are owned by the caller: remove them on success or failure
 // when they are no longer needed. This package never deletes them implicitly.
@@ -296,16 +295,18 @@ func (a *Archive) Extract(homeDir, imageTarPath string) error {
 		}
 		meta = a.verified
 	}
-	if err := preflightExtract(meta, homeDir, imageTarPath); err != nil {
+	if err := preflightExtract(a.profile, meta, homeDir, imageTarPath); err != nil {
 		return err
 	}
 
+	imageName := imageMember(a.profile)
+	homeName := homeMember(a.profile)
 	handler := func(name string, reader io.Reader, size int64, state *scanState) error {
 		switch name {
-		case memberImage:
-			return extractImagePayload(reader, size, imageTarPath, state)
-		case memberHome:
-			return extractHomePayload(reader, size, homeDir, state)
+		case imageName:
+			return extractImagePayload(a.profile, reader, size, imageTarPath, state)
+		case homeName:
+			return extractHomePayload(a.profile, reader, size, homeDir, state)
 		default:
 			return fmt.Errorf("unexpected payload member %s", name)
 		}
@@ -333,11 +334,11 @@ func compareVerifiedHashes(extracted, verified *scanResult) error {
 	return nil
 }
 
-func preflightExtract(meta *scanResult, homeDir, imageTarPath string) error {
+func preflightExtract(profile string, meta *scanResult, homeDir, imageTarPath string) error {
 	if err := checkImageDestination(imageTarPath); err != nil {
 		return err
 	}
-	if meta.seen[memberHome] {
+	if meta.seen[homeMember(profile)] {
 		if err := checkQuarantineDir(homeDir); err != nil {
 			return err
 		}
@@ -347,23 +348,24 @@ func preflightExtract(meta *scanResult, homeDir, imageTarPath string) error {
 
 //nolint:funlen,gocognit,gocyclo,cyclop // strict streaming validation keeps every cap and ordering rule local
 func scanArchive(source io.Reader, payloadEnd int64, profile string, mode scanMode, onPayload payloadHandler) (*scanResult, error) {
-	if payloadEnd <= 0 || payloadEnd > maxOuterCompressed {
+	if payloadEnd <= 0 || payloadEnd > archivePayloadLimit(profile) {
 		return nil, fmt.Errorf("%w: invalid payload size limit", ErrLimitExceeded)
 	}
-	if profile != ProfileOCB {
-		return nil, fmt.Errorf("%w: %q profile is not implemented", ErrProfile, profile)
+	if _, err := ParseProfile(profile); err != nil {
+		return nil, err
 	}
+	imageName := imageMember(profile)
+	homeName := homeMember(profile)
 
 	compressed := &countingReader{reader: io.LimitReader(source, payloadEnd+1)}
 	buffered := bufio.NewReaderSize(compressed, streamBufferSize)
-	gzipReader, err := gzip.NewReader(buffered)
+	decoder, err := newPayloadReader(profile, buffered)
 	if err != nil {
-		return nil, fmt.Errorf("invalid outer gzip stream: %w", err)
+		return nil, fmt.Errorf("invalid outer %s stream: %w", profile, err)
 	}
-	gzipReader.Multistream(false)
-	defer gzipReader.Close()
+	defer decoder.Close()
 
-	guarded := newPaxGlobalGuard(gzipReader)
+	guarded := newPaxGlobalGuard(decoder)
 	monitored := &monitoredReader{
 		reader:     guarded,
 		compressed: compressed,
@@ -395,7 +397,7 @@ func scanArchive(source io.Reader, payloadEnd int64, profile string, mode scanMo
 		if result.seen[header.Name] {
 			return nil, fmt.Errorf("duplicate outer member %q", header.Name)
 		}
-		index, ok := memberIndex(header.Name)
+		index, ok := memberIndex(profile, header.Name)
 		if !ok {
 			return nil, fmt.Errorf("unexpected outer member %q", header.Name)
 		}
@@ -405,14 +407,14 @@ func scanArchive(source io.Reader, payloadEnd int64, profile string, mode scanMo
 		lastIndex = index
 		result.seen[header.Name] = true
 
-		limit := memberSizeLimit(header.Name)
+		limit := memberSizeLimit(profile, header.Name)
 		if header.Size > limit {
 			return nil, fmt.Errorf("%s exceeds size limit", header.Name)
 		}
 
 		if mode == scanHeaders {
 			switch header.Name {
-			case memberImage:
+			case imageName:
 				return result, finishHeaders(result, profile)
 			case memberVersion, memberManifest, memberExports:
 			default:
@@ -432,7 +434,7 @@ func scanArchive(source io.Reader, payloadEnd int64, profile string, mode scanMo
 			if err := storeMetadata(result, header.Name, data); err != nil {
 				return nil, err
 			}
-		case memberImage, memberHome:
+		case imageName, homeName:
 			if err := consumePayload(tarReader, header, mode, onPayload, state, result.hashes); err != nil {
 				return nil, err
 			}
@@ -441,16 +443,16 @@ func scanArchive(source io.Reader, payloadEnd int64, profile string, mode scanMo
 		}
 	}
 
-	if err := checkGzipTrailing(guarded, "outer"); err != nil {
+	if err := checkStreamTrailing(guarded, "outer"); err != nil {
 		return nil, err
 	}
 	if compressed.n > payloadEnd {
-		return nil, fmt.Errorf("%w: archive exceeds compressed size limit", ErrLimitExceeded)
+		return nil, fmt.Errorf("%w: archive exceeds encoded size limit", ErrLimitExceeded)
 	}
 	if _, err := buffered.Peek(1); err == nil {
-		return nil, fmt.Errorf("%w: trailing data after outer gzip stream", ErrTrailingBytes)
+		return nil, fmt.Errorf("%w: trailing data after outer %s stream", ErrTrailingBytes, profile)
 	} else if !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("failed to check outer gzip trailing data: %w", err)
+		return nil, fmt.Errorf("failed to check outer %s trailing data: %w", profile, err)
 	}
 
 	if mode == scanHeaders {
@@ -460,7 +462,7 @@ func scanArchive(source io.Reader, payloadEnd int64, profile string, mode scanMo
 		return nil, err
 	}
 	if mode == scanVerify {
-		if err := compareChecksums(result); err != nil {
+		if err := compareChecksums(result, profile); err != nil {
 			return nil, err
 		}
 	}
@@ -538,7 +540,7 @@ func storeMetadata(result *scanResult, name string, data []byte) error {
 // header. Home presence is taken from the full manifest, never from payload
 // bytes that a plan must not read.
 func finishHeaders(result *scanResult, profile string) error {
-	for _, name := range []string{memberVersion, memberManifest, memberImage} {
+	for _, name := range []string{memberVersion, memberManifest, imageMember(profile)} {
 		if !result.seen[name] {
 			return fmt.Errorf("missing required outer member %s", name)
 		}
@@ -569,7 +571,7 @@ func validateExportsAgreement(result *scanResult) error {
 }
 
 func finishScan(result *scanResult, profile string) error {
-	for _, name := range []string{memberVersion, memberManifest, memberImage, memberChecksums} {
+	for _, name := range []string{memberVersion, memberManifest, imageMember(profile), memberChecksums} {
 		if !result.seen[name] {
 			return fmt.Errorf("missing required outer member %s", name)
 		}
@@ -580,14 +582,14 @@ func finishScan(result *scanResult, profile string) error {
 	if result.manifest.Profile != profile {
 		return fmt.Errorf("%w: manifest %q, payload %q", ErrProfileDisagreement, result.manifest.Profile, profile)
 	}
-	if err := validateHomeAgreement(result.manifest, result.seen[memberHome]); err != nil {
+	if err := validateHomeAgreement(result.manifest, result.seen[homeMember(profile)]); err != nil {
 		return err
 	}
 	if err := validateExportsAgreement(result); err != nil {
 		return err
 	}
 
-	checksums, err := parseChecksums(result.checksumData, result.seen)
+	checksums, err := parseChecksums(result.checksumData, result.seen, profile)
 	if err != nil {
 		return err
 	}
@@ -595,8 +597,8 @@ func finishScan(result *scanResult, profile string) error {
 	return nil
 }
 
-func compareChecksums(result *scanResult) error {
-	for _, name := range memberOrder {
+func compareChecksums(result *scanResult, profile string) error {
+	for _, name := range memberOrderFor(profile) {
 		if name == memberChecksums || !result.seen[name] {
 			continue
 		}
@@ -613,7 +615,9 @@ func compareChecksums(result *scanResult) error {
 }
 
 //nolint:gocognit // strict checksum grammar checks stay explicit
-func parseChecksums(data []byte, present map[string]bool) (map[string]string, error) {
+func parseChecksums(data []byte, present map[string]bool, profile string) (map[string]string, error) {
+	order := memberOrderFor(profile)
+	imageName := imageMember(profile)
 	if len(data) == 0 || data[len(data)-1] != '\n' {
 		return nil, fmt.Errorf("%w: missing final newline", ErrChecksumSyntax)
 	}
@@ -635,7 +639,7 @@ func parseChecksums(data []byte, present map[string]bool) (map[string]string, er
 		if name == memberChecksums {
 			return nil, fmt.Errorf("%w: checksums.sha256 must not cover itself", ErrChecksumSyntax)
 		}
-		if _, ok := memberIndex(name); !ok {
+		if _, ok := memberIndex(profile, name); !ok {
 			return nil, fmt.Errorf("%w: unexpected checksum path %q", ErrChecksumSyntax, name)
 		}
 		if _, duplicate := sums[name]; duplicate {
@@ -645,11 +649,11 @@ func parseChecksums(data []byte, present map[string]bool) (map[string]string, er
 	}
 
 	expected := 0
-	for _, name := range memberOrder {
+	for _, name := range order {
 		if name == memberChecksums {
 			continue
 		}
-		required := name == memberVersion || name == memberManifest || name == memberImage || present[name]
+		required := name == memberVersion || name == memberManifest || name == imageName || present[name]
 		if required {
 			expected++
 			if _, ok := sums[name]; !ok {
@@ -768,8 +772,8 @@ func validateTarPath(name string, allowDirectories bool) error {
 	return nil
 }
 
-func memberIndex(name string) (int, bool) {
-	for i, member := range memberOrder {
+func memberIndex(profile, name string) (int, bool) {
+	for i, member := range memberOrderFor(profile) {
 		if member == name {
 			return i, true
 		}
@@ -777,7 +781,7 @@ func memberIndex(name string) (int, bool) {
 	return 0, false
 }
 
-func memberSizeLimit(name string) int64 {
+func memberSizeLimit(profile, name string) int64 {
 	switch name {
 	case memberVersion:
 		return maxVersionBytes
@@ -787,10 +791,10 @@ func memberSizeLimit(name string) int64 {
 		return maxExportsBytes
 	case memberChecksums:
 		return maxChecksumsBytes
-	case memberImage:
-		return maxImageCompressed
-	case memberHome:
-		return maxHomeCompressed
+	case imageMember(profile):
+		return imagePayloadLimit(profile)
+	case homeMember(profile):
+		return homePayloadLimit(profile)
 	default:
 		return 0
 	}
@@ -810,8 +814,8 @@ func (m *monitoredReader) Read(p []byte) (int, error) {
 	if m.n > m.max {
 		return n, fmt.Errorf("decompressed stream exceeds %d bytes", m.max)
 	}
-	if exceedsGzipRatio(m.n, m.compressed.n) {
-		return n, errors.New("gzip expansion ratio exceeds 20:1")
+	if exceedsExpansionRatio(m.n, m.compressed.n) {
+		return n, errors.New("expansion ratio exceeds 20:1")
 	}
 	return n, err
 }
@@ -889,14 +893,14 @@ func (c *countingWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-func exceedsGzipRatio(decompressed, compressed int64) bool {
+func exceedsExpansionRatio(decompressed, compressed int64) bool {
 	if compressed <= 0 {
 		return decompressed > ratioSlack
 	}
-	if compressed > (math.MaxInt64-ratioSlack)/maxGzipRatio {
+	if compressed > (math.MaxInt64-ratioSlack)/maxExpansionRatio {
 		return false
 	}
-	return decompressed > compressed*maxGzipRatio+ratioSlack
+	return decompressed > compressed*maxExpansionRatio+ratioSlack
 }
 
 func checkImageDestination(filePath string) error {
@@ -959,7 +963,7 @@ func checkNoSymlinkComponents(location string) error {
 }
 
 //nolint:funlen,gocognit // staged image validation keeps each stream and structural check explicit
-func extractImagePayload(reader io.Reader, size int64, destination string, state *scanState) (err error) {
+func extractImagePayload(profile string, reader io.Reader, size int64, destination string, state *scanState) (err error) {
 	file, err := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return fmt.Errorf("failed to create image destination: %w", err)
@@ -979,12 +983,11 @@ func extractImagePayload(reader io.Reader, size int64, destination string, state
 	// discard the engine's headers and break image load.
 	limited := &countingReader{reader: io.LimitReader(reader, size)}
 	buffered := bufio.NewReaderSize(limited, streamBufferSize)
-	gzipReader, err := gzip.NewReader(buffered)
+	decoder, err := newPayloadReader(profile, buffered)
 	if err != nil {
-		return fmt.Errorf("invalid inner image gzip stream: %w", err)
+		return fmt.Errorf("invalid inner image payload: %w", err)
 	}
-	gzipReader.Multistream(false)
-	guarded := newPaxGlobalGuard(gzipReader)
+	guarded := newPaxGlobalGuard(decoder)
 	monitored := &monitoredReader{
 		reader:     guarded,
 		compressed: limited,
@@ -993,16 +996,16 @@ func extractImagePayload(reader io.Reader, size int64, destination string, state
 	if _, err := io.Copy(file, monitored); err != nil {
 		return fmt.Errorf("failed to stage image tar: %w", err)
 	}
-	if err := checkGzipTrailing(guarded, "inner image"); err != nil {
+	if err := checkStreamTrailing(guarded, "inner image"); err != nil {
 		return err
 	}
 	if _, err := buffered.Peek(1); err == nil {
-		return errors.New("trailing data after inner image gzip stream")
+		return errors.New("trailing data after inner image payload")
 	} else if !errors.Is(err, io.EOF) {
-		return fmt.Errorf("failed to check inner image gzip trailing data: %w", err)
+		return fmt.Errorf("failed to check inner image payload trailing data: %w", err)
 	}
-	if err := gzipReader.Close(); err != nil {
-		return fmt.Errorf("failed to close inner image gzip stream: %w", err)
+	if err := decoder.Close(); err != nil {
+		return fmt.Errorf("failed to close inner image payload: %w", err)
 	}
 	if err := file.Close(); err != nil {
 		return fmt.Errorf("failed to close staged image tar: %w", err)
@@ -1048,9 +1051,9 @@ func extractImagePayload(reader io.Reader, size int64, destination string, state
 }
 
 //nolint:gocognit // quarantined home extraction keeps every path and mode check explicit
-func extractHomePayload(reader io.Reader, size int64, root string, state *scanState) error {
+func extractHomePayload(profile string, reader io.Reader, size int64, root string, state *scanState) error {
 	dirModes := make(map[string]os.FileMode)
-	err := readInnerGzip(reader, size, maxHomeDecompressed, func(tarReader *tar.Reader) error {
+	err := readInnerPayload(profile, reader, size, maxHomeDecompressed, func(tarReader *tar.Reader) error {
 		seen := make(map[string]bool)
 		for {
 			header, err := tarReader.Next()
@@ -1196,17 +1199,16 @@ func safeMode(mode int64, directory bool) os.FileMode {
 	return perm
 }
 
-func readInnerGzip(reader io.Reader, size, maxDecompressed int64, visit func(*tar.Reader) error) error {
+func readInnerPayload(profile string, reader io.Reader, size, maxDecompressed int64, visit func(*tar.Reader) error) error {
 	limited := &countingReader{reader: io.LimitReader(reader, size)}
 	buffered := bufio.NewReaderSize(limited, streamBufferSize)
-	gzipReader, err := gzip.NewReader(buffered)
+	decoder, err := newPayloadReader(profile, buffered)
 	if err != nil {
-		return fmt.Errorf("invalid inner gzip stream: %w", err)
+		return fmt.Errorf("invalid inner %s payload: %w", profile, err)
 	}
-	gzipReader.Multistream(false)
-	defer gzipReader.Close()
+	defer decoder.Close()
 
-	guarded := newPaxGlobalGuard(gzipReader)
+	guarded := newPaxGlobalGuard(decoder)
 	monitored := &monitoredReader{
 		reader:     guarded,
 		compressed: limited,
@@ -1215,23 +1217,23 @@ func readInnerGzip(reader io.Reader, size, maxDecompressed int64, visit func(*ta
 	if err := visit(tar.NewReader(monitored)); err != nil {
 		return err
 	}
-	if err := checkGzipTrailing(guarded, "inner"); err != nil {
+	if err := checkStreamTrailing(guarded, "inner"); err != nil {
 		return err
 	}
 	if _, err := buffered.Peek(1); err == nil {
-		return errors.New("trailing data after inner gzip stream")
+		return errors.New("trailing data after inner payload stream")
 	} else if !errors.Is(err, io.EOF) {
-		return fmt.Errorf("failed to check inner gzip trailing data: %w", err)
+		return fmt.Errorf("failed to check inner payload trailing data: %w", err)
 	}
 	return nil
 }
 
-// checkGzipTrailing reads at most one byte after the tar end marker. Reading
+// checkStreamTrailing reads at most one byte after the tar end marker. Reading
 // all remaining bytes would let a crafted stream defeat the decompressor caps.
-func checkGzipTrailing(gzipReader io.Reader, label string) error {
-	n, err := io.CopyN(io.Discard, gzipReader, 1)
+func checkStreamTrailing(decoder io.Reader, label string) error {
+	n, err := io.CopyN(io.Discard, decoder, 1)
 	if err != nil && !errors.Is(err, io.EOF) {
-		return fmt.Errorf("invalid %s gzip footer: %w", label, err)
+		return fmt.Errorf("invalid %s stream footer: %w", label, err)
 	}
 	if n > 0 {
 		return fmt.Errorf("trailing data after %s tar archive", label)

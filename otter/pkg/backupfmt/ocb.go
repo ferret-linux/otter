@@ -46,18 +46,67 @@ const (
 	memberChecksums = "checksums.sha256"
 )
 
-// memberOrder is the pinned order of outer archive members. home.tar.gz and
-// exports.json are optional; all other members are required. Exports come
+// imageMember and homeMember return the payload member names for a profile.
+// The names are part of the wire format: the codec suffix is descriptive only
+// and never selects the decoder.
+func imageMember(profile string) string {
+	switch profile {
+	case ProfileOCL:
+		return "image.tar"
+	case ProfileOCX:
+		return "image.tar.zst"
+	default:
+		return memberImage
+	}
+}
+
+func homeMember(profile string) string {
+	switch profile {
+	case ProfileOCL:
+		return "home.tar"
+	case ProfileOCX:
+		return "home.tar.zst"
+	default:
+		return memberHome
+	}
+}
+
+// memberOrderFor is the pinned order of outer archive members for a profile.
+// home and exports are optional; all other members are required. Exports come
 // before payload members so a plan can stop before reading payload bodies.
-//
-//nolint:gochecknoglobals // immutable format constant expressed as a slice
-var memberOrder = []string{
-	memberVersion,
-	memberManifest,
-	memberExports,
-	memberImage,
-	memberHome,
-	memberChecksums,
+func memberOrderFor(profile string) []string {
+	return []string{
+		memberVersion,
+		memberManifest,
+		memberExports,
+		imageMember(profile),
+		homeMember(profile),
+		memberChecksums,
+	}
+}
+
+// archivePayloadLimit bounds the encoded payload for a profile. Raw profiles
+// are not compressed, so their payload may reach the decompressed limit.
+func archivePayloadLimit(profile string) int64 {
+	if profile == ProfileOCL {
+		return maxOuterDecompressed
+	}
+	return maxOuterCompressed
+}
+
+// imagePayloadLimit and homePayloadLimit bound one encoded payload member.
+func imagePayloadLimit(profile string) int64 {
+	if profile == ProfileOCL {
+		return maxImageDecompressed
+	}
+	return maxImageCompressed
+}
+
+func homePayloadLimit(profile string) int64 {
+	if profile == ProfileOCL {
+		return maxHomeDecompressed
+	}
+	return maxHomeCompressed
 }
 
 const (
@@ -70,7 +119,7 @@ const (
 	maxHomeCompressed    = 2 << 30
 	maxHomeDecompressed  = 8 << 30
 	maxPathBytes         = 256
-	maxGzipRatio         = 20
+	maxExpansionRatio    = 20
 	ratioSlack           = 64 << 10
 	tarOverhead          = 1 << 20
 )
@@ -96,7 +145,7 @@ var maxEntries = defaultMaxEntries
 const (
 	maxOuterCompressed   = maxImageCompressed + maxHomeCompressed + maxManifestBytes + maxExportsBytes + maxVersionBytes + maxChecksumsBytes + tarOverhead
 	maxOuterDecompressed = maxImageDecompressed + maxHomeDecompressed + maxManifestBytes + maxExportsBytes + maxVersionBytes + maxChecksumsBytes + tarOverhead
-	maxArchiveSize       = maxOuterCompressed + maxFooterMeta + footerTrailerLen
+	maxArchiveSize       = maxOuterDecompressed + maxFooterMeta + footerTrailerLen
 )
 
 // dangerousModeBits are stripped (and, on input, rejected) because they can

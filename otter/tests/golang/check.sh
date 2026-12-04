@@ -1529,7 +1529,10 @@ func ocbProbeRawHeader(t *testing.T, name string, size int64, typ byte) []byte {
 func ocbProbeBuild(t *testing.T, members []ocbProbeMember) []byte {
 	t.Helper()
 	var buf bytes.Buffer
-	gz := gzip.NewWriter(&buf)
+	gz, err := newGzipWriter(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
 	tw := tar.NewWriter(gz)
 	ocbProbeWriteTar(t, tw, members)
 	if err := tw.Close(); err != nil {
@@ -1568,7 +1571,10 @@ func ocbProbeWithFooter(t *testing.T, payload []byte) []byte {
 func ocbProbeGzip(t *testing.T, data []byte) []byte {
 	t.Helper()
 	var buf bytes.Buffer
-	gz := gzip.NewWriter(&buf)
+	gz, err := newGzipWriter(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := gz.Write(data); err != nil {
 		t.Fatal(err)
 	}
@@ -1893,7 +1899,10 @@ func TestOCBStrictOuterRejectionProbe(t *testing.T) {
 func TestOCBPaxGlobalHeaderProbe(t *testing.T) {
 	members := ocbProbeMembers(ocbProbeManifestJSON(t, "none", false, ""), []byte("image"), nil, nil)
 	var buf bytes.Buffer
-	gz := gzip.NewWriter(&buf)
+	gz, err := newGzipWriter(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
 	tw := tar.NewWriter(gz)
 	header := &tar.Header{
 		Name:       "pax_global_header",
@@ -1912,7 +1921,7 @@ func TestOCBPaxGlobalHeaderProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := ocbProbeWithFooter(t, buf.Bytes())
-	_, err := Read(bytes.NewReader(data), int64(len(data)))
+	_, err = Read(bytes.NewReader(data), int64(len(data)))
 	if err == nil || !strings.Contains(err.Error(), "PAX global") {
 		t.Fatalf("PAX global header was not rejected: %v", err)
 	}
@@ -2015,7 +2024,10 @@ func TestOCBPaxSparseProbe(t *testing.T) {
 func ocbProbeHomeTar(t *testing.T, dirMode int64) []byte {
 	t.Helper()
 	var buf bytes.Buffer
-	gz := gzip.NewWriter(&buf)
+	gz, err := newGzipWriter(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
 	tw := tar.NewWriter(gz)
 	if err := tw.WriteHeader(&tar.Header{
 		Name:     "readonly/",
