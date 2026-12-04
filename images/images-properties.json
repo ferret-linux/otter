@@ -430,26 +430,6 @@
       "build_number": 469
     },
     {
-      "name": "devuan",
-      "official_image": "ghcr.io/ferret-linux/devuan-otr:stable",
-      "family": "devuan",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-04T07:59:35Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 604007577,
-          "disk_size": 1582699400
-        }
-      },
-      "fallback_vendor_image": "docker.io/devuan/devuan:stable",
-      "build_number": 593
-    },
-    {
       "name": "kali-edge-nonfree",
       "official_image": "ghcr.io/ferret-linux/kali-otr:edge-nonfree",
       "family": "kali",
@@ -1426,6 +1406,26 @@
         }
       },
       "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
+      "build_number": 594
+    },
+    {
+      "name": "devuan",
+      "official_image": "ghcr.io/ferret-linux/devuan-otr:stable",
+      "family": "devuan",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-04T09:49:45Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 604005392,
+          "disk_size": 1582699400
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:stable",
       "build_number": 594
     }
   ]
