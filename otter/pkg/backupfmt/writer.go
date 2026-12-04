@@ -11,38 +11,38 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
 )
 
-// Write produces one gzip tar stream with pinned member order. The caller
-// owns the output writer: atomic rename, fsync and owner repair happen outside
-// this package.
+// Write produces one encoded profile payload followed by the metadata footer at
+// EOF. The caller owns the output writer: atomic rename, fsync and owner repair
+// happen outside this package.
 //
-//nolint:cyclop,funlen,gocognit,gocyclo,nestif // pinned member writing keeps each validation and checksum step explicit
+//nolint:cyclop,funlen,gocognit,gocyclo,nestif,nonamedreturns // pinned member writing keeps each validation and checksum step explicit
 func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 	spec, err := normalizeWriteSpec(spec)
 	if err != nil {
 		return err
 	}
 
-	compressed := &countingWriter{writer: w, max: maxOuterCompressed}
-	gz := gzip.NewWriter(compressed)
-	defer func() {
-		if err := gz.Close(); err != nil && writeErr == nil {
-			writeErr = fmt.Errorf("failed to finish archive gzip stream: %w", err)
-		}
-	}()
+	payloadDigest := sha256.New()
+	payload := &countingWriter{writer: io.MultiWriter(w, payloadDigest), max: maxOuterCompressed}
+	gz := gzip.NewWriter(payload)
 	outerRaw := &countingWriter{writer: gz, max: maxOuterDecompressed}
 	tw := tar.NewWriter(outerRaw)
+	closed := false
 	defer func() {
-		if err := tw.Close(); err != nil && writeErr == nil {
-			writeErr = fmt.Errorf("failed to finish archive tar stream: %w", err)
+		if closed {
+			return
 		}
+		_ = tw.Close()
+		_ = gz.Close()
 	}()
 	checkOuter := func() error {
-		if exceedsGzipRatio(outerRaw.n, compressed.n) {
+		if exceedsGzipRatio(outerRaw.n, payload.n) {
 			return errors.New("outer archive exceeds gzip ratio limit")
 		}
 		return nil
@@ -89,6 +89,23 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 		return writeErr
 	}
 
+	if len(spec.Exports) > 0 {
+		exportsData, err := marshalStrictJSON(spec.Exports)
+		if err != nil {
+			return err
+		}
+		if int64(len(exportsData)) > maxExportsBytes {
+			return fmt.Errorf("%s exceeds %d bytes", memberExports, maxExportsBytes)
+		}
+		if writeErr = writeBytesMember(tw, memberExports, exportsData, hashes); writeErr != nil {
+			return writeErr
+		}
+		if writeErr = checkOuter(); writeErr != nil {
+			return writeErr
+		}
+		present[memberExports] = true
+	}
+
 	imageEntries := 0
 	imageTemp, imageSize, err := compressImageFile(spec.ImageTarPath, &imageEntries)
 	if err != nil {
@@ -108,12 +125,14 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 		return fmt.Errorf("failed to remove temporary image payload: %w", err)
 	}
 
+	var homeSize int64
+	homeEntries := 0
 	if spec.HomeDir != "" {
-		homeEntries := 0
-		homeTemp, homeSize, err := compressHomeDir(spec.HomeDir, &homeEntries)
+		homeTemp, size, err := compressHomeDir(spec.HomeDir, &homeEntries)
 		if err != nil {
 			return err
 		}
+		homeSize = size
 		defer os.Remove(homeTemp)
 		if writeErr = addEntries(homeEntries); writeErr != nil {
 			return writeErr
@@ -130,23 +149,6 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 		present[memberHome] = true
 	}
 
-	if len(spec.Exports) > 0 {
-		exportsData, err := marshalStrictJSON(spec.Exports)
-		if err != nil {
-			return err
-		}
-		if int64(len(exportsData)) > maxExportsBytes {
-			return fmt.Errorf("%s exceeds %d bytes", memberExports, maxExportsBytes)
-		}
-		if writeErr = writeBytesMember(tw, memberExports, exportsData, hashes); writeErr != nil {
-			return writeErr
-		}
-		if writeErr = checkOuter(); writeErr != nil {
-			return writeErr
-		}
-		present[memberExports] = true
-	}
-
 	checksumData, err := buildChecksums(hashes, present)
 	if err != nil {
 		return err
@@ -154,12 +156,27 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 	if writeErr = checkOuter(); writeErr != nil {
 		return writeErr
 	}
-	return writeBytesMember(tw, memberChecksums, checksumData, nil)
+	if writeErr = writeBytesMember(tw, memberChecksums, checksumData, nil); writeErr != nil {
+		return writeErr
+	}
+	if writeErr = tw.Close(); writeErr != nil {
+		return fmt.Errorf("failed to finish archive tar stream: %w", writeErr)
+	}
+	if writeErr = gz.Close(); writeErr != nil {
+		return fmt.Errorf("failed to finish archive gzip stream: %w", writeErr)
+	}
+	closed = true
+
+	meta := buildFooterMetadata(spec, imageSize, imageEntries, homeSize, homeEntries)
+	return writeFooter(w, meta, payloadDigest.Sum(nil))
 }
 
 func normalizeWriteSpec(spec WriteSpec) (WriteSpec, error) {
 	if err := validateManifest(spec.Manifest); err != nil {
 		return spec, err
+	}
+	if spec.Manifest.Profile != ProfileOCB {
+		return spec, fmt.Errorf("%w: profile %q is not implemented", ErrProfile, spec.Manifest.Profile)
 	}
 
 	exports := spec.Exports
@@ -183,6 +200,44 @@ func normalizeWriteSpec(spec WriteSpec) (WriteSpec, error) {
 	}
 	spec.Exports = exports
 	return spec, nil
+}
+
+func buildFooterMetadata(spec WriteSpec, imageBytes int64, imageEntries int, homeBytes int64, homeEntries int) footerMetadata {
+	manifest := spec.Manifest
+	return footerMetadata{
+		Kind:      manifest.Kind,
+		Version:   manifest.Version,
+		Profile:   manifest.Profile,
+		CreatedAt: manifest.CreatedAt,
+		Generator: "otter",
+		Preview: footerPreview{
+			Container:    manifest.Source.Name,
+			Image:        manifest.Source.Image,
+			Manager:      manifest.Source.Manager,
+			Rootful:      manifest.Source.Rootful,
+			ImageBytes:   imageBytes,
+			ImageEntries: imageEntries,
+			HomePresent:  spec.HomeDir != "",
+			HomeBytes:    homeBytes,
+			HomeEntries:  homeEntries,
+			Exports:      len(spec.Exports),
+			ExportKinds:  exportKinds(spec.Exports),
+		},
+	}
+}
+
+func exportKinds(records []ExportRecord) []string {
+	seen := make(map[string]bool, len(records))
+	kinds := make([]string, 0, len(records))
+	for _, record := range records {
+		if seen[record.Kind] {
+			continue
+		}
+		seen[record.Kind] = true
+		kinds = append(kinds, record.Kind)
+	}
+	sort.Strings(kinds)
+	return kinds
 }
 
 func writeMemberHeader(tw *tar.Writer, name string, size int64) error {

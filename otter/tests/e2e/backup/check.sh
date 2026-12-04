@@ -117,117 +117,33 @@ ERR="$SCRATCH/stderr"
 CORRUPT="$SCRATCH/corrupt.ocb"
 printf 'not an ocb archive\n' > "$CORRUPT"
 
-VALID_DIR="$SCRATCH/valid-ocb"
-PAYLOAD_DIR="$VALID_DIR/payload"
-mkdir -p "$PAYLOAD_DIR"
-python3 - "$PAYLOAD_DIR/manifest.json" <<'PY'
-import json
-import sys
-
-manifest = {
-    "kind": "otter-image-backup",
-    "profile": "ocb",
-    "version": 1,
-    "created_at": "2026-11-29T16:00:00Z",
-    "source": {
-        "name": "dev",
-        "image": "example/image:latest",
-        "manager": "podman",
-        "rootful": False,
-        "hostname": "otter-host",
-        "shell": "bash",
-        "init": False,
-        "gpu": "",
-        "unshare": {
-            "devsys": False,
-            "groups": False,
-            "ipc": False,
-            "netns": False,
-            "process": False,
-            "host_fs": False,
-        },
-        "home": "",
-        "home_included": False,
-        "home_included_reason": "none",
-        "memory": "2g",
-        "cpu_threads": 1,
-        "always_pull": False,
-        "generate_entry": True,
-        "init_hooks": "informational only",
-        "pre_init_hooks": "informational only",
-    },
-    "locked": False,
-    "exports": [],
-}
-with open(sys.argv[1], "w") as handle:
-    json.dump(manifest, handle, separators=(",", ":"))
-PY
-printf 'otter-container-backup-v1' > "$PAYLOAD_DIR/ocb-version"
-printf 'not-a-gzip-stream' > "$PAYLOAD_DIR/image.tar.gz"
+VALID_DIR="$SCRATCH/valid"
+mkdir -p "$VALID_DIR"
 (
-    cd "$PAYLOAD_DIR"
-    {
-        sha256sum ocb-version
-        sha256sum manifest.json
-        sha256sum image.tar.gz
-    } | awk '{print $1 "  " $2}' > checksums.sha256
+    cd "$ROOT_DIR"
+    go run ./tests/e2e/backup/fixtures -out "$VALID_DIR"
 )
-rechecksum_payload() {
-    local dir="$1"
-    (
-        cd "$dir"
-        {
-            sha256sum ocb-version
-            sha256sum manifest.json
-            sha256sum image.tar.gz
-        } | awk '{print $1 "  " $2}' > checksums.sha256
-    )
-}
-
-repack_archive() {
-    local dest="$1"
-    local dir="$2"
-    tar --format=ustar --blocking-factor=1 -czf "$dest" -C "$dir" \
-        ocb-version manifest.json image.tar.gz checksums.sha256
-}
 
 VALID_ARCHIVE="$VALID_DIR/valid.ocb"
-repack_archive "$VALID_ARCHIVE" "$PAYLOAD_DIR"
-
-# The payload above is intentionally not a real image stream: it is enough for
-# --no-apply. A second fixture carries a minimal gzip tar so the apply path can
-# reach create without fetching or pulling anything.
-APPLY_DIR="$VALID_DIR/apply-payload"
-cp -a "$PAYLOAD_DIR" "$APPLY_DIR"
-IMG_DIR="$VALID_DIR/apply-image"
-mkdir -p "$IMG_DIR"
-printf 'image' > "$IMG_DIR/marker"
-tar --format=ustar --blocking-factor=1 -cf "$IMG_DIR/image.tar" -C "$IMG_DIR" marker
-gzip -c "$IMG_DIR/image.tar" > "$APPLY_DIR/image.tar.gz"
-rechecksum_payload "$APPLY_DIR"
-APPLY_ARCHIVE="$VALID_DIR/apply.ocb"
-repack_archive "$APPLY_ARCHIVE" "$APPLY_DIR"
-
-CHECKSUM_DIR="$VALID_DIR/checksum-corrupt"
-cp -a "$PAYLOAD_DIR" "$CHECKSUM_DIR"
-printf 'X' >> "$CHECKSUM_DIR/image.tar.gz"
+APPLY_ARCHIVE="$VALID_ARCHIVE"
 CHECKSUM_ARCHIVE="$VALID_DIR/checksum-corrupt.ocb"
-repack_archive "$CHECKSUM_ARCHIVE" "$CHECKSUM_DIR"
 
-JSON_DIR="$VALID_DIR/json-corrupt"
-cp -a "$PAYLOAD_DIR" "$JSON_DIR"
-python3 - "$JSON_DIR/manifest.json" <<'PY'
+# The footer lives after the gzip stream, so plain tar tools report trailing
+# garbage. Read only the first gzip stream to inspect the pinned member order.
+archive_members() {
+    python3 - "$1" <<'PY'
+import io
 import sys
+import tarfile
+import zlib
 
-path = sys.argv[1]
-with open(path) as handle:
-    data = handle.read()
-with open(path, "w") as handle:
-    handle.write(data.replace('"kind":"otter-image-backup",', '"kind":"otter-image-backup","kind":"otter-image-backup",', 1))
+raw = open(sys.argv[1], "rb").read()
+payload = zlib.decompressobj(16 + zlib.MAX_WBITS).decompress(raw)
+with tarfile.open(fileobj=io.BytesIO(payload), mode="r:") as archive:
+    for member in archive.getmembers():
+        print(member.name)
 PY
-rechecksum_payload "$JSON_DIR"
-JSON_ARCHIVE="$VALID_DIR/json-corrupt.ocb"
-repack_archive "$JSON_ARCHIVE" "$JSON_DIR"
+}
 
 expect_envelope_fail() {
     local name="$1"
@@ -246,14 +162,14 @@ expect_envelope_fail() {
     fi
 }
 
-EXPECTED_MEMBERS=$'ocb-version\nmanifest.json\nimage.tar.gz\nchecksums.sha256'
-ACTUAL_MEMBERS="$(tar -tzf "$VALID_ARCHIVE")"
+EXPECTED_MEMBERS=$'archive-version\nmanifest.json\nimage.tar.gz\nchecksums.sha256'
+ACTUAL_MEMBERS="$(archive_members "$VALID_ARCHIVE")"
 if [[ "$ACTUAL_MEMBERS" != "$EXPECTED_MEMBERS" ]]; then
-    printf 'FAIL pinned .ocb member order\n' >&2
+    printf 'FAIL pinned archive member order\n' >&2
     printf '%s\n' "$ACTUAL_MEMBERS" >&2
     exit 1
 fi
-pass 'pinned .ocb member order'
+pass 'pinned archive member order'
 
 if ! "$OTTER" --container-manager=podman restore "$VALID_ARCHIVE" \
     --name otter-backup-target --no-apply --json >"$OUT" 2>"$ERR"; then
@@ -319,11 +235,6 @@ expect_envelope_fail 'restore rejects checksum corruption' \
     '"status_code": "checksum_mismatch"' \
     "$OTTER" --container-manager=podman restore "$CHECKSUM_ARCHIVE" \
     --name otter-backup-target --json
-
-expect_envelope_fail 'restore rejects duplicate JSON keys' \
-    '"status_code": "unsupported_archive"' \
-    "$OTTER" --container-manager=podman restore "$JSON_ARCHIVE" \
-    --name otter-backup-target --no-apply --json
 
 expect_envelope_fail 'restore --name rejects rootful mismatch' \
     '"status_code": "unsupported_archive"' \

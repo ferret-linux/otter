@@ -1,10 +1,13 @@
 // Package backupfmt implements the shared container-backup archive format.
 //
-// An archive is one gzip-compressed tar stream with a pinned member order.
+// An archive is an encoded profile payload followed by metadata at EOF. The
+// payload is one pinned-order tar stream (optionally compressed by profile).
 // This package owns stream framing, strict validation, checksum verification
 // and safe extraction; it deliberately does not own output atomicity, owner
 // repair, container-manager operations, or caller-side rollback.
 package backupfmt
+
+import "fmt"
 
 // Kind is the value identifying an otter image backup in manifest metadata.
 const Kind = "otter-image-backup"
@@ -12,14 +15,30 @@ const Kind = "otter-image-backup"
 // Version is the only supported archive format version.
 const Version = 1
 
-// ProfileOCB is the gzip-compressed archive profile identifier.
-const ProfileOCB = "ocb"
+const (
+	// ProfileOCL is the raw-tar archive profile identifier.
+	ProfileOCL = "ocl"
+	// ProfileOCB is the gzip-compressed archive profile identifier.
+	ProfileOCB = "ocb"
+	// ProfileOCX is the zstd-compressed archive profile identifier.
+	ProfileOCX = "ocx"
+)
 
-// VersionToken is the exact byte content of the ocb-version member.
-const VersionToken = "otter-container-backup-v1"
+// ParseProfile validates an archive profile identifier.
+func ParseProfile(value string) (string, error) {
+	switch value {
+	case ProfileOCL, ProfileOCB, ProfileOCX:
+		return value, nil
+	default:
+		return "", fmt.Errorf("%w: %q", ErrProfile, value)
+	}
+}
+
+// VersionToken is the exact byte content of the archive-version member.
+const VersionToken = "otter-backup-archive-v1" //nolint:gosec // format marker, not a credential
 
 const (
-	memberVersion   = "ocb-version"
+	memberVersion   = "archive-version"
 	memberManifest  = "manifest.json"
 	memberImage     = "image.tar.gz"
 	memberHome      = "home.tar.gz"
@@ -28,15 +47,16 @@ const (
 )
 
 // memberOrder is the pinned order of outer archive members. home.tar.gz and
-// exports.json are optional; all other members are required.
+// exports.json are optional; all other members are required. Exports come
+// before payload members so a plan can stop before reading payload bodies.
 //
 //nolint:gochecknoglobals // immutable format constant expressed as a slice
 var memberOrder = []string{
 	memberVersion,
 	memberManifest,
+	memberExports,
 	memberImage,
 	memberHome,
-	memberExports,
 	memberChecksums,
 }
 
@@ -76,6 +96,7 @@ var maxEntries = defaultMaxEntries
 const (
 	maxOuterCompressed   = maxImageCompressed + maxHomeCompressed + maxManifestBytes + maxExportsBytes + maxVersionBytes + maxChecksumsBytes + tarOverhead
 	maxOuterDecompressed = maxImageDecompressed + maxHomeDecompressed + maxManifestBytes + maxExportsBytes + maxVersionBytes + maxChecksumsBytes + tarOverhead
+	maxArchiveSize       = maxOuterCompressed + maxFooterMeta + footerTrailerLen
 )
 
 // dangerousModeBits are stripped (and, on input, rejected) because they can

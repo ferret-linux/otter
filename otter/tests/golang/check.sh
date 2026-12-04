@@ -1538,7 +1538,31 @@ func ocbProbeBuild(t *testing.T, members []ocbProbeMember) []byte {
 	if err := gz.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return buf.Bytes()
+	return ocbProbeWithFooter(t, buf.Bytes())
+}
+
+func ocbProbeWithFooter(t *testing.T, payload []byte) []byte {
+	t.Helper()
+	meta := footerMetadata{
+		Kind:      Kind,
+		Version:   Version,
+		Profile:   ProfileOCB,
+		CreatedAt: "2026-11-29T16:00:00Z",
+		Generator: "otter",
+		Preview: footerPreview{
+			Container:   "dev",
+			Image:       "example/image:latest",
+			Manager:     "podman",
+			ExportKinds: []string{},
+		},
+	}
+	digest := sha256.Sum256(payload)
+	var out bytes.Buffer
+	out.Write(payload)
+	if err := writeFooter(&out, meta, digest[:]); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
 }
 
 func ocbProbeGzip(t *testing.T, data []byte) []byte {
@@ -1575,13 +1599,13 @@ func ocbProbeMembers(manifestJSON, image, home, exports []byte) []ocbProbeMember
 	members := []ocbProbeMember{
 		{name: memberVersion, data: []byte(VersionToken)},
 		{name: memberManifest, data: manifestJSON},
-		{name: memberImage, data: image},
-	}
-	if home != nil {
-		members = append(members, ocbProbeMember{name: memberHome, data: home})
 	}
 	if exports != nil {
 		members = append(members, ocbProbeMember{name: memberExports, data: exports})
+	}
+	members = append(members, ocbProbeMember{name: memberImage, data: image})
+	if home != nil {
+		members = append(members, ocbProbeMember{name: memberHome, data: home})
 	}
 	return ocbProbeRechecksum(append(members, ocbProbeMember{name: memberChecksums}))
 }
@@ -1669,7 +1693,8 @@ func TestOCBOuterDuplicateRejectionProbe(t *testing.T) {
 	checksums := members[len(members)-1]
 	members = append(members[:len(members)-1], duplicate, checksums)
 	data := ocbProbeBuild(t, members)
-	_, err := Read(bytes.NewReader(data), int64(len(data)))
+	archive := ocbProbeRead(t, data)
+	err := archive.Verify()
 	if err == nil || !strings.Contains(err.Error(), "duplicate") {
 		t.Fatalf("duplicate outer member was not rejected: %v", err)
 	}
@@ -1765,11 +1790,13 @@ func TestOCBAggregateEntryCapProbe(t *testing.T) {
 	maxEntries = 5
 	defer func() { maxEntries = old }()
 
-	inner := ocbProbeBuild(t, []ocbProbeMember{
+	// Inner payloads are plain gzip streams: only the outer archive carries
+	// the metadata footer.
+	inner := ocbProbeGzip(t, ocbProbePlainTar(t, []ocbProbeMember{
 		{name: "a", data: []byte("a")},
 		{name: "b", data: []byte("b")},
 		{name: "c", data: []byte("c")},
-	})
+	}))
 	data := ocbProbeBuild(t, ocbProbeMembers(ocbProbeManifestJSON(t, "none", false, ""), inner, nil, nil))
 	archive := ocbProbeRead(t, data)
 
@@ -1791,9 +1818,9 @@ func TestOCBPinnedMemberOrderProbe(t *testing.T) {
 		exports []byte
 		want  string
 	}{
-		{name: "required only", want: "ocb-version,manifest.json,image.tar.gz,checksums.sha256"},
-		{name: "with home", home: []byte("inner"), want: "ocb-version,manifest.json,image.tar.gz,home.tar.gz,checksums.sha256"},
-		{name: "with exports", exports: []byte("[]"), want: "ocb-version,manifest.json,image.tar.gz,exports.json,checksums.sha256"},
+		{name: "required only", want: "archive-version,manifest.json,image.tar.gz,checksums.sha256"},
+		{name: "with home", home: []byte("inner"), want: "archive-version,manifest.json,image.tar.gz,home.tar.gz,checksums.sha256"},
+		{name: "with exports", exports: []byte("[]"), want: "archive-version,manifest.json,exports.json,image.tar.gz,checksums.sha256"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1884,7 +1911,7 @@ func TestOCBPaxGlobalHeaderProbe(t *testing.T) {
 	if err := gz.Close(); err != nil {
 		t.Fatal(err)
 	}
-	data := buf.Bytes()
+	data := ocbProbeWithFooter(t, buf.Bytes())
 	_, err := Read(bytes.NewReader(data), int64(len(data)))
 	if err == nil || !strings.Contains(err.Error(), "PAX global") {
 		t.Fatalf("PAX global header was not rejected: %v", err)
@@ -1926,7 +1953,8 @@ func TestOCBChecksumGrammarProbe(t *testing.T) {
 				}
 			}
 			data := ocbProbeBuild(t, members)
-			_, err := Read(bytes.NewReader(data), int64(len(data)))
+			archive := ocbProbeRead(t, data)
+			err := archive.Verify()
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("%s was not rejected with %q: %v", tc.name, tc.want, err)
 			}
@@ -2288,18 +2316,14 @@ package commands_test
 import (
 	"archive/tar"
 	"bytes"
-	"compress/gzip"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"fmt"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/commands"
 	"github.com/ferret-linux/otter/pkg/backupfmt"
+	"github.com/ferret-linux/otter/pkg/commands"
 )
 
 func unsetRegistryPropertiesFile(t *testing.T) {
@@ -2318,17 +2342,6 @@ func unsetRegistryPropertiesFile(t *testing.T) {
 	})
 }
 
-func restoreProbeWriteMember(t *testing.T, tw *tar.Writer, name string, data []byte) {
-	t.Helper()
-	header := &tar.Header{Name: name, Mode: 0o600, Size: int64(len(data)), Typeflag: tar.TypeReg, Format: tar.FormatPAX}
-	if err := tw.WriteHeader(header); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tw.Write(data); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestRestorePlanDoesNoPayloadWorkProbe(t *testing.T) {
 	base := t.TempDir()
 	manifest := backupfmt.Manifest{
@@ -2344,40 +2357,39 @@ func TestRestorePlanDoesNoPayloadWorkProbe(t *testing.T) {
 		Locked:  false,
 		Exports: []backupfmt.ExportRecord{},
 	}
-	manifestJSON, err := json.Marshal(manifest)
+
+	imagePath := filepath.Join(base, "image.tar")
+	imageFile, err := os.Create(imagePath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	version := []byte(backupfmt.VersionToken)
-	image := []byte("not-a-gzip-stream")
-
-	var raw bytes.Buffer
-	gz := gzip.NewWriter(&raw)
-	tw := tar.NewWriter(gz)
-	restoreProbeWriteMember(t, tw, "ocb-version", version)
-	restoreProbeWriteMember(t, tw, "manifest.json", manifestJSON)
-	restoreProbeWriteMember(t, tw, "image.tar.gz", image)
-	var sums bytes.Buffer
-	for _, member := range []struct {
-		name string
-		data []byte
-	}{
-		{name: "ocb-version", data: version},
-		{name: "manifest.json", data: manifestJSON},
-		{name: "image.tar.gz", data: image},
-	} {
-		digest := sha256.Sum256(member.data)
-		fmt.Fprintf(&sums, "%s  %s\n", hex.EncodeToString(digest[:]), member.name)
+	tw := tar.NewWriter(imageFile)
+	payload := make([]byte, 1<<20)
+	rand.New(rand.NewSource(1)).Read(payload) //nolint:errcheck // deterministic probe data
+	header := &tar.Header{Name: "marker", Mode: 0o600, Size: int64(len(payload)), Typeflag: tar.TypeReg, Format: tar.FormatPAX}
+	if err := tw.WriteHeader(header); err != nil {
+		t.Fatal(err)
 	}
-	restoreProbeWriteMember(t, tw, "checksums.sha256", sums.Bytes())
+	if _, err := tw.Write(payload); err != nil {
+		t.Fatal(err)
+	}
 	if err := tw.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := gz.Close(); err != nil {
+	if err := imageFile.Close(); err != nil {
 		t.Fatal(err)
 	}
+
+	var raw bytes.Buffer
+	if err := backupfmt.Write(&raw, backupfmt.WriteSpec{Manifest: manifest, ImageTarPath: imagePath}); err != nil {
+		t.Fatal(err)
+	}
+	// Corrupt a payload byte well past the header region. A plan must never read
+	// it, so the plan still succeeds and leaves the host untouched.
+	damaged := append([]byte{}, raw.Bytes()...)
+	damaged[len(damaged)*3/5] ^= 0xff
 	archivePath := filepath.Join(base, "plan.ocb")
-	if err := os.WriteFile(archivePath, raw.Bytes(), 0o600); err != nil {
+	if err := os.WriteFile(archivePath, damaged, 0o600); err != nil {
 		t.Fatal(err)
 	}
 

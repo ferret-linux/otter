@@ -59,21 +59,26 @@ type scanResult struct {
 	seen         map[string]bool
 }
 
-// Archive is a validated .ocb archive whose source is held open for streaming
-// reads. It is not safe for concurrent use.
+// Archive is a validated archive whose source is held open for streaming
+// reads. The source is addressed through a section reader bounded by the
+// footer, so every pass reads the same handle. It is not safe for concurrent
+// use.
 type Archive struct {
-	path            string
-	source          io.ReadSeeker
-	closeSource     func() error
-	compressedLimit int64
-	meta            *scanResult
-	verified        *scanResult
+	path        string
+	source      io.ReaderAt
+	closeSource func() error
+	size        int64
+	payloadEnd  int64
+	footer      archiveFooter
+	profile     string
+	meta        *scanResult
+	verified    *scanResult
 }
 
-// Open validates the bounded header/metadata/checksum portion of the archive
-// at path. It does not hash payloads, decompress nested streams, or extract.
-// The caller must Close the archive; the same open handle is reused for every
-// later pass so verification and extraction cannot target a replaced path.
+// Open validates the footer and the header/metadata portion of the archive at
+// path. It does not hash payloads, decompress nested streams, or extract. The
+// caller must Close the archive; the same open handle is reused for every later
+// pass so verification and extraction cannot target a replaced path.
 func Open(filePath string) (*Archive, error) {
 	info, err := os.Lstat(filePath)
 	if err != nil {
@@ -82,18 +87,27 @@ func Open(filePath string) (*Archive, error) {
 	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("archive must be a regular file: %s", filePath)
 	}
-	if info.Size() > maxOuterCompressed {
-		return nil, errors.New("archive exceeds compressed size limit")
+	if info.Size() <= 0 || info.Size() > maxArchiveSize {
+		return nil, fmt.Errorf("%w: archive size is out of bounds", ErrLimitExceeded)
 	}
-	file, err := os.Open(filePath)
+	file, err := os.OpenFile(filePath, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open archive: %w", err)
 	}
+	stat, err := file.Stat()
+	if err != nil {
+		_ = file.Close()
+		return nil, fmt.Errorf("failed to inspect open archive: %w", err)
+	}
+	if stat.Mode()&os.ModeSymlink != 0 || !stat.Mode().IsRegular() {
+		_ = file.Close()
+		return nil, fmt.Errorf("archive must be a regular file: %s", filePath)
+	}
 	archive := &Archive{
-		path:            filePath,
-		source:          file,
-		closeSource:     file.Close,
-		compressedLimit: info.Size(),
+		path:        filePath,
+		source:      file,
+		closeSource: file.Close,
+		size:        stat.Size(),
 	}
 	if err := archive.loadHeaders(); err != nil {
 		_ = file.Close()
@@ -103,24 +117,32 @@ func Open(filePath string) (*Archive, error) {
 }
 
 // Read validates an archive from an io.Reader. The reader must implement
-// io.ReadSeeker so every pass reads the same handle; non-seekable readers
-// should use Open. compressedLimit is the maximum compressed size (0 uses the
-// format default).
+// io.ReaderAt so every pass reads the same handle; non-seekable readers should
+// use Open. compressedLimit is the maximum archive size (0 uses the format
+// default).
 func Read(reader io.Reader, compressedLimit int64) (*Archive, error) {
-	seeker, ok := reader.(io.ReadSeeker)
+	source, ok := reader.(io.ReaderAt)
 	if !ok {
-		return nil, errors.New("backupfmt.Read requires an io.ReadSeeker; use Open for file paths")
+		return nil, errors.New("backupfmt.Read requires an io.ReaderAt; use Open for file paths")
 	}
-	if compressedLimit <= 0 {
-		compressedLimit = maxOuterCompressed
+	size := compressedLimit
+	if seeker, ok := reader.(io.Seeker); ok {
+		end, err := seeker.Seek(0, io.SeekEnd)
+		if err != nil {
+			return nil, fmt.Errorf("failed to size archive: %w", err)
+		}
+		size = end
 	}
-	if compressedLimit > maxOuterCompressed {
-		return nil, errors.New("archive exceeds compressed size limit")
+	if size <= 0 {
+		return nil, errors.New("archive size is required")
+	}
+	if size > maxArchiveSize || (compressedLimit > 0 && size > compressedLimit) {
+		return nil, fmt.Errorf("%w: archive size is out of bounds", ErrLimitExceeded)
 	}
 	archive := &Archive{
-		source:          seeker,
-		closeSource:     func() error { return nil },
-		compressedLimit: compressedLimit,
+		source:      source,
+		closeSource: func() error { return nil },
+		size:        size,
 	}
 	if err := archive.loadHeaders(); err != nil {
 		return nil, err
@@ -138,27 +160,29 @@ func (a *Archive) Close() error {
 	return closeSource()
 }
 
-func (a *Archive) rewind() error {
-	if a == nil || a.source == nil {
-		return errors.New("archive source is not available")
-	}
-	if _, err := a.source.Seek(0, io.SeekStart); err != nil {
-		return fmt.Errorf("failed to rewind archive: %w", err)
-	}
-	return nil
-}
-
 func (a *Archive) scan(mode scanMode, onPayload payloadHandler) (*scanResult, error) {
 	if a == nil || a.source == nil {
 		return nil, errors.New("archive source is not available")
 	}
-	if err := a.rewind(); err != nil {
-		return nil, err
-	}
-	return scanArchive(a.source, a.compressedLimit, mode, onPayload)
+	section := io.NewSectionReader(a.source, 0, a.payloadEnd)
+	return scanArchive(section, a.payloadEnd, a.profile, mode, onPayload)
 }
 
 func (a *Archive) loadHeaders() error {
+	footer, err := readFooter(a.source, a.size)
+	if err != nil {
+		return err
+	}
+	profile, err := sniffProfile(a.source, footer.payloadEnd)
+	if err != nil {
+		return err
+	}
+	if footer.meta.Profile != profile {
+		return fmt.Errorf("%w: footer %q, payload %q", ErrProfileDisagreement, footer.meta.Profile, profile)
+	}
+	a.footer = footer
+	a.payloadEnd = footer.payloadEnd
+	a.profile = profile
 	result, err := a.scan(scanHeaders, nil)
 	if err != nil {
 		return err
@@ -174,13 +198,28 @@ func (a *Archive) activeMeta() *scanResult {
 	return a.meta
 }
 
-// Verify streams the whole outer archive and checks every member digest
-// against checksums.sha256. Apply must call it before using any metadata to
-// make create, home, or export decisions. It writes nothing and never
-// decompresses nested gzip streams.
+// Profile returns the sniffed archive profile.
+func (a *Archive) Profile() string {
+	if a == nil {
+		return ""
+	}
+	return a.profile
+}
+
+// Verify hashes the encoded payload against the footer and then streams the
+// whole payload, checking every member digest against checksums.sha256. Apply
+// must call it before using any metadata to make create, home, or export
+// decisions. It writes nothing and never decompresses nested payload streams.
 func (a *Archive) Verify() error {
 	if a.activeMeta() == nil {
 		return errors.New("archive metadata is not loaded")
+	}
+	got, err := hashPayloadSection(a.source, a.payloadEnd)
+	if err != nil {
+		return err
+	}
+	if got != a.footer.payloadSHA {
+		return fmt.Errorf("%w: payload checksum mismatch", ErrPayloadDigest)
 	}
 	result, err := a.scan(scanVerify, nil)
 	if err != nil {
@@ -306,13 +345,16 @@ func preflightExtract(meta *scanResult, homeDir, imageTarPath string) error {
 	return nil
 }
 
-//nolint:funlen,gocognit // strict streaming validation keeps every cap and ordering rule local
-func scanArchive(source io.Reader, compressedLimit int64, mode scanMode, onPayload payloadHandler) (*scanResult, error) {
-	if compressedLimit <= 0 || compressedLimit > maxOuterCompressed {
-		return nil, errors.New("invalid compressed size limit")
+//nolint:funlen,gocognit,gocyclo,cyclop // strict streaming validation keeps every cap and ordering rule local
+func scanArchive(source io.Reader, payloadEnd int64, profile string, mode scanMode, onPayload payloadHandler) (*scanResult, error) {
+	if payloadEnd <= 0 || payloadEnd > maxOuterCompressed {
+		return nil, fmt.Errorf("%w: invalid payload size limit", ErrLimitExceeded)
+	}
+	if profile != ProfileOCB {
+		return nil, fmt.Errorf("%w: %q profile is not implemented", ErrProfile, profile)
 	}
 
-	compressed := &countingReader{reader: io.LimitReader(source, compressedLimit+1)}
+	compressed := &countingReader{reader: io.LimitReader(source, payloadEnd+1)}
 	buffered := bufio.NewReaderSize(compressed, streamBufferSize)
 	gzipReader, err := gzip.NewReader(buffered)
 	if err != nil {
@@ -368,6 +410,16 @@ func scanArchive(source io.Reader, compressedLimit int64, mode scanMode, onPaylo
 			return nil, fmt.Errorf("%s exceeds size limit", header.Name)
 		}
 
+		if mode == scanHeaders {
+			switch header.Name {
+			case memberImage:
+				return result, finishHeaders(result, profile)
+			case memberVersion, memberManifest, memberExports:
+			default:
+				return result, finishHeaders(result, profile)
+			}
+		}
+
 		switch header.Name {
 		case memberVersion, memberManifest, memberExports, memberChecksums:
 			data, digest, err := readMemberBytes(tarReader, header.Size)
@@ -392,16 +444,19 @@ func scanArchive(source io.Reader, compressedLimit int64, mode scanMode, onPaylo
 	if err := checkGzipTrailing(guarded, "outer"); err != nil {
 		return nil, err
 	}
-	if compressed.n > compressedLimit {
-		return nil, errors.New("archive exceeds compressed size limit")
+	if compressed.n > payloadEnd {
+		return nil, fmt.Errorf("%w: archive exceeds compressed size limit", ErrLimitExceeded)
 	}
 	if _, err := buffered.Peek(1); err == nil {
-		return nil, errors.New("trailing data after outer gzip stream")
+		return nil, fmt.Errorf("%w: trailing data after outer gzip stream", ErrTrailingBytes)
 	} else if !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("failed to check outer gzip trailing data: %w", err)
 	}
 
-	if err := finishScan(result); err != nil {
+	if mode == scanHeaders {
+		return result, finishHeaders(result, profile)
+	}
+	if err := finishScan(result, profile); err != nil {
 		return nil, err
 	}
 	if mode == scanVerify {
@@ -457,7 +512,7 @@ func storeMetadata(result *scanResult, name string, data []byte) error {
 	switch name {
 	case memberVersion:
 		if string(data) != VersionToken {
-			return errors.New("invalid ocb-version token")
+			return fmt.Errorf("%w: invalid archive-version token", ErrMarker)
 		}
 		result.version = string(data)
 	case memberManifest:
@@ -478,25 +533,58 @@ func storeMetadata(result *scanResult, name string, data []byte) error {
 	return nil
 }
 
-func finishScan(result *scanResult) error {
+// finishHeaders validates only the data a plan is allowed to read: the
+// archive-version, manifest.json, optional exports.json and the first payload
+// header. Home presence is taken from the full manifest, never from payload
+// bytes that a plan must not read.
+func finishHeaders(result *scanResult, profile string) error {
+	for _, name := range []string{memberVersion, memberManifest, memberImage} {
+		if !result.seen[name] {
+			return fmt.Errorf("missing required outer member %s", name)
+		}
+	}
+	if result.version != VersionToken {
+		return fmt.Errorf("%w: invalid archive-version token", ErrMarker)
+	}
+	if result.manifest.Profile != profile {
+		return fmt.Errorf("%w: manifest %q, payload %q", ErrProfileDisagreement, result.manifest.Profile, profile)
+	}
+	if err := validateHomeAgreement(result.manifest, result.manifest.Source.HomeIncluded); err != nil {
+		return err
+	}
+	return validateExportsAgreement(result)
+}
+
+func validateExportsAgreement(result *scanResult) error {
+	if result.seen[memberExports] {
+		if !reflect.DeepEqual(result.manifest.Exports, result.exports) {
+			return errors.New("exports.json disagrees with manifest.exports")
+		}
+		return nil
+	}
+	if len(result.manifest.Exports) != 0 {
+		return errors.New("manifest.exports requires exports.json")
+	}
+	return nil
+}
+
+func finishScan(result *scanResult, profile string) error {
 	for _, name := range []string{memberVersion, memberManifest, memberImage, memberChecksums} {
 		if !result.seen[name] {
 			return fmt.Errorf("missing required outer member %s", name)
 		}
 	}
 	if result.version != VersionToken {
-		return errors.New("invalid ocb-version token")
+		return fmt.Errorf("%w: invalid archive-version token", ErrMarker)
+	}
+	if result.manifest.Profile != profile {
+		return fmt.Errorf("%w: manifest %q, payload %q", ErrProfileDisagreement, result.manifest.Profile, profile)
 	}
 	if err := validateHomeAgreement(result.manifest, result.seen[memberHome]); err != nil {
 		return err
 	}
-
-	if result.seen[memberExports] {
-		if !reflect.DeepEqual(result.manifest.Exports, result.exports) {
-			return errors.New("exports.json disagrees with manifest.exports")
-		}
-	} else if len(result.manifest.Exports) != 0 {
-		return errors.New("manifest.exports requires exports.json")
+	if err := validateExportsAgreement(result); err != nil {
+		return err
 	}
 
 	checksums, err := parseChecksums(result.checksumData, result.seen)
@@ -514,11 +602,11 @@ func compareChecksums(result *scanResult) error {
 		}
 		want, ok := result.checksums[name]
 		if !ok {
-			return fmt.Errorf("missing checksum for %s", name)
+			return fmt.Errorf("%w: missing checksum for %s", ErrChecksumMismatch, name)
 		}
 		got := hex.EncodeToString(result.hashes[name])
 		if want != got {
-			return fmt.Errorf("checksum mismatch for %s", name)
+			return fmt.Errorf("%w: checksum mismatch for %s", ErrChecksumMismatch, name)
 		}
 	}
 	return nil
@@ -527,31 +615,31 @@ func compareChecksums(result *scanResult) error {
 //nolint:gocognit // strict checksum grammar checks stay explicit
 func parseChecksums(data []byte, present map[string]bool) (map[string]string, error) {
 	if len(data) == 0 || data[len(data)-1] != '\n' {
-		return nil, errors.New("invalid checksum grammar: missing final newline")
+		return nil, fmt.Errorf("%w: missing final newline", ErrChecksumSyntax)
 	}
 	lines := bytes.Split(data[:len(data)-1], []byte{'\n'})
 	sums := make(map[string]string, len(lines))
 	for _, line := range lines {
 		if len(line) < 66 {
-			return nil, errors.New("invalid checksum line")
+			return nil, fmt.Errorf("%w: invalid checksum line", ErrChecksumSyntax)
 		}
 		if line[64] != ' ' || line[65] != ' ' {
-			return nil, errors.New("invalid checksum separator")
+			return nil, fmt.Errorf("%w: invalid checksum separator", ErrChecksumSyntax)
 		}
 		for _, c := range line[:64] {
 			if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-				return nil, errors.New("checksum must be 64 lowercase hex characters")
+				return nil, fmt.Errorf("%w: checksum must be 64 lowercase hex characters", ErrChecksumSyntax)
 			}
 		}
 		name := string(line[66:])
 		if name == memberChecksums {
-			return nil, errors.New("checksums.sha256 must not cover itself")
+			return nil, fmt.Errorf("%w: checksums.sha256 must not cover itself", ErrChecksumSyntax)
 		}
 		if _, ok := memberIndex(name); !ok {
-			return nil, fmt.Errorf("unexpected checksum path %q", name)
+			return nil, fmt.Errorf("%w: unexpected checksum path %q", ErrChecksumSyntax, name)
 		}
 		if _, duplicate := sums[name]; duplicate {
-			return nil, fmt.Errorf("duplicate checksum path %q", name)
+			return nil, fmt.Errorf("%w: duplicate checksum path %q", ErrChecksumSyntax, name)
 		}
 		sums[name] = string(line[:64])
 	}
@@ -565,12 +653,12 @@ func parseChecksums(data []byte, present map[string]bool) (map[string]string, er
 		if required {
 			expected++
 			if _, ok := sums[name]; !ok {
-				return nil, fmt.Errorf("missing checksum for %s", name)
+				return nil, fmt.Errorf("%w: missing checksum for %s", ErrChecksumSyntax, name)
 			}
 		}
 	}
 	if len(sums) != expected {
-		return nil, errors.New("extra checksum entry")
+		return nil, fmt.Errorf("%w: extra checksum entry", ErrChecksumSyntax)
 	}
 	return sums, nil
 }

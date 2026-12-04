@@ -13,11 +13,19 @@ import (
 	"unicode/utf8"
 )
 
+const (
+	jsonKeyCreatedAt = "created_at"
+	jsonKeyManager   = "manager"
+	jsonKeyKind      = "kind"
+	jsonKeyRootful   = "rootful"
+	jsonKeyVersion   = "version"
+)
+
 //nolint:gochecknoglobals // immutable JSON schema tables shared by the strict decoder
 var manifestKeys = map[string][]string{
-	"": {"kind", "profile", "version", "created_at", "source", "locked", "exports"},
+	"": {jsonKeyKind, "profile", jsonKeyVersion, jsonKeyCreatedAt, "source", "locked", "exports"},
 	".source": {
-		"name", "image", "manager", "rootful", "hostname", "shell", "init", "gpu",
+		"name", "image", jsonKeyManager, jsonKeyRootful, "hostname", "shell", "init", "gpu",
 		"unshare", "home", "home_included", "home_included_reason", "memory",
 		"cpu_threads", "always_pull", "generate_entry", "init_hooks", "pre_init_hooks",
 	},
@@ -33,14 +41,23 @@ var exportsKeys = map[string][]string{
 }
 
 //nolint:gochecknoglobals // immutable JSON schema tables shared by the strict decoder
-var exportRecordKeys = []string{
-	"version", "kind", "path", "source", "icon", "requested", "original_name",
-	"export_label", "export_path", "exported_as", "sudo", "enter_flags",
-	"extra_flags", "skip_ask", "created_at", "updated_at", "owner",
+var footerKeys = map[string][]string{
+	"": {jsonKeyKind, jsonKeyVersion, "profile", jsonKeyCreatedAt, "generator", "preview"},
+	".preview": {
+		"container", "image", jsonKeyManager, jsonKeyRootful, "image_bytes", "image_entries",
+		"home_present", "home_bytes", "home_entries", "exports", "export_kinds",
+	},
 }
 
 //nolint:gochecknoglobals // immutable JSON schema tables shared by the strict decoder
-var exportOwnerKeys = []string{"container", "manager", "rootful"}
+var exportRecordKeys = []string{
+	jsonKeyVersion, jsonKeyKind, "path", "source", "icon", "requested", "original_name",
+	"export_label", "export_path", "exported_as", "sudo", "enter_flags",
+	"extra_flags", "skip_ask", jsonKeyCreatedAt, "updated_at", "owner",
+}
+
+//nolint:gochecknoglobals // immutable JSON schema tables shared by the strict decoder
+var exportOwnerKeys = []string{"container", jsonKeyManager, jsonKeyRootful}
 
 // decodeStrictJSON rejects unknown fields, duplicate keys at every object
 // level, missing keys for the configured object paths, leading/trailing
@@ -209,11 +226,11 @@ func validateManifest(m Manifest) error {
 	if m.Kind != Kind {
 		return fmt.Errorf("invalid kind %q", m.Kind)
 	}
-	if m.Profile != ProfileOCB {
-		return fmt.Errorf("invalid profile %q", m.Profile)
+	if _, err := ParseProfile(m.Profile); err != nil {
+		return err
 	}
 	if m.Version != Version {
-		return fmt.Errorf("invalid version %d", m.Version)
+		return fmt.Errorf("%w: invalid version %d", ErrVersion, m.Version)
 	}
 	if err := validateTimestamp("created_at", m.CreatedAt); err != nil {
 		return err
