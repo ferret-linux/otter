@@ -121,31 +121,6 @@
       "build_number": 541
     },
     {
-      "name": "rocky",
-      "official_image": "ghcr.io/ferret-linux/rocky-otr:stable",
-      "family": "rocky",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-04T05:14:08Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 475575468,
-          "disk_size": 1452295220
-        },
-        "arm64": {
-          "compressed_size": 462500410,
-          "disk_size": 1483737153
-        }
-      },
-      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
-      "build_number": 610
-    },
-    {
       "name": "alpine",
       "official_image": "ghcr.io/ferret-linux/alpine-otr:latest",
       "family": "alpine",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/ubuntu:latest",
       "build_number": 607
+    },
+    {
+      "name": "rocky",
+      "official_image": "ghcr.io/ferret-linux/rocky-otr:stable",
+      "family": "rocky",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-04T07:29:58Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 475572835,
+          "disk_size": 1452295221
+        },
+        "arm64": {
+          "compressed_size": 462498332,
+          "disk_size": 1483737156
+        }
+      },
+      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
+      "build_number": 611
     }
   ]
 }
