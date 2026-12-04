@@ -550,31 +550,6 @@
       "build_number": 36
     },
     {
-      "name": "oracle",
-      "official_image": "ghcr.io/ferret-linux/oracle-otr:stable",
-      "family": "oracle",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-04T09:47:01Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 532485093,
-          "disk_size": 1612394877
-        },
-        "arm64": {
-          "compressed_size": 519528158,
-          "disk_size": 1638712185
-        }
-      },
-      "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
-      "build_number": 601
-    },
-    {
       "name": "kali-edge",
       "official_image": "ghcr.io/ferret-linux/kali-otr:edge",
       "family": "kali",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:unstable",
       "build_number": 44
+    },
+    {
+      "name": "oracle",
+      "official_image": "ghcr.io/ferret-linux/oracle-otr:stable",
+      "family": "oracle",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-04T11:59:25Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 532485060,
+          "disk_size": 1612394877
+        },
+        "arm64": {
+          "compressed_size": 519527025,
+          "disk_size": 1638712184
+        }
+      },
+      "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
+      "build_number": 602
     }
   ]
 }
