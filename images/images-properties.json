@@ -96,31 +96,6 @@
       "build_number": 38
     },
     {
-      "name": "debian-testing-nonfree",
-      "official_image": "ghcr.io/ferret-linux/debian-otr:testing-nonfree",
-      "family": "debian",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-04T12:07:26Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 659843531,
-          "disk_size": 1806895036
-        },
-        "arm64": {
-          "compressed_size": 624314614,
-          "disk_size": 1765646798
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:testing",
-      "build_number": 36
-    },
-    {
       "name": "artix",
       "official_image": "ghcr.io/ferret-linux/artix-otr:openrc",
       "family": "artix",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/cachyos/cachyos-v3:latest",
       "build_number": 494
+    },
+    {
+      "name": "debian-testing-nonfree",
+      "official_image": "ghcr.io/ferret-linux/debian-otr:testing-nonfree",
+      "family": "debian",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-04T15:10:16Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 659845671,
+          "disk_size": 1806895036
+        },
+        "arm64": {
+          "compressed_size": 624314284,
+          "disk_size": 1765646792
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:testing",
+      "build_number": 37
     }
   ]
 }
