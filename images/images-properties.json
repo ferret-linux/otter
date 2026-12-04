@@ -376,26 +376,6 @@
       "build_number": 37
     },
     {
-      "name": "devuan",
-      "official_image": "ghcr.io/ferret-linux/devuan-otr:stable",
-      "family": "devuan",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-04T12:29:12Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 604006700,
-          "disk_size": 1582699399
-        }
-      },
-      "fallback_vendor_image": "docker.io/devuan/devuan:stable",
-      "build_number": 595
-    },
-    {
       "name": "alma-nonfree",
       "official_image": "ghcr.io/ferret-linux/alma-otr:nonfree",
       "family": "alma",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
       "build_number": 41
+    },
+    {
+      "name": "devuan",
+      "official_image": "ghcr.io/ferret-linux/devuan-otr:stable",
+      "family": "devuan",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-04T15:02:12Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 604006762,
+          "disk_size": 1582699401
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:stable",
+      "build_number": 596
     }
   ]
 }
