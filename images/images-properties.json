@@ -141,31 +141,6 @@
       "build_number": 36
     },
     {
-      "name": "amazonlinux",
-      "official_image": "ghcr.io/ferret-linux/amazon-otr:latest",
-      "family": "amazonlinux",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-04T07:36:38Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 612847252,
-          "disk_size": 1865577792
-        },
-        "arm64": {
-          "compressed_size": 575722701,
-          "disk_size": 2054369620
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/amazonlinux:latest",
-      "build_number": 498
-    },
-    {
       "name": "debian",
       "official_image": "ghcr.io/ferret-linux/debian-otr:stable",
       "family": "debian",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
       "build_number": 594
+    },
+    {
+      "name": "amazonlinux",
+      "official_image": "ghcr.io/ferret-linux/amazon-otr:latest",
+      "family": "amazonlinux",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-04T09:51:13Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 612847784,
+          "disk_size": 1865577795
+        },
+        "arm64": {
+          "compressed_size": 575719000,
+          "disk_size": 2054369619
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/amazonlinux:latest",
+      "build_number": 499
     }
   ]
 }
