@@ -46,31 +46,6 @@
       "build_number": 48
     },
     {
-      "name": "alpine-edge",
-      "official_image": "ghcr.io/ferret-linux/alpine-otr:edge",
-      "family": "alpine",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-05T16:02:08Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 343417415,
-          "disk_size": 964627832
-        },
-        "arm64": {
-          "compressed_size": 340231870,
-          "disk_size": 999308695
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/alpine:edge",
-      "build_number": 621
-    },
-    {
       "name": "debian-testing",
       "official_image": "ghcr.io/ferret-linux/debian-otr:testing",
       "family": "debian",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/aclemons/slackware:latest",
       "build_number": 487
+    },
+    {
+      "name": "alpine-edge",
+      "official_image": "ghcr.io/ferret-linux/alpine-otr:edge",
+      "family": "alpine",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-05T21:05:14Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 343417267,
+          "disk_size": 964627839
+        },
+        "arm64": {
+          "compressed_size": 340232193,
+          "disk_size": 999308694
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/alpine:edge",
+      "build_number": 622
     }
   ]
 }
