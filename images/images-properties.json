@@ -216,30 +216,6 @@
       "build_number": 613
     },
     {
-      "name": "homebrew",
-      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
-      "family": "homebrew",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-04T21:10:48Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 829128391,
-          "disk_size": 2019391412
-        },
-        "arm64": {
-          "compressed_size": 790256590,
-          "disk_size": 1951293888
-        }
-      },
-      "build_number": 504
-    },
-    {
       "name": "opensuse-leap-nonfree",
       "official_image": "ghcr.io/ferret-linux/opensuse-otr:leap-nonfree",
       "family": "opensuse",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
       "build_number": 26
+    },
+    {
+      "name": "homebrew",
+      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
+      "family": "homebrew",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-05T01:37:35Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 829675509,
+          "disk_size": 2019934647
+        },
+        "arm64": {
+          "compressed_size": 790259201,
+          "disk_size": 1951313856
+        }
+      },
+      "build_number": 505
     }
   ]
 }
