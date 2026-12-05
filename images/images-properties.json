@@ -216,31 +216,6 @@
       "build_number": 44
     },
     {
-      "name": "debian-testing-nonfree",
-      "official_image": "ghcr.io/ferret-linux/debian-otr:testing-nonfree",
-      "family": "debian",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-05T16:40:47Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 667120351,
-          "disk_size": 1822887867
-        },
-        "arm64": {
-          "compressed_size": 630693354,
-          "disk_size": 1792572874
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:testing",
-      "build_number": 42
-    },
-    {
       "name": "oracle",
       "official_image": "ghcr.io/ferret-linux/oracle-otr:stable",
       "family": "oracle",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/artixlinux/artixlinux:base-openrc",
       "build_number": 478
+    },
+    {
+      "name": "debian-testing-nonfree",
+      "official_image": "ghcr.io/ferret-linux/debian-otr:testing-nonfree",
+      "family": "debian",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-05T21:49:00Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 665338715,
+          "disk_size": 1806490045
+        },
+        "arm64": {
+          "compressed_size": 626820547,
+          "disk_size": 1783548875
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:testing",
+      "build_number": 43
     }
   ]
 }
