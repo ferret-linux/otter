@@ -46,31 +46,6 @@
       "build_number": 45
     },
     {
-      "name": "ubuntu-lts",
-      "official_image": "ghcr.io/ferret-linux/ubuntu-otr:lts",
-      "family": "ubuntu",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-05T17:06:32Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 600078279,
-          "disk_size": 1667534550
-        },
-        "arm64": {
-          "compressed_size": 577215145,
-          "disk_size": 1665322728
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/ubuntu:26.04",
-      "build_number": 611
-    },
-    {
       "name": "kali-edge",
       "official_image": "ghcr.io/ferret-linux/kali-otr:edge",
       "family": "kali",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest",
       "build_number": 554
+    },
+    {
+      "name": "ubuntu-lts",
+      "official_image": "ghcr.io/ferret-linux/ubuntu-otr:lts",
+      "family": "ubuntu",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-05T23:13:23Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 600091855,
+          "disk_size": 1667549915
+        },
+        "arm64": {
+          "compressed_size": 577236479,
+          "disk_size": 1665351402
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/ubuntu:26.04",
+      "build_number": 612
     }
   ]
 }
