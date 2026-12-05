@@ -71,31 +71,6 @@
       "build_number": 550
     },
     {
-      "name": "oracle",
-      "official_image": "ghcr.io/ferret-linux/oracle-otr:stable",
-      "family": "oracle",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-05T00:11:10Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 532486083,
-          "disk_size": 1612392830
-        },
-        "arm64": {
-          "compressed_size": 519525564,
-          "disk_size": 1638712179
-        }
-      },
-      "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
-      "build_number": 605
-    },
-    {
       "name": "guix",
       "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
       "family": "guix",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:unstable",
       "build_number": 48
+    },
+    {
+      "name": "oracle",
+      "official_image": "ghcr.io/ferret-linux/oracle-otr:stable",
+      "family": "oracle",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-05T05:04:37Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 532485906,
+          "disk_size": 1612394880
+        },
+        "arm64": {
+          "compressed_size": 519528472,
+          "disk_size": 1638712186
+        }
+      },
+      "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
+      "build_number": 606
     }
   ]
 }
