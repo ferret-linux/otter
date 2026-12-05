@@ -46,31 +46,6 @@
       "build_number": 48
     },
     {
-      "name": "rhel",
-      "official_image": "ghcr.io/ferret-linux/rhel-otr:stable",
-      "family": "rhel",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-05T08:54:35Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 399848394,
-          "disk_size": 1323164276
-        },
-        "arm64": {
-          "compressed_size": 358795997,
-          "disk_size": 1176388230
-        }
-      },
-      "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest",
-      "build_number": 623
-    },
-    {
       "name": "steamos",
       "official_image": "ghcr.io/ferret-linux/steamos-otr:latest",
       "family": "steamos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
       "build_number": 45
+    },
+    {
+      "name": "rhel",
+      "official_image": "ghcr.io/ferret-linux/rhel-otr:stable",
+      "family": "rhel",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-05T17:12:53Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 399847460,
+          "disk_size": 1323164278
+        },
+        "arm64": {
+          "compressed_size": 358796452,
+          "disk_size": 1176388228
+        }
+      },
+      "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest",
+      "build_number": 624
     }
   ]
 }
