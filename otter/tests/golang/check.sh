@@ -2115,6 +2115,677 @@ EOF
 run 'ocb archive probes' go test -overlay="$tmp/ocb-overlay.json" ./pkg/backupfmt \
     -run 'TestOCBRoundTripProbe|TestOCBOuterDuplicate|TestOCBDuplicateJSONKeyProbe|TestOCBUnknownJSONFieldProbe|TestOCBChecksumCorruptionProbe|TestOCBNonCanonicalTarPathProbe|TestOCBSymlinkProbe|TestOCBProbeDoesNotDecompressInnerPayloadProbe|TestOCBAggregateEntryCapProbe|TestOCBPinnedMemberOrderProbe|TestOCBStrictOuterRejectionProbe|TestOCBPaxGlobalHeaderProbe|TestOCBChecksumGrammarProbe|TestOCBInnerLimitsProbe|TestOCBPaxSparseProbe|TestOCBReadOnlyHomeDirProbe' -count=1
 
+cat > "$tmp/zz_profile_probe_test.go" <<'EOF'
+package backupfmt
+
+import (
+	"archive/tar"
+	"bufio"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+type profileProbeResult struct {
+	data     []byte
+	imageTar []byte
+	homeDir  string
+	exports  []ExportRecord
+}
+
+func profileProbeExportRecord() ExportRecord {
+	return ExportRecord{
+		Version:      Version,
+		Kind:         "app",
+		Path:         "/home/dev/.local/share/applications/probe.desktop",
+		Source:       "probe",
+		Requested:    "probe",
+		OriginalName: "probe",
+		ExportLabel:  "probe",
+		ExportPath:   "/home/dev/.local/share/applications/probe.desktop",
+		ExportedAs:   "probe",
+		CreatedAt:    "2026-11-29T16:00:00Z",
+		UpdatedAt:    "2026-11-29T16:00:00Z",
+		Owner:        ExportOwner{Container: "dev", Manager: "podman"},
+	}
+}
+
+func profileProbeManifest(profile, homeDir string, exports []ExportRecord) Manifest {
+	included := homeDir != ""
+	reason := "none"
+	if included {
+		reason = "custom-home"
+	}
+	return Manifest{
+		Kind:      Kind,
+		Profile:   profile,
+		Version:   Version,
+		CreatedAt: "2026-11-29T16:00:00Z",
+		Source: Source{
+			Name:               "dev",
+			Image:              "example/image:latest",
+			Manager:            "podman",
+			Rootful:            false,
+			Hostname:           "otter-host",
+			Shell:              "bash",
+			GPU:                "mesa",
+			Unshare:            Unshare{},
+			Home:               homeDir,
+			HomeIncluded:       included,
+			HomeIncludedReason: reason,
+			Memory:             "2g",
+			CPUThreads:         4,
+			GenerateEntry:      true,
+			InitHooks:          "informational only",
+			PreInitHooks:       "informational only",
+		},
+		Exports: exports,
+	}
+}
+
+func profileProbeWrite(t *testing.T, profile string, withHome, withExports bool) profileProbeResult {
+	t.Helper()
+	base := t.TempDir()
+
+	var imageBuf bytes.Buffer
+	imageWriter := tar.NewWriter(&imageBuf)
+	imagePayload := []byte("image")
+	if err := imageWriter.WriteHeader(&tar.Header{
+		Name:     "image-marker",
+		Mode:     0o600,
+		Size:     int64(len(imagePayload)),
+		Typeflag: tar.TypeReg,
+		Format:   tar.FormatPAX,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := imageWriter.Write(imagePayload); err != nil {
+		t.Fatal(err)
+	}
+	if err := imageWriter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	imageTar := imageBuf.Bytes()
+	imagePath := filepath.Join(base, "image.tar")
+	if err := os.WriteFile(imagePath, imageTar, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	homeDir := ""
+	if withHome {
+		homeDir = filepath.Join(base, "home")
+		if err := os.MkdirAll(filepath.Join(homeDir, "nested"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(homeDir, "nested", "file"), []byte("home"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var exports []ExportRecord
+	if withExports {
+		exports = []ExportRecord{profileProbeExportRecord()}
+	}
+
+	var buf bytes.Buffer
+	spec := WriteSpec{
+		Manifest:     profileProbeManifest(profile, homeDir, exports),
+		ImageTarPath: imagePath,
+		HomeDir:      homeDir,
+		Exports:      exports,
+	}
+	if err := Write(&buf, spec); err != nil {
+		t.Fatalf("write %s: %v", profile, err)
+	}
+	return profileProbeResult{data: buf.Bytes(), imageTar: imageTar, homeDir: homeDir, exports: exports}
+}
+
+func profileProbeExpectedMembers(profile string, withHome, withExports bool) []string {
+	names := []string{memberVersion, memberManifest}
+	if withExports {
+		names = append(names, memberExports)
+	}
+	names = append(names, imageMember(profile))
+	if withHome {
+		names = append(names, homeMember(profile))
+	}
+	return append(names, memberChecksums)
+}
+
+func profileProbeOuterMembers(t *testing.T, data []byte, profile string) []string {
+	t.Helper()
+	footer, err := readFooter(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	section := io.NewSectionReader(bytes.NewReader(data), 0, footer.payloadEnd)
+	decoder, err := newPayloadReader(profile, bufio.NewReaderSize(section, streamBufferSize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer decoder.Close()
+	tarReader := tar.NewReader(decoder)
+	var names []string
+	for {
+		header, err := tarReader.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("read outer member: %v", err)
+		}
+		names = append(names, header.Name)
+	}
+	return names
+}
+
+func TestProfileRoundTripProbe(t *testing.T) {
+	for _, profile := range []string{ProfileOCL, ProfileOCB, ProfileOCX} {
+		for _, withHome := range []bool{false, true} {
+			for _, withExports := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/home=%t/exports=%t", profile, withHome, withExports), func(t *testing.T) {
+					result := profileProbeWrite(t, profile, withHome, withExports)
+					archive, err := Read(bytes.NewReader(result.data), int64(len(result.data)))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if archive.Profile() != profile {
+						t.Fatalf("profile = %q, want %q", archive.Profile(), profile)
+					}
+					if err := archive.Verify(); err != nil {
+						t.Fatal(err)
+					}
+					info, err := archive.Probe()
+					if err != nil {
+						t.Fatal(err)
+					}
+					if info.Name != "dev" || info.Manager != "podman" || info.Rootful ||
+						info.HomeIncluded != withHome || info.Exports != len(result.exports) {
+						t.Fatalf("unexpected probe info: %+v", info)
+					}
+					got := strings.Join(profileProbeOuterMembers(t, result.data, profile), ",")
+					want := strings.Join(profileProbeExpectedMembers(profile, withHome, withExports), ",")
+					if got != want {
+						t.Fatalf("member order = %q, want %q", got, want)
+					}
+
+					quarantine := t.TempDir()
+					imageOut := filepath.Join(t.TempDir(), "image.tar")
+					if err := archive.Extract(quarantine, imageOut); err != nil {
+						t.Fatal(err)
+					}
+					gotImage, err := os.ReadFile(imageOut)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if !bytes.Equal(gotImage, result.imageTar) {
+						t.Fatal("restored image tar differs from the written image")
+					}
+					if withHome {
+						gotHome, err := os.ReadFile(filepath.Join(quarantine, "nested", "file"))
+						if err != nil {
+							t.Fatal(err)
+						}
+						if string(gotHome) != "home" {
+							t.Fatalf("restored home content mismatch: %q", gotHome)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestProfileMagicDetectionProbe(t *testing.T) {
+	for _, profile := range []string{ProfileOCL, ProfileOCB, ProfileOCX} {
+		t.Run(profile, func(t *testing.T) {
+			result := profileProbeWrite(t, profile, false, false)
+			footer, err := readFooter(bytes.NewReader(result.data), int64(len(result.data)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := sniffProfile(bytes.NewReader(result.data), footer.payloadEnd)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != profile {
+				t.Fatalf("sniffed %q, want %q", got, profile)
+			}
+		})
+	}
+
+	t.Run("non-pinned gzip header", func(t *testing.T) {
+		payload := profileProbeGzip(t, []byte("x"), 3)
+		if _, err := sniffProfile(bytes.NewReader(payload), int64(len(payload))); !errors.Is(err, ErrMagic) {
+			t.Fatalf("non-pinned gzip header was not rejected: %v", err)
+		}
+	})
+	t.Run("pinned gzip header", func(t *testing.T) {
+		payload := profileProbeGzip(t, []byte("x"), 255)
+		got, err := sniffProfile(bytes.NewReader(payload), int64(len(payload)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != ProfileOCB {
+			t.Fatalf("sniffed %q, want %q", got, ProfileOCB)
+		}
+	})
+}
+
+func profileProbeGzip(t *testing.T, data []byte, osByte byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	writer, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer.Header = gzip.Header{OS: osByte}
+	if _, err := writer.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func profileProbeZstdHead(descriptor byte, tail []byte) []byte {
+	head := make([]byte, 0, 4+1+len(tail))
+	head = append(head, 0x28, 0xb5, 0x2f, 0xfd, descriptor)
+	head = append(head, tail...)
+	for len(head) < zstdMaxFrameHeader {
+		head = append(head, 0)
+	}
+	return head
+}
+
+func TestProfileZstdHeaderRejectionProbe(t *testing.T) {
+	bigFCS := make([]byte, 8)
+	binary.LittleEndian.PutUint64(bigFCS, uint64(maxOuterDecompressed)+1)
+	cases := []struct {
+		name string
+		head []byte
+		want string
+	}{
+		{name: "window above pinned maximum", head: profileProbeZstdHead(0x04, []byte{0x98}), want: "window"},
+		{name: "missing checksum", head: profileProbeZstdHead(0x00, []byte{0x00}), want: "checksum"},
+		{name: "reserved bit", head: profileProbeZstdHead(0x14, []byte{0x00}), want: "reserved"},
+		{name: "dictionary", head: profileProbeZstdHead(0x05, []byte{0x00}), want: "dictionaries"},
+		{name: "huge content size", head: profileProbeZstdHead(0xC4, append([]byte{0x00}, bigFCS...)), want: "content size"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := inspectZstdFrameHeader(tc.head); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("%s was not rejected with %q: %v", tc.name, tc.want, err)
+			}
+		})
+	}
+}
+
+func TestProfileZstdRLERoundTripProbe(t *testing.T) {
+	payload := bytes.Repeat([]byte{'a'}, 8<<20)
+	var encoded bytes.Buffer
+	writer, err := newZstdWriter(&encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writer.Write(payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	header, err := inspectZstdFrameHeader(encoded.Bytes()[:zstdMaxFrameHeader])
+	if err != nil {
+		t.Fatal(err)
+	}
+	position := header.length
+	sawRLE := false
+	for {
+		block := uint32(encoded.Bytes()[position]) | uint32(encoded.Bytes()[position+1])<<8 | uint32(encoded.Bytes()[position+2])<<16
+		last := block&1 != 0
+		blockType := (block >> 1) & 3
+		size := int(block >> 3)
+		switch blockType {
+		case 0, 2:
+			position += 3 + size
+		case 1:
+			sawRLE = true
+			position += 3 + 1
+		default:
+			t.Fatal("reserved block type in encoder output")
+		}
+		if last {
+			break
+		}
+	}
+	if !sawRLE {
+		t.Fatal("encoder did not produce an RLE block to exercise")
+	}
+
+	buffered := bufio.NewReader(bytes.NewReader(encoded.Bytes()))
+	decoder, err := newPayloadReader(ProfileOCX, buffered)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := io.ReadAll(decoder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := decoder.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(decoded, payload) {
+		t.Fatalf("decoded %d bytes, want %d", len(decoded), len(payload))
+	}
+	if _, err := buffered.Peek(1); !errors.Is(err, io.EOF) {
+		t.Fatalf("zstd reader left trailing bytes: %v", err)
+	}
+}
+
+func TestProfileStreamTrailingProbe(t *testing.T) {
+	payload := []byte("stream payload")
+	t.Run("zstd", func(t *testing.T) {
+		var encoded bytes.Buffer
+		writer, err := newZstdWriter(&encoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := writer.Write(payload); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		trailing := append(append([]byte{}, encoded.Bytes()...), 'x')
+		buffered := bufio.NewReader(bytes.NewReader(trailing))
+		decoder, err := newPayloadReader(ProfileOCX, buffered)
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoded, err := io.ReadAll(decoder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := decoder.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(decoded, payload) {
+			t.Fatalf("decoded %q", decoded)
+		}
+		if n, _ := buffered.Peek(1); len(n) != 1 {
+			t.Fatal("zstd concatenated/trailing bytes were not left detectable")
+		}
+	})
+	t.Run("gzip", func(t *testing.T) {
+		trailing := append(profileProbeGzip(t, payload, 255), 'x')
+		buffered := bufio.NewReader(bytes.NewReader(trailing))
+		decoder, err := newPayloadReader(ProfileOCB, buffered)
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoded, err := io.ReadAll(decoder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := decoder.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(decoded, payload) {
+			t.Fatalf("decoded %q", decoded)
+		}
+		if n, _ := buffered.Peek(1); len(n) != 1 {
+			t.Fatal("gzip multistream/trailing bytes were not left detectable")
+		}
+	})
+}
+
+func profileProbeRewriteFooter(t *testing.T, payload []byte, meta footerMetadata) []byte {
+	t.Helper()
+	digest := sha256.Sum256(payload)
+	var out bytes.Buffer
+	out.Write(payload)
+	if err := writeFooter(&out, meta, digest[:]); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
+func TestProfileArchiveTrailingProbe(t *testing.T) {
+	for _, profile := range []string{ProfileOCL, ProfileOCB, ProfileOCX} {
+		t.Run(profile, func(t *testing.T) {
+			result := profileProbeWrite(t, profile, false, false)
+			footer, err := readFooter(bytes.NewReader(result.data), int64(len(result.data)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			payload := append(append([]byte{}, result.data[:footer.payloadEnd]...), bytes.Repeat([]byte{'x'}, tarBlockSize)...)
+			data := profileProbeRewriteFooter(t, payload, footer.meta)
+			archive, err := Read(bytes.NewReader(data), int64(len(data)))
+			if err != nil {
+				t.Fatalf("header pass should stop before trailing payload bytes: %v", err)
+			}
+			if err := archive.Verify(); err == nil || !strings.Contains(err.Error(), "trailing") {
+				t.Fatalf("trailing payload bytes were not rejected: %v", err)
+			}
+		})
+	}
+}
+
+func TestProfilePayloadCorruptionProbe(t *testing.T) {
+	for _, profile := range []string{ProfileOCL, ProfileOCB, ProfileOCX} {
+		t.Run(profile+"/footer digest", func(t *testing.T) {
+			result := profileProbeWrite(t, profile, false, false)
+			corrupt := append([]byte{}, result.data...)
+			digestAt := len(corrupt) - footerTrailerLen + footerDigestLen
+			corrupt[digestAt] ^= 0xff
+			archive, err := Read(bytes.NewReader(corrupt), int64(len(corrupt)))
+			if err != nil {
+				t.Fatalf("header pass must not enforce the payload digest: %v", err)
+			}
+			if err := archive.Verify(); !errors.Is(err, ErrPayloadDigest) {
+				t.Fatalf("footer payload digest corruption was not rejected: %v", err)
+			}
+		})
+		t.Run(profile+"/encoded byte", func(t *testing.T) {
+			result := profileProbeWrite(t, profile, false, false)
+			footer, err := readFooter(bytes.NewReader(result.data), int64(len(result.data)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			corrupt := append([]byte{}, result.data...)
+			corrupt[footer.payloadEnd-1] ^= 0xff
+			archive, err := Read(bytes.NewReader(corrupt), int64(len(corrupt)))
+			if err == nil {
+				err = archive.Verify()
+			}
+			if err == nil {
+				t.Fatal("encoded payload corruption was not detected")
+			}
+		})
+	}
+}
+
+func profileProbeTarOctal(field []byte) int64 {
+	text := strings.TrimRight(string(field), "\x00 ")
+	if text == "" {
+		return 0
+	}
+	var value int64
+	for _, c := range []byte(text) {
+		if c < '0' || c > '7' {
+			return -1
+		}
+		value = value*8 + int64(c-'0')
+	}
+	return value
+}
+
+func profileProbeFindOuterMember(t *testing.T, payload []byte, name string) (int, int64) {
+	t.Helper()
+	offset := 0
+	for offset+tarBlockSize <= len(payload) {
+		block := payload[offset : offset+tarBlockSize]
+		empty := true
+		for _, value := range block {
+			if value != 0 {
+				empty = false
+				break
+			}
+		}
+		if empty {
+			break
+		}
+		memberName := string(bytes.TrimRight(block[0:100], "\x00"))
+		size := profileProbeTarOctal(block[124:136])
+		if size < 0 {
+			t.Fatalf("invalid tar size for %q", memberName)
+		}
+		dataStart := offset + tarBlockSize
+		if memberName == name {
+			return dataStart, size
+		}
+		offset = dataStart + int((size+tarBlockSize-1)/tarBlockSize)*tarBlockSize
+	}
+	t.Fatalf("outer member %q not found", name)
+	return 0, 0
+}
+
+func profileProbeReplaceOuterMember(t *testing.T, payload []byte, name string, old, replacement []byte) {
+	t.Helper()
+	if len(old) != len(replacement) {
+		t.Fatal("probe replacement must preserve length")
+	}
+	start, size := profileProbeFindOuterMember(t, payload, name)
+	data := payload[start : start+int(size)]
+	index := bytes.Index(data, old)
+	if index < 0 {
+		t.Fatalf("probe text not found in %s", name)
+	}
+	copy(data[index:], replacement)
+}
+
+func TestProfileRawMemberChecksumProbe(t *testing.T) {
+	result := profileProbeWrite(t, ProfileOCL, false, false)
+	footer, err := readFooter(bytes.NewReader(result.data), int64(len(result.data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := append([]byte{}, result.data[:footer.payloadEnd]...)
+	start, size := profileProbeFindOuterMember(t, payload, imageMember(ProfileOCL))
+	if size == 0 {
+		t.Fatal("image member is empty")
+	}
+	payload[start] ^= 0xff
+	data := profileProbeRewriteFooter(t, payload, footer.meta)
+	archive, err := Read(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatalf("header pass should not read image payload bytes: %v", err)
+	}
+	if err := archive.Verify(); !errors.Is(err, ErrChecksumMismatch) {
+		t.Fatalf("raw member corruption was not rejected as a checksum mismatch: %v", err)
+	}
+}
+
+func profileProbeRewriteFooterJSON(t *testing.T, data []byte, mutate func([]byte) []byte) []byte {
+	t.Helper()
+	footer, err := readFooter(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	metaStart := footer.payloadEnd
+	metaEnd := int64(len(data) - footerTrailerLen)
+	original := data[metaStart:metaEnd]
+	metaJSON := mutate(append([]byte{}, original...))
+	if bytes.Equal(metaJSON, original) {
+		t.Fatal("footer mutation changed nothing")
+	}
+	metaDigest := sha256.Sum256(metaJSON)
+	var out bytes.Buffer
+	out.Write(data[:footer.payloadEnd])
+	out.Write(metaJSON)
+	out.Write(metaDigest[:])
+	out.Write(footer.payloadSHA[:])
+	var length [footerLenLen]byte
+	binary.BigEndian.PutUint32(length[:], uint32(len(metaJSON))) //nolint:gosec // footer metadata is bounded
+	out.Write(length[:])
+	out.WriteString(footerMagic)
+	return out.Bytes()
+}
+
+func TestProfileAgreementProbe(t *testing.T) {
+	profiles := []string{ProfileOCL, ProfileOCB, ProfileOCX}
+	for i, profile := range profiles {
+		t.Run("footer/"+profile, func(t *testing.T) {
+			result := profileProbeWrite(t, profile, false, false)
+			footer, err := readFooter(bytes.NewReader(result.data), int64(len(result.data)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			meta := footer.meta
+			meta.Profile = profiles[(i+1)%len(profiles)]
+			data := profileProbeRewriteFooter(t, result.data[:footer.payloadEnd], meta)
+			if _, err := Read(bytes.NewReader(data), int64(len(data))); !errors.Is(err, ErrProfileDisagreement) {
+				t.Fatalf("footer profile disagreement was not rejected: %v", err)
+			}
+		})
+	}
+
+	t.Run("manifest/ocl", func(t *testing.T) {
+		result := profileProbeWrite(t, ProfileOCL, false, false)
+		footer, err := readFooter(bytes.NewReader(result.data), int64(len(result.data)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload := append([]byte{}, result.data[:footer.payloadEnd]...)
+		profileProbeReplaceOuterMember(t, payload, memberManifest, []byte(`"profile":"ocl"`), []byte(`"profile":"ocb"`))
+		data := profileProbeRewriteFooter(t, payload, footer.meta)
+		if _, err := Read(bytes.NewReader(data), int64(len(data))); !errors.Is(err, ErrProfileDisagreement) {
+			t.Fatalf("manifest profile disagreement was not rejected: %v", err)
+		}
+	})
+}
+
+func TestProfileFooterAuthorityProbe(t *testing.T) {
+	result := profileProbeWrite(t, ProfileOCB, false, false)
+
+	t.Run("kind", func(t *testing.T) {
+		data := profileProbeRewriteFooterJSON(t, result.data, func(meta []byte) []byte {
+			return bytes.Replace(meta, []byte("otter-image-backup"), []byte("other-image-backup"), 1)
+		})
+		if _, err := Read(bytes.NewReader(data), int64(len(data))); err == nil || !strings.Contains(err.Error(), "invalid kind") {
+			t.Fatalf("footer kind mismatch was not rejected: %v", err)
+		}
+	})
+	t.Run("version", func(t *testing.T) {
+		data := profileProbeRewriteFooterJSON(t, result.data, func(meta []byte) []byte {
+			return bytes.Replace(meta, []byte(`"version":1`), []byte(`"version":2`), 1)
+		})
+		if _, err := Read(bytes.NewReader(data), int64(len(data))); !errors.Is(err, ErrVersion) {
+			t.Fatalf("footer version mismatch was not rejected: %v", err)
+		}
+	})
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/backupfmt/zz_probe_test.go" "$tmp/zz_profile_probe_test.go" > "$tmp/profile-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'profile archive probes' go test -overlay="$tmp/profile-overlay.json" ./pkg/backupfmt \
+    -run '^TestProfile' -count=1
+
 cat > "$tmp/zz_image_stream_probe_test.go" <<'EOF'
 package providers_test
 
