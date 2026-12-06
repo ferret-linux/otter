@@ -441,31 +441,6 @@
       "build_number": 615
     },
     {
-      "name": "debian-nonfree",
-      "official_image": "ghcr.io/ferret-linux/debian-otr:stable-nonfree",
-      "family": "debian",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-06T08:32:39Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 623199667,
-          "disk_size": 1642579368
-        },
-        "arm64": {
-          "compressed_size": 588695234,
-          "disk_size": 1587343292
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:stable",
-      "build_number": 48
-    },
-    {
       "name": "devuan-unstable",
       "official_image": "ghcr.io/ferret-linux/devuan-otr:unstable",
       "family": "devuan",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/almalinux:latest",
       "build_number": 46
+    },
+    {
+      "name": "debian-nonfree",
+      "official_image": "ghcr.io/ferret-linux/debian-otr:stable-nonfree",
+      "family": "debian",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-06T16:52:13Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 622968268,
+          "disk_size": 1642128813
+        },
+        "arm64": {
+          "compressed_size": 588436496,
+          "disk_size": 1586917302
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:stable",
+      "build_number": 49
     }
   ]
 }
