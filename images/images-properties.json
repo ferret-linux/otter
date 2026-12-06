@@ -91,26 +91,6 @@
       "build_number": 507
     },
     {
-      "name": "devuan-testing-nonfree",
-      "official_image": "ghcr.io/ferret-linux/devuan-otr:testing-nonfree",
-      "family": "devuan",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-05T21:35:14Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 645126574,
-          "disk_size": 1761869807
-        }
-      },
-      "fallback_vendor_image": "docker.io/devuan/devuan:testing",
-      "build_number": 32
-    },
-    {
       "name": "wolfi",
       "official_image": "ghcr.io/ferret-linux/wolfi-otr:latest",
       "family": "wolfi",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/library/ubuntu:latest",
       "build_number": 617
+    },
+    {
+      "name": "devuan-testing-nonfree",
+      "official_image": "ghcr.io/ferret-linux/devuan-otr:testing-nonfree",
+      "family": "devuan",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-06T01:46:02Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 645130650,
+          "disk_size": 1761869811
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:testing",
+      "build_number": 33
     }
   ]
 }
