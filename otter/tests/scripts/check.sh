@@ -697,4 +697,27 @@ if [ -L "$xdg_link" ] || ! grep -q mine "$xdg_link"; then
 fi
 pass 'otter-init keeps a user-owned /usr/local/bin/xdg-open'
 
+printf '==> non-systemd inits create the user runtime dir\n'
+
+# Without logind nothing creates /run/user/<uid>, and user-integration runs as
+# the user, who cannot: no host socket was ever mirrored and XDG_RUNTIME_DIR
+# pointed nowhere. The root-side resync launcher and dinit service create it.
+runtime_cmd="$(sh -c '. "$1"; container_user_uid=4242 container_user_gid=4343; runtime_dir_command' sh "$initsystem")"
+[ "$runtime_cmd" = 'mkdir -p /run/user/4242 && chown 4242:4343 /run/user/4242 && chmod 700 /run/user/4242' ] ||
+    fail "unexpected runtime dir command: $runtime_cmd"
+runtime_root="$tmp/runtime-root"
+mkdir -p "$runtime_root"
+printf '%s\n' "$runtime_cmd" | sed "s|/run/user|$runtime_root/run/user|g; s|chown [^ ]*|chown $(id -u):$(id -g)|" | sh
+[ "$(stat -c %a "$runtime_root/run/user/4242")" = 700 ] || fail 'runtime dir command does not create a 0700 dir'
+pass 'runtime dir command creates a private /run/user/<uid>'
+resync_body="$(awk '/^write_resync_loop_script\(\)/ {on = 1} on {print} on && /^}/ {exit}' "$initsystem")"
+case "$resync_body" in
+    *'$(runtime_dir_command)'*'setsid su'*) ;;
+    *) fail 'user-integration-resync does not create the runtime dir before dropping to the user' ;;
+esac
+pass 'user-integration-resync creates the runtime dir as root'
+grep -q '^command = /bin/sh -c "$(runtime_dir_command); su ' "$initsystem" ||
+    fail 'dinit user-integration does not create the runtime dir'
+pass 'dinit user-integration creates the runtime dir as root'
+
 printf 'all script regression checks passed\n'

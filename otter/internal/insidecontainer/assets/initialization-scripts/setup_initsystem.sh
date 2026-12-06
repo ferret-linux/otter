@@ -186,6 +186,25 @@ EOF
 	chmod +x /usr/local/bin/user-integration
 }
 
+# runtime_dir_command prints a root-side command that creates the container
+# user's XDG runtime dir. Without logind (every init but systemd) nothing else
+# creates /run/user/<uid>, and user-integration runs as the user, who cannot.
+# Arguments:
+#   None
+# Expected global variables:
+#   container_user_uid, container_user_gid: owner of the runtime dir
+# Expected env variables:
+#   None
+# Outputs:
+#   The command, on stdout
+runtime_dir_command()
+{
+	# shellcheck disable=SC2154 # assigned by otter-init before sourcing this file
+	printf 'mkdir -p /run/user/%s && chown %s:%s /run/user/%s && chmod 700 /run/user/%s\n' \
+		"${container_user_uid}" "${container_user_uid}" "${container_user_gid}" \
+		"${container_user_uid}" "${container_user_uid}"
+}
+
 # write_resync_loop_script generates the shared
 # /usr/local/bin/user-integration-resync script: a resident loop that
 # blindly re-runs /usr/local/bin/user-integration every 60 seconds. Used
@@ -199,6 +218,7 @@ EOF
 # Expected global variables:
 #   container_user_name: the container's primary user, passed through to
 #     user-integration on each loop iteration
+#   container_user_uid, container_user_gid: owner of the runtime dir
 # Expected env variables:
 #   None
 # Outputs:
@@ -208,6 +228,7 @@ write_resync_loop_script()
 	# shellcheck disable=SC2154 # assigned by otter-init before sourcing this file
 	cat << EOF > /usr/local/bin/user-integration-resync
 #!/bin/sh
+$(runtime_dir_command)
 setsid su -s /bin/sh - "${container_user_name}" -c '
     while true; do
         /usr/local/bin/user-integration
@@ -746,7 +767,7 @@ setup_init_dinit()
 	# shellcheck disable=SC2154 # assigned by otter-init before sourcing this file
 	cat << EOF > /etc/dinit.d/otter-user-integration
 type = scripted
-command = /bin/sh -c "su -s /bin/sh - ${container_user_name} -c /usr/local/bin/user-integration; sleep 60"
+command = /bin/sh -c "$(runtime_dir_command); su -s /bin/sh - ${container_user_name} -c /usr/local/bin/user-integration; sleep 60"
 restart = true
 EOF
 
