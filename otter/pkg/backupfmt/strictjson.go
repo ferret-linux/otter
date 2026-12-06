@@ -46,6 +46,7 @@ var footerKeys = map[string][]string{
 	".preview": {
 		"container", "image", jsonKeyManager, jsonKeyRootful, "image_bytes", "image_entries",
 		"home_present", "home_bytes", "home_entries", "exports", "export_kinds",
+		"decoded_image_bytes", "home_file_bytes",
 	},
 }
 

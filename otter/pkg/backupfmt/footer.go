@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 )
 
 const (
@@ -35,17 +36,19 @@ type footerMetadata struct {
 
 // footerPreview is advisory display data. It is not used for restore state.
 type footerPreview struct {
-	Container    string   `json:"container"`
-	Image        string   `json:"image"`
-	Manager      string   `json:"manager"`
-	Rootful      bool     `json:"rootful"`
-	ImageBytes   int64    `json:"image_bytes"`
-	ImageEntries int      `json:"image_entries"`
-	HomePresent  bool     `json:"home_present"`
-	HomeBytes    int64    `json:"home_bytes"`
-	HomeEntries  int      `json:"home_entries"`
-	Exports      int      `json:"exports"`
-	ExportKinds  []string `json:"export_kinds"`
+	Container         string   `json:"container"`
+	Image             string   `json:"image"`
+	Manager           string   `json:"manager"`
+	Rootful           bool     `json:"rootful"`
+	ImageBytes        int64    `json:"image_bytes"`
+	DecodedImageBytes int64    `json:"decoded_image_bytes"`
+	ImageEntries      int      `json:"image_entries"`
+	HomePresent       bool     `json:"home_present"`
+	HomeBytes         int64    `json:"home_bytes"`
+	HomeFileBytes     int64    `json:"home_file_bytes"`
+	HomeEntries       int      `json:"home_entries"`
+	Exports           int      `json:"exports"`
+	ExportKinds       []string `json:"export_kinds"`
 }
 
 // archiveFooter is the parsed trailing metadata plus the boundary it implies.
@@ -146,7 +149,10 @@ func validateFooterMetadata(meta footerMetadata) error {
 	if err := checkText("generator", meta.Generator, 1, maxNameBytes, false); err != nil {
 		return err
 	}
-	preview := meta.Preview
+	return validateFooterPreview(meta.Preview)
+}
+
+func validateFooterPreview(preview footerPreview) error {
 	if err := validName("preview.container", preview.Container); err != nil {
 		return err
 	}
@@ -156,7 +162,9 @@ func validateFooterMetadata(meta footerMetadata) error {
 	if err := validManager("preview.manager", preview.Manager); err != nil {
 		return err
 	}
-	if preview.ImageBytes < 0 || preview.HomeBytes < 0 {
+	if preview.ImageBytes < 0 || preview.HomeBytes < 0 || preview.DecodedImageBytes < 0 ||
+		preview.HomeFileBytes < 0 || preview.DecodedImageBytes > math.MaxInt64-preview.HomeFileBytes ||
+		(!preview.HomePresent && preview.HomeFileBytes != 0) {
 		return errors.New("invalid preview byte count")
 	}
 	if preview.ImageEntries < 0 || preview.HomeEntries < 0 || preview.Exports < 0 {

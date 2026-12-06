@@ -46,6 +46,14 @@ func run() error {
 		return err
 	}
 
+	home := filepath.Join(*out, "home")
+	if err := os.MkdirAll(home, 0o750); err != nil {
+		return fmt.Errorf("create fixture home: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "marker"), []byte("home fixture"), 0o600); err != nil {
+		return fmt.Errorf("write fixture home: %w", err)
+	}
+
 	for _, profile := range []string{
 		backupfmt.ProfileOCL,
 		backupfmt.ProfileOCB,
@@ -56,8 +64,12 @@ func run() error {
 			return fmt.Errorf("resolve %s extension: %w", profile, err)
 		}
 		validPath := filepath.Join(*out, "valid"+extension)
-		if err := writeArchive(validPath, imagePath, profile); err != nil {
+		if err := writeArchive(validPath, imagePath, profile, ""); err != nil {
 			return fmt.Errorf("write %s archive: %w", profile, err)
+		}
+
+		if err := writeArchive(filepath.Join(*out, "inspect"+extension), imagePath, profile, home); err != nil {
+			return fmt.Errorf("write %s inspection fixture: %w", profile, err)
 		}
 
 		data, err := os.ReadFile(validPath)
@@ -129,7 +141,7 @@ func writeImageTar(path string) error {
 	return nil
 }
 
-func writeArchive(path, imagePath, profile string) error {
+func writeArchive(path, imagePath, profile, home string) error {
 	manifest := backupfmt.Manifest{
 		Kind:      backupfmt.Kind,
 		Profile:   profile,
@@ -147,11 +159,17 @@ func writeArchive(path, imagePath, profile string) error {
 		},
 		Exports: []backupfmt.ExportRecord{},
 	}
+	if home != "" {
+		manifest.Source.Home = home
+		manifest.Source.HomeIncluded = true
+		manifest.Source.HomeIncludedReason = "custom-home"
+		manifest.Locked = true
+	}
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return fmt.Errorf("create archive: %w", err)
 	}
-	if err := backupfmt.Write(file, backupfmt.WriteSpec{Manifest: manifest, ImageTarPath: imagePath}); err != nil {
+	if err := backupfmt.Write(file, backupfmt.WriteSpec{Manifest: manifest, ImageTarPath: imagePath, HomeDir: home}); err != nil {
 		_ = file.Close()
 		return fmt.Errorf("write archive: %w", err)
 	}

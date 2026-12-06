@@ -15,6 +15,7 @@
 {2}│{R} {4}--json{R}         {2}╷{R} {4}-j{R}  {5}Output as JSON{R}                  {2}│{R}
 {2}│{R} {4}--name{R}         {2}┆{R} {4}-n{R}  {5}Restore under a different name{R}  {2}│{R}
 {2}│{R} {4}--replace{R}      {2}┆{R} {4}-e{R}  {5}Replace an existing container{R}   {2}│{R}
+{2}│{R} {4}--inspect{R}      {2}┆{R} {4}-i{R}  {5}Inspect archive metadata{R}        {2}│{R}
 {2}│{R} {4}--no-apply{R}     {2}┆{R} {4}-p{R}  {5}Plan only; make no changes{R}      {2}│{R}
 {2}│{R} {4}--replace-home{R} {2}┆{R} {4}-m{R}  {5}Replace a non-empty custom home{R} {2}│{R}
 {2}├────────────────┴─────────────────────────────────────┤{R}

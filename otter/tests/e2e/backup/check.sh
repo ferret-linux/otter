@@ -189,6 +189,42 @@ go build -o "$FIXTURES" ./tests/e2e/backup/fixtures
 
 VALID_ARCHIVE="$VALID_DIR/valid.ocb"
 
+for profile in ocl ocb ocx; do
+    archive="$VALID_DIR/inspect.$profile"
+    "$OTTER" --container-manager=unavailable restore "$archive" -i --json >"$OUT"
+    python3 - "$OUT" "$archive" "$VALID_DIR" "$profile" <<'PYTEST'
+import json
+import pathlib
+import sys
+
+output, archive, fixture_dir = map(pathlib.Path, sys.argv[1:4])
+profile = sys.argv[4]
+info = json.loads(output.read_text())
+image_bytes = (fixture_dir / "image.tar").stat().st_size
+home_bytes = (fixture_dir / "home" / "marker").stat().st_size
+assert info["format"] == profile and info["archive_version"] == 1
+assert info["archive_bytes"] == archive.stat().st_size
+assert info["decoded_image_tar_bytes"] == image_bytes
+assert info["custom_home_file_bytes"] == home_bytes
+assert info["restore_staging_bytes"] == image_bytes + home_bytes
+assert info["locked"] and info["home_included"]
+assert info["custom_home"] == str(fixture_dir / "home")
+PYTEST
+    pass "inspect reports decoded sizes for $profile"
+done
+"$OTTER" restore "$VALID_ARCHIVE" --inspect >"$OUT"
+grep -Fq 'Restore staging' "$OUT" || fail 'inspect renders a staging summary'
+expect_inspect_conflict() {
+    if "$OTTER" restore "$VALID_ARCHIVE" --inspect --replace >"$OUT" 2>"$ERR"; then
+        fail 'inspect accepted a conflicting restore option'
+    fi
+    grep -Fq 'cannot be combined' "$ERR" || fail 'inspect conflict was not explained'
+}
+expect_inspect_conflict
+[[ ! -s "$OTTER_FAKE_MANAGER_LOG" ]] || fail 'inspect accessed the manager'
+pass 'inspect has no manager access'
+
+
 # The footer lives after the encoded payload, so plain tar tools see trailing
 # garbage. Trim at the footer boundary, then decode by payload magic rather
 # than by filename so the extension stays cosmetic.

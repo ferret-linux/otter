@@ -1,4 +1,3 @@
-//nolint:goconst // CLI flag/command names are declarative and intentionally repeated with their usage strings
 package cli
 
 import (
@@ -14,19 +13,23 @@ import (
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
+const flagRestoreInspect = "inspect"
+const flagRestoreReplace = "replace"
+
 func newRestoreCommand(cfg *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "restore",
 		Aliases: []string{"rst", "re"},
 		Usage:   "Restore container archives",
 		Flags: []cli.Flag{
+			&cli.BoolFlag{Name: flagRestoreInspect, Aliases: []string{"i"}, Usage: "Inspect backup metadata without restoring"},
 			&cli.StringFlag{
 				Name:    "name",
 				Aliases: []string{"n"},
 				Usage:   "Restore under a different name",
 			},
 			&cli.BoolFlag{
-				Name:    "replace",
+				Name:    flagRestoreReplace,
 				Aliases: []string{"e"},
 				Usage:   "Replace an existing container",
 			},
@@ -55,11 +58,15 @@ func restoreAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) er
 		defer restoreLogs()
 	}
 
+	if cmd.Bool(flagRestoreInspect) {
+		return restoreInspect(cmd, args[0])
+	}
+
 	opts := commands.RestoreOptions{
 		Archive:     args[0],
 		Name:        cmd.String("name"),
 		Manager:     cmd.Root().String("container-manager"),
-		Replace:     cmd.Bool("replace"),
+		Replace:     cmd.Bool(flagRestoreReplace),
 		ReplaceHome: cmd.Bool("replace-home"),
 		NoApply:     cmd.Bool("no-apply"),
 		JSON:        jsonOutput,

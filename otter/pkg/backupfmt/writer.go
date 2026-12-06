@@ -8,6 +8,7 @@ import (
 	"hash"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -112,13 +113,13 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 		present[memberExports] = true
 	}
 
-	imageEntries := 0
-	imageTemp, imageSize, err := compressImageFile(profile, spec.ImageTarPath, &imageEntries)
+	var imageStats payloadStats
+	imageTemp, imageSize, err := compressImageFile(profile, spec.ImageTarPath, &imageStats)
 	if err != nil {
 		return err
 	}
 	defer os.Remove(imageTemp)
-	if writeErr = addEntries(imageEntries); writeErr != nil {
+	if writeErr = addEntries(imageStats.entries); writeErr != nil {
 		return writeErr
 	}
 	if writeErr = writeFileMember(tw, imageName, imageTemp, imageSize, hashes); writeErr != nil {
@@ -132,15 +133,15 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 	}
 
 	var homeSize int64
-	homeEntries := 0
+	var homeStats payloadStats
 	if spec.HomeDir != "" {
-		homeTemp, size, err := compressHomeDir(profile, spec.HomeDir, &homeEntries)
+		homeTemp, size, err := compressHomeDir(profile, spec.HomeDir, &homeStats)
 		if err != nil {
 			return err
 		}
 		homeSize = size
 		defer os.Remove(homeTemp)
-		if writeErr = addEntries(homeEntries); writeErr != nil {
+		if writeErr = addEntries(homeStats.entries); writeErr != nil {
 			return writeErr
 		}
 		if writeErr = writeFileMember(tw, homeName, homeTemp, homeSize, hashes); writeErr != nil {
@@ -173,7 +174,7 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 	}
 	closed = true
 
-	meta := buildFooterMetadata(spec, imageSize, imageEntries, homeSize, homeEntries)
+	meta := buildFooterMetadata(spec, imageSize, homeSize, imageStats, homeStats)
 	return writeFooter(w, meta, payloadDigest.Sum(nil))
 }
 
@@ -208,7 +209,12 @@ func normalizeWriteSpec(spec WriteSpec) (WriteSpec, error) {
 	return spec, nil
 }
 
-func buildFooterMetadata(spec WriteSpec, imageBytes int64, imageEntries int, homeBytes int64, homeEntries int) footerMetadata {
+type payloadStats struct {
+	entries      int
+	decodedBytes int64
+}
+
+func buildFooterMetadata(spec WriteSpec, imageBytes, homeBytes int64, image, home payloadStats) footerMetadata {
 	manifest := spec.Manifest
 	return footerMetadata{
 		Kind:      manifest.Kind,
@@ -217,17 +223,19 @@ func buildFooterMetadata(spec WriteSpec, imageBytes int64, imageEntries int, hom
 		CreatedAt: manifest.CreatedAt,
 		Generator: "otter",
 		Preview: footerPreview{
-			Container:    manifest.Source.Name,
-			Image:        manifest.Source.Image,
-			Manager:      manifest.Source.Manager,
-			Rootful:      manifest.Source.Rootful,
-			ImageBytes:   imageBytes,
-			ImageEntries: imageEntries,
-			HomePresent:  spec.HomeDir != "",
-			HomeBytes:    homeBytes,
-			HomeEntries:  homeEntries,
-			Exports:      len(spec.Exports),
-			ExportKinds:  exportKinds(spec.Exports),
+			Container:         manifest.Source.Name,
+			Image:             manifest.Source.Image,
+			Manager:           manifest.Source.Manager,
+			Rootful:           manifest.Source.Rootful,
+			ImageBytes:        imageBytes,
+			DecodedImageBytes: image.decodedBytes,
+			ImageEntries:      image.entries,
+			HomePresent:       spec.HomeDir != "",
+			HomeBytes:         homeBytes,
+			HomeFileBytes:     home.decodedBytes,
+			HomeEntries:       home.entries,
+			Exports:           len(spec.Exports),
+			ExportKinds:       exportKinds(spec.Exports),
 		},
 	}
 }
@@ -329,8 +337,7 @@ func buildChecksums(order []string, hashes map[string][]byte, present map[string
 }
 
 //nolint:funlen,gocognit,nonamedreturns // named returns drive the failure-only temp cleanup
-func compressImageFile(profile, imagePath string, entries *int) (path string, size int64, err error) {
-	*entries = 0
+func compressImageFile(profile, imagePath string, stats *payloadStats) (path string, size int64, err error) {
 	info, err := os.Lstat(imagePath)
 	if err != nil {
 		return "", 0, fmt.Errorf("failed to inspect image tar: %w", err)
@@ -392,8 +399,8 @@ func compressImageFile(profile, imagePath string, entries *int) (path string, si
 			return "", 0, fmt.Errorf("duplicate image tar entry %q", header.Name)
 		}
 		seen[name] = true
-		(*entries)++
-		if *entries > maxEntries {
+		stats.entries++
+		if stats.entries > maxEntries {
 			return "", 0, errors.New("archive entry limit exceeded while writing image")
 		}
 		if _, err := io.CopyN(io.Discard, tarReader, header.Size); err != nil {
@@ -427,12 +434,12 @@ func compressImageFile(profile, imagePath string, entries *int) (path string, si
 	if err != nil {
 		return "", 0, fmt.Errorf("failed to stat temporary image payload: %w", err)
 	}
+	stats.decodedBytes = decompressed.n
 	return temp.Name(), stat.Size(), nil
 }
 
 //nolint:cyclop,funlen,gocognit,gocyclo,nonamedreturns // named returns drive cleanup; traversal keeps every check explicit
-func compressHomeDir(profile, homeDir string, entries *int) (path string, size int64, err error) {
-	*entries = 0
+func compressHomeDir(profile, homeDir string, stats *payloadStats) (path string, size int64, err error) {
 	if err := checkSourceHomeDir(homeDir); err != nil {
 		return "", 0, err
 	}
@@ -490,8 +497,8 @@ func compressHomeDir(profile, homeDir string, entries *int) (path string, size i
 			return fmt.Errorf("home entry %s exceeds regular file limit", name)
 		}
 
-		(*entries)++
-		if *entries > maxEntries {
+		stats.entries++
+		if stats.entries > maxEntries {
 			return errors.New("archive entry limit exceeded while writing home")
 		}
 		header := &tar.Header{
@@ -515,6 +522,10 @@ func compressHomeDir(profile, homeDir string, entries *int) (path string, size i
 		if !mode.IsRegular() || info.Size() == 0 {
 			return nil
 		}
+		if info.Size() > math.MaxInt64-stats.decodedBytes {
+			return errors.New("home file byte count exceeds integer range")
+		}
+		stats.decodedBytes += info.Size()
 
 		//nolint:gosec // the walk root and each component are checked for symlinks before opening
 		file, err := os.OpenFile(entryPath, os.O_RDONLY|syscall.O_NOFOLLOW, 0)

@@ -245,6 +245,19 @@ func (a *Archive) Probe() (ProbeInfo, error) {
 	}, nil
 }
 
+// StagingSizes holds the archive size and its advisory decoded byte counts.
+type StagingSizes struct {
+	ArchiveBytes  int64
+	ImageTarBytes int64
+	HomeFileBytes int64
+}
+
+// RestoreStagingSizes returns byte counts for inspection.
+func (a *Archive) RestoreStagingSizes() StagingSizes {
+	preview := a.footer.meta.Preview
+	return StagingSizes{ArchiveBytes: a.size, ImageTarBytes: preview.DecodedImageBytes, HomeFileBytes: preview.HomeFileBytes}
+}
+
 // Manifest returns a copy of the active manifest. In apply mode it is the
 // checksum-verified manifest after Verify; in plan mode it is header-only.
 func (a *Archive) Manifest() (Manifest, error) {
