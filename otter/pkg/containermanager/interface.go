@@ -55,8 +55,8 @@ type ContainerManager interface {
 	// than buffered in memory.
 	SaveImage(ctx context.Context, imageName string, archivePath string) error
 	// LoadImage reads an uncompressed engine tar stream from archivePath and
-	// retags the newly loaded image with caller-generated targetTag. It never
-	// derives a tag from archive metadata.
+	// tags the loaded image with caller-generated targetTag. The image may
+	// already be present locally.
 	LoadImage(ctx context.Context, archivePath string, targetTag string) error
 	// CopyFromContainer copies a file from the container filesystem to the host.
 	CopyFromContainer(ctx context.Context, containerName string, srcPath string, destPath string) error

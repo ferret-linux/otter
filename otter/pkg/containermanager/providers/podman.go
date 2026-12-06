@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -969,14 +968,15 @@ func (p *Podman) LoadImage(ctx context.Context, archivePath string, targetTag st
 		return fmt.Errorf("open image archive: %w", err)
 	}
 	defer in.Close()
-	if err := runImageStream(ctx, p.binary, p.sudoCommand, p.root, []string{"load"}, in, io.Discard); err != nil {
+	var output bytes.Buffer
+	if err := runImageStream(ctx, p.binary, p.sudoCommand, p.root, []string{"load"}, in, &output); err != nil {
 		return fmt.Errorf("load image: %w", err)
 	}
 	after, err := p.ListImages(ctx)
 	if err != nil {
 		return fmt.Errorf("list images after load: %w", err)
 	}
-	id, err := loadedImageID(before, after)
+	id, err := loadedImageID(output.String(), before, after)
 	if err != nil {
 		return err
 	}

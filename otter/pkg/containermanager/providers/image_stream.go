@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"slices"
 	"strings"
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
@@ -46,10 +47,48 @@ func runImageStream(
 	return nil
 }
 
-// loadedImageID identifies the single image introduced by a load. Archive
-// metadata is never used as a tag: the newly observed ID is tagged with a
-// caller-generated scratch name instead.
-func loadedImageID(before, after []containermanager.ImageSummary) (string, error) {
+// loadedImageID resolves the engine's load report to an installed image ID.
+// Older engines that provide no usable report rely on the image list delta.
+func loadedImageID(output string, before, after []containermanager.ImageSummary) (string, error) {
+	reported := make(map[string]bool)
+	for line := range strings.SplitSeq(output, "\n") {
+		for _, prefix := range []string{"Loaded image: ", "Loaded image(s): ", "Loaded image ID: "} {
+			if ref, ok := strings.CutPrefix(strings.TrimSpace(line), prefix); ok {
+				reported[ref] = true
+				break
+			}
+		}
+	}
+	if len(reported) == 0 {
+		return newImageID(before, after)
+	}
+
+	var id string
+	for _, image := range after {
+		if !imageInLoadReport(image, reported) {
+			continue
+		}
+		if id != "" && id != image.ID {
+			return "", errors.New("load reported more than one image")
+		}
+		id = image.ID
+	}
+	if id == "" {
+		return "", errors.New("could not resolve the image reported by load")
+	}
+	return id, nil
+}
+
+func imageInLoadReport(image containermanager.ImageSummary, reported map[string]bool) bool {
+	digest := strings.TrimPrefix(image.ID, "sha256:")
+	return reported[image.ID] || reported["sha256:"+digest] || reported[digest] ||
+		slices.ContainsFunc(image.RepoTags, func(tag string) bool {
+			return reported[tag] ||
+				(!strings.Contains(tag, "/") && reported["docker.io/library/"+tag])
+		})
+}
+
+func newImageID(before, after []containermanager.ImageSummary) (string, error) {
 	seen := make(map[string]bool, len(before))
 	for _, image := range before {
 		if image.ID != "" {

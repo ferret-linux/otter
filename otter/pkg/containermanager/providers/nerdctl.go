@@ -2,11 +2,11 @@
 package providers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -655,14 +655,15 @@ func (n *Nerdctl) LoadImage(ctx context.Context, archivePath string, targetTag s
 		return fmt.Errorf("open image archive: %w", err)
 	}
 	defer in.Close()
-	if err := runImageStream(ctx, n.binary, n.sudoCommand, n.root, []string{"load"}, in, io.Discard); err != nil {
+	var output bytes.Buffer
+	if err := runImageStream(ctx, n.binary, n.sudoCommand, n.root, []string{"load"}, in, &output); err != nil {
 		return fmt.Errorf("load image: %w", err)
 	}
 	after, err := n.ListImages(ctx)
 	if err != nil {
 		return fmt.Errorf("list images after load: %w", err)
 	}
-	id, err := loadedImageID(before, after)
+	id, err := loadedImageID(output.String(), before, after)
 	if err != nil {
 		return err
 	}

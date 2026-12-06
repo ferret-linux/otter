@@ -2850,7 +2850,7 @@ case "$1" in
         n=$((n + 1))
         printf '%s' "$n" > "$PROBE_LS_STATE"
         if [ "$n" -ge 2 ]; then
-          printf '[{"ID":"newid","RepoTags":["scratch:1"],"Labels":{}}]\n'
+          printf '[{"ID":"newid","RepoTags":["scratch:1","otter-backup:image"],"Labels":{}}]\n'
         else
           printf '[]\n'
         fi
@@ -2866,6 +2866,9 @@ case "$1" in
     ;;
   load)
     cat > "$PROBE_LOAD_STDIN"
+    if [ "$(cat "$PROBE_LS_STATE")" -ge 3 ]; then
+      printf 'Loaded image: docker.io/library/otter-backup:image\n'
+    fi
     ;;
   tag|create)
     ;;
@@ -2922,6 +2925,9 @@ exec "$@"
 		if err := tc.manager.LoadImage(context.Background(), archive, "scratch:1"); err != nil {
 			t.Fatalf("%s LoadImage: %v", tc.name, err)
 		}
+		if err := tc.manager.LoadImage(context.Background(), archive, "scratch:2"); err != nil {
+			t.Fatalf("%s repeated LoadImage: %v", tc.name, err)
+		}
 		loaded, err := os.ReadFile(stdin)
 		if err != nil {
 			t.Fatal(err)
@@ -2942,6 +2948,7 @@ exec "$@"
 			"sudo " + filepath.Join(bin, tc.name) + " " + saveArgs,
 			"sudo " + filepath.Join(bin, tc.name) + " load",
 			"sudo " + filepath.Join(bin, tc.name) + " tag newid scratch:1",
+			"sudo " + filepath.Join(bin, tc.name) + " tag newid scratch:2",
 		} {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s log missing %q: %s", tc.name, want, text)
