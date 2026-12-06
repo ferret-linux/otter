@@ -66,31 +66,6 @@
       "build_number": 44
     },
     {
-      "name": "alma",
-      "official_image": "ghcr.io/ferret-linux/alma-otr:stable",
-      "family": "alma",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-05T21:26:13Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 485955503,
-          "disk_size": 1472678487
-        },
-        "arm64": {
-          "compressed_size": 474475746,
-          "disk_size": 1499407975
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/almalinux:latest",
-      "build_number": 618
-    },
-    {
       "name": "amazonlinux",
       "official_image": "ghcr.io/ferret-linux/amazon-otr:latest",
       "family": "amazonlinux",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest",
       "build_number": 555
+    },
+    {
+      "name": "alma",
+      "official_image": "ghcr.io/ferret-linux/alma-otr:stable",
+      "family": "alma",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-06T01:38:34Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 485955518,
+          "disk_size": 1472678486
+        },
+        "arm64": {
+          "compressed_size": 474480825,
+          "disk_size": 1499406437
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/almalinux:latest",
+      "build_number": 619
     }
   ]
 }
