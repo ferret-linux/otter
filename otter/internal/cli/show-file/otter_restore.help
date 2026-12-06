@@ -30,7 +30,7 @@
 {2}│{R} {5}Checksums detect corruption, not authenticity.{R}       {2}│{R}
 {2}├──────────────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ See also:{R}                                          {2}│{R}
-{2}│{R} {5}See "Commands › restore" in documentation.{R}           {2}│{R}
-{2}│{R} {5}See "Commands › backup" in documentation.{R}            {2}│{R}
+{2}│{R} {5}See "Commands › {R}{3}restore{R}{5}" in documentation.{R}           {2}│{R}
+{2}│{R} {5}See "Commands › {R}{3}backup{R}{5}" in documentation.{R}            {2}│{R}
 {2}│{R} {5}Run 'otter docs' to browse the docs offline.{R}         {2}│{R}
 {2}╰──────────────────────────────────────────────────────╯{R}

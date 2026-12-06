@@ -20,6 +20,6 @@
 {2}│{R} {5}Unknown fields fail before any output.{R}      {2}│{R}
 {2}├─────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ See also:{R}                                 {2}│{R}
-{2}│{R} {5}See "Commands › settings" in documentation.{R} {2}│{R}
+{2}│{R} {5}See "Commands › {R}{3}settings{R}{5}" in documentation.{R} {2}│{R}
 {2}│{R} {5}Run 'otter docs' to browse them offline.{R}    {2}│{R}
 {2}╰─────────────────────────────────────────────╯{R}
