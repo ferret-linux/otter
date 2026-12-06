@@ -3519,6 +3519,8 @@ type restoreProbeManager struct {
 	writeBytes    bool
 	failRemoveImage bool
 	untagged        []string
+	// cancelOnStart simulates Ctrl-C while the restored container starts.
+	cancelOnStart context.CancelFunc
 
 	created      []containermanager.CreateOptions
 	removed      []string
@@ -3555,7 +3557,10 @@ func (m *restoreProbeManager) LoadImage(_ context.Context, archivePath, targetTa
 	return nil
 }
 
-func (m *restoreProbeManager) Remove(_ context.Context, name string, _ containermanager.RmOptions) error {
+func (m *restoreProbeManager) Remove(ctx context.Context, name string, _ containermanager.RmOptions) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	m.removed = append(m.removed, name)
 	m.exists[name] = false
 	return nil
@@ -3567,12 +3572,19 @@ func (m *restoreProbeManager) Create(_ context.Context, opts containermanager.Cr
 	return nil
 }
 
-func (m *restoreProbeManager) Start(_ context.Context, name string) error {
+func (m *restoreProbeManager) Start(ctx context.Context, name string) error {
 	m.started = append(m.started, name)
+	if m.cancelOnStart != nil {
+		m.cancelOnStart()
+		return ctx.Err()
+	}
 	return nil
 }
 
-func (m *restoreProbeManager) Stop(_ context.Context, names []string, _ bool) error {
+func (m *restoreProbeManager) Stop(ctx context.Context, names []string, _ bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	m.stopped = append(m.stopped, append([]string{}, names...))
 	return nil
 }
@@ -3587,7 +3599,10 @@ func (m *restoreProbeManager) WriteToContainer(_ context.Context, _, source, des
 	return nil
 }
 
-func (m *restoreProbeManager) RemoveImage(_ context.Context, name string, _ bool) error {
+func (m *restoreProbeManager) RemoveImage(ctx context.Context, name string, _ bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	m.images = append(m.images, name)
 	if m.failRemoveImage {
 		return errors.New("probe scratch image failure")
@@ -3595,7 +3610,10 @@ func (m *restoreProbeManager) RemoveImage(_ context.Context, name string, _ bool
 	return nil
 }
 
-func (m *restoreProbeManager) UntagImage(_ context.Context, name string) error {
+func (m *restoreProbeManager) UntagImage(ctx context.Context, name string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	m.untagged = append(m.untagged, name)
 	if m.failRemoveImage {
 		return errors.New("probe scratch image failure")
@@ -3745,6 +3763,82 @@ func TestRestoreReplaceRollbackProbe(t *testing.T) {
 	command := strings.Join(mgr.entered[0].CustomCommand, " ")
 	if !strings.Contains(command, "--app=probe.desktop") || strings.Contains(command, "SENTINEL") {
 		t.Errorf("regeneration command = %q", command)
+	}
+}
+
+func TestRestoreCancelledApplyRollbackProbe(t *testing.T) {
+	base, _ := restoreProbeEnv(t)
+	archive := restoreProbeArchive(t, base, nil, "", nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	mgr := &restoreProbeManager{name: "podman", exists: map[string]bool{}, cancelOnStart: cancel}
+	result, _ := NewRestoreCommand(&config.Values{ScriptsDir: filepath.Join(base, "scripts")}, mgr).Execute(
+		ctx,
+		RestoreOptions{Archive: archive, Name: "dev", JSON: true},
+	)
+	if result == nil || len(result.Results) != 1 || result.Results[0].Status != ActionFailed {
+		t.Fatalf("cancelled restore result = %+v", result)
+	}
+	if code := result.Results[0].StatusCode; code == StatusCodeCleanupError {
+		t.Fatalf("rollback failed after cancellation: %s", result.Results[0].Detail)
+	}
+	if len(mgr.removed) != 1 || mgr.removed[0] != "dev" || mgr.exists["dev"] {
+		t.Errorf("cancelled restore left the restored container behind: removed=%v", mgr.removed)
+	}
+	if len(mgr.images) != 1 || !strings.HasPrefix(mgr.images[0], "otter-restore-") {
+		t.Errorf("cancelled restore left the scratch image behind: %v", mgr.images)
+	}
+}
+
+// backupCancelProbeManager cancels the backup while the image is saved.
+type backupCancelProbeManager struct {
+	*restoreProbeManager
+	cancel    context.CancelFunc
+	committed []string
+}
+
+func (m *backupCancelProbeManager) Commit(ctx context.Context, _ string, tag string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	m.committed = append(m.committed, tag)
+	return nil
+}
+
+func (m *backupCancelProbeManager) SaveImage(ctx context.Context, _ string, _ string) error {
+	m.cancel()
+	return ctx.Err()
+}
+
+func TestBackupCancelledRemovesTemporaryTagProbe(t *testing.T) {
+	base, _ := restoreProbeEnv(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	mgr := &backupCancelProbeManager{
+		restoreProbeManager: &restoreProbeManager{
+			name:    "podman",
+			exists:  map[string]bool{"dev": true},
+			inspect: restoreProbeStoppedInspect(),
+		},
+		cancel: cancel,
+	}
+	output := filepath.Join(base, "out", "dev.ocb")
+	result, err := NewBackupCommand(&config.Values{}, mgr).Execute(
+		ctx,
+		BackupOptions{Name: "dev", Output: output, NoHome: true, JSON: true},
+	)
+	if err == nil || result == nil || result.Results[0].Status != ActionFailed {
+		t.Fatalf("cancelled backup result = %+v, %v", result, err)
+	}
+	if strings.Contains(result.Results[0].Detail, "cleanup failed") {
+		t.Fatalf("backup cleanup failed after cancellation: %s", result.Results[0].Detail)
+	}
+	if len(mgr.committed) != 1 || len(mgr.images) != 1 || mgr.images[0] != mgr.committed[0] {
+		t.Errorf("temporary tag not removed: committed=%v removed=%v", mgr.committed, mgr.images)
+	}
+	entries, _ := os.ReadDir(filepath.Dir(output))
+	if len(entries) != 0 {
+		t.Errorf("cancelled backup left files in the output directory: %v", entries)
 	}
 }
 
@@ -4182,4 +4276,4 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'restore behavior probes' go test -overlay="$tmp/restore-behavior-overlay.json" ./pkg/commands \
-    -run 'TestRestoreReplaceRollbackProbe|TestRestoreReplaceHomeSuccessProbe|TestRestoreReplaceHomeScratchCleanupRollbackProbe|TestRestoreGenerateEntryAndHookProbe|TestRestoreHomeValidationProbe|TestRestoreMultiOwnerExportCollisionProbe|TestRestoreBinaryExportRegenerationProbe|TestRestoreRejectsExportPathMismatchProbe|TestRestoreRejectsOutsideHomeExportProbe|TestExportOwnerValidationProbe|TestBackupMissingDirsProbe|TestBackupFormatAndOutputProbe|TestBackupTagProbe' -count=1
+    -run 'TestRestoreReplaceRollbackProbe|TestRestoreReplaceHomeSuccessProbe|TestRestoreReplaceHomeScratchCleanupRollbackProbe|TestRestoreGenerateEntryAndHookProbe|TestRestoreHomeValidationProbe|TestRestoreMultiOwnerExportCollisionProbe|TestRestoreBinaryExportRegenerationProbe|TestRestoreRejectsExportPathMismatchProbe|TestRestoreRejectsOutsideHomeExportProbe|TestExportOwnerValidationProbe|TestBackupMissingDirsProbe|TestBackupFormatAndOutputProbe|TestBackupTagProbe|TestRestoreCancelledApplyRollbackProbe|TestBackupCancelledRemovesTemporaryTagProbe' -count=1

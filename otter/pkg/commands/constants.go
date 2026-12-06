@@ -74,6 +74,7 @@ const detailRootfulUnverified = "rootful query failed or escalator could not be 
 // Operation limits and identifiers.
 const (
 	assembleCleanupTimeout   = 30 * time.Second
+	archiveCleanupTimeout    = 2 * time.Minute
 	maxHostnameLength        = 64
 	containerIDDisplayLength = 12
 	lockFilePath             = "/usr/lib/otter/container.lock"

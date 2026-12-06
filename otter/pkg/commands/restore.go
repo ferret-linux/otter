@@ -697,7 +697,9 @@ func (c *RestoreCommand) restoreApplyLocked(
 		if runErr == nil && committed {
 			return
 		}
-		if rollbackErr := s.rollback(ctx, paths); rollbackErr != nil {
+		cleanupCtx, cancel := archiveCleanupContext(ctx)
+		defer cancel()
+		if rollbackErr := s.rollback(cleanupCtx, paths); rollbackErr != nil {
 			runErr = restoreErr(StatusCodeCleanupError, "%v; rollback failed: %v", runErr, rollbackErr)
 		}
 	}()

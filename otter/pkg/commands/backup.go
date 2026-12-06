@@ -205,7 +205,9 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 		}
 		cleanupDone = true
 		if tagCommitted {
-			if removeErr := c.containerManager.RemoveImage(ctx, tag, true); removeErr != nil {
+			cleanupCtx, cancel := archiveCleanupContext(ctx)
+			defer cancel()
+			if removeErr := c.containerManager.RemoveImage(cleanupCtx, tag, true); removeErr != nil {
 				cleanupErrs = append(cleanupErrs, fmt.Errorf("remove temporary image tag %s: %w", tag, removeErr))
 			}
 		}
@@ -977,4 +979,12 @@ func backupNameValue(value, fallback string) string {
 		out = fallback + out
 	}
 	return out
+}
+
+// archiveCleanupContext keeps backup and restore cleanup running after the
+// caller's context is cancelled (for example by Ctrl-C), because engine calls
+// bound to a cancelled context fail at once and would leave temporary images
+// and half-restored containers behind. The timeout still bounds the cleanup.
+func archiveCleanupContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), archiveCleanupTimeout)
 }
