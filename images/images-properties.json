@@ -116,31 +116,6 @@
       "build_number": 601
     },
     {
-      "name": "rocky",
-      "official_image": "ghcr.io/ferret-linux/rocky-otr:stable",
-      "family": "rocky",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-06T01:15:55Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 492931072,
-          "disk_size": 1498563135
-        },
-        "arm64": {
-          "compressed_size": 479642893,
-          "disk_size": 1531840077
-        }
-      },
-      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
-      "build_number": 621
-    },
-    {
       "name": "guix",
       "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
       "family": "guix",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
       "build_number": 574
+    },
+    {
+      "name": "rocky",
+      "official_image": "ghcr.io/ferret-linux/rocky-otr:stable",
+      "family": "rocky",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-06T08:46:16Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 492932975,
+          "disk_size": 1498561596
+        },
+        "arm64": {
+          "compressed_size": 479643740,
+          "disk_size": 1531840078
+        }
+      },
+      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
+      "build_number": 622
     }
   ]
 }
