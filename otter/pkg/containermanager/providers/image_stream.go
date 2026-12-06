@@ -130,3 +130,41 @@ func newImageID(before, after []containermanager.ImageSummary) (string, error) {
 		return "", fmt.Errorf("load introduced %d images; expected exactly one", len(fresh))
 	}
 }
+
+// dropLoadedNames untags the references that load attached to image id and
+// that did not exist before it. Restore owns only its scratch tag; names
+// carried by the archive, such as backup's temporary tag, would otherwise
+// outlive the restore. On failure it also untags targetTag, because the
+// caller treats a failed load as never having created it.
+func dropLoadedNames(
+	ctx context.Context,
+	id, targetTag string,
+	before, after []containermanager.ImageSummary,
+	untag func(context.Context, string) error,
+) error {
+	existing := make(map[string]bool)
+	for _, image := range before {
+		for _, tag := range image.RepoTags {
+			existing[tag] = true
+		}
+	}
+	for _, image := range after {
+		if image.ID != id {
+			continue
+		}
+		for _, tag := range image.RepoTags {
+			if existing[tag] || tag == targetTag || strings.Contains(tag, "<none>") {
+				continue
+			}
+			if err := untag(ctx, tag); err != nil {
+				err = fmt.Errorf("untag archived image name %s: %w", tag, err)
+				if releaseErr := untag(ctx, targetTag); releaseErr != nil {
+					err = errors.Join(err, fmt.Errorf("release %s: %w", targetTag, releaseErr))
+				}
+				return err
+			}
+			existing[tag] = true
+		}
+	}
+	return nil
+}

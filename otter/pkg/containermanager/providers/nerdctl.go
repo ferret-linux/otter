@@ -560,6 +560,12 @@ func (n *Nerdctl) PullImage(ctx context.Context, imageName string, platform stri
 	return exec.CommandContext(ctx, command, args...), nil
 }
 
+// UntagImage removes the reference with rmi --force. Nerdctl then drops only
+// that name, or the image record, and leaves every container in place.
+func (n *Nerdctl) UntagImage(ctx context.Context, imageRef string) error {
+	return n.RemoveImage(ctx, imageRef, true)
+}
+
 func (n *Nerdctl) RemoveImage(ctx context.Context, imageName string, force bool) error {
 	args := []string{"rmi", imageName}
 	if force {
@@ -673,7 +679,7 @@ func (n *Nerdctl) LoadImage(ctx context.Context, archivePath string, targetTag s
 			if _, err := n.run(ctx, []string{"tag", "--", image.RepoTags[0], targetTag}, runOptions{}); err != nil {
 				return fmt.Errorf("tag loaded image: %w", err)
 			}
-			return nil
+			return dropLoadedNames(ctx, id, targetTag, before, after, n.UntagImage)
 		}
 	}
 	return errors.New("loaded image has no local tag")

@@ -669,6 +669,12 @@ func (d *Docker) Enter(
 	return nil
 }
 
+// UntagImage removes the reference with rmi --force. Docker then drops only
+// that name, or the image record, and leaves every container in place.
+func (d *Docker) UntagImage(ctx context.Context, imageRef string) error {
+	return d.RemoveImage(ctx, imageRef, true)
+}
+
 func (d *Docker) RemoveImage(ctx context.Context, imageName string, force bool) error {
 	args := []string{"rmi", imageName}
 	if force {
@@ -779,7 +785,7 @@ func (d *Docker) LoadImage(ctx context.Context, archivePath string, targetTag st
 	if _, err := d.run(ctx, []string{"tag", id, targetTag}, runOptions{}); err != nil {
 		return fmt.Errorf("tag loaded image: %w", err)
 	}
-	return nil
+	return dropLoadedNames(ctx, id, targetTag, before, after, d.UntagImage)
 }
 
 func (d *Docker) CopyFromContainer(ctx context.Context, containerName string, srcPath string, destPath string) error {

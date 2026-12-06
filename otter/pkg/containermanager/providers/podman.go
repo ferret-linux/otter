@@ -765,6 +765,13 @@ func (p *Podman) RemoveImage(ctx context.Context, imageName string, force bool) 
 	return err
 }
 
+// UntagImage uses podman untag because podman rmi --force also removes every
+// container that uses the image once its last name is gone.
+func (p *Podman) UntagImage(ctx context.Context, imageRef string) error {
+	_, err := p.run(ctx, []string{"untag", imageRef, imageRef}, runOptions{})
+	return err
+}
+
 func (p *Podman) Remove(
 	ctx context.Context,
 	containerName string,
@@ -983,7 +990,7 @@ func (p *Podman) LoadImage(ctx context.Context, archivePath string, targetTag st
 	if _, err := p.run(ctx, []string{"tag", id, targetTag}, runOptions{}); err != nil {
 		return fmt.Errorf("tag loaded image: %w", err)
 	}
-	return nil
+	return dropLoadedNames(ctx, id, targetTag, before, after, p.UntagImage)
 }
 
 func (p *Podman) CopyFromContainer(ctx context.Context, containerName string, srcPath string, destPath string) error {

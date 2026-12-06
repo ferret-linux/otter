@@ -49,6 +49,9 @@ type ContainerManager interface {
 	// returned for the caller to drive itself (e.g. via a pty).
 	PullImage(ctx context.Context, imageName string, platform string, interactive bool) (*exec.Cmd, error)
 	RemoveImage(ctx context.Context, imageName string, force bool) error
+	// UntagImage removes one image reference and never removes a container
+	// that uses the image. The image itself stays while it is still in use.
+	UntagImage(ctx context.Context, imageRef string) error
 	Commit(ctx context.Context, containerID string, imageTag string) error
 	// SaveImage writes imageName as an uncompressed engine tar stream to
 	// archivePath. The stream is written to a pre-created file handle rather

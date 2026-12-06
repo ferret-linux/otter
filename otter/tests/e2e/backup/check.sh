@@ -165,7 +165,7 @@ case "${1:-}" in
         forget_container "$OTTER_FAKE_CREATED" "${!#}"
         forget_container "$OTTER_FAKE_STARTED" "${!#}"
         ;;
-    rmi | exec | logs) ;;
+    rmi | untag | exec | logs) ;;
     *)
         printf 'unexpected fake podman call: %s\n' "$*" >&2
         exit 1

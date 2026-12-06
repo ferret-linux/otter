@@ -3072,8 +3072,22 @@ exec "$@"
 				t.Errorf("%s log missing %q: %s", tc.name, want, text)
 			}
 		}
-		if tc.name != "nerdctl" && strings.Contains(text, "tag otter-backup:image") {
+		if tc.name != "nerdctl" && strings.Contains(text, " tag otter-backup:image") {
 			t.Errorf("%s used an archive reference instead of the loaded ID: %s", tc.name, text)
+		}
+		// The first load introduces the archived name and must drop it; the
+		// second finds it already present and must leave it alone. Podman
+		// must untag: its rmi --force also deletes containers using the image.
+		untag := "rmi --force otter-backup:image"
+		if tc.name == "podman" {
+			untag = "untag otter-backup:image otter-backup:image"
+		}
+		dropName := "sudo " + filepath.Join(bin, tc.name) + " " + untag
+		if got := strings.Count(text, dropName+"\n"); got != 1 {
+			t.Errorf("%s dropped the archived image name %d times, want 1: %s", tc.name, got, text)
+		}
+		if strings.Contains(text, "rmi --force scratch:") || strings.Contains(text, "untag scratch:") {
+			t.Errorf("%s released the scratch tag after a successful load: %s", tc.name, text)
 		}
 	}
 
@@ -3463,6 +3477,7 @@ type restoreProbeManager struct {
 	failEnter     bool
 	writeBytes    bool
 	failRemoveImage bool
+	untagged        []string
 
 	created      []containermanager.CreateOptions
 	removed      []string
@@ -3533,6 +3548,14 @@ func (m *restoreProbeManager) WriteToContainer(_ context.Context, _, source, des
 
 func (m *restoreProbeManager) RemoveImage(_ context.Context, name string, _ bool) error {
 	m.images = append(m.images, name)
+	if m.failRemoveImage {
+		return errors.New("probe scratch image failure")
+	}
+	return nil
+}
+
+func (m *restoreProbeManager) UntagImage(_ context.Context, name string) error {
+	m.untagged = append(m.untagged, name)
 	if m.failRemoveImage {
 		return errors.New("probe scratch image failure")
 	}
@@ -3721,6 +3744,11 @@ func TestRestoreReplaceHomeSuccessProbe(t *testing.T) {
 	if len(result.Results) != 1 || result.Results[0].Status != ActionChanged {
 		t.Fatalf("replace-home restore result = %+v", result.Results)
 	}
+	// The restored container uses the scratch image, so success may only drop
+	// the name; a forced removal would take the container with it.
+	if len(mgr.images) != 0 || len(mgr.untagged) != 1 || !strings.HasPrefix(mgr.untagged[0], "otter-restore-") {
+		t.Errorf("scratch release removed %v and untagged %v, want one scratch untag", mgr.images, mgr.untagged)
+	}
 	if _, err := os.Stat(oldMarker); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("old home survived success: %v", err)
 	}
@@ -3781,13 +3809,13 @@ func TestRestoreReplaceHomeScratchCleanupRollbackProbe(t *testing.T) {
 		t.Fatalf("scratch cleanup failure result = %+v", result.Results)
 	}
 	imageAttempted := false
-	for _, image := range mgr.images {
+	for _, image := range mgr.untagged {
 		if strings.HasPrefix(image, "otter-restore-") {
 			imageAttempted = true
 		}
 	}
 	if !imageAttempted {
-		t.Errorf("scratch cleanup was not attempted: %v", mgr.images)
+		t.Errorf("scratch cleanup was not attempted: %v", mgr.untagged)
 	}
 	if _, err := os.Stat(oldMarker); err != nil {
 		t.Errorf("rollback lost the original home: %v", err)

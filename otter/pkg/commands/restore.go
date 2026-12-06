@@ -903,8 +903,9 @@ func (c *RestoreCommand) restoreApplyLocked(
 
 	// Release the scratch tag before the irreversible old-home deletion. If
 	// this cleanup fails, rollback still has both the staged home and the saved
-	// original home and can restore the original safely.
-	if err := c.cm.RemoveImage(ctx, s.scratchTag, true); err != nil {
+	// original home and can restore the original safely. Only the name goes:
+	// the restored container keeps using the image.
+	if err := c.cm.UntagImage(ctx, s.scratchTag); err != nil {
 		return restoreErr(StatusCodeImageInUse, "failed to remove scratch image tag: %v", err)
 	}
 	s.imageLoaded = false
@@ -1208,9 +1209,14 @@ func (s *restoreRun) rollback(ctx context.Context, paths *exportPaths) error {
 		}
 	}
 
+	// A non-forced removal frees an image nothing else uses and refuses one
+	// that another container still needs, such as an image an earlier restore
+	// of the same archive created. Then only the scratch name is dropped.
 	if s.imageLoaded && s.scratchTag != "" {
-		if err := s.cm.RemoveImage(ctx, s.scratchTag, true); err != nil {
-			problems = append(problems, fmt.Errorf("remove scratch image: %w", err))
+		if err := s.cm.RemoveImage(ctx, s.scratchTag, false); err != nil {
+			if untagErr := s.cm.UntagImage(ctx, s.scratchTag); untagErr != nil {
+				problems = append(problems, fmt.Errorf("remove scratch image: %w", errors.Join(err, untagErr)))
+			}
 		}
 		s.imageLoaded = false
 	}
