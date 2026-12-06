@@ -74,67 +74,19 @@ func removeAction(ctx context.Context, cmd *cli.Command) error {
 	if !ok {
 		return errors.New("container manager not found in context")
 	}
-	rmCommand := commands.NewRmCommand(containerManager)
-	if !cmd.Bool(flagJSON) {
-		_, err := rmCommand.Execute(ctx, options)
-		if err != nil {
-			return fmt.Errorf("failed to execute rm command: %w", err)
-		}
-		return nil
-	}
-	result, err := rmCommand.ExecuteReportOnly(ctx, options)
-	if err := commands.WriteActionEnvelopeResult(
-		cmd.Root().Writer,
-		result.Envelope("remove"),
-		err,
-		commands.ActionEnvelopeScope{
-			Manager: containerManager.Name(),
-			Rootful: options.Root,
-		},
-		"remove failed",
-	); err != nil {
+	if err := commands.NewRmCommand(containerManager).Run(ctx, cmd.Root().Writer, options); err != nil {
 		return fmt.Errorf("%w", err)
 	}
 	return nil
 }
 
-func runRemovePlan(ctx context.Context, cmd *cli.Command, options commands.RmOptions) error {
+func runRemovePlan(ctx context.Context, cmd *cli.Command, opts commands.RmOptions) error {
 	reader, ok := planReaderFromContext(ctx)
 	if !ok {
 		return errors.New("plan reader not found in context")
 	}
-	envelope, err := commands.PlanRemove(ctx, reader, options)
-	if err != nil {
-		return fmt.Errorf("failed to plan remove: %w", err)
-	}
-	if cmd.Bool(flagJSON) {
-		if err := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); err != nil {
-			return fmt.Errorf("failed to write remove plan: %w", err)
-		}
-	} else {
-		printRemovePlan(cmd, envelope)
-	}
-	if !envelope.OK {
-		return fmt.Errorf("remove plan failed: %d target(s)", envelope.Summary.Failed)
+	if err := commands.RunRemovePlan(ctx, cmd.Root().Writer, reader, opts); err != nil {
+		return fmt.Errorf("%w", err)
 	}
 	return nil
-}
-
-func printRemovePlan(cmd *cli.Command, envelope commands.ActionEnvelope) {
-	for _, result := range envelope.Results {
-		switch result.Status {
-		case commands.ActionWouldChange:
-			fmt.Fprintf(cmd.Root().Writer, "Would remove: %s\n", result.Name)
-			if result.RemoveHome {
-				fmt.Fprintf(cmd.Root().Writer, "Would delete home: %s\n", result.Home)
-			}
-			if result.PruneExports && result.Exports > 0 {
-				fmt.Fprintf(cmd.Root().Writer, "Would prune exports: %d records\n", result.Exports)
-			}
-		case commands.ActionSkipped:
-			fmt.Fprintf(cmd.Root().Writer, "Would skip: %s (%s)\n", result.Name, result.StatusCode)
-		case commands.ActionFailed:
-			fmt.Fprintf(cmd.Root().Writer, "Failed: %s (%s)\n", result.Name, result.StatusCode)
-		}
-	}
 }

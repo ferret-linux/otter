@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -89,6 +90,70 @@ func NewAssembleCommand(
 		enterCmdRoot:         NewEnterCommand(cmRoot),
 		progress:             ui.NewProgress(os.Stderr),
 		cfg:                  cfg,
+	}
+}
+
+// ReadAssembleManifest loads the requested manifest and determines whether its
+// selected boxes require a rootful manager.
+func ReadAssembleManifest(ctx context.Context, cfg *config.Values, opts AssembleOptions) ([]manifest.Item, bool, error) {
+	if opts.ManifestPath == "" {
+		return nil, false, errors.New("manifest path is required, use --file to specify it")
+	}
+	items, err := manifest.Parse(ctx, opts.ManifestPath)
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to parse manifest file: %w", err)
+	}
+	needsRoot, err := manifest.RequiresRoot(items, opts.BoxNames, cfg.DefaultRootful)
+	if err != nil {
+		return nil, false, fmt.Errorf("invalid box selection: %w", err)
+	}
+	return items, needsRoot, nil
+}
+
+// RunAssemblePlan prints the manifest plan without creating or removing containers.
+func RunAssemblePlan(ctx context.Context, w io.Writer, cfg *config.Values, reader PlanReader, opts AssembleOptions) error {
+	envelope, err := PlanAssemble(ctx, cfg, reader, opts)
+	return writePlanResult(w, envelope, err, opts.JSON, "assemble", printAssemblePlan)
+}
+
+// Run applies the manifest and writes the result for JSON callers.
+func (ac *AssembleCommand) Run(ctx context.Context, w io.Writer, opts AssembleOptions) error {
+	result, err := ac.Execute(ctx, opts)
+	if opts.JSON {
+		command := "assemble create"
+		if opts.Delete {
+			command = "assemble remove"
+		}
+		return WriteActionEnvelopeResult(w, result.Envelope(command), err, ActionEnvelopeScope{}, "assemble failed")
+	}
+	if err != nil {
+		return fmt.Errorf("failed to execute assemble command: %w", err)
+	}
+	return nil
+}
+
+func printAssemblePlan(w io.Writer, envelope ActionEnvelope) {
+	for _, result := range envelope.Results {
+		switch result.Status {
+		case ActionWouldChange:
+			verb := "create"
+			if result.Replaced {
+				verb = "replace"
+			} else if result.Action == "remove" {
+				verb = "remove"
+			}
+			fmt.Fprintf(w, "Would %s: %s\n", verb, result.Name)
+			if result.Home != "" {
+				fmt.Fprintf(w, "Home: %s\n", result.Home)
+			}
+			if result.Exports > 0 {
+				fmt.Fprintf(w, "Would touch exports: %d records\n", result.Exports)
+			}
+		case ActionSkipped:
+			fmt.Fprintf(w, "Would skip: %s (%s)\n", result.Name, result.StatusCode)
+		case ActionFailed:
+			fmt.Fprintf(w, "Failed: %s (%s)\n", result.Name, result.StatusCode)
+		}
 	}
 }
 

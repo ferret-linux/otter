@@ -133,6 +133,21 @@ type rawExportRecord struct {
 	RecordFile string
 }
 
+// Run performs cleanup and reports its outcome.
+func (c *CleanupCommand) Run(ctx context.Context, opts CleanupOptions) error {
+	result, err := c.Execute(ctx, opts)
+	if err != nil {
+		return fmt.Errorf("failed to execute cleanup: %w", err)
+	}
+	if err := PrintCleanupResult(result, opts.JSON); err != nil {
+		return fmt.Errorf("failed to print cleanup report: %w", err)
+	}
+	if result.HasHardProblems() {
+		return errors.New("cleanup finished with problems")
+	}
+	return nil
+}
+
 func (c *CleanupCommand) Execute(ctx context.Context, opts CleanupOptions) (*CleanupResult, error) {
 	paths, err := newExportPaths(ctx)
 	if err != nil {

@@ -345,7 +345,7 @@ func (c *RestoreCommand) Run(ctx context.Context, w io.Writer, opts RestoreOptio
 	result, err := c.Execute(ctx, opts)
 	envelope := result.Envelope()
 	if opts.NoApply {
-		return writeRestorePlanResult(w, envelope, err, opts.JSON)
+		return writePlanResult(w, envelope, err, opts.JSON, "restore", printRestorePlan)
 	}
 	if opts.JSON {
 		scope := ActionEnvelopeScope{Manager: opts.Manager, Rootful: opts.Rootful}
@@ -359,23 +359,6 @@ func (c *RestoreCommand) Run(ctx context.Context, w io.Writer, opts RestoreOptio
 	}
 	if !envelope.OK {
 		return fmt.Errorf("restore failed: %d target(s)", envelope.Summary.Failed)
-	}
-	return nil
-}
-
-func writeRestorePlanResult(w io.Writer, envelope ActionEnvelope, err error, jsonOutput bool) error {
-	if err != nil {
-		return fmt.Errorf("failed to plan restore: %w", err)
-	}
-	if jsonOutput {
-		if err := WriteActionEnvelope(w, envelope); err != nil {
-			return fmt.Errorf("failed to write restore plan: %w", err)
-		}
-	} else {
-		printRestorePlan(w, envelope)
-	}
-	if !envelope.OK {
-		return fmt.Errorf("restore plan failed: %d target(s)", envelope.Summary.Failed)
 	}
 	return nil
 }

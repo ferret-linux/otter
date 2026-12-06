@@ -3,7 +3,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/urfave/cli/v3"
@@ -86,15 +85,8 @@ func cleanupAction(ctx context.Context, cmd *cli.Command) error {
 		}
 	}
 
-	result, err := commands.NewCleanupCommand().Execute(ctx, opts)
-	if err != nil {
-		return fmt.Errorf("failed to execute cleanup: %w", err)
-	}
-	if err := commands.PrintCleanupResult(result, opts.JSON); err != nil {
-		return fmt.Errorf("failed to print cleanup report: %w", err)
-	}
-	if result.HasHardProblems() {
-		return errors.New("cleanup finished with problems")
+	if err := commands.NewCleanupCommand().Run(ctx, opts); err != nil {
+		return fmt.Errorf("%w", err)
 	}
 	return nil
 }

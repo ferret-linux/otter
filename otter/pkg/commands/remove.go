@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -51,6 +52,44 @@ func NewRmCommand(cm containermanager.ContainerManager) *RmCommand {
 		containerManager: cm,
 		listCmd:          listCmd,
 		entryCmd:         entryCmd,
+	}
+}
+
+// RunRemovePlan writes a read-only plan for removing containers.
+func RunRemovePlan(ctx context.Context, w io.Writer, reader PlanReader, opts RmOptions) error {
+	envelope, err := PlanRemove(ctx, reader, opts)
+	return writePlanResult(w, envelope, err, opts.JSON, "remove", printRemovePlan)
+}
+
+// Run removes the selected containers and writes the result for JSON callers.
+func (c *RmCommand) Run(ctx context.Context, w io.Writer, opts RmOptions) error {
+	if opts.JSON {
+		result, err := c.ExecuteReportOnly(ctx, opts)
+		scope := ActionEnvelopeScope{Manager: c.containerManager.Name(), Rootful: opts.Root}
+		return WriteActionEnvelopeResult(w, result.Envelope("remove"), err, scope, "remove failed")
+	}
+	if _, err := c.Execute(ctx, opts); err != nil {
+		return fmt.Errorf("failed to execute rm command: %w", err)
+	}
+	return nil
+}
+
+func printRemovePlan(w io.Writer, envelope ActionEnvelope) {
+	for _, result := range envelope.Results {
+		switch result.Status {
+		case ActionWouldChange:
+			fmt.Fprintf(w, "Would remove: %s\n", result.Name)
+			if result.RemoveHome {
+				fmt.Fprintf(w, "Would delete home: %s\n", result.Home)
+			}
+			if result.PruneExports && result.Exports > 0 {
+				fmt.Fprintf(w, "Would prune exports: %d records\n", result.Exports)
+			}
+		case ActionSkipped:
+			fmt.Fprintf(w, "Would skip: %s (%s)\n", result.Name, result.StatusCode)
+		case ActionFailed:
+			fmt.Fprintf(w, "Failed: %s (%s)\n", result.Name, result.StatusCode)
+		}
 	}
 }
 

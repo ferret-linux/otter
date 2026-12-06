@@ -305,3 +305,21 @@ func WriteActionEnvelopeResult(
 	}
 	return nil
 }
+
+// writePlanResult reports a plan as JSON or with the command's human formatter.
+func writePlanResult(w io.Writer, envelope ActionEnvelope, err error, jsonOutput bool, operation string, render func(io.Writer, ActionEnvelope)) error {
+	if err != nil {
+		return fmt.Errorf("failed to plan %s: %w", operation, err)
+	}
+	if jsonOutput {
+		if err := WriteActionEnvelope(w, envelope); err != nil {
+			return fmt.Errorf("failed to write %s plan: %w", operation, err)
+		}
+	} else {
+		render(w, envelope)
+	}
+	if !envelope.OK {
+		return fmt.Errorf("%s plan failed: %d target(s)", operation, envelope.Summary.Failed)
+	}
+	return nil
+}

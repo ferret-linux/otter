@@ -3,14 +3,12 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/urfave/cli/v3"
 
 	"github.com/ferret-linux/otter/pkg/commands"
 	"github.com/ferret-linux/otter/pkg/config"
-	"github.com/ferret-linux/otter/pkg/manifest"
 	"github.com/ferret-linux/otter/pkg/rootcheck"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
@@ -76,56 +74,46 @@ func newAssembleRemoveCommand(cfg *config.Values) *cli.Command {
 	}
 }
 
-//nolint:gocognit,funlen // apply and plan branches stay explicit for auditability
 func assembleAction(ctx context.Context, cmd *cli.Command, cfg *config.Values, deleteFlag bool) error {
 	names, err := splitNames(cmd.Args().Slice())
 	if err != nil {
 		return err
 	}
 
-	if cmd.String("file") == "" {
-		return errors.New("manifest path is required, use --file to specify it")
+	opts := commands.AssembleOptions{
+		ManifestPath: cmd.String("file"),
+		BoxNames:     names,
+		Delete:       deleteFlag,
+		Replace:      cmd.Bool("replace"),
+		DryRun:       cmd.Bool(flagNoApply),
+		JSON:         cmd.Bool(flagJSON),
 	}
-
-	// Peek at the manifest before resolving an escalator: assemble has no
-	// --root flag, but an all-rootless manifest must still work on hosts with
-	// no privilege escalation program installed.
-	items, err := manifest.Parse(ctx, cmd.String("file"))
+	items, needsRoot, err := commands.ReadAssembleManifest(ctx, cfg, opts)
 	if err != nil {
-		return fmt.Errorf("failed to parse manifest file: %w", err)
+		return fmt.Errorf("%w", err)
 	}
-	needsRoot, err := manifest.RequiresRoot(items, names, cfg.DefaultRootful)
-	if err != nil {
-		return fmt.Errorf("invalid box selection: %w", err)
-	}
-
-	dryRun := cmd.Bool("no-apply")
-	jsonOutput := cmd.Bool(flagJSON)
-	if jsonOutput {
+	opts.Items = items
+	if opts.JSON {
 		restoreLogs := ui.SilenceDefaultLogger()
 		defer restoreLogs()
 	}
+
 	sudoCommand := escalatorFromContext(ctx)
 	if sudoCommand == "" {
 		sudoCommand = cmd.Root().String("sudo-command")
 	}
-	if dryRun {
+	opts.SudoCommand = sudoCommand
+	if opts.DryRun {
 		reader, err := buildAssemblePlanReader(ctx, cmd, needsRoot)
 		if err != nil {
 			return err
 		}
-		opts := commands.AssembleOptions{
-			ManifestPath: cmd.String("file"),
-			Items:        items,
-			SudoCommand:  sudoCommand,
-			BoxNames:     names,
-			Delete:       deleteFlag,
-			Replace:      cmd.Bool("replace"),
-			DryRun:       true,
-			JSON:         jsonOutput,
+		if err := commands.RunAssemblePlan(ctx, cmd.Root().Writer, cfg, reader, opts); err != nil {
+			return fmt.Errorf("%w", err)
 		}
-		return runAssemblePlan(ctx, cmd, cfg, reader, opts)
+		return nil
 	}
+
 	if needsRoot && sudoCommand == autodetectEscalator {
 		// Rootful boxes need a concrete escalate program for the manager
 		// clones; resolve it once for both those clones and the options.
@@ -140,19 +128,7 @@ func assembleAction(ctx context.Context, cmd *cli.Command, cfg *config.Values, d
 		ctx = withEscalator(ctx, resolved)
 	}
 
-	opts := commands.AssembleOptions{
-		ManifestPath: cmd.String("file"),
-		Items:        items,
-		SudoCommand:  sudoCommand,
-		BoxNames:     names,
-		JSON:         jsonOutput,
-	}
-	if deleteFlag {
-		opts.Delete = true
-	} else {
-		opts.Replace = cmd.Bool("replace")
-	}
-
+	opts.SudoCommand = sudoCommand
 	containerManager, err := buildContainerManager(
 		ctx,
 		cmd.Root().String("container-manager"),
@@ -163,70 +139,8 @@ func assembleAction(ctx context.Context, cmd *cli.Command, cfg *config.Values, d
 		return err
 	}
 
-	assembleCmd := commands.NewAssembleCommand(cfg, containerManager)
-
-	result, err := assembleCmd.Execute(ctx, opts)
-	if !jsonOutput {
-		if err != nil {
-			return fmt.Errorf("failed to execute assemble command: %w", err)
-		}
-		return nil
-	}
-	command := "assemble create"
-	if deleteFlag {
-		command = "assemble remove"
-	}
-	if err := commands.WriteActionEnvelopeResult(
-		cmd.Root().Writer,
-		result.Envelope(command),
-		err,
-		commands.ActionEnvelopeScope{},
-		"assemble failed",
-	); err != nil {
+	if err := commands.NewAssembleCommand(cfg, containerManager).Run(ctx, cmd.Root().Writer, opts); err != nil {
 		return fmt.Errorf("%w", err)
 	}
 	return nil
-}
-
-func runAssemblePlan(ctx context.Context, cmd *cli.Command, cfg *config.Values, reader commands.PlanReader, opts commands.AssembleOptions) error {
-	envelope, err := commands.PlanAssemble(ctx, cfg, reader, opts)
-	if err != nil {
-		return fmt.Errorf("failed to plan assemble: %w", err)
-	}
-	if cmd.Bool(flagJSON) {
-		if err := commands.WriteActionEnvelope(cmd.Root().Writer, envelope); err != nil {
-			return fmt.Errorf("failed to write assemble plan: %w", err)
-		}
-	} else {
-		printAssemblePlan(cmd, envelope)
-	}
-	if !envelope.OK {
-		return fmt.Errorf("assemble plan failed: %d target(s)", envelope.Summary.Failed)
-	}
-	return nil
-}
-
-func printAssemblePlan(cmd *cli.Command, envelope commands.ActionEnvelope) {
-	for _, result := range envelope.Results {
-		switch result.Status {
-		case commands.ActionWouldChange:
-			verb := "create"
-			if result.Replaced {
-				verb = "replace"
-			} else if result.Action == "remove" {
-				verb = "remove"
-			}
-			fmt.Fprintf(cmd.Root().Writer, "Would %s: %s\n", verb, result.Name)
-			if result.Home != "" {
-				fmt.Fprintf(cmd.Root().Writer, "Home: %s\n", result.Home)
-			}
-			if result.Exports > 0 {
-				fmt.Fprintf(cmd.Root().Writer, "Would touch exports: %d records\n", result.Exports)
-			}
-		case commands.ActionSkipped:
-			fmt.Fprintf(cmd.Root().Writer, "Would skip: %s (%s)\n", result.Name, result.StatusCode)
-		case commands.ActionFailed:
-			fmt.Fprintf(cmd.Root().Writer, "Failed: %s (%s)\n", result.Name, result.StatusCode)
-		}
-	}
 }
