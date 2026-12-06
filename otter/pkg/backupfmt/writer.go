@@ -350,8 +350,7 @@ func compressImageFile(profile, imagePath, tempDir string, stats *payloadStats) 
 
 	seen := make(map[string]bool)
 	teeReader := io.TeeReader(decompressed, encoder)
-	guarded := newPaxGlobalGuard(teeReader)
-	tarReader := tar.NewReader(guarded)
+	tarReader := tar.NewReader(teeReader)
 	for {
 		header, readErr := tarReader.Next()
 		if errors.Is(readErr, io.EOF) {
@@ -379,7 +378,7 @@ func compressImageFile(profile, imagePath, tempDir string, stats *payloadStats) 
 	}
 	// tar.Reader stops at its end marker; drain any trailing engine bytes so
 	// the image payload remains byte-for-byte identical to the save output.
-	if _, err := io.Copy(io.Discard, guarded); err != nil {
+	if _, err := io.Copy(io.Discard, teeReader); err != nil {
 		return "", 0, fmt.Errorf("failed to drain image tar: %w", err)
 	}
 

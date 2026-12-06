@@ -372,13 +372,13 @@ func scanArchive(source io.Reader, profile string, mode scanMode, onPayload payl
 	}
 	defer decoder.Close()
 
-	guarded := newPaxGlobalGuard(decoder)
+	var stream io.Reader = decoder
 	if mode == scanHeaders {
 		// Bound the decoded prefix independently of payload size, including
 		// tar extension headers the reader consumes before returning a member.
-		guarded = io.LimitReader(guarded, maxHeaderDecodedBytes)
+		stream = io.LimitReader(stream, maxHeaderDecodedBytes)
 	}
-	tarReader := tar.NewReader(guarded)
+	tarReader := tar.NewReader(stream)
 	state := &scanState{}
 	result := &scanResult{
 		checksums: make(map[string]string),
@@ -447,7 +447,7 @@ func scanArchive(source io.Reader, profile string, mode scanMode, onPayload payl
 		}
 	}
 
-	if err := checkStreamTrailing(guarded, "outer"); err != nil {
+	if err := checkStreamTrailing(stream, "outer"); err != nil {
 		return nil, err
 	}
 	if _, err := buffered.Peek(1); err == nil {
@@ -698,6 +698,10 @@ func validateTarEntryType(header *tar.Header, allowDirectories bool) error {
 		}
 	}
 	switch header.Typeflag {
+	case tar.TypeXGlobalHeader:
+		// archive/tar returns a global header as its own entry rather than
+		// applying it to later entries, so rejecting the entry rejects it.
+		return errors.New("PAX global tar headers are not allowed")
 	case tar.TypeReg:
 		if header.Linkname != "" {
 			return fmt.Errorf("regular tar entry %s has a link target", header.Name)
@@ -790,51 +794,6 @@ func metadataSizeLimit(name string) int64 {
 	default:
 		return 0
 	}
-}
-
-// paxGlobalGuard rejects PAX global header blocks before archive/tar can fold
-// their records into later entries. It serves bytes in tar-block units so the
-// check is always made on a 512-byte boundary.
-type paxGlobalGuard struct {
-	reader io.Reader
-	block  [tarBlockSize]byte
-	used   int
-}
-
-func newPaxGlobalGuard(reader io.Reader) io.Reader {
-	return &paxGlobalGuard{reader: reader}
-}
-
-func (g *paxGlobalGuard) Read(p []byte) (int, error) {
-	if len(p) == 0 {
-		return 0, nil
-	}
-	if g.used == tarBlockSize {
-		g.used = 0
-	}
-	if g.used == 0 {
-		if _, err := io.ReadFull(g.reader, g.block[:]); err != nil {
-			if errors.Is(err, io.EOF) {
-				//nolint:wrapcheck // io.EOF must stay unwrapped for tar.Reader
-				return 0, err
-			}
-			return 0, fmt.Errorf("read tar header block: %w", err)
-		}
-		if isPaxGlobalBlock(g.block[:]) {
-			return 0, errors.New("PAX global tar headers are not allowed")
-		}
-	}
-	n := copy(p, g.block[g.used:])
-	g.used += n
-	return n, nil
-}
-
-func isPaxGlobalBlock(block []byte) bool {
-	if len(block) < tarBlockSize || block[156] != tar.TypeXGlobalHeader {
-		return false
-	}
-	magic := string(block[257:263])
-	return magic == "ustar\x00" || magic == "ustar "
 }
 
 type countingReader struct {
@@ -935,11 +894,10 @@ func extractImagePayload(profile string, reader io.Reader, size int64, destinati
 	if err != nil {
 		return fmt.Errorf("invalid inner image payload: %w", err)
 	}
-	guarded := newPaxGlobalGuard(decoder)
-	if _, err := io.Copy(file, guarded); err != nil {
+	if _, err := io.Copy(file, decoder); err != nil {
 		return fmt.Errorf("failed to stage image tar: %w", err)
 	}
-	if err := checkStreamTrailing(guarded, "inner image"); err != nil {
+	if err := checkStreamTrailing(decoder, "inner image"); err != nil {
 		return err
 	}
 	if _, err := buffered.Peek(1); err == nil {
@@ -962,7 +920,7 @@ func extractImagePayload(profile string, reader io.Reader, size int64, destinati
 	defer validateFile.Close()
 
 	seen := make(map[string]bool)
-	tarReader := tar.NewReader(newPaxGlobalGuard(validateFile))
+	tarReader := tar.NewReader(validateFile)
 	for {
 		header, err := tarReader.Next()
 		if errors.Is(err, io.EOF) {
@@ -1142,11 +1100,10 @@ func readInnerPayload(profile string, reader io.Reader, size int64, visit func(*
 	}
 	defer decoder.Close()
 
-	guarded := newPaxGlobalGuard(decoder)
-	if err := visit(tar.NewReader(guarded)); err != nil {
+	if err := visit(tar.NewReader(decoder)); err != nil {
 		return err
 	}
-	if err := checkStreamTrailing(guarded, "inner"); err != nil {
+	if err := checkStreamTrailing(decoder, "inner"); err != nil {
 		return err
 	}
 	if _, err := buffered.Peek(1); err == nil {

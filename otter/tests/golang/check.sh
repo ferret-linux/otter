@@ -2464,6 +2464,105 @@ func TestProfileRoundTripProbe(t *testing.T) {
 	}
 }
 
+// profileProbeGitArchive returns an uncompressed tar that starts with a PAX
+// global header, as "git archive" writes. It is ordinary file data when it
+// is stored inside a custom home or an engine image layer.
+func profileProbeGitArchive(t *testing.T) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	if err := tw.WriteHeader(&tar.Header{
+		Name:       "pax_global_header",
+		Typeflag:   tar.TypeXGlobalHeader,
+		Format:     tar.FormatPAX,
+		PAXRecords: map[string]string{"comment": "0123456789abcdef0123456789abcdef01234567"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	body := []byte("nested\n")
+	if err := tw.WriteHeader(&tar.Header{Name: "src/README", Typeflag: tar.TypeReg, Mode: 0o644, Size: int64(len(body))}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write(body); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestProfileNestedTarDataProbe(t *testing.T) {
+	nested := profileProbeGitArchive(t)
+	for _, profile := range []string{ProfileOCL, ProfileOCB, ProfileOCX} {
+		t.Run(profile, func(t *testing.T) {
+			staging := t.TempDir()
+			homeDir := filepath.Join(staging, "home")
+			if err := os.MkdirAll(homeDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(homeDir, "source.tar"), nested, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			var image bytes.Buffer
+			tw := tar.NewWriter(&image)
+			if err := tw.WriteHeader(&tar.Header{Name: "blobs/sha256/layer", Typeflag: tar.TypeReg, Mode: 0o644, Size: int64(len(nested))}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tw.Write(nested); err != nil {
+				t.Fatal(err)
+			}
+			if err := tw.Close(); err != nil {
+				t.Fatal(err)
+			}
+			imagePath := filepath.Join(staging, "image.tar")
+			if err := os.WriteFile(imagePath, image.Bytes(), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var buf bytes.Buffer
+			if err := Write(&buf, WriteSpec{
+				Manifest:     profileProbeManifest(profile, homeDir, nil),
+				ImageTarPath: imagePath,
+				HomeDir:      homeDir,
+				TempDir:      staging,
+			}); err != nil {
+				t.Fatalf("write archive holding a nested tar: %v", err)
+			}
+			archive, err := Read(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := archive.Verify(); err != nil {
+				t.Fatalf("verify archive holding a nested tar: %v", err)
+			}
+			quarantine := t.TempDir()
+			imageOut := filepath.Join(t.TempDir(), "image.tar")
+			if err := archive.Extract(quarantine, imageOut); err != nil {
+				t.Fatalf("extract archive holding a nested tar: %v", err)
+			}
+			if got, err := os.ReadFile(filepath.Join(quarantine, "source.tar")); err != nil || !bytes.Equal(got, nested) {
+				t.Fatalf("nested tar in home was not restored verbatim: %v", err)
+			}
+			if got, err := os.ReadFile(imageOut); err != nil || !bytes.Equal(got, image.Bytes()) {
+				t.Fatalf("image tar was not restored verbatim: %v", err)
+			}
+
+			// A global header in the engine's own tar stream is still refused.
+			if err := os.WriteFile(imagePath, nested, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			err = Write(&bytes.Buffer{}, WriteSpec{
+				Manifest:     profileProbeManifest(profile, "", nil),
+				ImageTarPath: imagePath,
+				TempDir:      staging,
+			})
+			if err == nil || !strings.Contains(err.Error(), "PAX global") {
+				t.Fatalf("image tar global header was not rejected: %v", err)
+			}
+		})
+	}
+}
+
 func TestProfileWriteTempDirProbe(t *testing.T) {
 	// Encoded payloads must be staged in spec.TempDir, never in TMPDIR, and
 	// removed once the archive is assembled.
