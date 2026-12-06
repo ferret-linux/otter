@@ -163,6 +163,18 @@ func NewRegistryPullCommand(cm containermanager.ContainerManager) *RegistryPullC
 	}
 }
 
+// Run pulls registry images and reports the result in JSON mode.
+func (c *RegistryPullCommand) Run(ctx context.Context, w io.Writer, opts RegistryPullOptions) error {
+	result, err := c.Execute(ctx, opts)
+	if opts.JSON {
+		return WriteActionEnvelopeResult(w, result.Envelope(), err, ActionEnvelopeScope{}, "registry pull failed")
+	}
+	if err != nil {
+		return fmt.Errorf("failed to pull from registry: %w", err)
+	}
+	return nil
+}
+
 func (c *RegistryPullCommand) Execute(ctx context.Context, opts RegistryPullOptions) (*RegistryPullResult, error) {
 	props, err := registry.Fetch(ctx)
 	if err != nil {
@@ -229,6 +241,18 @@ func NewRegistryRemoveCommand(cm containermanager.ContainerManager) *RegistryRem
 	return &RegistryRemoveCommand{
 		containerManager: cm,
 	}
+}
+
+// Run removes registry images and reports the result in JSON mode.
+func (c *RegistryRemoveCommand) Run(ctx context.Context, w io.Writer, opts RegistryRemoveOptions) error {
+	result, err := c.Execute(ctx, opts)
+	if opts.JSON {
+		return WriteActionEnvelopeResult(w, result.Envelope(), err, ActionEnvelopeScope{}, "registry remove failed")
+	}
+	if err != nil {
+		return fmt.Errorf("failed to remove from registry: %w", err)
+	}
+	return nil
 }
 
 func (c *RegistryRemoveCommand) Execute(ctx context.Context, opts RegistryRemoveOptions) (*RegistryRemoveResult, error) {

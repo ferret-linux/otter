@@ -35,6 +35,22 @@ func NewListCommand(cm containermanager.ContainerManager) *ListCommand {
 	}
 }
 
+// Run lists containers in the selected format.
+func (c *ListCommand) Run(ctx context.Context, jsonOutput bool) error {
+	result, err := c.Execute(ctx, ListOptions{})
+	if err != nil {
+		return fmt.Errorf("failed to execute list command: %w", err)
+	}
+	if jsonOutput {
+		if err := PrintListJSON(result); err != nil {
+			return fmt.Errorf("failed to print list as JSON: %w", err)
+		}
+	} else {
+		PrintList(result)
+	}
+	return nil
+}
+
 func (c *ListCommand) Execute(ctx context.Context, _ ListOptions) (*ListResult, error) {
 	containers, err := c.containerManager.ListContainers(ctx)
 	if err != nil {
@@ -129,6 +145,26 @@ func listStatusLooksRunning(status string) bool {
 // passes providers.NewByType after filtering installed engines; tests inject
 // deterministic fakes.
 type ManagerFactory func(managerType string, root bool, sudoCommand string) (containermanager.ContainerManager, error)
+
+// RunListAllManagers reports every runtime scope, including query failures.
+func RunListAllManagers(ctx context.Context, w io.Writer, opts ListAllManagersOptions,
+	installed []string,
+	build ManagerFactory,
+	jsonOutput bool,
+) error {
+	envelope := ListAllManagers(ctx, opts, installed, build)
+	if jsonOutput {
+		if err := WriteAllManagersListJSON(w, envelope); err != nil {
+			return fmt.Errorf("failed to write all-managers list JSON: %w", err)
+		}
+	} else {
+		PrintAllManagersList(envelope)
+	}
+	if len(envelope.Errors) > 0 {
+		return ErrAllManagersScopeFailures
+	}
+	return nil
+}
 
 // ListAllManagersOptions carries the already-resolved root scope and the
 // escalator program to use for rootful reads. It never triggers validation.

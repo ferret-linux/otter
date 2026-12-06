@@ -329,9 +329,8 @@ func splitNames(args []string) ([]string, error) {
 // runContainerCommand implements the wiring shared by every container batch
 // action: pulling the container manager out of ctx (guaranteed present by
 // withContainerManager, but checked defensively in case a command is ever
-// wired without it), parsing container names from the CLI args, running
-// execute, and translating commands.ErrNoContainersFound into a warning
-// rather than a hard error. failMsg prefixes any other error from execute.
+// wired without it), parsing container names from flags and arguments, and
+// passing the operation's result to the batch reporter.
 func runContainerCommand(
 	ctx context.Context,
 	cmd *cli.Command,
@@ -355,36 +354,8 @@ func runContainerCommand(
 		defer restoreLogs()
 	}
 	result, err := execute(containerManager, names, rootful, jsonOutput)
-	if errors.Is(err, commands.ErrNoContainersFound) {
-		if jsonOutput {
-			if err := commands.WriteActionEnvelopeResult(
-				cmd.Root().Writer,
-				commands.NewActionEnvelope(cmd.Name, false, nil, nil),
-				nil,
-				commands.ActionEnvelopeScope{},
-				"",
-			); err != nil {
-				return fmt.Errorf("%w", err)
-			}
-			return nil
-		}
-		ui.DefaultLogger.Warn("no containers found")
-		return nil
-	}
-	if jsonOutput {
-		if err := commands.WriteActionEnvelopeResult(
-			cmd.Root().Writer,
-			result.Envelope(cmd.Name),
-			err,
-			commands.ActionEnvelopeScope{},
-			failMsg,
-		); err != nil {
-			return fmt.Errorf("%w", err)
-		}
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("%s: %w", failMsg, err)
+	if err := commands.ReportContainerBatch(cmd.Root().Writer, cmd.Name, failMsg, jsonOutput, result, err); err != nil {
+		return fmt.Errorf("%w", err)
 	}
 	return nil
 }

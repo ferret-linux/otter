@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
@@ -268,4 +269,23 @@ func finishBatch(outcome batchOutcome, cfg batchSummaryConfig, report bool) erro
 		}
 		return nil
 	}
+}
+
+// ReportContainerBatch writes a batch result and maps empty batches to the
+// command's success status.
+func ReportContainerBatch(w io.Writer, command, failMsg string, jsonOutput bool, result *BatchResult, err error) error {
+	if errors.Is(err, ErrNoContainersFound) {
+		if jsonOutput {
+			return WriteActionEnvelopeResult(w, NewActionEnvelope(command, false, nil, nil), nil, ActionEnvelopeScope{}, "")
+		}
+		ui.DefaultLogger.Warn("no containers found")
+		return nil
+	}
+	if jsonOutput {
+		return WriteActionEnvelopeResult(w, result.Envelope(command), err, ActionEnvelopeScope{}, failMsg)
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", failMsg, err)
+	}
+	return nil
 }

@@ -81,21 +81,7 @@ func entryAction(ctx context.Context, cmd *cli.Command) error {
 		opts.Icon = cmd.String("icon")
 	}
 
-	result, err := commands.NewEntryCommand(
-		commands.NewListCommand(containerManager), containerManager).Execute(ctx, opts)
-	if !jsonOutput {
-		if err != nil {
-			return fmt.Errorf("failed to generate entry: %w", err)
-		}
-		return nil
-	}
-	if err := commands.WriteActionEnvelopeResult(
-		cmd.Root().Writer,
-		result.Envelope("entry"),
-		err,
-		commands.ActionEnvelopeScope{},
-		"entry failed",
-	); err != nil {
+	if err := commands.NewEntryCommand(commands.NewListCommand(containerManager), containerManager).Run(ctx, cmd.Root().Writer, opts); err != nil {
 		return fmt.Errorf("%w", err)
 	}
 	return nil

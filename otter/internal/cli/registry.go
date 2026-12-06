@@ -109,16 +109,15 @@ func newRegistryPullCommand(_ *config.Values) *cli.Command {
 }
 
 func registryPullAction(ctx context.Context, cmd *cli.Command) error {
-	return runRegistryAction(ctx, cmd, "registry pull", "failed to pull from registry",
-		func(ctx context.Context, cm containermanager.ContainerManager, names []string, rootful, jsonOutput bool) (commands.ActionEnvelope, error) {
-			result, err := commands.NewRegistryPullCommand(cm).Execute(ctx, commands.RegistryPullOptions{
-				Names:   names,
-				All:     cmd.Bool("all"),
-				Force:   cmd.Bool("force"),
-				Rootful: rootful,
-				JSON:    jsonOutput,
-			})
-			return result.Envelope(), err
+	return runRegistryAction(ctx, cmd,
+		func(ctx context.Context, cm containermanager.ContainerManager, names []string, rootful, jsonOutput bool) error {
+			opts := commands.RegistryPullOptions{
+				Names: names, All: cmd.Bool("all"), Force: cmd.Bool("force"), Rootful: rootful, JSON: jsonOutput,
+			}
+			if err := commands.NewRegistryPullCommand(cm).Run(ctx, cmd.Root().Writer, opts); err != nil {
+				return fmt.Errorf("%w", err)
+			}
+			return nil
 		})
 }
 
@@ -149,27 +148,24 @@ func newRegistryRemoveCommand(_ *config.Values) *cli.Command {
 }
 
 func registryRemoveAction(ctx context.Context, cmd *cli.Command) error {
-	return runRegistryAction(ctx, cmd, "registry remove", "failed to remove from registry",
-		func(ctx context.Context, cm containermanager.ContainerManager, names []string, rootful, jsonOutput bool) (commands.ActionEnvelope, error) {
-			result, err := commands.NewRegistryRemoveCommand(cm).Execute(ctx, commands.RegistryRemoveOptions{
-				Names:   names,
-				All:     cmd.Bool("all"),
-				Force:   cmd.Bool("force"),
-				Rootful: rootful,
-				JSON:    jsonOutput,
-			})
-			return result.Envelope(), err
+	return runRegistryAction(ctx, cmd,
+		func(ctx context.Context, cm containermanager.ContainerManager, names []string, rootful, jsonOutput bool) error {
+			opts := commands.RegistryRemoveOptions{
+				Names: names, All: cmd.Bool("all"), Force: cmd.Bool("force"), Rootful: rootful, JSON: jsonOutput,
+			}
+			if err := commands.NewRegistryRemoveCommand(cm).Run(ctx, cmd.Root().Writer, opts); err != nil {
+				return fmt.Errorf("%w", err)
+			}
+			return nil
 		})
 }
 
 // runRegistryAction owns the wiring shared by registry pull and remove:
-// manager lookup, name parsing, logger silencing, and apply-mode envelopes.
+// manager lookup, name parsing, and logger silencing.
 func runRegistryAction(
 	ctx context.Context,
 	cmd *cli.Command,
-	command string,
-	failMsg string,
-	execute func(context.Context, containermanager.ContainerManager, []string, bool, bool) (commands.ActionEnvelope, error),
+	execute func(context.Context, containermanager.ContainerManager, []string, bool, bool) error,
 ) error {
 	containerManager, ok := ctx.Value(containerManagerKey).(containermanager.ContainerManager)
 	if !ok {
@@ -187,21 +183,5 @@ func runRegistryAction(
 		restoreLogs := ui.SilenceDefaultLogger()
 		defer restoreLogs()
 	}
-	envelope, err := execute(ctx, containerManager, names, rootful, jsonOutput)
-	if !jsonOutput {
-		if err != nil {
-			return fmt.Errorf("%s: %w", failMsg, err)
-		}
-		return nil
-	}
-	if err := commands.WriteActionEnvelopeResult(
-		cmd.Root().Writer,
-		envelope,
-		err,
-		commands.ActionEnvelopeScope{},
-		command+" failed",
-	); err != nil {
-		return fmt.Errorf("%w", err)
-	}
-	return nil
+	return execute(ctx, containerManager, names, rootful, jsonOutput)
 }

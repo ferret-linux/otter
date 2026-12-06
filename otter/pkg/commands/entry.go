@@ -7,6 +7,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -93,6 +94,18 @@ func NewEntryCommand(listCommand *ListCommand, cm containermanager.ContainerMana
 		listCommand:      listCommand,
 		containerManager: cm,
 	}
+}
+
+// Run applies the desktop entry operation and reports its result in JSON mode.
+func (c *EntryCommand) Run(ctx context.Context, w io.Writer, opts *EntryOptions) error {
+	result, err := c.Execute(ctx, opts)
+	if opts.JSON {
+		return WriteActionEnvelopeResult(w, result.Envelope("entry"), err, ActionEnvelopeScope{}, "entry failed")
+	}
+	if err != nil {
+		return fmt.Errorf("failed to generate entry: %w", err)
+	}
+	return nil
 }
 
 //nolint:gocognit,funlen,nestif // function orchestrates multi-step desktop entry generation with JSON log suppression

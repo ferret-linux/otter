@@ -66,19 +66,9 @@ func listAction(ctx context.Context, cmd *cli.Command) error {
 		return errors.New("container manager not found in context")
 	}
 
-	result, err := commands.NewListCommand(containerManager).Execute(ctx, commands.ListOptions{})
-	if err != nil {
-		return fmt.Errorf("failed to execute list command: %w", err)
+	if err := commands.NewListCommand(containerManager).Run(ctx, cmd.Bool(flagJSON)); err != nil {
+		return fmt.Errorf("%w", err)
 	}
-
-	if cmd.Bool(flagJSON) {
-		if err := commands.PrintListJSON(result); err != nil {
-			return fmt.Errorf("failed to print list as JSON: %w", err)
-		}
-		return nil
-	}
-
-	commands.PrintList(result)
 	return nil
 }
 
@@ -87,18 +77,8 @@ func listAllManagersAction(ctx context.Context, cmd *cli.Command) error {
 		Root:      cmd.Bool("root"),
 		Escalator: escalatorFromContext(ctx),
 	}
-	envelope := commands.ListAllManagers(ctx, opts, providers.InstalledTypes(), providers.NewByType)
-
-	if cmd.Bool(flagJSON) {
-		if err := commands.WriteAllManagersListJSON(cmd.Root().Writer, envelope); err != nil {
-			return fmt.Errorf("failed to write all-managers list JSON: %w", err)
-		}
-	} else {
-		commands.PrintAllManagersList(envelope)
-	}
-
-	if len(envelope.Errors) > 0 {
-		return commands.ErrAllManagersScopeFailures
+	if err := commands.RunListAllManagers(ctx, cmd.Root().Writer, opts, providers.InstalledTypes(), providers.NewByType, cmd.Bool(flagJSON)); err != nil {
+		return fmt.Errorf("%w", err)
 	}
 	return nil
 }
