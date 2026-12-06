@@ -282,6 +282,40 @@ os.environ["XDG_RUNTIME_DIR"] = f"/run/host/{xdg}"
 dbus_path = dbus.split("=", 1)[-1]
 os.environ["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path=/run/host/{dbus_path}"
 
+HOST_ROOT = "/run/host"
+
+
+def host_working_directory():
+    """Return the host directory matching the container's working directory.
+
+    host-spawn otherwise sends the container's cwd verbatim, which the host
+    cannot use when it is the /run/host bridge path, or a custom home, which
+    is mounted at the container home path but lives elsewhere on the host.
+    """
+    try:
+        cwd = os.getcwd()
+    except OSError:
+        cwd = ""
+    host_home = os.environ.get("OTTER_HOST_HOME", "").rstrip("/")
+    custom_home = os.environ.get("OTTER_CUSTOM_HOME", "").rstrip("/")
+    container_home = os.environ.get("HOME", "").rstrip("/")
+
+    candidate = cwd
+    if cwd == HOST_ROOT or cwd.startswith(HOST_ROOT + "/"):
+        candidate = cwd[len(HOST_ROOT):] or "/"
+    elif custom_home and container_home and (cwd == container_home or cwd.startswith(container_home + "/")):
+        candidate = custom_home + cwd[len(container_home):]
+
+    if candidate.startswith("/") and os.path.isdir(HOST_ROOT + candidate):
+        return candidate
+    fallback = host_home if host_home and os.path.isdir(HOST_ROOT + host_home) else "/"
+    if cwd:
+        print(f"otter-host-exec: {cwd} has no host equivalent; running in {fallback}", file=sys.stderr)
+    return fallback
+
+
+host_cwd = host_working_directory()
+
 # PTY decision — xdg-open, gio, flatpak and non-tty get --no-pty
 cmd_basename = os.path.basename(host_command)
 try:
@@ -295,7 +329,7 @@ no_pty = (
     or not tty_ok
 )
 
+spawn_args = ["host-spawn", "--cwd", host_cwd]
 if no_pty:
-    os.execvp("host-spawn", ["host-spawn", "--no-pty", host_command] + extra_args)
-else:
-    os.execvp("host-spawn", ["host-spawn", host_command] + extra_args)
+    spawn_args.append("--no-pty")
+os.execvp("host-spawn", spawn_args + [host_command] + extra_args)

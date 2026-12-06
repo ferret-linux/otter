@@ -253,6 +253,61 @@ def check_host_spawn_pins() -> None:
             raise SystemExit(f"otter-host-exec: malformed host-spawn digest for {arch}")
 
 
+def check_host_exec_working_directory() -> None:
+    """host-exec must hand host-spawn a host path, not the container cwd."""
+    import ast
+
+    source = (CONTAINER_ASSETS / "otter-host-exec").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    func = next(
+        (node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "host_working_directory"),
+        None,
+    )
+    if func is None:
+        raise SystemExit("otter-host-exec does not translate the container cwd for host-spawn")
+    module = ast.Module(body=[func], type_ignores=[])
+    with tempfile.TemporaryDirectory(prefix="otter-host-exec-") as scratch:
+        tmp = pathlib.Path(scratch)
+        host_root = tmp / "run-host"
+        container_home = tmp / "home" / "user"
+        for path in (
+            host_root / "var" / "home" / "user" / "proj",
+            host_root / "srv" / "custom" / "work",
+            host_root / "etc",
+            container_home / "work",
+            tmp / "container-only",
+        ):
+            path.mkdir(parents=True)
+        namespace = {"os": os, "sys": sys, "HOST_ROOT": str(host_root)}
+        exec(compile(module, "otter-host-exec", "exec"), namespace)
+        saved_env = {key: os.environ.get(key) for key in ("HOME", "OTTER_HOST_HOME", "OTTER_CUSTOM_HOME")}
+        saved_cwd = os.getcwd()
+        cases = [
+            ("bridge path", host_root / "var" / "home" / "user" / "proj", "", "/var/home/user/proj"),
+            ("custom home subdir", container_home / "work", "/srv/custom", "/srv/custom/work"),
+            ("custom home root", container_home, "/srv/custom", "/srv/custom"),
+            ("no host equivalent", tmp / "container-only", "/srv/custom", "/var/home/user"),
+        ]
+        try:
+            os.environ["HOME"] = str(container_home)
+            os.environ["OTTER_HOST_HOME"] = "/var/home/user"
+            for label, cwd, custom_home, expected in cases:
+                os.environ["OTTER_CUSTOM_HOME"] = custom_home
+                os.chdir(cwd)
+                actual = namespace["host_working_directory"]()
+                if actual != expected:
+                    raise SystemExit(f"host-exec cwd for {label}: expected {expected}, got {actual}")
+        finally:
+            os.chdir(saved_cwd)
+            for key, value in saved_env.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+    if '"--cwd", host_cwd' not in source:
+        raise SystemExit("otter-host-exec no longer passes --cwd to host-spawn")
+
+
 def main() -> int:
     help_files = sorted(HELP_DIR.glob("*.help"))
     if len(help_files) != EXPECTED_HELP_FILES:
@@ -321,6 +376,8 @@ def main() -> int:
     print("ok   backup/restore reciprocal links")
     check_host_spawn_pins()
     print("ok   host-spawn version and digest pins agree")
+    check_host_exec_working_directory()
+    print("ok   host-exec maps the container cwd to a host directory")
     check_container_python_syntax()
     print(f"ok   in-container Python parses as Python {MIN_CONTAINER_PYTHON[0]}.{MIN_CONTAINER_PYTHON[1]}")
     return 0
