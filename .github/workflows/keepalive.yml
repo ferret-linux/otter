@@ -23,13 +23,29 @@ jobs:
 
       - name: Commit keepalive
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          echo "$(date -u +"%Y-%m-%d")" > .keepalive
-          git add .keepalive
-          if git diff --cached --quiet; then
-            echo "No changes to commit"
-            exit 0
-          fi
-          git commit -m "chore: keepalive $(date -u +"%Y-%m-%d")"
-          git push
+
+          # Image builder jobs push to the same branch; rebuild the commit on
+          # the latest tip and retry instead of failing on a rejected push.
+          success=0
+          for i in 1 2 3 4 5; do
+            git fetch origin "${{ github.ref_name }}"
+            git checkout -B "${{ github.ref_name }}" "origin/${{ github.ref_name }}"
+            date -u +"%Y-%m-%d" > .keepalive
+            git add .keepalive
+            if git diff --cached --quiet; then
+              echo "No changes to commit"
+              success=1
+              break
+            fi
+            git commit -m "chore: keepalive $(date -u +"%Y-%m-%d")"
+            if git push origin "HEAD:${{ github.ref_name }}"; then
+              success=1
+              break
+            fi
+            echo "Attempt $i/5 failed to push, retrying in 10s..."
+            sleep 10
+          done
+          [ "$success" -eq 1 ] || exit 1
