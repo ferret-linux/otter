@@ -808,4 +808,176 @@ else
     printf 'SKIP init /tmp guard: unprivileged user+mount namespaces are unavailable\n'
 fi
 
+printf '==> init boots stay off the host\n'
+
+# extract_fn NAME: print a function from setup_initsystem.sh with its absolute
+# paths moved under $init_root, so it runs against a fake root.
+init_root="$tmp/init-root"
+extract_fn() {
+	awk -v fn="$1" '
+		$0 == fn "()" { capture = 1 }
+		capture { print }
+		capture && /^}$/ { exit }
+	' "$initsystem" | sed \
+		-e "s|\\([ \"=(]\\)/etc/|\\1$init_root/etc/|g" \
+		-e "s|\\([ \"=(]\\)/usr/|\\1$init_root/usr/|g" \
+		-e "s|\\([ \"=(]\\)/run/sysctl.d|\\1$init_root/run/sysctl.d|g" \
+		-e "s|\\([ \"=(]\\)/var/lib/|\\1$init_root/var/lib/|g" \
+		-e "s|\\([ \"=(]\\)/lib/|\\1$init_root/lib/|g"
+}
+
+# No init spawns gettys on the host's ttys, in either inittab style.
+inittab_sed="$(sed -n '/^[[:space:]]*if \[ -e \/etc\/inittab \]; then$/,/^[[:space:]]*fi$/p' "$initsystem" |
+	sed "s|/etc/inittab|$tmp/inittab|g")"
+[ -n "$inittab_sed" ] || fail 'missing inittab fragment'
+cat > "$tmp/inittab" << 'EOF'
+::sysinit:/sbin/openrc sysinit
+tty1::respawn:/sbin/getty 38400 tty1
+tty12::respawn:/sbin/getty 38400 tty12
+c1:12345:respawn:/sbin/agetty --noclear 38400 tty1 linux
+s0:12345:respawn:/sbin/agetty -L 9600 ttyS0 vt100
+si::sysinit:/sbin/openrc sysinit
+#c2:2345:respawn:/sbin/agetty 38400 tty2 linux
+l0:0:wait:/sbin/openrc shutdown
+EOF
+sh -c "$inittab_sed"
+[ -z "$(grep -vE '^#' "$tmp/inittab" | grep getty)" ] || fail "inittab still spawns gettys: $(cat "$tmp/inittab")"
+[ "$(grep -c '^[^#]' "$tmp/inittab")" -eq 3 ] || fail "inittab sed touched non-getty lines: $(cat "$tmp/inittab")"
+grep -Fxq '#c2:2345:respawn:/sbin/agetty 38400 tty2 linux' "$tmp/inittab" || fail 'inittab sed rewrote a commented line'
+pass 'no inittab getty survives, other entries untouched'
+
+# OpenRC: rc_sys names the manager and host-owned services carry the keyword
+# that skips them in containers, once, whatever rc.conf looked like.
+rm -rf "$init_root"
+mkdir -p "$init_root/etc/init.d" "$init_root/usr/lib/otter"
+printf '#rc_sys=""\nrc_parallel="NO"\n' > "$init_root/etc/rc.conf"
+for service in sysctl hwclock agetty modules local; do : > "$init_root/etc/init.d/$service"; done
+echo podman > "$init_root/usr/lib/otter/container.manager"
+openrc_fn="$(extract_fn openrc_keep_off_host)"
+[ -n "$openrc_fn" ] || fail 'missing openrc_keep_off_host'
+sh -c "$openrc_fn"'
+openrc_keep_off_host; openrc_keep_off_host'
+[ "$(grep -c '^rc_sys=' "$init_root/etc/rc.conf")" -eq 1 ] && grep -Fxq 'rc_sys="podman"' "$init_root/etc/rc.conf" ||
+	fail "rc_sys not set for podman: $(cat "$init_root/etc/rc.conf")"
+for service in sysctl hwclock agetty modules; do
+	[ "$(grep -c -- '-docker -podman' "$init_root/etc/conf.d/$service" 2> /dev/null)" = 1 ] ||
+		fail "$service is not skipped exactly once in containers"
+done
+[ ! -e "$init_root/etc/conf.d/local" ] || fail 'a container service was keyworded off'
+[ ! -e "$init_root/etc/conf.d/udev" ] || fail 'a conf.d file was made for a service the image lacks'
+# OpenRC sources conf.d, so the keyword must expand onto the existing one.
+kw="$(rc_keyword='-lxc'; . "$init_root/etc/conf.d/sysctl"; printf '%s' "$rc_keyword")"
+[ "$kw" = '-lxc -docker -podman' ] || fail "conf.d rc_keyword does not extend the service's: $kw"
+printf 'rc_parallel="NO"\n' > "$init_root/etc/rc.conf"
+echo docker > "$init_root/usr/lib/otter/container.manager"
+sh -c "$openrc_fn"'
+openrc_keep_off_host'
+grep -Fxq 'rc_sys="docker"' "$init_root/etc/rc.conf" || fail 'rc_sys not appended for docker'
+pass 'OpenRC skips host-owned services in containers'
+
+# Debian-style LSB: host-owned scripts lose their rc links.
+rm -rf "$init_root"
+mkdir -p "$init_root/etc/init.d" "$init_root/etc/rcS.d" "$init_root/etc/rc2.d" "$init_root/etc/rc0.d"
+for script in hwclock.sh udev procps cron; do : > "$init_root/etc/init.d/$script"; done
+: > "$init_root/etc/rcS.d/S02hwclock.sh"; : > "$init_root/etc/rcS.d/S03udev"
+: > "$init_root/etc/rcS.d/S10procps"; : > "$init_root/etc/rc0.d/K02hwclock.sh"
+: > "$init_root/etc/rc2.d/S01cron"
+lsb_fn="$(extract_fn lsb_keep_off_host)"
+[ -n "$lsb_fn" ] || fail 'missing lsb_keep_off_host'
+# Native path: update-rc.d, which Debian's insserv reorders cleanly after.
+mkdir -p "$tmp/lsb-native-bin" "$tmp/lsb-fallback-bin"
+printf '#!/bin/sh\necho "$*" >> "%s"\n' "$tmp/update-rc.d.calls" > "$tmp/lsb-native-bin/update-rc.d"
+chmod +x "$tmp/lsb-native-bin/update-rc.d"
+PATH="$tmp/lsb-native-bin:$PATH" sh -c "$lsb_fn"'
+lsb_keep_off_host'
+[ "$(cat "$tmp/update-rc.d.calls")" = "$(printf -- '-f hwclock.sh remove\n-f udev remove\n-f procps remove')" ] ||
+	fail "update-rc.d calls: $(cat "$tmp/update-rc.d.calls")"
+# Fallback without update-rc.d: the links themselves go.
+ln -s "$(command -v rm)" "$tmp/lsb-fallback-bin/rm"
+PATH="$tmp/lsb-fallback-bin" /bin/sh -c "$lsb_fn"'
+lsb_keep_off_host'
+[ "$(find "$init_root/etc" -path '*/rc?.d/*' | sed "s|$init_root||")" = /etc/rc2.d/S01cron ] ||
+	fail "LSB host-owned links remain: $(find "$init_root/etc" -path '*/rc?.d/*')"
+pass 'LSB host-owned scripts are taken out of the runlevels'
+
+# Void runit's core-services apply sysctl.d even in containers: mask the
+# packaged files, keep the admin's own.
+rm -rf "$init_root"
+mkdir -p "$init_root/usr/lib/sysctl.d" "$init_root/etc/sysctl.d"
+: > "$init_root/usr/lib/sysctl.d/10-void.conf"; : > "$init_root/usr/lib/sysctl.d/20-bpf.conf"
+echo 'kernel.x = 1' > "$init_root/etc/sysctl.d/20-bpf.conf"
+sysctl_fn="$(extract_fn mask_packaged_sysctl)"
+sh -c "$sysctl_fn"'
+mask_packaged_sysctl; mask_packaged_sysctl'
+[ "$(readlink "$init_root/etc/sysctl.d/10-void.conf")" = /dev/null ] || fail 'packaged sysctl.d file not masked'
+grep -Fxq 'kernel.x = 1' "$init_root/etc/sysctl.d/20-bpf.conf" || fail 'an existing /etc/sysctl.d file was replaced'
+pass 'packaged sysctl.d files are masked, admin files kept'
+
+# Slackware: its own container mode (rc.S/rc.M/rc.6 skip hardware when PID
+# 1 has container=lxc) is widened to any container, and the host-owned
+# services it does not guard lose their exec bit.
+rm -rf "$init_root"
+mkdir -p "$init_root/etc/rc.d"
+printf '#!/bin/sh\nif grep -aq container=lxc /proc/1/environ 2> /dev/null ; then\n  container="lxc"\nfi\n' > "$init_root/etc/rc.d/rc.6"
+ln -s rc.6 "$init_root/etc/rc.d/rc.0"
+cp "$init_root/etc/rc.d/rc.6" "$init_root/etc/rc.d/rc.S"
+for script in rc.font rc.ntpd rc.bluetooth rc.inet1 rc.crond; do
+	printf '#!/bin/sh\n' > "$init_root/etc/rc.d/$script"
+	chmod +x "$init_root/etc/rc.d/$script"
+done
+bsd_fn="$(extract_fn bsd_keep_off_host)"
+[ -n "$bsd_fn" ] || fail 'missing bsd_keep_off_host'
+for network in private shared; do
+	chmod +x "$init_root/etc/rc.d/rc.inet1"
+	sh -c "shares_host_network() { [ $network = shared ]; }
+$bsd_fn"'
+bsd_keep_off_host'
+	case "$network" in
+		private) [ -x "$init_root/etc/rc.d/rc.inet1" ] || fail 'rc.inet1 disabled on a private network' ;;
+		shared) [ ! -x "$init_root/etc/rc.d/rc.inet1" ] || fail 'rc.inet1 left on with the host network' ;;
+	esac
+done
+for rc in rc.6 rc.S; do
+	grep -Fq 'grep -aq container= /proc/1/environ' "$init_root/etc/rc.d/$rc" || fail "$rc container check not widened"
+	# The widened check must recognise otter's own container= values.
+	cond="$(sed -n 's|^if \(grep -aq container= \)/proc/1/environ.*|\1|p' "$init_root/etc/rc.d/$rc")"
+	printf 'PATH=/usr/bin\0container=podman\0' | sh -c "${cond} -" || fail "$rc does not detect container=podman"
+done
+[ -L "$init_root/etc/rc.d/rc.0" ] || fail 'rc.0 symlink was replaced with a file'
+[ ! -x "$init_root/etc/rc.d/rc.font" ] && [ ! -x "$init_root/etc/rc.d/rc.ntpd" ] && [ ! -x "$init_root/etc/rc.d/rc.bluetooth" ] ||
+	fail 'Slackware console/clock services still enabled'
+[ -x "$init_root/etc/rc.d/rc.crond" ] || fail 'a container service was disabled'
+pass 'Slackware runs in its own container mode, host-owned rc scripts off'
+
+# /dev is the host's: on a sysvinit host the container's init must get its
+# own control FIFO, so neither side's telinit reaches the other's init.
+if unshare -rm true 2> /dev/null; then
+	mkdir -p "$tmp/fifo-dev" "$tmp/fifo-run"
+	rm -f "$tmp/fifo-dev/initctl"
+	mkfifo "$tmp/fifo-dev/initctl"
+	fifo_fn="$(printf '%s\n' "$bsd_fn" | sed -e "s|/dev/initctl|$tmp/fifo-dev/initctl|g" -e "s|/run/otter-initctl|$tmp/fifo-run/otter-initctl|g")"
+	fifo_out="$(unshare -rm sh -c "shares_host_network() { false; }
+$fifo_fn"'
+bsd_keep_off_host
+[ "$1/fifo-dev/initctl" -ef "$1/fifo-run/otter-initctl" ] && echo private' sh "$tmp" 2>&1)" || :
+	[ "$fifo_out" = private ] || fail "container init still on the host's initctl: $fifo_out"
+	pass "Slackware's init gets its own control FIFO over the host's"
+else
+	printf 'SKIP initctl isolation: unprivileged user+mount namespaces are unavailable\n'
+fi
+
+# dinit: host-owned services are overridden by internal (no-op) services.
+dinit_fn="$(awk '/^setup_init_dinit\(\)$/ { c = 1 } c { print } c && /^}$/ { exit }' "$initsystem")"
+for want in 'type = internal' 'udevd early-sysctl early-tmpfiles-dev'; do
+	printf '%s\n' "$dinit_fn" | grep -Fq -- "$want" || fail "dinit setup lost: $want"
+done
+pass 'dinit overrides host-owned services'
+
+# systemd masks the units that would reach the host's kernel or hardware.
+for unit in systemd-sysctl.service systemd-modules-load.service kmod-static-nodes.service \
+	proc-sys-fs-binfmt_misc.automount 'systemd-oomd.*' 'systemd-tpm2-setup*' 'e2scrub*' 'dm-event.*'; do
+	grep -Fq -- "$unit" "$initsystem" || fail "systemd no longer masks $unit"
+done
+pass 'systemd host-owned units are masked'
+
 printf 'all script regression checks passed\n'

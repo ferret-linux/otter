@@ -92,8 +92,14 @@ setup_initsystem()
 	fi
 
 	if [ -e /etc/inittab ]; then
-		# Cleanup openrc to not interfere with the host
-		sed -i 's/^\(tty[0-9][0-9]*::\)/#\1/g' /etc/inittab
+		# No init may spawn gettys: they would open the host's ttys. Comment
+		# out both inittab styles, BusyBox/OpenRC "ttyN::respawn:..." and
+		# classic sysvinit "N:RUNLEVELS:respawn:...getty..." (also used by
+		# Gentoo, whose OpenRC runs under sysvinit).
+		sed -i \
+			-e 's/^\(tty[0-9][0-9]*::\)/#\1/' \
+			-e 's/^\([^#:][^:]*:[^:]*:respawn:.*getty.*\)/#\1/' \
+			/etc/inittab
 	fi
 
 	if [ -e /etc/rc.conf ]; then
@@ -103,15 +109,6 @@ setup_initsystem()
 			-e 's/#rc_crashed_start=.*/rc_crashed_start=YES/g' \
 			-e 's/#rc_provide=".*"/rc_provide="loopback net"/g' \
 			/etc/rc.conf
-	fi
-
-	if [ -e /etc/init.d ]; then
-		rm -f /etc/init.d/hwdrivers \
-			/etc/init.d/hwclock \
-			/etc/init.d/hwdrivers \
-			/etc/init.d/modules \
-			/etc/init.d/modules-load \
-			/etc/init.d/modloop
 	fi
 
 	# Now we can launch init
@@ -176,6 +173,24 @@ private_tmp_for_init()
 			umount /tmp/.X11-unix 2> /dev/null || :
 		fi
 	fi
+}
+
+# shares_host_network succeeds when the container uses the host's network
+# namespace. otter binds the host's /etc/resolv.conf only then; a resolv.conf
+# owned by the container manager carries the container id in its source.
+# Arguments:
+#   None
+# Expected global variables:
+#   id: container id, used to detect host-owned mounts
+# Expected env variables:
+#   None
+# Outputs:
+#   None
+shares_host_network()
+{
+	mount_source="$(findmnt -no SOURCE /etc/resolv.conf)" || :
+	# shellcheck disable=SC2154 # assigned by otter-init before sourcing this file
+	[ -n "${mount_source}" ] && { [ -z "${id}" ] || ! printf '%s\n' "${mount_source}" | grep -Fq "${id}"; }
 }
 
 # write_user_integration_script generates the shared /usr/local/bin/user-integration
@@ -299,7 +314,12 @@ setup_init_systemd()
 	rm -f /run/systemd/private
 
 	if command -v systemctl 2> /dev/null; then
-		# Cleanup Systemd to not interfere with the host
+		# Cleanup Systemd to not interfere with the host. systemd already
+		# skips units marked ConditionVirtualization=!container; these are
+		# the rest that act on what the host owns: kernel parameters and
+		# modules, /dev nodes, consoles, backlight and rfkill state, EFI
+		# variables, the TPM, LVM, and the host's processes (oomd). Rootless
+		# they fail; rootful (privileged) they would succeed on the host.
 		UNIT_TARGETS="
 			/usr/lib/systemd/system/*.mount
 			/usr/lib/systemd/system/console-getty.service
@@ -316,16 +336,31 @@ setup_init_systemd()
 			/usr/lib/systemd/system/hibernate.target
 			/usr/lib/systemd/system/hybrid-sleep.target
 			/usr/lib/systemd/system/systemd-remount-fs.service
+			/usr/lib/systemd/system/proc-sys-fs-binfmt_misc.automount
+			/usr/lib/systemd/system/systemd-sysctl.service
+			/usr/lib/systemd/system/systemd-modules-load.service
+			/usr/lib/systemd/system/kmod-static-nodes.service
+			/usr/lib/systemd/system/systemd-vconsole-setup.service
+			/usr/lib/systemd/system/kbdsettings.service
+			/usr/lib/systemd/system/systemd-backlight@.service
+			/usr/lib/systemd/system/systemd-rfkill.*
+			/usr/lib/systemd/system/systemd-oomd.*
+			/usr/lib/systemd/system/systemd-boot-clear-sysfail.service
+			/usr/lib/systemd/system/systemd-hibernate-clear.service
+			/usr/lib/systemd/system/systemd-pcr*
+			/usr/lib/systemd/system/systemd-tpm2-setup*
+			/usr/lib/systemd/system/e2scrub*
+			/usr/lib/systemd/system/dm-event.*
+			/usr/lib/systemd/system/lvm2-monitor.service
 		"
 
-		# in case /etc/resolv.conf is a mount, we need to mask resolved
-		# in this case we're using network=host and systemd-resolved won't
-		# be able to bind to localhost:53
-		mount_source="$(findmnt -no SOURCE /etc/resolv.conf)" || :
-		# shellcheck disable=SC2154 # assigned by otter-init before sourcing this file
-		if [ -n "${mount_source}" ] && { [ -z "${id}" ] || ! printf '%s\n' "${mount_source}" | grep -Fq "${id}"; }; then
+		# On the host's network, resolved cannot bind localhost:53, and a
+		# network manager would reconfigure the host's interfaces.
+		if shares_host_network; then
 			UNIT_TARGETS="${UNIT_TARGETS}
 				/usr/lib/systemd/system/systemd-resolved.service
+				/usr/lib/systemd/system/systemd-networkd*
+				/usr/lib/systemd/system/NetworkManager*
 			"
 		fi
 
@@ -414,14 +449,6 @@ EOF
 #   None
 setup_init_sysvinit()
 {
-	# Classic sysvinit inittab uses "N:RUNLEVELS:ACTION:PROCESS" lines, e.g.
-	# "1:2345:respawn:/sbin/getty 38400 tty1" — different syntax from the
-	# BusyBox/OpenRC "ttyN::respawn:..." lines already handled above. Comment
-	# these out too, so sysvinit doesn't spawn gettys that conflict with the host.
-	if [ -e /etc/inittab ]; then
-		sed -i 's/^\([^:]*:[^:]*:respawn:.*getty.*\)/#\1/' /etc/inittab
-	fi
-
 	if [ -e /etc/rc.d/rc.M ]; then
 		setup_init_sysvinit_bsd
 	else
@@ -453,6 +480,35 @@ wait_for_sysvinit_runlevel()
 	echo container_setup_done || :" &
 }
 
+# lsb_keep_off_host keeps LSB sysvinit (Devuan) from running boot and
+# shutdown scripts that act on the kernel or hardware the host owns. Unlike
+# systemd, OpenRC, runit and dinit, these scripts have no notion of
+# containers (udev only skips a read-only /sys, which a privileged container
+# does not have), so their links are removed with update-rc.d, which also
+# reorders the rest. A package upgrade may relink them; this runs at every
+# boot.
+# Arguments:
+#   None
+# Expected global variables:
+#   None
+# Expected env variables:
+#   None
+# Outputs:
+#   None
+lsb_keep_off_host()
+{
+	for script in hwclock.sh udev kmod procps brightness keyboard-setup.sh \
+		console-setup.sh kbd alsa-utils hdparm cpufrequtils irqbalance \
+		acpid ntp ntpsec chrony openntpd lvm2 mdadm; do
+		[ -e "/etc/init.d/${script}" ] || continue
+		if command -v update-rc.d > /dev/null 2>&1; then
+			update-rc.d -f "${script}" remove > /dev/null 2>&1 || :
+		else
+			rm -f /etc/rc[0-6S].d/[SK][0-9][0-9]"${script}"
+		fi
+	done
+}
+
 # setup_init_sysvinit_lsb handles the LSB-style layout (Devuan).
 # Arguments:
 #   None
@@ -465,6 +521,7 @@ wait_for_sysvinit_runlevel()
 #   None
 setup_init_sysvinit_lsb()
 {
+	lsb_keep_off_host
 	write_user_integration_script
 	write_resync_loop_script
 
@@ -508,6 +565,57 @@ EOF
 	exec /sbin/init
 }
 
+# bsd_keep_off_host uses Slackware's own container mode: rc.S, rc.M, rc.6
+# and rc.K skip udev, kernel modules, sysctl, the hardware clock, fsck, swap
+# and console and power setup when PID 1's environment has container=lxc.
+# Otter containers set container=<manager>, so the check is widened to any
+# container. Host-owned services that mode does not guard are turned off the
+# Slackware way, by clearing their exec bit: console font and keymap, clock
+# sync, Bluetooth and, on a shared host network, network configuration.
+# Arguments:
+#   None
+# Expected global variables:
+#   None
+# Expected env variables:
+#   None
+# Outputs:
+#   None
+bsd_keep_off_host()
+{
+	for rc in /etc/rc.d/rc.*; do
+		# rc.0 is a symlink to rc.6; sed -i would replace it with a copy.
+		if [ -L "${rc}" ] || ! [ -f "${rc}" ]; then
+			continue
+		fi
+		if grep -qF 'container=lxc /proc/1/environ' "${rc}"; then
+			sed -i 's|grep -aq container=lxc /proc/1/environ|grep -aq container= /proc/1/environ|' "${rc}"
+		fi
+	done
+
+	host_owned="rc.font rc.keymap rc.ntpd rc.chronyd rc.bluetooth"
+	if shares_host_network; then
+		host_owned="${host_owned} rc.inet1 rc.networkmanager rc.wicd"
+	fi
+	for script in ${host_owned}; do
+		if [ -f "/etc/rc.d/${script}" ]; then
+			chmod -x "/etc/rc.d/${script}"
+		fi
+	done
+
+	# Slackware's init keeps its control FIFO at /dev/initctl, and /dev is
+	# the host's. On a host whose own sysvinit uses that FIFO, both inits
+	# would read it, and a telinit on either side could switch the other's
+	# runlevel. Bind a FIFO of the container's own over it, in this mount
+	# namespace only.
+	if [ -p /dev/initctl ]; then
+		rm -f /run/otter-initctl
+		if ! { mkfifo -m 600 /run/otter-initctl && mount --bind /run/otter-initctl /dev/initctl; }; then
+			printf "Error: cannot keep the init off the host's /dev/initctl.\n" >&2
+			exit 1
+		fi
+	fi
+}
+
 # setup_init_sysvinit_bsd handles the BSD-style layout (Slackware). Unlike
 # LSB, scripts under /etc/init.d don't autostart here — the documented
 # mechanism is a native /etc/rc.d/rc.<name> script invoked from rc.local.
@@ -522,6 +630,7 @@ EOF
 #   None
 setup_init_sysvinit_bsd()
 {
+	bsd_keep_off_host
 	write_user_integration_script
 	write_resync_loop_script
 
@@ -561,6 +670,47 @@ EOF
 	exec /sbin/init
 }
 
+# openrc_keep_off_host keeps OpenRC from starting services that act on the
+# kernel or hardware the host owns. OpenRC skips a service in a container when
+# the service's keywords name the container type ("keyword -docker -podman"),
+# matched against rc_sys. rc_sys is set explicitly: autodetection does not
+# know nerdctl, and a stage3's rc.conf may hardcode another value. Services
+# that lack the keyword (Gentoo enables sysctl and kmod-static-nodes in
+# containers) get it through conf.d's rc_keyword, OpenRC's own per-service
+# override; instances such as agetty.tty1 read the base conf.d/agetty.
+# Arguments:
+#   None
+# Expected global variables:
+#   None
+# Expected env variables:
+#   None
+# Outputs:
+#   None
+openrc_keep_off_host()
+{
+	rc_sys=docker
+	if [ "$(cat /usr/lib/otter/container.manager 2> /dev/null)" = podman ]; then
+		rc_sys=podman
+	fi
+	if grep -q '^#\{0,1\}rc_sys=' /etc/rc.conf 2> /dev/null; then
+		sed -i "s/^#\{0,1\}rc_sys=.*/rc_sys=\"${rc_sys}\"/" /etc/rc.conf
+	else
+		printf 'rc_sys="%s"\n' "${rc_sys}" >> /etc/rc.conf
+	fi
+
+	for service in sysctl kmod-static-nodes systemd-tmpfiles-setup-dev \
+		udev udev-trigger udev-settle udev-postmount mdev hwdrivers \
+		modules modules-load modloop hwclock swclock ntpd chronyd openntpd \
+		keymaps consolefont termencoding save-keymaps save-termencoding \
+		agetty acpid alsasound cpupower; do
+		[ -e "/etc/init.d/${service}" ] || continue
+		grep -qF '# otter: host-owned' "/etc/conf.d/${service}" 2> /dev/null && continue
+		mkdir -p /etc/conf.d
+		# shellcheck disable=SC2016 # expanded when OpenRC sources conf.d
+		printf '%s\n' 'rc_keyword="${rc_keyword} -docker -podman" # otter: host-owned' >> "/etc/conf.d/${service}"
+	done
+}
+
 # setup_init_openrc handles OpenRC regardless of which process actually owns
 # PID 1. Detected via the "openrc" binary's existence (both /usr/sbin and
 # /sbin, for merged- and non-merged-/usr layouts) rather than by distro, since
@@ -588,6 +738,7 @@ EOF
 #   None
 setup_init_openrc()
 {
+	openrc_keep_off_host
 	write_user_integration_script
 	write_resync_loop_script
 
@@ -644,6 +795,30 @@ EOF
 	fi
 }
 
+# mask_packaged_sysctl masks the packaged sysctl.d files with same-named
+# /etc/sysctl.d links to /dev/null (sysctl.d(5) overrides), for inits whose
+# boot applies sysctl.d without a container check: in a privileged
+# container, the values would land in the host's kernel. Files the user put
+# in /etc/sysctl.d, and /etc/sysctl.conf, still apply.
+# Arguments:
+#   None
+# Expected global variables:
+#   None
+# Expected env variables:
+#   None
+# Outputs:
+#   None
+mask_packaged_sysctl()
+{
+	for conf in /usr/lib/sysctl.d/*.conf /usr/local/lib/sysctl.d/*.conf /run/sysctl.d/*.conf; do
+		[ -e "${conf}" ] || continue
+		mkdir -p /etc/sysctl.d
+		name="$(basename "${conf}")"
+		[ -e "/etc/sysctl.d/${name}" ] || [ -L "/etc/sysctl.d/${name}" ] ||
+			ln -s /dev/null "/etc/sysctl.d/${name}"
+	done
+}
+
 # setup_init_runit handles Void's runit. Detected via the "runit" binary's
 # existence (/usr/bin, plus /usr/sbin and /sbin for older/non-relocated
 # layouts) rather than by distro, matching the systemd/openrc/sysvinit
@@ -655,25 +830,24 @@ EOF
 # (void-linux/runit's runit-init.c: "if (getpid() == 1) { ... execve(RUNIT,
 # ...) }"). We exec the resolved runit path directly instead of going
 # through /sbin/init, skipping that redundant (and already a no-op) hop.
-# Two known-shipped agetty services (agetty-console, agetty-serial,
-# agetty-tty1, agetty-hvc0, agetty-hvsi0 - confirmed via runit-void's
-# packaging template, which ships conf files for exactly these five and
-# documents them as enabled by default) are explicitly disabled before
-# boot, the same host-getty-conflict concern already handled for systemd
-# (getty@.service masking) and sysvinit (inittab sed); only the five
-# confirmed names are targeted, not a glob, to avoid touching any
-# additional agetty service a user might add later via
-# "--additional-packages". Readiness is polled via "sv status
-# /var/service/*" - /var/service is runit's own documented live symlink to
-# the active runsvdir (confirmed in runsvchdir(8): "Normally /var/service
-# is a symlink to current") - guarded against not existing yet, since it's
-# only created once stage 2 actually runs. User-session integration uses a
-# oneshot run script that execs the "pause" binary Void ships specifically
-# for this (a no-op signal-blocking process) after running the integration
-# script once, to avoid runsv's normal respawn-on-exit behaviour; the
-# service is statically enabled into runsvdir/default before exec, the
-# same static enable-then-boot pattern already used for OpenRC/sysvinit
-# (runit has no systemd-style lazy-instantiation to hook into instead).
+# Void's core services skip hardware setup in containers on their own
+# (IS_CONTAINER, set from the container= variable), except 08-sysctl, which
+# applies sysctl.d to the kernel: the packaged sysctl.d files are masked the
+# sysctl.d(5) way, with same-named /etc/sysctl.d links to /dev/null. Every
+# getty service is unlinked from the runsvdirs before boot (Void enables
+# agetty-tty1 to agetty-tty6), the same host-getty concern handled for
+# systemd (getty@.service masking) and sysvinit (inittab sed). Readiness is
+# polled via "sv status /var/service/*" - /var/service is runit's own
+# documented live symlink to the active runsvdir (confirmed in
+# runsvchdir(8): "Normally /var/service is a symlink to current") - guarded
+# against not existing yet, since it's only created once stage 2 actually
+# runs. User-session integration uses a oneshot run script that execs the
+# "pause" binary Void ships specifically for this (a no-op signal-blocking
+# process) after running the integration script once, to avoid runsv's
+# normal respawn-on-exit behaviour; the service is statically enabled into
+# runsvdir/default before exec, the same static enable-then-boot pattern
+# already used for OpenRC/sysvinit (runit has no systemd-style
+# lazy-instantiation to hook into instead).
 # Arguments:
 #   None
 # Expected global variables:
@@ -685,15 +859,10 @@ EOF
 #   None
 setup_init_runit()
 {
-	# Known agetty services shipped enabled-by-default by runit-void's
-	# packaging (confirmed via its template's conf_files list). Removing
-	# only the enable-symlink, not the service definition under /etc/sv -
-	# fully reversible, and harmless if a given image never enabled them.
-	rm -f /etc/runit/runsvdir/default/agetty-console \
-		/etc/runit/runsvdir/default/agetty-serial \
-		/etc/runit/runsvdir/default/agetty-tty1 \
-		/etc/runit/runsvdir/default/agetty-hvc0 \
-		/etc/runit/runsvdir/default/agetty-hvsi0
+	# Removing only the enable-symlinks, not the service definitions under
+	# /etc/sv: a getty would open the host's ttys.
+	rm -f /etc/runit/runsvdir/*/*getty*
+	mask_packaged_sysctl
 
 	write_user_integration_script
 	write_resync_loop_script
@@ -799,6 +968,18 @@ setup_init_dinit()
 	# and a harmless no-op on today's chimera.Containerfile, which never
 	# installs nyagetty.
 	rm -f /usr/lib/dinit.d/boot.d/agetty
+
+	# dinit-chimera's early scripts skip hardware setup on their own in
+	# containers (DINIT_CONTAINER, set from the container= variable). These
+	# still act on what the host owns: udevd on the host's devices, sysctl
+	# on its kernel, and the /dev tmpfiles pass on its /dev. A same-named
+	# service in /etc/dinit.d overrides the packaged one; an internal
+	# service does nothing and still satisfies the services that depend on
+	# it.
+	for service in udevd early-sysctl early-tmpfiles-dev; do
+		[ -e "/usr/lib/dinit.d/${service}" ] || continue
+		printf '# otter: host-owned, not run in a container\ntype = internal\n' > "/etc/dinit.d/${service}"
+	done
 
 	write_user_integration_script
 
