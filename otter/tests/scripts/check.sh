@@ -1035,6 +1035,38 @@ use_host_avahi'
 done
 pass "the host's avahi serves the container on a shared network"
 
+# Rootful: the host's /dev turns read-only for what the init boots. Run the
+# function on a bind of the real /dev in a private user+mount namespace.
+if unshare -rm true 2> /dev/null; then
+	devro_fn="$(awk '/^host_dev_read_only\(\)$/ { c = 1 } c { print } c && /^}$/ { exit }' "$initsystem")"
+	[ -n "$devro_fn" ] || fail 'missing host_dev_read_only'
+	printf '         0          0 4294967295\n' > "$tmp/uid-map-host-root"
+	printf '         0       1000          1\n' > "$tmp/uid-map-rootless"
+	devro_out="$(unshare -rm sh -c '
+		fn="$1" tmp="$2"
+		mkdir -p "$tmp/devro" "$tmp/devro-private"
+		mount --rbind /dev "$tmp/devro" && mount -t tmpfs tmpfs "$tmp/devro-private" || exit 9
+		run() { # run <uid_map> <dev>
+			printf "%s\n" "$fn" | sed -e "s|/proc/self/uid_map|$1|" -e "s| /dev)| $2)|g" -e "s|\" /dev;|\" $2;|" > "$tmp/devro.sh"
+			sh -c ". \"$tmp/devro.sh\"; host_dev_read_only"
+		}
+		run "$tmp/uid-map-rootless" "$tmp/devro"
+		case ",$(findmnt -no OPTIONS "$tmp/devro")," in *,ro,*) echo rootless-made-ro ;; esac
+		run "$tmp/uid-map-host-root" "$tmp/devro-private"
+		case ",$(findmnt -no OPTIONS "$tmp/devro-private")," in *,ro,*) echo private-dev-made-ro ;; esac
+		run "$tmp/uid-map-host-root" "$tmp/devro"
+		mkfifo "$tmp/devro/otter-probe" 2>&1 | grep -q "Read-only file system" || echo create-not-refused
+		echo x > "$tmp/devro/null" || echo device-not-writable
+		f="$tmp/devro/shm/otter-probe-$$"; { : > "$f" && rm -f "$f"; } || echo shm-not-writable
+		case ",$(findmnt -no OPTIONS "$tmp/devro")," in *,nosuid,*) ;; *) echo nosuid-dropped ;; esac
+		echo done
+	' sh "$devro_fn" "$tmp" 2>&1)" || :
+	[ "$devro_out" = done ] || fail "rootful /dev guard: $devro_out"
+	pass "a rootful init sees the host's /dev read-only, devices and /dev/shm still usable"
+else
+	printf 'SKIP rootful /dev guard: unprivileged user+mount namespaces are unavailable\n'
+fi
+
 # The resync loop is the supervised process itself: su is exec'd (no
 # setsid fork the supervisor would lose), and elogind keeps the runtime dir.
 rm -rf "$init_root"

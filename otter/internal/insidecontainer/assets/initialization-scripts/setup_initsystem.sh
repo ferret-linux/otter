@@ -113,6 +113,8 @@ setup_initsystem()
 			/etc/rc.conf
 	fi
 
+	host_dev_read_only
+
 	# Now we can launch init
 	printf "otter: Firing up init system...\n"
 
@@ -193,6 +195,48 @@ shares_host_network()
 	mount_source="$(findmnt -no SOURCE /etc/resolv.conf)" || :
 	# shellcheck disable=SC2154 # assigned by otter-init before sourcing this file
 	[ -n "${mount_source}" ] && { [ -z "${id}" ] || ! printf '%s\n' "${mount_source}" | grep -Fq "${id}"; }
+}
+
+# host_dev_read_only makes the host's /dev read-only inside the container
+# when the container's root is the host's root (podman --root, docker,
+# nerdctl). Otherwise daemons the init boots would create, replace or delete
+# entries in the host's /dev, such as a syslog daemon's /dev/log or
+# sysvinit's /dev/initctl; rootless containers already cannot. Only the /dev
+# mount itself turns read-only: device nodes stay readable and writable (a
+# read-only mount does not apply to device files), hotplugged devices still
+# appear, and /dev/pts, /dev/shm and /dev/mqueue are mounts of their own and
+# stay writable. This guards against accidents, not a hostile container,
+# which could remount it.
+# Arguments:
+#   None
+# Expected global variables:
+#   None
+# Expected env variables:
+#   None
+# Outputs:
+#   A warning when the remount fails
+host_dev_read_only()
+{
+	# The container's root is the host's when uid 0 maps to uid 0.
+	if ! awk '$1 == 0 && $2 == 0 { found = 1 } END { exit !found }' /proc/self/uid_map; then
+		return 0
+	fi
+	# --unshare-devsys gives the container a /dev of its own (a tmpfs).
+	if [ "$(findmnt -no FSTYPE /dev)" != devtmpfs ]; then
+		return 0
+	fi
+	# Keep the mount's other flags: an older mount(8) replaces them all.
+	dev_options="$(findmnt -no OPTIONS /dev)"
+	remount_options=remount,bind,ro
+	for flag in nosuid nodev noexec; do
+		case ",${dev_options}," in
+			*",${flag},"*) remount_options="${remount_options},${flag}" ;;
+			*) ;;
+		esac
+	done
+	if ! mount -o "${remount_options}" /dev; then
+		printf "Warning: the host's /dev stays writable in this container.\n" >&2
+	fi
 }
 
 # use_host_avahi points the container's avahi clients (nss-mdns for .local
