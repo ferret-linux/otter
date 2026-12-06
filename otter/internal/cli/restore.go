@@ -45,6 +45,24 @@ func newRestoreCommand(cfg *config.Values) *cli.Command {
 	}
 }
 
+func withRestoreManager(cfg *config.Values, cmd *cli.Command) *cli.Command {
+	cmd = withRootSelection(cfg, cmd, rootUsageRootful)
+	selectRoot := cmd.Before
+	cmd = withContainerManager(cfg, withRootValidation(cfg, cmd))
+	prepareApply := cmd.Before
+	cmd.Before = func(ctx context.Context, c *cli.Command) (context.Context, error) {
+		switch {
+		case c.Bool(flagRestoreInspect):
+			return ctx, nil
+		case c.Bool(flagNoApply):
+			return selectRoot(ctx, c)
+		default:
+			return prepareApply(ctx, c)
+		}
+	}
+	return cmd
+}
+
 //nolint:gocognit // plan and apply dispatch stay explicit for the strict no-apply contract
 func restoreAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) error {
 	args := cmd.Args().Slice()
@@ -68,9 +86,9 @@ func restoreAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) er
 		Manager:     cmd.Root().String("container-manager"),
 		Replace:     cmd.Bool(flagRestoreReplace),
 		ReplaceHome: cmd.Bool("replace-home"),
-		NoApply:     cmd.Bool("no-apply"),
+		NoApply:     cmd.Bool(flagNoApply),
 		JSON:        jsonOutput,
-		Rootful:     cmd.Bool("root"),
+		Rootful:     cmd.Bool(flagRoot),
 	}
 
 	//nolint:nestif // plan output and status handling stay explicit

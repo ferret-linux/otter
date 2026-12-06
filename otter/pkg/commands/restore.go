@@ -198,22 +198,14 @@ func PlanRestore(ctx context.Context, opts RestoreOptions) (ActionEnvelope, erro
 		return fail(StatusCodeUnsupportedArchive, fmt.Errorf("archive manager %q does not match selected manager %q", info.Manager, opts.Manager))
 	}
 
-	manifest, err := archive.Manifest()
-	if err != nil {
-		return fail(StatusCodeUnsupportedArchive, err)
-	}
 	exports, err := archive.Exports()
 	if err != nil {
 		return fail(StatusCodeUnsupportedArchive, err)
 	}
-	if manifest.Source.Manager != info.Manager || manifest.Source.Rootful != info.Rootful ||
-		manifest.Source.Name != info.Name || manifest.Source.HomeIncluded != info.HomeIncluded {
-		return fail(StatusCodeUnsupportedArchive, errors.New("archive manifest disagrees with archive headers"))
-	}
 	owner := ExportOwner{
-		Container: manifest.Source.Name,
-		Manager:   manifest.Source.Manager,
-		Rootful:   manifest.Source.Rootful,
+		Container: info.Name,
+		Manager:   info.Manager,
+		Rootful:   info.Rootful,
 	}
 	for _, record := range exports {
 		if record.Owner.Container != owner.Container ||

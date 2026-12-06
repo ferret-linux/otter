@@ -1729,7 +1729,7 @@ func TestOCBRoundTripProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 	if info.Name != "dev" || info.Manager != "podman" || info.Rootful || !info.HomeIncluded ||
-		info.Exports != 0 || info.ArchivePath != "" {
+		info.Exports != 0 {
 		t.Fatalf("unexpected probe info: %+v", info)
 	}
 

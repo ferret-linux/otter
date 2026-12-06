@@ -18,5 +18,4 @@ var (
 	ErrChecksumMismatch    = errors.New("checksum mismatch")
 	ErrLimitExceeded       = errors.New("archive limit exceeded")
 	ErrTrailingBytes       = errors.New("trailing archive bytes")
-	ErrArchiveDefect       = errors.New("archive defect")
 )

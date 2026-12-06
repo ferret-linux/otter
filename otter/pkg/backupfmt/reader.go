@@ -50,7 +50,6 @@ func (s *scanState) addEntry() error {
 type scanResult struct {
 	manifest     Manifest
 	exports      []ExportRecord
-	version      string
 	checksumData []byte
 	checksums    map[string]string
 	hashes       map[string][]byte
@@ -62,7 +61,6 @@ type scanResult struct {
 // footer, so every pass reads the same handle. It is not safe for concurrent
 // use.
 type Archive struct {
-	path        string
 	source      io.ReaderAt
 	closeSource func() error
 	size        int64
@@ -102,7 +100,6 @@ func Open(filePath string) (*Archive, error) {
 		return nil, fmt.Errorf("archive must be a regular file: %s", filePath)
 	}
 	archive := &Archive{
-		path:        filePath,
 		source:      file,
 		closeSource: file.Close,
 		size:        stat.Size(),
@@ -240,7 +237,6 @@ func (a *Archive) Probe() (ProbeInfo, error) {
 		Rootful:      meta.manifest.Source.Rootful,
 		HomeIncluded: meta.manifest.Source.HomeIncluded,
 		Exports:      len(meta.exports),
-		ArchivePath:  a.path,
 	}, nil
 }
 
@@ -424,8 +420,6 @@ func scanArchive(source io.Reader, profile string, mode scanMode, onPayload payl
 
 		if mode == scanHeaders {
 			switch header.Name {
-			case imageName:
-				return result, finishHeaders(result, profile)
 			case memberVersion, memberManifest, memberExports:
 			default:
 				return result, finishHeaders(result, profile)
@@ -477,43 +471,37 @@ func scanArchive(source io.Reader, profile string, mode scanMode, onPayload payl
 }
 
 func consumePayload(tarReader *tar.Reader, header *tar.Header, mode scanMode, onPayload payloadHandler, state *scanState, hashes map[string][]byte) error {
-	switch mode {
-	case scanHeaders:
-		if _, err := io.CopyN(io.Discard, tarReader, header.Size); err != nil {
-			return fmt.Errorf("failed to skip %s: %w", header.Name, err)
-		}
-		return nil
-	case scanVerify:
+	if mode == scanVerify {
 		digest, err := hashPayload(tarReader, header.Size)
 		if err != nil {
 			return fmt.Errorf("failed to hash %s: %w", header.Name, err)
 		}
 		hashes[header.Name] = digest
 		return nil
-	case scanExtract:
-		if onPayload == nil {
-			return errors.New("payload handler is required for extraction")
-		}
-		limited := &countingReader{reader: io.LimitReader(tarReader, header.Size)}
-		digest := sha256.New()
-		payloadReader := io.TeeReader(limited, digest)
-		if err := onPayload(header.Name, payloadReader, header.Size, state); err != nil {
-			return err
-		}
-		remaining := header.Size - limited.n
-		if remaining < 0 {
-			return fmt.Errorf("payload handler read past %s", header.Name)
-		}
-		if remaining > 0 {
-			if _, err := io.CopyN(io.Discard, payloadReader, remaining); err != nil {
-				return fmt.Errorf("failed to finish %s: %w", header.Name, err)
-			}
-		}
-		hashes[header.Name] = digest.Sum(nil)
-		return nil
-	default:
-		return fmt.Errorf("unknown scan mode %d", mode)
 	}
+	if mode != scanExtract {
+		return fmt.Errorf("cannot consume payload in scan mode %d", mode)
+	}
+	if onPayload == nil {
+		return errors.New("payload handler is required for extraction")
+	}
+	limited := &countingReader{reader: io.LimitReader(tarReader, header.Size)}
+	digest := sha256.New()
+	payloadReader := io.TeeReader(limited, digest)
+	if err := onPayload(header.Name, payloadReader, header.Size, state); err != nil {
+		return err
+	}
+	remaining := header.Size - limited.n
+	if remaining < 0 {
+		return fmt.Errorf("payload handler read past %s", header.Name)
+	}
+	if remaining > 0 {
+		if _, err := io.CopyN(io.Discard, payloadReader, remaining); err != nil {
+			return fmt.Errorf("failed to finish %s: %w", header.Name, err)
+		}
+	}
+	hashes[header.Name] = digest.Sum(nil)
+	return nil
 }
 
 func storeMetadata(result *scanResult, name string, data []byte) error {
@@ -523,7 +511,6 @@ func storeMetadata(result *scanResult, name string, data []byte) error {
 		if string(data) != VersionToken {
 			return fmt.Errorf("%w: invalid archive-version token", ErrMarker)
 		}
-		result.version = string(data)
 	case memberManifest:
 		manifest, err := parseManifestJSON(data)
 		if err != nil {
@@ -552,9 +539,6 @@ func finishHeaders(result *scanResult, profile string) error {
 			return fmt.Errorf("missing required outer member %s", name)
 		}
 	}
-	if result.version != VersionToken {
-		return fmt.Errorf("%w: invalid archive-version token", ErrMarker)
-	}
 	if result.manifest.Profile != profile {
 		return fmt.Errorf("%w: manifest %q, payload %q", ErrProfileDisagreement, result.manifest.Profile, profile)
 	}
@@ -582,9 +566,6 @@ func finishScan(result *scanResult, profile string) error {
 		if !result.seen[name] {
 			return fmt.Errorf("missing required outer member %s", name)
 		}
-	}
-	if result.version != VersionToken {
-		return fmt.Errorf("%w: invalid archive-version token", ErrMarker)
 	}
 	if result.manifest.Profile != profile {
 		return fmt.Errorf("%w: manifest %q, payload %q", ErrProfileDisagreement, result.manifest.Profile, profile)

@@ -229,5 +229,4 @@ type ProbeInfo struct {
 	Rootful      bool
 	HomeIncluded bool
 	Exports      int
-	ArchivePath  string
 }

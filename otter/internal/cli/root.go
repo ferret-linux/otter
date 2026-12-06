@@ -242,8 +242,6 @@ func subcommands(cfg *config.Values) []*cli.Command {
 	planRestoreOpts := []func(*config.Values, *cli.Command) *cli.Command{
 		withUsageErrorHandler,
 		withPlanFlags,
-		withApplyJSONOK,
-		withPlanRootful,
 		withRestoreManager,
 	}
 	// Assemble builds its own manager after resolving the escalator, because

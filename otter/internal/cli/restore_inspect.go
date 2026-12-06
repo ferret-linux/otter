@@ -1,27 +1,13 @@
 package cli
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 
 	"github.com/urfave/cli/v3"
 
 	"github.com/ferret-linux/otter/pkg/backupfmt"
-	"github.com/ferret-linux/otter/pkg/config"
 )
-
-func withRestoreManager(cfg *config.Values, cmd *cli.Command) *cli.Command {
-	cmd = withContainerManager(cfg, cmd)
-	prepareRestore := cmd.Before
-	cmd.Before = func(ctx context.Context, c *cli.Command) (context.Context, error) {
-		if c.Bool(flagRestoreInspect) {
-			return ctx, nil
-		}
-		return prepareRestore(ctx, c)
-	}
-	return cmd
-}
 
 type restoreInspection struct {
 	Archive       string `json:"archive"`

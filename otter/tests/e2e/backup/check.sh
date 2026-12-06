@@ -224,6 +224,16 @@ expect_inspect_conflict
 [[ ! -s "$OTTER_FAKE_MANAGER_LOG" ]] || fail 'inspect accessed the manager'
 pass 'inspect has no manager access'
 
+# Rootful planning still checks the archive mode, even without an escalator.
+if "$OTTER" --container-manager=podman --sudo-command=missing-escalator restore "$VALID_ARCHIVE" \
+    --root --no-apply --json >"$OUT" 2>"$ERR"; then
+    fail 'rootful plan accepted a rootless archive'
+fi
+grep -Fq 'root flag does not match' "$OUT" || fail 'plan resolved an escalator before reading the archive'
+[[ ! -s "$OTTER_FAKE_MANAGER_LOG" ]] || fail 'plan accessed the manager'
+pass 'rootful restore plan reads metadata without an escalator'
+
+
 
 # The footer lives after the encoded payload, so plain tar tools see trailing
 # garbage. Trim at the footer boundary, then decode by payload magic rather
