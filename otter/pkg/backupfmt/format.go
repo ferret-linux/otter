@@ -220,6 +220,9 @@ type WriteSpec struct {
 	ImageTarPath string
 	HomeDir      string
 	Exports      []ExportRecord
+	// TempDir holds the encoded image and home payloads while the archive is
+	// assembled. Empty uses the system temporary directory.
+	TempDir string
 }
 
 // ProbeInfo is the plan-facing result of bounded, no-apply archive reads.

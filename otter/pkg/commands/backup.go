@@ -278,7 +278,7 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 	}
 
 	archiveTemp := filepath.Join(tempDir, "archive"+extension)
-	if err := backupWriteArchive(archiveTemp, manifest, imageTarPath, homeDir, exports); err != nil {
+	if err := backupWriteArchive(archiveTemp, manifest, imageTarPath, homeDir, tempDir, exports); err != nil {
 		detail := fmt.Sprintf("failed to write archive: %v", err)
 		return fail(StatusCodeManagerError, detail, err)
 	}
@@ -315,7 +315,7 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 func backupWriteArchive(
 	path string,
 	manifest backupfmt.Manifest,
-	imageTarPath, homeDir string,
+	imageTarPath, homeDir, tempDir string,
 	exports []backupfmt.ExportRecord,
 ) error {
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
@@ -335,6 +335,7 @@ func backupWriteArchive(
 		ImageTarPath: imageTarPath,
 		HomeDir:      homeDir,
 		Exports:      exports,
+		TempDir:      tempDir,
 	}); err != nil {
 		return fmt.Errorf("write archive stream: %w", err)
 	}

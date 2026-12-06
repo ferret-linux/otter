@@ -2408,6 +2408,47 @@ func TestProfileRoundTripProbe(t *testing.T) {
 	}
 }
 
+func TestProfileWriteTempDirProbe(t *testing.T) {
+	// Encoded payloads must be staged in spec.TempDir, never in TMPDIR, and
+	// removed once the archive is assembled.
+	source := profileProbeWrite(t, ProfileOCB, true, false)
+	staging := t.TempDir()
+	imagePath := filepath.Join(staging, "image.tar")
+	if err := os.WriteFile(imagePath, source.imageTar, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	payloads := filepath.Join(staging, "payloads")
+	if err := os.Mkdir(payloads, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	blocked := filepath.Join(staging, "blocked")
+	if err := os.Mkdir(blocked, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", blocked)
+	var buf bytes.Buffer
+	if err := Write(&buf, WriteSpec{
+		Manifest:     profileProbeManifest(ProfileOCB, source.homeDir, nil),
+		ImageTarPath: imagePath,
+		HomeDir:      source.homeDir,
+		TempDir:      payloads,
+	}); err != nil {
+		t.Fatalf("write with TempDir: %v", err)
+	}
+	if entries, err := os.ReadDir(payloads); err != nil || len(entries) != 0 {
+		t.Fatalf("payload temp files were not removed: %v %v", entries, err)
+	}
+	missing := filepath.Join(staging, "missing")
+	err := Write(&bytes.Buffer{}, WriteSpec{
+		Manifest:     profileProbeManifest(ProfileOCB, "", nil),
+		ImageTarPath: imagePath,
+		TempDir:      missing,
+	})
+	if err == nil || !strings.Contains(err.Error(), missing) {
+		t.Fatalf("write did not stage in TempDir: %v", err)
+	}
+}
+
 func TestProfileHighlyCompressibleHomeProbe(t *testing.T) {
 	for _, profile := range []string{ProfileOCL, ProfileOCB, ProfileOCX} {
 		t.Run(profile, func(t *testing.T) {

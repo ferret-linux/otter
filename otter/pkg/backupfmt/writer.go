@@ -99,7 +99,7 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 	}
 
 	var imageStats payloadStats
-	imageTemp, imageSize, err := compressImageFile(profile, spec.ImageTarPath, &imageStats)
+	imageTemp, imageSize, err := compressImageFile(profile, spec.ImageTarPath, spec.TempDir, &imageStats)
 	if err != nil {
 		return err
 	}
@@ -118,7 +118,7 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 	var homeSize int64
 	var homeStats payloadStats
 	if spec.HomeDir != "" {
-		homeTemp, size, err := compressHomeDir(profile, spec.HomeDir, &homeStats)
+		homeTemp, size, err := compressHomeDir(profile, spec.HomeDir, spec.TempDir, &homeStats)
 		if err != nil {
 			return err
 		}
@@ -316,7 +316,7 @@ func buildChecksums(order []string, hashes map[string][]byte, present map[string
 }
 
 //nolint:funlen,gocognit,nonamedreturns // named returns drive the failure-only temp cleanup
-func compressImageFile(profile, imagePath string, stats *payloadStats) (path string, size int64, err error) {
+func compressImageFile(profile, imagePath, tempDir string, stats *payloadStats) (path string, size int64, err error) {
 	info, err := os.Lstat(imagePath)
 	if err != nil {
 		return "", 0, fmt.Errorf("failed to inspect image tar: %w", err)
@@ -325,7 +325,7 @@ func compressImageFile(profile, imagePath string, stats *payloadStats) (path str
 		return "", 0, fmt.Errorf("image tar must be a regular file: %s", imagePath)
 	}
 
-	temp, err := os.CreateTemp("", "otter-image-*")
+	temp, err := os.CreateTemp(tempDir, "otter-image-*")
 	if err != nil {
 		return "", 0, fmt.Errorf("failed to create temporary image payload: %w", err)
 	}
@@ -399,12 +399,12 @@ func compressImageFile(profile, imagePath string, stats *payloadStats) (path str
 }
 
 //nolint:funlen,gocognit,nonamedreturns // named returns drive cleanup; traversal keeps every check explicit
-func compressHomeDir(profile, homeDir string, stats *payloadStats) (path string, size int64, err error) {
+func compressHomeDir(profile, homeDir, tempDir string, stats *payloadStats) (path string, size int64, err error) {
 	if err := checkSourceHomeDir(homeDir); err != nil {
 		return "", 0, err
 	}
 
-	temp, err := os.CreateTemp("", "otter-home-*")
+	temp, err := os.CreateTemp(tempDir, "otter-home-*")
 	if err != nil {
 		return "", 0, fmt.Errorf("failed to create temporary home payload: %w", err)
 	}
