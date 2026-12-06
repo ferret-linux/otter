@@ -1289,31 +1289,6 @@
       "build_number": 47
     },
     {
-      "name": "amazonlinux",
-      "official_image": "ghcr.io/ferret-linux/amazon-otr:latest",
-      "family": "amazonlinux",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-06T01:56:19Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 612849976,
-          "disk_size": 1865577792
-        },
-        "arm64": {
-          "compressed_size": 575721844,
-          "disk_size": 2054369621
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/amazonlinux:latest",
-      "build_number": 508
-    },
-    {
       "name": "oracle-nonfree",
       "official_image": "ghcr.io/ferret-linux/oracle-otr:nonfree",
       "family": "oracle",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:latest",
       "build_number": 617
+    },
+    {
+      "name": "amazonlinux",
+      "official_image": "ghcr.io/ferret-linux/amazon-otr:latest",
+      "family": "amazonlinux",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-06T07:49:37Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 612846525,
+          "disk_size": 1865577793
+        },
+        "arm64": {
+          "compressed_size": 575723661,
+          "disk_size": 2054369621
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/amazonlinux:latest",
+      "build_number": 509
     }
   ]
 }
