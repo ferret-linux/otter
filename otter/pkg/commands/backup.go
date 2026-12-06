@@ -56,6 +56,26 @@ func (r *BackupResult) Envelope() ActionEnvelope {
 	return NewActionEnvelope(backupActionName, false, r.Results, nil)
 }
 
+// Run writes a backup and emits its action envelope in JSON mode.
+func (c *BackupCommand) Run(ctx context.Context, w io.Writer, opts BackupOptions) error {
+	result, err := c.Execute(ctx, opts)
+	envelope := result.Envelope()
+	if opts.JSON {
+		scope := ActionEnvelopeScope{Rootful: opts.Rootful}
+		if c != nil && c.containerManager != nil {
+			scope.Manager = c.containerManager.Name()
+		}
+		return WriteActionEnvelopeResult(w, envelope, err, scope, "backup failed")
+	}
+	if err != nil {
+		return fmt.Errorf("failed to back up container: %w", err)
+	}
+	if !envelope.OK {
+		return fmt.Errorf("backup failed: %d target(s)", envelope.Summary.Failed)
+	}
+	return nil
+}
+
 //nolint:gocognit,funlen,gocyclo,cyclop,nonamedreturns // named returns let deferred cleanup update the final error
 func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result *BackupResult, err error) {
 	if c == nil || c.containerManager == nil {

@@ -71,27 +71,7 @@ func backupAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) err
 		JSON:    jsonOutput,
 		Rootful: cmd.Bool("root"),
 	}
-	result, err := commands.NewBackupCommand(cfg, containerManager).Execute(ctx, opts)
-	if !jsonOutput {
-		if err != nil {
-			return fmt.Errorf("failed to back up container: %w", err)
-		}
-		if result != nil && !result.Envelope().OK {
-			return fmt.Errorf("backup failed: %d target(s)", result.Envelope().Summary.Failed)
-		}
-		return nil
-	}
-
-	if err := commands.WriteActionEnvelopeResult(
-		cmd.Root().Writer,
-		result.Envelope(),
-		err,
-		commands.ActionEnvelopeScope{
-			Manager: containerManager.Name(),
-			Rootful: opts.Rootful,
-		},
-		"backup failed",
-	); err != nil {
+	if err := commands.NewBackupCommand(cfg, containerManager).Run(ctx, cmd.Root().Writer, opts); err != nil {
 		return fmt.Errorf("%w", err)
 	}
 	return nil

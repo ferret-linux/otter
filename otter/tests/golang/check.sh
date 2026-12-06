@@ -3228,6 +3228,20 @@ func TestRestorePlanDoesNoPayloadWorkProbe(t *testing.T) {
 		t.Fatalf("unexpected restore plan: %+v", envelope)
 	}
 
+	result, err := commands.NewRestoreCommand(nil, nil).Execute(context.Background(), commands.RestoreOptions{
+		Archive: archivePath,
+		Manager: "autodetect",
+		NoApply: true,
+	})
+	if err != nil {
+		t.Fatalf("execute restore plan: %v", err)
+	}
+	executed := result.Envelope()
+	if !executed.DryRun || !executed.OK || len(executed.Results) != 1 ||
+		executed.Results[0].Status != commands.ActionWouldChange {
+		t.Fatalf("unexpected restore command plan: %+v", executed)
+	}
+
 	mismatch, err := commands.PlanRestore(context.Background(), commands.RestoreOptions{
 		Archive: archivePath,
 		Manager: "docker",

@@ -35,6 +35,7 @@ type RestoreOptions struct {
 // RestoreResult holds the single concrete action row produced by a restore.
 type RestoreResult struct {
 	Results []ActionResult
+	dryRun  bool
 }
 
 // RestoreCommand recreates a container from a portable container archive.
@@ -49,12 +50,12 @@ func NewRestoreCommand(cfg *config.Values, cm containermanager.ContainerManager)
 	return &RestoreCommand{cfg: cfg, cm: cm}
 }
 
-// Envelope returns the apply-mode action envelope for this restore.
+// Envelope returns the action envelope for this restore.
 func (r *RestoreResult) Envelope() ActionEnvelope {
 	if r == nil {
 		return NewActionEnvelope("restore", false, nil, nil)
 	}
-	return NewActionEnvelope("restore", false, r.Results, nil)
+	return NewActionEnvelope("restore", r.dryRun, r.Results, nil)
 }
 
 // restoreError carries one of the closed action status codes.
@@ -339,6 +340,66 @@ func PlanRestore(ctx context.Context, opts RestoreOptions) (ActionEnvelope, erro
 	return NewActionEnvelope("restore", true, []ActionResult{row}, nil), nil
 }
 
+// Run plans or applies a restore and writes its user-facing result.
+func (c *RestoreCommand) Run(ctx context.Context, w io.Writer, opts RestoreOptions) error {
+	result, err := c.Execute(ctx, opts)
+	envelope := result.Envelope()
+	if opts.NoApply {
+		return writeRestorePlanResult(w, envelope, err, opts.JSON)
+	}
+	if opts.JSON {
+		scope := ActionEnvelopeScope{Manager: opts.Manager, Rootful: opts.Rootful}
+		if c != nil && c.cm != nil {
+			scope.Manager = c.cm.Name()
+		}
+		return WriteActionEnvelopeResult(w, envelope, err, scope, "restore failed")
+	}
+	if err != nil {
+		return fmt.Errorf("failed to restore archive: %w", err)
+	}
+	if !envelope.OK {
+		return fmt.Errorf("restore failed: %d target(s)", envelope.Summary.Failed)
+	}
+	return nil
+}
+
+func writeRestorePlanResult(w io.Writer, envelope ActionEnvelope, err error, jsonOutput bool) error {
+	if err != nil {
+		return fmt.Errorf("failed to plan restore: %w", err)
+	}
+	if jsonOutput {
+		if err := WriteActionEnvelope(w, envelope); err != nil {
+			return fmt.Errorf("failed to write restore plan: %w", err)
+		}
+	} else {
+		printRestorePlan(w, envelope)
+	}
+	if !envelope.OK {
+		return fmt.Errorf("restore plan failed: %d target(s)", envelope.Summary.Failed)
+	}
+	return nil
+}
+
+func printRestorePlan(w io.Writer, envelope ActionEnvelope) {
+	for _, result := range envelope.Results {
+		switch result.Status {
+		case ActionWouldChange:
+			fmt.Fprintf(w, "Would restore: %s\n", result.Name)
+			if result.TargetName != "" && result.TargetName != result.SourceName {
+				fmt.Fprintf(w, "Rename: %s -> %s\n", result.SourceName, result.TargetName)
+			}
+			if result.HomeIncluded {
+				fmt.Fprintln(w, "Would restore custom home")
+			}
+			if result.Exports > 0 {
+				fmt.Fprintf(w, "Would regenerate exports: %d\n", result.Exports)
+			}
+		case ActionFailed:
+			fmt.Fprintf(w, "Failed: %s (%s)\n", result.Name, result.StatusCode)
+		}
+	}
+}
+
 // Execute validates the archive, stages its payloads, recreates the container
 // from a local scratch image tag, and regenerates its exports.
 func (c *RestoreCommand) Execute(ctx context.Context, opts RestoreOptions) (*RestoreResult, error) {
@@ -347,7 +408,7 @@ func (c *RestoreCommand) Execute(ctx context.Context, opts RestoreOptions) (*Res
 		if err != nil {
 			return nil, err
 		}
-		return &RestoreResult{Results: envelope.Results}, nil
+		return &RestoreResult{Results: envelope.Results, dryRun: envelope.DryRun}, nil
 	}
 	if c == nil || c.cm == nil {
 		return nil, errors.New("container manager is required")
