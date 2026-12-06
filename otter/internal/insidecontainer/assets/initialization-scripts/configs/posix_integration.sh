@@ -78,8 +78,10 @@ if [ -z "${DISPLAY}" ]; then
 fi
 
 # This will ensure we have a first-shell password setup for an user if needed.
-# We're going to use this later in case of rootful containers
-if [ -e "/var/tmp/.${USER}.passwd.initialize" ]; then
+# We're going to use this later in case of rootful containers.
+# Only on a terminal: a non-interactive login shell (`sh -lc ...`) must not
+# stop to read a password from whatever its stdin is.
+if [ -e "/var/tmp/.${USER}.passwd.initialize" ] && [ -t 0 ]; then
 	echo "⚠️  First time user password setup ⚠️ "
 	trap "echo; exit" INT
 	passwd && rm -f "/var/tmp/.${USER}.passwd.initialize"

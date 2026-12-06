@@ -720,4 +720,35 @@ grep -q '^command = /bin/sh -c "$(runtime_dir_command); su ' "$initsystem" ||
     fail 'dinit user-integration does not create the runtime dir'
 pass 'dinit user-integration creates the runtime dir as root'
 
+printf '==> posix integration asks for the first password only on a terminal\n'
+
+# Rootful containers set a first-shell password marker. A non-interactive login
+# shell (`otter enter --root c -- sh -lc cmd`) used to stop in passwd and hang
+# on a stdin that never closes (nerdctl), or eat piped input.
+posix_integration="$ROOT_DIR/internal/insidecontainer/assets/initialization-scripts/configs/posix_integration.sh"
+pw_user="otter-check-$$"
+pw_marker="/var/tmp/.${pw_user}.passwd.initialize"
+pw_bin="$tmp/passwd-bin"
+mkdir -p "$pw_bin"
+printf '#!/bin/sh\necho PASSWD_CALLED\n' > "$pw_bin/passwd"
+printf '#!/bin/sh\nexit 1\n' > "$pw_bin/host-spawn"
+chmod +x "$pw_bin/passwd" "$pw_bin/host-spawn"
+: > "$pw_marker"
+pw_probe="PATH=$pw_bin:\$PATH USER=$pw_user XAUTHORITY=x XAUTHLOCALHOSTNAME=x WAYLAND_DISPLAY=x DISPLAY=x; . '$posix_integration'; echo SHELL_DONE"
+output="$(sh -c "$pw_probe" < /dev/null 2>&1)"
+case "$output" in
+    *PASSWD_CALLED*) rm -f "$pw_marker"; fail 'posix integration runs passwd without a terminal' ;;
+    *SHELL_DONE*) ;;
+    *) rm -f "$pw_marker"; fail "posix integration probe failed: $output" ;;
+esac
+pass 'posix integration skips the password prompt without a terminal'
+if command -v script > /dev/null 2>&1; then
+    output="$(script -qec "sh -c \"$pw_probe\"" /dev/null < /dev/null 2>&1 || :)"
+    case "$output" in
+        *PASSWD_CALLED*) pass 'posix integration asks for the first password on a terminal' ;;
+        *) rm -f "$pw_marker"; fail "posix integration no longer asks on a terminal: $output" ;;
+    esac
+fi
+rm -f "$pw_marker"
+
 printf 'all script regression checks passed\n'
