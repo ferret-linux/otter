@@ -51,8 +51,9 @@ func PathExists(path string) bool {
 
 // ProbeFileExistsInContainer runs one strictly read-only file test inside a
 // container. It deliberately bypasses provider run(), which collapses stderr
-// into error strings and hides exit-code classification. Any error, empty or
-// ambiguous output, non-empty stderr, or nonzero exit is reported as unknown.
+// into error strings and hides exit-code classification. When the runtime
+// refuses exec because the container is stopped, it reads the file through
+// the runtime's copy command instead.
 func ProbeFileExistsInContainer(
 	ctx context.Context,
 	binary string,
@@ -68,21 +69,25 @@ func ProbeFileExistsInContainer(
 		return false, errors.New("container file probe engine is not configured")
 	}
 
-	args := []string{"exec", containerName, "sh", "-c", containerFileExistsScript, "sh", path}
+	var prefix []string
 	program := binary
 	if root {
 		if sudoCommand == "" || sudoCommand == "autodetect" {
 			return false, errors.New("root container file probe requires a resolved escalator")
 		}
-		args = append([]string{binary}, args...)
+		prefix = []string{binary}
 		program = sudoCommand
 	}
 
+	args := slices.Concat(prefix, []string{"exec", containerName, "sh", "-c", containerFileExistsScript, "sh", path})
 	cmd := exec.CommandContext(ctx, program, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
+		if ctx.Err() == nil && execRefusedStoppedContainer(stderr.String()) {
+			return probeStoppedContainerFile(ctx, program, prefix, containerName, path)
+		}
 		return false, fmt.Errorf("container file probe failed: %w; stderr: %q", err, sanitizeProbeText(stderr.String()))
 	}
 	if strings.TrimSpace(stderr.String()) != "" {

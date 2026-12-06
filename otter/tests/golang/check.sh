@@ -364,6 +364,8 @@ cat > "$tmp/zz_file_probe_test.go" <<'EOF'
 package containermanager
 
 import (
+	"archive/tar"
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -450,6 +452,69 @@ exit 7
 	ok, err := ProbeFileExistsInContainer(context.Background(), engine, false, "", "demo", "/usr/lib/otter/container.lock")
 	if err == nil || ok {
 		t.Fatalf("nonzero exit must override sentinel: ok=%v err=%v", ok, err)
+	}
+}
+
+func TestFileExistsInContainerProbeStopped(t *testing.T) {
+	const path = "/usr/lib/otter/container.lock"
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "lock.tar")
+	var contents bytes.Buffer
+	writer := tar.NewWriter(&contents)
+	if err := writer.WriteHeader(&tar.Header{Name: filepath.Base(path), Mode: 0o600, Typeflag: tar.TypeReg}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(archive, contents.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PROBE_ARCHIVE", archive)
+	engine := filepath.Join(dir, "engine")
+	writeProbeEngine(t, engine, `case "$1" in
+exec)
+    printf '%s\n' "$PROBE_STOPPED" >&2
+    exit 1
+    ;;
+cp)
+    [ "$#" -eq 4 ] && [ "$2" = -- ] && [ "$3" = "demo:/usr/lib/otter/container.lock" ] && [ "$4" = - ] || exit 2
+    if [ -z "$PROBE_COPY_ERROR" ]; then
+        cat "$PROBE_ARCHIVE"
+    else
+        printf '%s\n' "$PROBE_COPY_ERROR" >&2
+        exit 1
+    fi
+    ;;
+*) exit 2 ;;
+esac`)
+	cases := []struct{ name, stopped, missing string }{
+		{"podman", "Error: can only create exec sessions on running containers: container state improper",
+			`Error: "/usr/lib/otter/container.lock" could not be found on container demo: no such file or directory`},
+		{"docker", "Error response from daemon: container abc is not running",
+			"Error response from daemon: Could not find the file /usr/lib/otter/container.lock in container demo"},
+		{"nerdctl", `time="2026-12-06T00:00:00Z" level=fatal msg="cannot exec in a stopped state"`,
+			`level=fatal msg="unable to copy: source does not exist"`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("PROBE_STOPPED", tc.stopped)
+			for _, result := range []struct {
+				output string
+				exists bool
+				fail bool
+			}{
+				{exists: true},
+				{output: tc.missing},
+				{output: "Error: inspecting container: permission denied", fail: true},
+			} {
+				t.Setenv("PROBE_COPY_ERROR", result.output)
+				ok, err := ProbeFileExistsInContainer(context.Background(), engine, false, "", "demo", path)
+				if ok != result.exists || (err != nil) != result.fail {
+					t.Fatalf("copy result %q: exists=%v, err=%v", result.output, ok, err)
+				}
+			}
+		})
 	}
 }
 EOF
