@@ -4456,3 +4456,120 @@ print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'restore behavior probes' go test -overlay="$tmp/restore-behavior-overlay.json" ./pkg/commands \
     -run 'TestRestoreReplaceRollbackProbe|TestRestoreReplaceHomeSuccessProbe|TestRestoreReplaceHomeScratchCleanupRollbackProbe|TestRestoreGenerateEntryAndHookProbe|TestRestoreHomeValidationProbe|TestRestoreMultiOwnerExportCollisionProbe|TestRestoreBinaryExportRegenerationProbe|TestRestoreRejectsExportPathMismatchProbe|TestRestoreRejectsOutsideHomeExportProbe|TestExportOwnerValidationProbe|TestBackupMissingDirsProbe|TestBackupFormatAndOutputProbe|TestBackupTagProbe|TestRestoreCancelledApplyRollbackProbe|TestBackupCancelledRemovesTemporaryTagProbe|TestBackupRefusesNeverStartedContainerProbe' -count=1
+
+cat > "$tmp/zz_command_args_probe_test.go" <<'EOF'
+package containermanager
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestBuildCommandArgsUnshareGroupsPTYProbe(t *testing.T) {
+	command := []string{"echo", "hi"}
+
+	withTTY := BuildCommandArgs(command, "alice", true, true)
+	if !slices.Contains(withTTY, "--pty") {
+		t.Fatalf("su must get --pty when the exec has a terminal: %q", withTTY)
+	}
+
+	// Piped or redirected enter (and --background) has no terminal: su --pty
+	// would turn the output's line endings into CRLF.
+	withoutTTY := BuildCommandArgs(command, "alice", false, true)
+	if slices.Contains(withoutTTY, "--pty") {
+		t.Fatalf("su must not get --pty without a terminal: %q", withoutTTY)
+	}
+	if got := withoutTTY[len(withoutTTY)-3:]; !slices.Equal(got, []string{"alice", "echo", "hi"}) {
+		t.Fatalf("su must run the command as the user: %q", withoutTTY)
+	}
+}
+
+func TestBuildCommandArgsSharedGroupsProbe(t *testing.T) {
+	command := []string{"echo", "hi"}
+	for _, tty := range []bool{true, false} {
+		if got := BuildCommandArgs(command, "alice", tty, false); !slices.Equal(got, command) {
+			t.Fatalf("tty=%v: command must pass through unchanged, got %q", tty, got)
+		}
+	}
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/containermanager/zz_command_args_probe_test.go" "$tmp/zz_command_args_probe_test.go" > "$tmp/zz_command_args_probe-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'enter command args probes' go test -overlay="$tmp/zz_command_args_probe-overlay.json" ./pkg/containermanager \
+    -run 'TestBuildCommandArgs(UnshareGroupsPTY|SharedGroups)Probe' -count=1
+
+cat > "$tmp/zz_upgrade_script_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// upgradeScriptProbeRun runs upgradeScript with stub id/doas/sudo on PATH. Each
+// privilege stub logs its arguments and exits with exitCode.
+func upgradeScriptProbeRun(t *testing.T, tools []string, exitCode string) (string, error) {
+	t.Helper()
+	bin := t.TempDir()
+	logFile := filepath.Join(t.TempDir(), "calls")
+	write := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("id", "echo 1000")
+	for _, tool := range tools {
+		write(tool, `echo "`+tool+` $*" >> "`+logFile+`"; exit `+exitCode)
+	}
+	cmd := exec.Command("/bin/sh", "-c", upgradeScript)
+	cmd.Env = []string{"PATH=" + bin}
+	err := cmd.Run()
+	calls, _ := os.ReadFile(logFile)
+	return strings.TrimSpace(string(calls)), err
+}
+
+func TestUpgradeScriptUsesOneEscalationToolProbe(t *testing.T) {
+	const initUpgrade = "/usr/lib/otter/scripts/otter-init --upgrade"
+	cases := []struct {
+		name     string
+		tools    []string
+		exitCode string
+		want     string
+		wantErr  bool
+	}{
+		{"sudo only", []string{"sudo"}, "0", "sudo -S " + initUpgrade, false},
+		{"doas preferred", []string{"doas", "sudo"}, "0", "doas " + initUpgrade, false},
+		// A failed upgrade must fail, not run a second time under sudo.
+		{"doas failure is final", []string{"doas", "sudo"}, "3", "doas " + initUpgrade, true},
+		{"sudo failure is final", []string{"sudo"}, "3", "sudo -S " + initUpgrade, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			calls, err := upgradeScriptProbeRun(t, tc.tools, tc.exitCode)
+			if calls != tc.want {
+				t.Fatalf("calls = %q, want %q", calls, tc.want)
+			}
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tc.wantErr)
+			}
+		})
+	}
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/commands/zz_upgrade_script_probe_test.go" "$tmp/zz_upgrade_script_probe_test.go" > "$tmp/zz_upgrade_script_probe-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'upgrade script probes' go test -overlay="$tmp/zz_upgrade_script_probe-overlay.json" ./pkg/commands \
+    -run 'TestUpgradeScriptUsesOneEscalationToolProbe' -count=1
