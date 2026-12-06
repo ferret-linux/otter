@@ -79,10 +79,14 @@ const (
 	containerIDDisplayLength = 12
 	lockFilePath             = "/usr/lib/otter/container.lock"
 	lockActionName           = "lock"
-	upgradeScript            = "" +
-		"command -v su-exec 2>/dev/null && su-exec root /usr/lib/otter/scripts/otter-init --upgrade || " +
-		"command -v doas 2>/dev/null && doas /usr/lib/otter/scripts/otter-init --upgrade || " +
-		"sudo -S /usr/lib/otter/scripts/otter-init --upgrade"
+	// upgradeScript runs otter-init --upgrade as root from the container
+	// user's session: directly when already root, else through doas or sudo.
+	// One branch runs, so a failed upgrade is never retried under another tool.
+	// su-exec is not an option: it only drops privileges.
+	upgradeScript = "" +
+		"if [ \"$(id -u)\" -eq 0 ]; then exec /usr/lib/otter/scripts/otter-init --upgrade; " +
+		"elif command -v doas >/dev/null 2>&1; then exec doas /usr/lib/otter/scripts/otter-init --upgrade; " +
+		"else exec sudo -S /usr/lib/otter/scripts/otter-init --upgrade; fi"
 )
 
 // Backup and cleanup metadata.
