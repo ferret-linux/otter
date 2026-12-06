@@ -712,12 +712,15 @@ printf '%s\n' "$runtime_cmd" | sed "s|/run/user|$runtime_root/run/user|g; s|chow
 pass 'runtime dir command creates a private /run/user/<uid>'
 resync_body="$(awk '/^write_resync_loop_script\(\)/ {on = 1} on {print} on && /^}/ {exit}' "$initsystem")"
 case "$resync_body" in
-    *'$(runtime_dir_command)'*'setsid su'*) ;;
+    *'$(runtime_dir_command)'*'exec su'*) ;;
     *) fail 'user-integration-resync does not create the runtime dir before dropping to the user' ;;
 esac
 pass 'user-integration-resync creates the runtime dir as root'
-grep -q '^command = /bin/sh -c "$(runtime_dir_command); su ' "$initsystem" ||
-    fail 'dinit user-integration does not create the runtime dir'
+dinit_body="$(awk '/^setup_init_dinit\(\)/ {on = 1} on {print} on && /^}/ {exit}' "$initsystem")"
+case "$dinit_body" in
+    *write_resync_loop_script*'command = /usr/local/bin/user-integration-resync'*) ;;
+    *) fail 'dinit user-integration does not create the runtime dir' ;;
+esac
 pass 'dinit user-integration creates the runtime dir as root'
 
 printf '==> posix integration asks for the first password only on a terminal\n'
@@ -966,12 +969,33 @@ else
 	printf 'SKIP initctl isolation: unprivileged user+mount namespaces are unavailable\n'
 fi
 
-# dinit: host-owned services are overridden by internal (no-op) services.
+# The resync loop is the supervised process itself: su is exec'd (no
+# setsid fork the supervisor would lose), and elogind keeps the runtime dir.
+rm -rf "$init_root"
+mkdir -p "$init_root/usr/local/bin" "$init_root/usr/libexec"
+: > "$init_root/usr/libexec/elogind"
+resync_fn="$(extract_fn write_resync_loop_script)"
+[ -n "$resync_fn" ] || fail 'missing write_resync_loop_script'
+container_user_name=alice container_user_uid=1001 container_user_gid=1002 sh -c "
+runtime_dir_command() { echo 'mkdir -p /run/user/1001'; }
+$resync_fn"'
+write_resync_loop_script'
+resync="$init_root/usr/local/bin/user-integration-resync"
+sh -n "$resync" || fail 'resync script does not parse'
+grep -q '^exec su -s /bin/sh - "alice"' "$resync" || fail "resync does not exec su: $(cat "$resync")"
+! grep -q setsid "$resync" || fail 'resync still forks through setsid'
+[ -e "$init_root/var/lib/elogind/linger/alice" ] || fail 'elogind linger not enabled for the user'
+pass 'resync loop execs su and lingers under elogind'
+
+# dinit: host-owned services are overridden, integration is a supervised
+# process ordered after local.target (early-tmpfs remounts /run/user).
 dinit_fn="$(awk '/^setup_init_dinit\(\)$/ { c = 1 } c { print } c && /^}$/ { exit }' "$initsystem")"
-for want in 'type = internal' 'udevd early-sysctl early-tmpfiles-dev'; do
+for want in 'type = process' 'restart = true' 'depends-on = local.target' \
+	'type = internal' 'udevd early-sysctl early-tmpfiles-dev'; do
 	printf '%s\n' "$dinit_fn" | grep -Fq -- "$want" || fail "dinit setup lost: $want"
 done
-pass 'dinit overrides host-owned services'
+! printf '%s\n' "$dinit_fn" | grep -q 'type = scripted' || fail 'dinit integration is a scripted service again'
+pass 'dinit overrides host-owned services and supervises integration'
 
 # systemd masks the units that would reach the host's kernel or hardware.
 for unit in systemd-sysctl.service systemd-modules-load.service kmod-static-nodes.service \
@@ -979,5 +1003,11 @@ for unit in systemd-sysctl.service systemd-modules-load.service kmod-static-node
 	grep -Fq -- "$unit" "$initsystem" || fail "systemd no longer masks $unit"
 done
 pass 'systemd host-owned units are masked'
+
+# LSB integration script stops its loop and starts after elogind.
+for want in '# Should-Start:      elogind' '# Default-Stop:      0 1 6' 'start-stop-daemon --stop'; do
+	grep -Fq -- "$want" "$initsystem" || fail "LSB integration script lost: $want"
+done
+pass 'LSB integration script is stoppable and ordered after elogind'
 
 printf 'all script regression checks passed\n'

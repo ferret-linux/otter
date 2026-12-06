@@ -260,12 +260,17 @@ runtime_dir_command()
 
 # write_resync_loop_script generates the shared
 # /usr/local/bin/user-integration-resync script: a resident loop that
-# blindly re-runs /usr/local/bin/user-integration every 60 seconds. Used
-# only by the init systems with no native repeat/supervision primitive of
-# their own (openrc, sysvinit-lsb, sysvinit-bsd, runit); systemd and dinit
-# each re-trigger user-integration via their own native mechanisms instead
-# (a .timer unit, and restart=true, respectively) and don't call this
-# script.
+# re-runs /usr/local/bin/user-integration every 60 seconds as the user. Used
+# by every init but systemd (which uses a .timer). The script execs su, so
+# the process each init starts and supervises (supervise-daemon,
+# start-stop-daemon, runsv, dinit) is the loop's own parent; it stays in the
+# foreground and leaves detaching to the init. Not setsid: setsid forks when
+# its caller already leads a session, as a supervised service does, and the
+# supervisor would lose the loop.
+# Where elogind manages the user's runtime dir, it mounts a fresh tmpfs over
+# /run/user/<uid> at each login and removes it at logout, hiding the
+# mirrored sockets. Lingering, as systemd containers already do, makes
+# elogind create it once at boot and keep it.
 # Arguments:
 #   None
 # Expected global variables:
@@ -282,13 +287,19 @@ write_resync_loop_script()
 	cat << EOF > /usr/local/bin/user-integration-resync
 #!/bin/sh
 $(runtime_dir_command)
-setsid su -s /bin/sh - "${container_user_name}" -c '
+exec su -s /bin/sh - "${container_user_name}" -c '
     while true; do
         /usr/local/bin/user-integration
         sleep 60
     done
 '
 EOF
+
+	if [ -e /usr/libexec/elogind ] || [ -e /usr/lib/elogind/elogind ] || [ -e /lib/elogind/elogind ] ||
+		[ -e /lib64/elogind/elogind ]; then
+		mkdir -p /var/lib/elogind/linger
+		touch "/var/lib/elogind/linger/${container_user_name}"
+	fi
 
 	chmod +x /usr/local/bin/user-integration-resync
 }
@@ -532,16 +543,30 @@ setup_init_sysvinit_lsb()
 # Provides:          otter-user-integration
 # Required-Start:    \$local_fs \$remote_fs
 # Required-Stop:
+# Should-Start:      elogind
 # Default-Start:     2 3 4 5
-# Default-Stop:
+# Default-Stop:      0 1 6
 # Short-Description: Otter host user-session integration
 ### END INIT INFO
 
+pidfile=/run/otter-user-integration.pid
+command=/usr/local/bin/user-integration-resync
+
 case "\$1" in
 	start)
-		/usr/local/bin/user-integration-resync &
+		if command -v start-stop-daemon > /dev/null 2>&1; then
+			start-stop-daemon --start --quiet --background --make-pidfile \\
+				--pidfile "\$pidfile" --startas "\$command"
+		else
+			"\$command" < /dev/null > /dev/null 2>&1 &
+		fi
 		;;
-	stop | restart | reload | force-reload | status)
+	stop)
+		if command -v start-stop-daemon > /dev/null 2>&1; then
+			start-stop-daemon --stop --quiet --oknodo --retry 5 --pidfile "\$pidfile" --remove-pidfile
+		fi
+		;;
+	restart | reload | force-reload | status)
 		;;
 	*)
 		echo "Usage: \$0 start" >&2
@@ -640,7 +665,7 @@ setup_init_sysvinit_bsd()
 
 case "\$1" in
 	start)
-		/usr/local/bin/user-integration-resync &
+		/usr/local/bin/user-integration-resync < /dev/null > /dev/null 2>&1 &
 		;;
 	stop | restart | status)
 		;;
@@ -752,15 +777,18 @@ setup_init_openrc()
 #!/sbin/openrc-run
 description="Otter host user-session integration"
 
+command="/usr/local/bin/user-integration-resync"
+$(if command -v supervise-daemon > /dev/null 2>&1; then
+		echo 'supervisor="supervise-daemon"'
+	else
+		echo 'command_background="yes"'
+		echo 'pidfile="/run/otter-user-integration.pid"'
+	fi)
+
 depend()
 {
 	after *
 	keyword -timeout
-}
-
-start()
-{
-	/usr/local/bin/user-integration-resync &
 }
 EOF
 
@@ -836,18 +864,13 @@ mask_packaged_sysctl()
 # sysctl.d(5) way, with same-named /etc/sysctl.d links to /dev/null. Every
 # getty service is unlinked from the runsvdirs before boot (Void enables
 # agetty-tty1 to agetty-tty6), the same host-getty concern handled for
-# systemd (getty@.service masking) and sysvinit (inittab sed). Readiness is
-# polled via "sv status /var/service/*" - /var/service is runit's own
-# documented live symlink to the active runsvdir (confirmed in
-# runsvchdir(8): "Normally /var/service is a symlink to current") - guarded
-# against not existing yet, since it's only created once stage 2 actually
-# runs. User-session integration uses a oneshot run script that execs the
-# "pause" binary Void ships specifically for this (a no-op signal-blocking
-# process) after running the integration script once, to avoid runsv's
-# normal respawn-on-exit behaviour; the service is statically enabled into
-# runsvdir/default before exec, the same static enable-then-boot pattern
-# already used for OpenRC/sysvinit (runit has no systemd-style
-# lazy-instantiation to hook into instead).
+# systemd (getty@.service masking) and sysvinit (inittab sed). Readiness is the
+# otter-user-integration service reporting "run" in /var/service, runit's
+# live symlink to the active runsvdir (runsvchdir(8)), which exists once
+# stage 2 runs; waiting on every service instead would hang on any service
+# meant to stay down. The service runs the resync loop under runsv, which
+# restarts it if it dies; it is statically enabled into runsvdir/default
+# before exec, the same enable-then-boot pattern used for OpenRC/sysvinit.
 # Arguments:
 #   None
 # Expected global variables:
@@ -880,12 +903,9 @@ EOF
 		ln -sf /etc/sv/otter-user-integration /etc/runit/runsvdir/default/otter-user-integration
 	fi
 
-	# Wait for runit's services to report "run" status before marking the
-	# container ready. /var/service only exists once stage 2 has actually
-	# run (it's created by "runsvchdir" via a symlink, not present from the
-	# start), so the check tolerates it being briefly absent.
+	# Stage 2 is up once runsv reports the integration service running.
 	sh -c "timeout=120 && sleep 1 && while [ \"\${timeout}\" -gt 0 ]; do \
-	    [ -e /var/service ] && ! sv status /var/service/* 2> /dev/null | grep -qv '^run:' && break; \
+	    sv status /var/service/otter-user-integration 2> /dev/null | grep -q '^run:' && break; \
 		echo 'waiting for runit services to come up...\n' && sleep 1 && timeout=\$(( timeout -1 )); \
 	done && [ \"\${timeout}\" -gt 0 ] && \
 	touch /usr/lib/otter/container.ready && \
@@ -907,7 +927,12 @@ EOF
 # to the primary /usr/bin path and should never be present in packages",
 # i.e. full usr-merge by policy; /usr/sbin and /sbin are still checked for
 # defensiveness, matching the systemd/openrc/runit precedent.
-# User-session integration is a "scripted" (run-once) dinit service,
+# User-session integration is a "process" dinit service that runs the
+# resync loop; dinit supervises it and restarts it if it dies (a scripted
+# service is not restarted, and one that sleeps holds up boot). It depends
+# on local.target, as dinit-chimera's own services do: boot only waits for
+# boot.d services, without ordering them, and early-tmpfs mounts a fresh
+# tmpfs over /run/user that would hide the runtime dir made before it. It is
 # enabled the same static pre-boot way as OpenRC/sysvinit/runit: a symlink
 # into /etc/dinit.d/boot.d (Chimera's own service docs, verbatim: "What
 # this does is simply create a symlink in /etc/dinit.d/boot.d" - this is
@@ -982,12 +1007,15 @@ setup_init_dinit()
 	done
 
 	write_user_integration_script
+	write_resync_loop_script
 
-	# shellcheck disable=SC2154 # assigned by otter-init before sourcing this file
 	cat << EOF > /etc/dinit.d/otter-user-integration
-type = scripted
-command = /bin/sh -c "$(runtime_dir_command); su -s /bin/sh - ${container_user_name} -c /usr/local/bin/user-integration; sleep 60"
+type = process
+command = /usr/local/bin/user-integration-resync
 restart = true
+$(if [ -e /usr/lib/dinit.d/local.target ] || [ -e /etc/dinit.d/local.target ]; then
+		echo 'depends-on = local.target'
+	fi)
 EOF
 
 	if [ -d /etc/dinit.d/boot.d ]; then
