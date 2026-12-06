@@ -18,6 +18,7 @@ E2E_ROOT_FLAGS=()
 E2E_CONTAINER=''
 E2E_CLONE=''
 E2E_RESTORE=''
+E2E_BACKUP_DIR=''
 E2E_BACKUP_ARCHIVE=''
 E2E_FAILURES=()
 
@@ -43,8 +44,8 @@ cleanup_containers() {
     if [[ -n "$E2E_RESTORE" ]]; then
         "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force "$E2E_RESTORE" >/dev/null 2>&1 || true
     fi
-    if [[ -n "$E2E_BACKUP_ARCHIVE" ]]; then
-        rm -f "$E2E_BACKUP_ARCHIVE"
+    if [[ -n "$E2E_BACKUP_DIR" ]]; then
+        rm -rf "$E2E_BACKUP_DIR"
     fi
     "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force "$E2E_CONTAINER" >/dev/null 2>&1 || true
 }
@@ -131,7 +132,6 @@ run_distro_e2e() {
     E2E_CONTAINER="otter-test-${distro}-${suffix}"
     E2E_CLONE="${E2E_CONTAINER}-clone"
     E2E_RESTORE="${E2E_CONTAINER}-restore"
-    E2E_BACKUP_ARCHIVE="$(mktemp)"
     E2E_OTTER=(otter --container-manager="$runtime")
     E2E_ROOT_FLAGS=()
     if [[ "$mode" == "rootful" ]]; then
@@ -188,6 +188,10 @@ run_distro_e2e() {
         mutate=1
     fi
     if (( mutate )); then
+        # backup appends the format suffix unless --output already ends with
+        # it, so give the archive an explicit .ocb name in a private directory.
+        E2E_BACKUP_DIR="$(mktemp -d)"
+        E2E_BACKUP_ARCHIVE="$E2E_BACKUP_DIR/$E2E_CONTAINER.ocb"
         trap cleanup_containers EXIT
     else
         skip 'container-mutating steps are off by default; set OTTER_E2E_MUTATE=1 (CI enables them)'
