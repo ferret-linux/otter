@@ -4,7 +4,6 @@ package main
 
 import (
 	"archive/tar"
-	"encoding/binary"
 	"errors"
 	"flag"
 	"fmt"
@@ -14,6 +13,8 @@ import (
 	"github.com/ferret-linux/otter/pkg/backupfmt"
 )
 
+// footerTrailerLen is the fixed EOF trailer: two SHA-256 digests, the metadata
+// length and the magic. The payload digest starts one digest into the trailer.
 const footerTrailerLen = 78
 
 func main() {
@@ -38,26 +39,37 @@ func run() error {
 		return err
 	}
 
-	validPath := filepath.Join(*out, "valid.ocb")
-	if err := writeArchive(validPath, imagePath); err != nil {
-		return err
-	}
+	for _, profile := range []string{
+		backupfmt.ProfileOCL,
+		backupfmt.ProfileOCB,
+		backupfmt.ProfileOCX,
+	} {
+		extension, err := backupfmt.ProfileExtension(profile)
+		if err != nil {
+			return fmt.Errorf("resolve %s extension: %w", profile, err)
+		}
+		validPath := filepath.Join(*out, "valid"+extension)
+		if err := writeArchive(validPath, imagePath, profile); err != nil {
+			return fmt.Errorf("write %s archive: %w", profile, err)
+		}
 
-	data, err := os.ReadFile(validPath)
-	if err != nil {
-		return fmt.Errorf("read valid archive: %w", err)
-	}
-	payloadEnd, err := payloadEnd(data)
-	if err != nil {
-		return err
-	}
-	corrupt := append([]byte{}, data...)
-	// Flip the last payload byte, inside the outer gzip trailer. Header-only
-	// planning still succeeds because it never reads that far; verification
-	// detects the payload digest mismatch.
-	corrupt[payloadEnd-1] ^= 0xff
-	if err := os.WriteFile(filepath.Join(*out, "checksum-corrupt.ocb"), corrupt, 0o600); err != nil { //nolint:gosec // output path is an operator-provided fixture directory
-		return fmt.Errorf("write checksum-corrupt archive: %w", err)
+		data, err := os.ReadFile(validPath)
+		if err != nil {
+			return fmt.Errorf("read %s archive: %w", profile, err)
+		}
+		corrupt := append([]byte{}, data...)
+		// Corrupt the footer's payload digest itself. Planning still succeeds
+		// because it does not verify the payload; apply fails the checksum
+		// gate before extracting anything. This is codec-independent, unlike
+		// flipping encoded bytes which trips zstd's own frame CRC.
+		if len(corrupt) < footerTrailerLen {
+			return fmt.Errorf("%s archive is shorter than its footer", profile)
+		}
+		corrupt[len(corrupt)-footerTrailerLen+32] ^= 0xff
+		corruptPath := filepath.Join(*out, "checksum-corrupt"+extension)
+		if err := os.WriteFile(corruptPath, corrupt, 0o600); err != nil { //nolint:gosec // output path is an operator-provided fixture directory
+			return fmt.Errorf("write checksum-corrupt %s archive: %w", profile, err)
+		}
 	}
 	return nil
 }
@@ -94,10 +106,10 @@ func writeImageTar(path string) error {
 	return nil
 }
 
-func writeArchive(path, imagePath string) error {
+func writeArchive(path, imagePath, profile string) error {
 	manifest := backupfmt.Manifest{
 		Kind:      backupfmt.Kind,
-		Profile:   backupfmt.ProfileOCB,
+		Profile:   profile,
 		Version:   backupfmt.Version,
 		CreatedAt: "2026-11-29T16:00:00Z",
 		Source: backupfmt.Source{
@@ -124,18 +136,4 @@ func writeArchive(path, imagePath string) error {
 		return fmt.Errorf("close archive: %w", err)
 	}
 	return nil
-}
-
-// payloadEnd derives the payload boundary from the footer's metadata length.
-func payloadEnd(data []byte) (int, error) {
-	if len(data) < footerTrailerLen {
-		return 0, errors.New("archive is too short")
-	}
-	trailer := data[len(data)-footerTrailerLen:]
-	metaLen := int(binary.BigEndian.Uint32(trailer[64:68]))
-	end := len(data) - metaLen - footerTrailerLen
-	if end <= 1 {
-		return 0, errors.New("archive payload is too short")
-	}
-	return end, nil
 }

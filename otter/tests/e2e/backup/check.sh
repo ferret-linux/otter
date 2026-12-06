@@ -61,20 +61,56 @@ export OTTER_FAKE_MANAGER_LOG="$SCRATCH/fake-manager.log"
 export OTTER_FAKE_CREATED="$SCRATCH/fake-created"
 export OTTER_FAKE_STARTED="$SCRATCH/fake-started"
 export OTTER_FAKE_LOADED="$SCRATCH/fake-loaded"
+export OTTER_FAKE_LOADS="$SCRATCH/fake-loads"
 cat > "$FAKE_BIN/podman" <<'STUB'
 #!/usr/bin/env bash
 # shellcheck shell=bash
 set -euo pipefail
 printf '%s\n' "$*" >> "$OTTER_FAKE_MANAGER_LOG"
+
+has_container() {
+    [[ -f "$OTTER_FAKE_CREATED" ]] && grep -Fxq -- "$1" "$OTTER_FAKE_CREATED"
+}
+
+record_container() {
+    local file="$1" name="$2"
+    touch "$file"
+    grep -Fxq -- "$name" "$file" || printf '%s\n' "$name" >> "$file"
+}
+
+forget_container() {
+    local file="$1" name="$2"
+    [[ -f "$file" ]] || return 0
+    grep -Fxv -- "$name" "$file" > "$file.tmp" || true
+    mv "$file.tmp" "$file"
+}
+
+create_name() {
+    local previous="" argument
+    for argument in "$@"; do
+        if [[ "$previous" == "--name" ]]; then
+            printf '%s' "$argument"
+            return 0
+        fi
+        previous="$argument"
+    done
+    return 1
+}
+
 case "${1:-}" in
     image)
         case "${2:-}" in
             ls)
-                if [[ -f "$OTTER_FAKE_LOADED" ]]; then
-                    printf '[{"ID":"new-image-id","RepoTags":[],"Labels":{}}]\n'
-                else
-                    printf '[{"ID":"old-image-id","RepoTags":[],"Labels":{}}]\n'
+                loads=0
+                if [[ -f "$OTTER_FAKE_LOADS" ]]; then
+                    read -r loads < "$OTTER_FAKE_LOADS"
                 fi
+                case "$loads" in
+                    0) image_id=old-image-id ;;
+                    1) image_id=new-image-id ;;
+                    *) image_id="new-image-id-$loads" ;;
+                esac
+                printf '[{"ID":"%s","RepoTags":[],"Labels":{}}]\n' "$image_id"
                 ;;
             inspect)
                 printf '[{"ID":"new-image-id","Config":{"Labels":{}}}]\n'
@@ -85,29 +121,48 @@ case "${1:-}" in
         if [[ "${2:-}" != "--type" ]]; then
             exit 4
         fi
+        name="${!#}"
         status=exited
-        if [[ -f "$OTTER_FAKE_STARTED" ]]; then
+        if [[ -f "$OTTER_FAKE_STARTED" ]] && grep -Fxq -- "$name" "$OTTER_FAKE_STARTED"; then
             status=running
         fi
         if [[ "$*" == *"--format json"* ]]; then
-            if [[ ! -f "$OTTER_FAKE_CREATED" ]]; then
+            if ! has_container "$name"; then
                 printf '[]\n'
                 exit 0
             fi
             printf '[{"Id":"container-id","Created":"2026-11-29T16:00:00Z","Image":"new-image-id","State":{"Status":"%s"},"Config":{"Image":"new-image-id","Hostname":"otter-host","Labels":{}}}]\n' "$status"
         else
-            if [[ ! -f "$OTTER_FAKE_CREATED" ]]; then
+            if ! has_container "$name"; then
                 exit 4
             fi
             printf '%s\n' "$status"
         fi
         ;;
-    load) : > "$OTTER_FAKE_LOADED" ;;
+    load)
+        loads=0
+        if [[ -f "$OTTER_FAKE_LOADS" ]]; then
+            read -r loads < "$OTTER_FAKE_LOADS"
+        fi
+        printf '%s\n' "$((loads + 1))" > "$OTTER_FAKE_LOADS"
+        : > "$OTTER_FAKE_LOADED"
+        ;;
     save) head -c 1024 /dev/zero ;;
     container | tag) ;;
-    create) : > "$OTTER_FAKE_CREATED" ;;
-    start) : > "$OTTER_FAKE_STARTED" ;;
-    stop | rm | rmi | exec | logs) ;;
+    create)
+        name="$(create_name "$@")" || {
+            printf 'fake podman create has no --name\n' >&2
+            exit 1
+        }
+        record_container "$OTTER_FAKE_CREATED" "$name"
+        ;;
+    start) record_container "$OTTER_FAKE_STARTED" "${!#}" ;;
+    stop) forget_container "$OTTER_FAKE_STARTED" "${!#}" ;;
+    rm)
+        forget_container "$OTTER_FAKE_CREATED" "${!#}"
+        forget_container "$OTTER_FAKE_STARTED" "${!#}"
+        ;;
+    rmi | exec | logs) ;;
     *)
         printf 'unexpected fake podman call: %s\n' "$*" >&2
         exit 1
@@ -131,20 +186,32 @@ mkdir -p "$VALID_DIR"
 )
 
 VALID_ARCHIVE="$VALID_DIR/valid.ocb"
-APPLY_ARCHIVE="$VALID_ARCHIVE"
-CHECKSUM_ARCHIVE="$VALID_DIR/checksum-corrupt.ocb"
 
-# The footer lives after the gzip stream, so plain tar tools report trailing
-# garbage. Read only the first gzip stream to inspect the pinned member order.
+# The footer lives after the encoded payload, so plain tar tools see trailing
+# garbage. Trim at the footer boundary, then decode by payload magic rather
+# than by filename so the extension stays cosmetic.
 archive_members() {
     python3 - "$1" <<'PY'
 import io
+import struct
+import subprocess
 import sys
 import tarfile
 import zlib
 
+trailer_len = 78
 raw = open(sys.argv[1], "rb").read()
-payload = zlib.decompressobj(16 + zlib.MAX_WBITS).decompress(raw)
+meta_len = struct.unpack(">I", raw[-14:-10])[0]
+payload = raw[: -(trailer_len + meta_len)]
+if payload.startswith(b"\x1f\x8b"):
+    payload = zlib.decompressobj(16 + zlib.MAX_WBITS).decompress(payload)
+elif payload.startswith(b"\x28\xb5\x2f\xfd"):
+    payload = subprocess.run(
+        ["zstd", "-q", "-dc"],
+        input=payload,
+        check=True,
+        capture_output=True,
+    ).stdout
 with tarfile.open(fileobj=io.BytesIO(payload), mode="r:") as archive:
     for member in archive.getmembers():
         print(member.name)
@@ -168,14 +235,54 @@ expect_envelope_fail() {
     fi
 }
 
-EXPECTED_MEMBERS=$'archive-version\nmanifest.json\nimage.tar.gz\nchecksums.sha256'
-ACTUAL_MEMBERS="$(archive_members "$VALID_ARCHIVE")"
-if [[ "$ACTUAL_MEMBERS" != "$EXPECTED_MEMBERS" ]]; then
-    printf 'FAIL pinned archive member order\n' >&2
-    printf '%s\n' "$ACTUAL_MEMBERS" >&2
-    exit 1
-fi
-pass 'pinned archive member order'
+archive_profile() {
+    python3 - "$1" <<'PY'
+import json
+import struct
+import sys
+
+with open(sys.argv[1], "rb") as archive:
+    raw = archive.read()
+trailer_len = 78
+meta_len = struct.unpack(">I", raw[-14:-10])[0]
+meta = json.loads(raw[-(trailer_len + meta_len):-trailer_len])
+print(meta["profile"])
+PY
+}
+
+expected_members() {
+    case "$1" in
+        ocl) printf '%s\n' archive-version manifest.json image.tar checksums.sha256 ;;
+        ocb) printf '%s\n' archive-version manifest.json image.tar.gz checksums.sha256 ;;
+        ocx) printf '%s\n' archive-version manifest.json image.tar.zst checksums.sha256 ;;
+        *)
+            printf 'unknown fixture profile: %s\n' "$1" >&2
+            return 1
+            ;;
+    esac
+}
+
+assert_archive_layout() {
+    local archive="$1" profile="$2"
+    local actual_members expected actual_profile
+    actual_members="$(archive_members "$archive")"
+    expected="$(expected_members "$profile")"
+    if [[ "$actual_members" != "$expected" ]]; then
+        printf 'FAIL pinned %s archive member order\n' "$profile" >&2
+        printf 'actual:\n%s\nexpected:\n%s\n' "$actual_members" "$expected" >&2
+        exit 1
+    fi
+    actual_profile="$(archive_profile "$archive")"
+    if [[ "$actual_profile" != "$profile" ]]; then
+        printf 'FAIL %s archive footer profile is %s\n' "$profile" "$actual_profile" >&2
+        exit 1
+    fi
+}
+
+for profile in ocl ocb ocx; do
+    assert_archive_layout "$VALID_DIR/valid.$profile" "$profile"
+    pass "pinned $profile archive member order"
+done
 
 if ! "$OTTER" --container-manager=podman restore "$VALID_ARCHIVE" \
     --name otter-backup-target --no-apply --json >"$OUT" 2>"$ERR"; then
@@ -201,7 +308,7 @@ if ! grep -Fq '"status": "would_change"' "$OUT"; then
 fi
 pass 'restore --no-apply accepts default autodetect manager'
 
-if ! "$OTTER" --container-manager=podman restore "$APPLY_ARCHIVE" \
+if ! "$OTTER" --container-manager=podman restore "$VALID_ARCHIVE" \
     --name otter-backup-target --json >"$OUT" 2>"$ERR"; then
     printf 'FAIL restore apply accepts a valid archive\n' >&2
     sed 's/^/      /' "$OUT" "$ERR" >&2
@@ -234,22 +341,54 @@ if ! grep -Fq 'tag new-image-id otter-restore-' "$OTTER_FAKE_MANAGER_LOG"; then
 fi
 pass 'restore apply uses a locally generated scratch tag'
 
+for profile in ocl ocb ocx; do
+    if ! "$OTTER" --container-manager=podman restore "$VALID_DIR/valid.$profile" \
+        --name "otter-plan-$profile" --no-apply --json >"$OUT" 2>"$ERR"; then
+        printf 'FAIL restore --no-apply rejected an %s archive\n' "$profile" >&2
+        sed 's/^/      /' "$OUT" "$ERR" >&2
+        exit 1
+    fi
+    if ! grep -Fq '"status": "would_change"' "$OUT"; then
+        printf 'FAIL restore --no-apply did not plan an %s archive\n' "$profile" >&2
+        sed 's/^/      /' "$OUT" "$ERR" >&2
+        exit 1
+    fi
+    pass "restore --no-apply plans an $profile archive"
+done
+
+for profile in ocl ocb ocx; do
+    if ! "$OTTER" --container-manager=podman restore "$VALID_DIR/valid.$profile" \
+        --name "otter-restore-$profile" --json >"$OUT" 2>"$ERR"; then
+        printf 'FAIL restore apply rejected an %s archive\n' "$profile" >&2
+        sed 's/^/      /' "$OUT" "$ERR" >&2
+        exit 1
+    fi
+    if ! grep -Fq '"status": "changed"' "$OUT"; then
+        printf 'FAIL restore apply did not change for an %s archive\n' "$profile" >&2
+        sed 's/^/      /' "$OUT" "$ERR" >&2
+        exit 1
+    fi
+    pass "restore apply completes for an $profile archive"
+done
+
+cp "$VALID_DIR/valid.ocx" "$SCRATCH/renamed.ocb"
+cp "$VALID_DIR/valid.ocl" "$SCRATCH/renamed.ocx"
+for renamed in "$SCRATCH/renamed.ocb" "$SCRATCH/renamed.ocx"; do
+    if ! "$OTTER" --container-manager=podman restore "$renamed" \
+        --name "otter-renamed-$(basename "$renamed")" --no-apply --json >"$OUT" 2>"$ERR"; then
+        printf 'FAIL restore did not sniff %s by payload magic\n' "$(basename "$renamed")" >&2
+        sed 's/^/      /' "$OUT" "$ERR" >&2
+        exit 1
+    fi
+    if ! grep -Fq '"status": "would_change"' "$OUT"; then
+        printf 'FAIL restore plan rejected renamed %s\n' "$(basename "$renamed")" >&2
+        sed 's/^/      /' "$OUT" "$ERR" >&2
+        exit 1
+    fi
+    pass "restore ignores the file extension for $(basename "$renamed")"
+done
+
 # Successful backups exercise format selection through the real write path.
-archive_profile() {
-    python3 - "$1" <<'PY'
-import json
-import struct
-import sys
-
-with open(sys.argv[1], "rb") as archive:
-    raw = archive.read()
-trailer_len = 78
-meta_len = struct.unpack(">I", raw[-14:-10])[0]
-meta = json.loads(raw[-(trailer_len + meta_len):-trailer_len])
-print(meta["profile"])
-PY
-}
-
 backup_ok() {
     local label="$1"
     shift
@@ -266,28 +405,28 @@ backup_ok() {
     pass "$label"
 }
 
-touch "$OTTER_FAKE_CREATED"
+printf 'otter-backup-target\n' > "$OTTER_FAKE_CREATED"
 rm -f "$OTTER_FAKE_STARTED"
 
 backup_ok 'backup defaults to ocb' --output "$SCRATCH/default"
 [[ -f "$SCRATCH/default.ocb" ]] || fail 'default backup did not create a .ocb archive'
-[[ "$(archive_profile "$SCRATCH/default.ocb")" == ocb ]] || fail 'default backup footer profile is not ocb'
+assert_archive_layout "$SCRATCH/default.ocb" ocb
 
 backup_ok 'backup keeps a matching suffix' --output "$SCRATCH/exact.ocb"
 [[ -f "$SCRATCH/exact.ocb" ]] || fail 'matching output suffix was not preserved'
-[[ "$(archive_profile "$SCRATCH/exact.ocb")" == ocb ]] || fail 'exact output footer profile is not ocb'
+assert_archive_layout "$SCRATCH/exact.ocb" ocb
 
 backup_ok 'backup --format ocl writes raw tar' --output "$SCRATCH/raw" --format ocl
 [[ -f "$SCRATCH/raw.ocl" ]] || fail 'ocl backup did not create a .ocl archive'
-[[ "$(archive_profile "$SCRATCH/raw.ocl")" == ocl ]] || fail 'ocl footer profile mismatch'
+assert_archive_layout "$SCRATCH/raw.ocl" ocl
 
 backup_ok 'backup --format ocx writes zstd' --output "$SCRATCH/zstd" -f ocx
 [[ -f "$SCRATCH/zstd.ocx" ]] || fail 'ocx backup did not create a .ocx archive'
-[[ "$(archive_profile "$SCRATCH/zstd.ocx")" == ocx ]] || fail 'ocx footer profile mismatch'
+assert_archive_layout "$SCRATCH/zstd.ocx" ocx
 
 backup_ok 'backup appends a mismatched suffix' --output "$SCRATCH/mismatch.ocb" --format ocx
 [[ -f "$SCRATCH/mismatch.ocb.ocx" ]] || fail 'mismatched output suffix was not appended'
-[[ "$(archive_profile "$SCRATCH/mismatch.ocb.ocx")" == ocx ]] || fail 'appended output footer profile mismatch'
+assert_archive_layout "$SCRATCH/mismatch.ocb.ocx" ocx
 
 for archive in "$SCRATCH/default.ocb" "$SCRATCH/raw.ocl" "$SCRATCH/zstd.ocx" "$SCRATCH/mismatch.ocb.ocx"; do
     if ! "$OTTER" --container-manager=podman restore "$archive" --name otter-backup-target --no-apply --json >"$OUT" 2>"$ERR"; then
@@ -316,10 +455,12 @@ pass 'invalid format is rejected before manager access'
 # Later cases need the fake runtime to report no container again.
 rm -f "$OTTER_FAKE_CREATED" "$OTTER_FAKE_STARTED" "$OTTER_FAKE_LOADED"
 
-expect_envelope_fail 'restore rejects checksum corruption' \
-    '"status_code": "checksum_mismatch"' \
-    "$OTTER" --container-manager=podman restore "$CHECKSUM_ARCHIVE" \
-    --name otter-backup-target --json
+for profile in ocl ocb ocx; do
+    expect_envelope_fail "restore rejects $profile checksum corruption" \
+        '"status_code": "checksum_mismatch"' \
+        "$OTTER" --container-manager=podman restore "$VALID_DIR/checksum-corrupt.$profile" \
+        --name otter-backup-target --json
+done
 
 expect_envelope_fail 'restore --name rejects rootful mismatch' \
     '"status_code": "unsupported_archive"' \
