@@ -275,6 +275,11 @@ setup_apt()
 
 	# Install additional packages passed at otter-create time
 	if [ -n "${container_additional_packages}" ]; then
+		# Otter images are built without APT lists and skip the refresh
+		# above, so fetch them before resolving the requested packages.
+		if [ -f /usr/lib/otter/container.official ]; then
+			apt-get update
+		fi
 		# shellcheck disable=SC2086
 		apt-get install -y ${container_additional_packages}
 	fi
