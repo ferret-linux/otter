@@ -368,6 +368,29 @@ def check_redirect_install() -> None:
             raise SystemExit(f"otter-redirect left staging files: {leftovers}")
 
 
+def check_doctor_custom_home() -> None:
+    """doctor checks the mounted custom home, not the host-side source path."""
+
+    def custom_home_line(home: str) -> str:
+        env = {
+            "PATH": os.environ.get("PATH", ""), "NO_COLOR": "1", "USER": "probe", "HOME": home,
+            "OTTER_CUSTOM_HOME": "/host/only/source", "OTTER_HOST_UID": str(os.getuid()),
+        }
+        result = subprocess.run(
+            [sys.executable, "-I", str(CONTAINER_ASSETS / "otter-doctor")],
+            capture_output=True, text=True, env=env, check=False,
+        )
+        return next((line for line in result.stdout.splitlines() if "custom-home:" in line), "")
+
+    with tempfile.TemporaryDirectory(prefix="otter-doctor-") as scratch:
+        mounted = custom_home_line(scratch)
+        if "[OK]" not in mounted:
+            raise SystemExit(f"doctor custom-home with the home mounted: {mounted!r}")
+        missing = custom_home_line(os.path.join(scratch, "missing"))
+        if "[FAIL]" not in missing:
+            raise SystemExit(f"doctor custom-home with the home missing: {missing!r}")
+
+
 def check_export_sudo_selection() -> None:
     """--sudo picks a tool that can elevate, without a hidden password prompt."""
     import ast
@@ -491,6 +514,8 @@ def main() -> int:
     print("ok   otter-export rejects a relative --export-path cleanly")
     check_redirect_install()
     print("ok   otter-redirect installs wrappers into root-owned directories")
+    check_doctor_custom_home()
+    print("ok   otter-doctor checks the mounted custom home")
     check_export_sudo_selection()
     print("ok   otter-export --sudo picks an elevating tool without prompting")
     check_container_python_syntax()

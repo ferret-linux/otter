@@ -289,9 +289,11 @@ else:
 # 12. Custom home correctness (only when OTTER_CUSTOM_HOME set)
 custom_home = os.environ.get("OTTER_CUSTOM_HOME")
 if custom_home:
-    home_path = Path(custom_home)
+    # OTTER_CUSTOM_HOME is the host-side source; inside the container it is
+    # mounted as the user's home, so check that mount, not the host path.
+    home_path = Path(os.environ.get("HOME") or os.path.expanduser("~"))
     if not home_path.is_dir():
-        fail("custom-home", f"{custom_home} does not exist")
+        fail("custom-home", f"{custom_home} is not mounted at {home_path}")
     else:
         try:
             st = home_path.stat()
