@@ -31,18 +31,36 @@ func runImageStream(
 		command = sudoCommand
 	}
 
-	cmd := exec.CommandContext(ctx, command, args...)
+	streamCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd := exec.CommandContext(streamCtx, command, args...)
 	cmd.Stdin = stdin
-	cmd.Stdout = stdout
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
+	output, err := cmd.StdoutPipe()
+	if err != nil {
+		return fmt.Errorf("open engine image stream: %w", err)
+	}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("start engine image stream: %w", err)
+	}
 
-	if err := cmd.Run(); err != nil {
+	// Own the write so a full destination can interrupt an exporter that
+	// would otherwise remain blocked after failing to write its stdout.
+	_, copyErr := io.Copy(stdout, output)
+	if copyErr != nil {
+		cancel()
+	}
+	waitErr := cmd.Wait()
+	if copyErr != nil {
+		return fmt.Errorf("write engine image stream: %w", copyErr)
+	}
+	if waitErr != nil {
 		captured := strings.TrimSpace(stderr.String())
 		if captured != "" {
 			return fmt.Errorf("command execution failed: %s", captured)
 		}
-		return fmt.Errorf("command execution failed: %w", err)
+		return fmt.Errorf("command execution failed: %w", waitErr)
 	}
 	return nil
 }

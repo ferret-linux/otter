@@ -2834,10 +2834,13 @@ package providers_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"syscall"
+	"time"
 
 	"github.com/ferret-linux/otter/pkg/commands"
 	"github.com/ferret-linux/otter/pkg/config"
@@ -2906,6 +2909,9 @@ case "$1" in
     ;;
   save)
     printf 'TARSTREAM'
+    case "$*" in
+      *full-destination*) exec sleep 30 ;;
+    esac
     ;;
   load)
     cat > "$PROBE_LOAD_STDIN"
@@ -3004,6 +3010,13 @@ exec "$@"
 		if tc.name != "nerdctl" && strings.Contains(text, "tag otter-backup:image") {
 			t.Errorf("%s used an archive reference instead of the loaded ID: %s", tc.name, text)
 		}
+	}
+
+	saveCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	manager := providers.NewPodman(true, sudoPath)
+	if err := manager.SaveImage(saveCtx, "full-destination", "/dev/full"); !errors.Is(err, syscall.ENOSPC) {
+		t.Fatalf("save to full destination should cancel the engine and preserve ENOSPC: %v", err)
 	}
 
 	createLog := filepath.Join(base, "create.argv")
