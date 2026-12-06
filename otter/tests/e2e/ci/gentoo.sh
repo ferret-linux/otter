@@ -15,4 +15,6 @@ set -euo pipefail
 # shellcheck source=tests/e2e/ci/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
+# "git" matches more than one Portage package; name the category.
+E2E_EXTRA_PACKAGE=dev-vcs/git
 run_distro_e2e gentoo gentoo "$@"

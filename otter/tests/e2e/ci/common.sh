@@ -21,6 +21,9 @@ E2E_RESTORE=''
 E2E_BACKUP_DIR=''
 E2E_BACKUP_ARCHIVE=''
 E2E_FAILURES=()
+# Package installed with --additional-packages; distro scripts may override
+# it where the short name is ambiguous (Portage needs a category).
+E2E_EXTRA_PACKAGE='git'
 
 pass() { printf 'ok   %s\n' "$1"; }
 fail() { printf 'FAIL %s\n' "$1" >&2; }
@@ -204,10 +207,13 @@ run_distro_e2e() {
         "${E2E_OTTER[@]}" inspect "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER-missing"
 
     if (( mutate )); then
-        run_step 'registry pull' "$image" "${E2E_OTTER[@]}" registry pull "${E2E_ROOT_FLAGS[@]}" "$image"
+        # A pull prints the image reference or an "already up to date" note,
+        # never the registry display name, so only its exit status is checked;
+        # the create step below proves the image is usable.
+        run_step 'registry pull' '' "${E2E_OTTER[@]}" registry pull "${E2E_ROOT_FLAGS[@]}" "$image"
         run_step 'create' "$E2E_CONTAINER" \
             "${E2E_OTTER[@]}" create "${E2E_ROOT_FLAGS[@]}" --image "$image" --initsystem \
-            --additional-packages git --shell bash "$E2E_CONTAINER"
+            --additional-packages "$E2E_EXTRA_PACKAGE" --shell bash "$E2E_CONTAINER"
         run_step 'start' '' "${E2E_OTTER[@]}" start "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER"
         run_step 'list created container' "\"name\": \"$E2E_CONTAINER\"" \
             "${E2E_OTTER[@]}" list "${E2E_ROOT_FLAGS[@]}" --json
