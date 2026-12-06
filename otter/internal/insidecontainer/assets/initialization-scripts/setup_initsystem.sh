@@ -434,14 +434,19 @@ setup_init_systemd()
 			/usr/lib/systemd/system/lvm2-monitor.service
 		"
 
-		# On the host's network, resolved cannot bind localhost:53, a
-		# network manager would reconfigure the host's interfaces, and
-		# avahi would be a second mDNS daemon (use_host_avahi).
+		# On the host's network, resolved cannot bind localhost:53, network
+		# managers, DHCP clients and Wi-Fi daemons would reconfigure the
+		# host's interfaces, and avahi would be a second mDNS daemon
+		# (use_host_avahi).
 		if shares_host_network; then
 			UNIT_TARGETS="${UNIT_TARGETS}
 				/usr/lib/systemd/system/systemd-resolved.service
 				/usr/lib/systemd/system/systemd-networkd*
 				/usr/lib/systemd/system/NetworkManager*
+				/usr/lib/systemd/system/dhcpcd*
+				/usr/lib/systemd/system/iwd.service
+				/usr/lib/systemd/system/wpa_supplicant*
+				/usr/lib/systemd/system/connman*
 				/usr/lib/systemd/system/avahi-*
 			"
 		fi
@@ -568,7 +573,9 @@ wait_for_sysvinit_runlevel()
 # containers (udev only skips a read-only /sys, which a privileged container
 # does not have), so their links are removed with update-rc.d, which also
 # reorders the rest. A package upgrade may relink them; this runs at every
-# boot. On a shared host network avahi is unlinked too (use_host_avahi).
+# boot. On a shared host network the network configuration scripts and avahi
+# (use_host_avahi) are unlinked too, and halt no longer downs the interfaces,
+# which are the host's.
 # Arguments:
 #   None
 # Expected global variables:
@@ -583,7 +590,17 @@ lsb_keep_off_host()
 		console-setup.sh kbd alsa-utils hdparm cpufrequtils irqbalance
 		acpid ntp ntpsec chrony openntpd lvm2 mdadm"
 	if shares_host_network; then
-		host_owned="${host_owned} avahi-daemon avahi-dnsconfd"
+		host_owned="${host_owned} networking network-manager dhcpcd connman
+			avahi-daemon avahi-dnsconfd"
+		# halt -i downs every interface in the network namespace, which
+		# here is the host's: Debian's own switch turns it off.
+		if [ -e /etc/init.d/halt ]; then
+			if grep -q '^NETDOWN=' /etc/default/halt 2> /dev/null; then
+				sed -i 's/^NETDOWN=.*/NETDOWN=no/' /etc/default/halt
+			else
+				printf 'NETDOWN=no\n' >> /etc/default/halt
+			fi
+		fi
 	fi
 	for script in ${host_owned}; do
 		[ -e "/etc/init.d/${script}" ] || continue
@@ -779,7 +796,9 @@ EOF
 # that lack the keyword (Gentoo enables sysctl and kmod-static-nodes in
 # containers) get it through conf.d's rc_keyword, OpenRC's own per-service
 # override; instances such as agetty.tty1 read the base conf.d/agetty. On a
-# shared host network avahi is keyworded off too (use_host_avahi).
+# shared host network the network configuration services (netifrc's net.*,
+# networking, DHCP clients, Wi-Fi daemons) and avahi (use_host_avahi) are
+# keyworded off too: they would reconfigure the host's interfaces.
 # Arguments:
 #   None
 # Expected global variables:
@@ -804,12 +823,18 @@ openrc_keep_off_host()
 		udev udev-trigger udev-settle udev-postmount mdev hwdrivers
 		modules modules-load modloop hwclock swclock ntpd chronyd openntpd
 		keymaps consolefont termencoding save-keymaps save-termencoding
-		agetty acpid alsasound cpupower"
+		agetty acpid alsasound cpupower rfkill watchdog rdate loadkmap klogd"
 	if shares_host_network; then
-		host_owned="${host_owned} avahi-daemon avahi-dnsconfd"
+		host_owned="${host_owned} net networking staticroute NetworkManager
+			dhcpcd iwd wpa_supplicant connman avahi-daemon avahi-dnsconfd"
 	fi
 	for service in ${host_owned}; do
-		[ -e "/etc/init.d/${service}" ] || continue
+		init_script="/etc/init.d/${service}"
+		# netifrc's net.lo, net.eth0, ... instances read the base conf.d/net.
+		if [ "${service}" = net ]; then
+			init_script=/etc/init.d/net.lo
+		fi
+		[ -e "${init_script}" ] || continue
 		grep -qF '# otter: host-owned' "/etc/conf.d/${service}" 2> /dev/null && continue
 		mkdir -p /etc/conf.d
 		# shellcheck disable=SC2016 # expanded when OpenRC sources conf.d
@@ -965,10 +990,13 @@ setup_init_runit()
 {
 	# Removing only the enable-symlinks, not the service definitions under
 	# /etc/sv: a getty would open the host's ttys, and on a shared host
-	# network avahi would be a second mDNS daemon (use_host_avahi).
+	# network the network managers would reconfigure the host's interfaces
+	# and avahi would be a second mDNS daemon (use_host_avahi).
 	rm -f /etc/runit/runsvdir/*/*getty*
 	if shares_host_network; then
-		rm -f /etc/runit/runsvdir/*/avahi-daemon
+		for service in NetworkManager dhcpcd iwd wpa_supplicant connmand avahi-daemon; do
+			rm -f /etc/runit/runsvdir/*/"${service}"
+		done
 	fi
 	mask_packaged_sysctl
 
@@ -1085,10 +1113,11 @@ setup_init_dinit()
 	# on its kernel, and the /dev tmpfiles pass on its /dev. A same-named
 	# service in /etc/dinit.d overrides the packaged one; an internal
 	# service does nothing and still satisfies the services that depend on
-	# it. On a shared host network avahi is overridden too (use_host_avahi).
+	# it. On a shared host network the network managers and avahi
+	# (use_host_avahi) are overridden too.
 	host_owned="udevd early-sysctl early-tmpfiles-dev"
 	if shares_host_network; then
-		host_owned="${host_owned} avahi-daemon"
+		host_owned="${host_owned} networkmanager dhcpcd iwd wpa_supplicant connman avahi-daemon"
 	fi
 	for service in ${host_owned}; do
 		[ -e "/usr/lib/dinit.d/${service}" ] || continue

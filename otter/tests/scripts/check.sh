@@ -890,7 +890,7 @@ pass 'no inittab getty survives, other entries untouched'
 rm -rf "$init_root"
 mkdir -p "$init_root/etc/init.d" "$init_root/usr/lib/otter"
 printf '#rc_sys=""\nrc_parallel="NO"\n' > "$init_root/etc/rc.conf"
-for service in sysctl hwclock agetty modules local avahi-daemon; do : > "$init_root/etc/init.d/$service"; done
+for service in sysctl hwclock agetty modules local avahi-daemon net.lo; do : > "$init_root/etc/init.d/$service"; done
 echo podman > "$init_root/usr/lib/otter/container.manager"
 openrc_fn="$(extract_fn openrc_keep_off_host)"
 [ -n "$openrc_fn" ] || fail 'missing openrc_keep_off_host'
@@ -904,7 +904,8 @@ for service in sysctl hwclock agetty modules; do
 		fail "$service is not skipped exactly once in containers"
 done
 [ ! -e "$init_root/etc/conf.d/local" ] || fail 'a container service was keyworded off'
-[ ! -e "$init_root/etc/conf.d/avahi-daemon" ] || fail 'avahi keyworded off on a private network'
+[ ! -e "$init_root/etc/conf.d/avahi-daemon" ] && [ ! -e "$init_root/etc/conf.d/net" ] ||
+	fail 'network services keyworded off on a private network'
 [ ! -e "$init_root/etc/conf.d/udev" ] || fail 'a conf.d file was made for a service the image lacks'
 # OpenRC sources conf.d, so the keyword must expand onto the existing one.
 kw="$(rc_keyword='-lxc'; . "$init_root/etc/conf.d/sysctl"; printf '%s' "$rc_keyword")"
@@ -917,12 +918,16 @@ openrc_keep_off_host'
 grep -Fxq 'rc_sys="docker"' "$init_root/etc/rc.conf" || fail 'rc_sys not appended for docker'
 [ "$(grep -c -- '-docker -podman' "$init_root/etc/conf.d/avahi-daemon" 2> /dev/null)" = 1 ] ||
 	fail 'avahi left on with the host network'
+# netifrc's net.* instances read conf.d/net.
+[ "$(grep -c -- '-docker -podman' "$init_root/etc/conf.d/net" 2> /dev/null)" = 1 ] ||
+	fail "netifrc's interfaces left on with the host network"
 pass 'OpenRC skips host-owned services in containers'
 
 # Debian-style LSB: host-owned scripts lose their rc links.
 rm -rf "$init_root"
 mkdir -p "$init_root/etc/init.d" "$init_root/etc/rcS.d" "$init_root/etc/rc2.d" "$init_root/etc/rc0.d"
-for script in hwclock.sh udev procps cron avahi-daemon; do : > "$init_root/etc/init.d/$script"; done
+for script in hwclock.sh udev procps cron avahi-daemon networking halt; do : > "$init_root/etc/init.d/$script"; done
+mkdir -p "$init_root/etc/default"; printf '# halt\nNETDOWN=yes\n' > "$init_root/etc/default/halt"
 : > "$init_root/etc/rcS.d/S02hwclock.sh"; : > "$init_root/etc/rcS.d/S03udev"
 : > "$init_root/etc/rcS.d/S10procps"; : > "$init_root/etc/rc0.d/K02hwclock.sh"
 : > "$init_root/etc/rc2.d/S01cron"; : > "$init_root/etc/rc2.d/S02avahi-daemon"
@@ -938,18 +943,22 @@ lsb_keep_off_host'
 [ "$(cat "$tmp/update-rc.d.calls")" = "$(printf -- '-f hwclock.sh remove\n-f udev remove\n-f procps remove')" ] ||
 	fail "update-rc.d calls: $(cat "$tmp/update-rc.d.calls")"
 # Fallback without update-rc.d: the links themselves go.
-ln -s "$(command -v rm)" "$tmp/lsb-fallback-bin/rm"
+for tool in rm grep sed; do ln -s "$(command -v "$tool")" "$tmp/lsb-fallback-bin/$tool"; done
 PATH="$tmp/lsb-fallback-bin" /bin/sh -c "shares_host_network() { false; }
 $lsb_fn"'
 lsb_keep_off_host'
 [ "$(find "$init_root/etc" -path '*/rc?.d/*' | sed "s|$init_root||" | sort | tr '\n' ' ')" = \
 	'/etc/rc2.d/S01cron /etc/rc2.d/S02avahi-daemon ' ] ||
 	fail "LSB host-owned links remain: $(find "$init_root/etc" -path '*/rc?.d/*')"
+grep -Fxq NETDOWN=yes "$init_root/etc/default/halt" || fail 'halt NETDOWN changed on a private network'
+: > "$init_root/etc/rcS.d/S05networking"
 PATH="$tmp/lsb-fallback-bin" /bin/sh -c "shares_host_network() { true; }
 $lsb_fn"'
 lsb_keep_off_host'
 [ "$(find "$init_root/etc" -path '*/rc?.d/*' | sed "s|$init_root||")" = /etc/rc2.d/S01cron ] ||
-	fail "LSB avahi left on with the host network: $(find "$init_root/etc" -path '*/rc?.d/*')"
+	fail "LSB network services left on with the host network: $(find "$init_root/etc" -path '*/rc?.d/*')"
+[ "$(grep -c '^NETDOWN=' "$init_root/etc/default/halt")" = 1 ] && grep -Fxq NETDOWN=no "$init_root/etc/default/halt" ||
+	fail "halt still downs the host's interfaces: $(cat "$init_root/etc/default/halt")"
 pass 'LSB host-owned scripts are taken out of the runlevels'
 
 # Void runit's core-services apply sysctl.d even in containers: mask the
@@ -1089,7 +1098,8 @@ pass 'resync loop execs su and lingers under elogind'
 # process ordered after local.target (early-tmpfs remounts /run/user).
 dinit_fn="$(awk '/^setup_init_dinit\(\)$/ { c = 1 } c { print } c && /^}$/ { exit }' "$initsystem")"
 for want in 'type = process' 'restart = true' 'depends-on = local.target' \
-	'type = internal' 'udevd early-sysctl early-tmpfiles-dev' 'avahi-daemon'; do
+	'type = internal' 'udevd early-sysctl early-tmpfiles-dev' \
+	'networkmanager dhcpcd iwd wpa_supplicant connman avahi-daemon'; do
 	printf '%s\n' "$dinit_fn" | grep -Fq -- "$want" || fail "dinit setup lost: $want"
 done
 ! printf '%s\n' "$dinit_fn" | grep -q 'type = scripted' || fail 'dinit integration is a scripted service again'
@@ -1098,7 +1108,9 @@ pass 'dinit overrides host-owned services and supervises integration'
 # systemd masks the units that would reach the host's kernel or hardware.
 for unit in systemd-sysctl.service systemd-modules-load.service kmod-static-nodes.service \
 	proc-sys-fs-binfmt_misc.automount 'systemd-oomd.*' 'systemd-tpm2-setup*' 'e2scrub*' 'dm-event.*' \
-	'/usr/lib/systemd/system/avahi-*' 'rm -f /etc/runit/runsvdir/*/avahi-daemon'; do
+	'/usr/lib/systemd/system/avahi-*' '/usr/lib/systemd/system/dhcpcd*' '/usr/lib/systemd/system/iwd.service' \
+	'/usr/lib/systemd/system/wpa_supplicant*' \
+	'for service in NetworkManager dhcpcd iwd wpa_supplicant connmand avahi-daemon; do'; do
 	grep -Fq -- "$unit" "$initsystem" || fail "systemd no longer masks $unit"
 done
 pass 'systemd host-owned units are masked'
