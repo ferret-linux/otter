@@ -14,6 +14,7 @@ import difflib
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -321,6 +322,55 @@ def check_export_relative_path() -> None:
         raise SystemExit(f"otter-export relative --export-path: rc={result.returncode} stderr={result.stderr!r}")
 
 
+def check_export_sudo_selection() -> None:
+    """--sudo picks a tool that can elevate, without a hidden password prompt."""
+    import ast
+
+    source = (CONTAINER_ASSETS / "otter-export").read_text(encoding="utf-8")
+    block = next(
+        (node for node in ast.parse(source).body
+         if isinstance(node, ast.If) and isinstance(node.test, ast.Name) and node.test.id == "is_sudo"),
+        None,
+    )
+    if block is None:
+        raise SystemExit("otter-export has no top-level `if is_sudo:` block")
+    code = compile(ast.Module(body=[block], type_ignores=[]), "otter-export", "exec")
+
+    def select(tools: dict[str, str]) -> tuple[str, int]:
+        with tempfile.TemporaryDirectory(prefix="otter-export-sudo-") as scratch:
+            bin_dir = pathlib.Path(scratch)
+            for name, body in tools.items():
+                tool = bin_dir / name
+                tool.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+                tool.chmod(0o755)
+            saved_path = os.environ.get("PATH", "")
+            os.environ["PATH"] = f"{bin_dir}:/usr/bin:/bin"
+            namespace = {"is_sudo": True, "sudo_prefix": "", "shutil": shutil, "subprocess": subprocess, "sys": sys}
+            try:
+                exec(code, namespace)
+                return namespace["sudo_prefix"], 0
+            except SystemExit as exc:
+                return namespace["sudo_prefix"], int(exc.code or 0)
+            finally:
+                os.environ["PATH"] = saved_path
+
+    # A sudo that only answers -n without prompting; anything else "prompts" (hangs).
+    passwordless = 'case " $* " in *" -n "*) exit 0 ;; esac; sleep 30'
+    needs_password = 'case " $* " in *" -n "*) exit 1 ;; esac; sleep 30'
+    cases = [
+        ("passwordless sudo", {"sudo": passwordless}, ("sudo -S", 0)),
+        ("sudo needing a password", {"sudo": needs_password}, ("sudo", 0)),
+        ("doas", {"sudo": passwordless, "doas": "exit 0"}, ("doas", 0)),
+        ("su-exec cannot elevate", {"sudo": passwordless, "su-exec": "exit 0"}, ("sudo -S", 0)),
+    ]
+    if not shutil.which("sudo", path="/usr/bin:/bin") and not shutil.which("doas", path="/usr/bin:/bin"):
+        cases.append(("no sudo or doas", {"su-exec": "exit 0"}, ("", 1)))
+    for label, tools, expected in cases:
+        actual = select(tools)
+        if actual != expected:
+            raise SystemExit(f"otter-export --sudo with {label}: expected {expected}, got {actual}")
+
+
 def main() -> int:
     help_files = sorted(HELP_DIR.glob("*.help"))
     if len(help_files) != EXPECTED_HELP_FILES:
@@ -393,6 +443,8 @@ def main() -> int:
     print("ok   host-exec maps the container cwd to a host directory")
     check_export_relative_path()
     print("ok   otter-export rejects a relative --export-path cleanly")
+    check_export_sudo_selection()
+    print("ok   otter-export --sudo picks an elevating tool without prompting")
     check_container_python_syntax()
     print(f"ok   in-container Python parses as Python {MIN_CONTAINER_PYTHON[0]}.{MIN_CONTAINER_PYTHON[1]}")
     return 0

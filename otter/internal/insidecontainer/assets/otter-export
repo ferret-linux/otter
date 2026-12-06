@@ -763,7 +763,7 @@ def build_run_command(sudo):
     extra_args = shlex.split(extra_flags) if extra_flags else []
     quoted_extra = " ".join(shlex.quote(a) for a in extra_args)
     extra = f" {quoted_extra}" if quoted_extra else ""
-    if sudo == "doas" or sudo == "su-exec root":
+    if sudo == "doas":
         inner = f'{quoted_source}{extra} "$@"'
         return f'{sudo} sh -c {shlex.quote(inner)} otter-wrapper "$@"'
     prefix = f"{sudo} " if sudo else ""
@@ -1585,17 +1585,19 @@ if enter_flags:
     enter_flags = " ".join(shlex.quote(p) for p in filtered)
 
 # Check if exported application/binary should be run with sudo privileges
+# (su-exec is not an option: it only drops privileges, so it fails for the
+# unprivileged container user the wrapper runs as.)
 if is_sudo:
-    sudo_prefix = "sudo -S"
-    result = subprocess.run(["sudo", "-S", "test"], capture_output=True)
-    if result.returncode != 0:
-        sudo_prefix = "sudo"
-
+    if shutil.which("sudo"):
+        # -n never prompts: a hidden password prompt would hang the export.
+        # Passwordless sudo keeps -S so a terminal-less launch still works.
+        probe = subprocess.run(["sudo", "-n", "true"], stdin=subprocess.DEVNULL, capture_output=True, check=False)
+        sudo_prefix = "sudo -S" if probe.returncode == 0 else "sudo"
     if shutil.which("doas"):
         sudo_prefix = "doas"
-
-    if shutil.which("su-exec"):
-        sudo_prefix = "su-exec root"
+    if not sudo_prefix:
+        print("Error: --sudo needs sudo or doas inside the container.", file=sys.stderr)
+        sys.exit(1)
 
 if not exported_app_label:
     if rootful:
