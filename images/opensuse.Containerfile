@@ -188,8 +188,15 @@ RUN set -eu; \
     [ -n "${package_list}" ] || { echo "ERROR: no valid packages to install" >&2; exit 1; }; \
     zypper -n install --auto-agree-with-licenses -y \
     --allow-downgrade --allow-vendor-change \
-    ${package_list} || { rc=${?}; [ "${rc}" -ge 100 ] && [ "${rc}" -lt 200 ] && [ "${rc}" -ne 105 ]; } && \
-    zypper --non-interactive update -y --auto-agree-with-licenses && \
+    ${package_list} || { \
+        rc=${?}; \
+        if [ "${rc}" -lt 100 ] || [ "${rc}" -ge 200 ] || [ "${rc}" -eq 105 ]; then \
+            echo "ERROR: zypper install failed with exit code ${rc}" >&2; \
+            exit "${rc}"; \
+        fi; \
+        echo "zypper install exited ${rc} (informational); continuing"; \
+    }; \
+    zypper --non-interactive update -y --auto-agree-with-licenses; \
     protected_packages="zypper rpm bash glibc ${python_pkg} ${package_list}"; \
     locked_packages="$(zypper --non-interactive locks | awk -F'|' '/^[0-9]+/ {gsub(/^[ \t]+|[ \t]+$/, "", $2); print $2}')"; \
     protected_packages="${protected_packages} ${locked_packages}"; \
