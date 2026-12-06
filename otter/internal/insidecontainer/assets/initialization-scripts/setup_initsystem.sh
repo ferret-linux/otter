@@ -36,6 +36,8 @@ setup_initsystem()
 		ln -sf /run/host/etc/localtime /etc/localtime
 	fi
 
+	use_host_avahi
+
 	# Remove /dev/console when using init systems, this will confuse host system if
 	# we use rootful containers
 	# Instantiate a new pty to mount over /dev/console
@@ -191,6 +193,29 @@ shares_host_network()
 	mount_source="$(findmnt -no SOURCE /etc/resolv.conf)" || :
 	# shellcheck disable=SC2154 # assigned by otter-init before sourcing this file
 	[ -n "${mount_source}" ] && { [ -z "${id}" ] || ! printf '%s\n' "${mount_source}" | grep -Fq "${id}"; }
+}
+
+# use_host_avahi points the container's avahi clients (nss-mdns for .local
+# names, avahi-browse, ...) at the host's avahi-daemon when the network is
+# shared. mDNS has one port and one namespace of names per network: a second
+# daemon would announce the container on the host's LAN and compete with the
+# host's, so each init keeps the container's own avahi-daemon off and its
+# clients use the host's socket instead, as with D-Bus and Wayland.
+# Arguments:
+#   None
+# Expected global variables:
+#   no_host_fs: 1 when the /run/host bridge is absent
+# Expected env variables:
+#   None
+# Outputs:
+#   None
+use_host_avahi()
+{
+	if [ "${no_host_fs:-0}" -eq 1 ] || ! shares_host_network; then
+		return 0
+	fi
+	mkdir -p /run/avahi-daemon
+	ln -sfn /run/host/run/avahi-daemon/socket /run/avahi-daemon/socket
 }
 
 # write_user_integration_script generates the shared /usr/local/bin/user-integration
@@ -365,13 +390,15 @@ setup_init_systemd()
 			/usr/lib/systemd/system/lvm2-monitor.service
 		"
 
-		# On the host's network, resolved cannot bind localhost:53, and a
-		# network manager would reconfigure the host's interfaces.
+		# On the host's network, resolved cannot bind localhost:53, a
+		# network manager would reconfigure the host's interfaces, and
+		# avahi would be a second mDNS daemon (use_host_avahi).
 		if shares_host_network; then
 			UNIT_TARGETS="${UNIT_TARGETS}
 				/usr/lib/systemd/system/systemd-resolved.service
 				/usr/lib/systemd/system/systemd-networkd*
 				/usr/lib/systemd/system/NetworkManager*
+				/usr/lib/systemd/system/avahi-*
 			"
 		fi
 
@@ -497,7 +524,7 @@ wait_for_sysvinit_runlevel()
 # containers (udev only skips a read-only /sys, which a privileged container
 # does not have), so their links are removed with update-rc.d, which also
 # reorders the rest. A package upgrade may relink them; this runs at every
-# boot.
+# boot. On a shared host network avahi is unlinked too (use_host_avahi).
 # Arguments:
 #   None
 # Expected global variables:
@@ -508,9 +535,13 @@ wait_for_sysvinit_runlevel()
 #   None
 lsb_keep_off_host()
 {
-	for script in hwclock.sh udev kmod procps brightness keyboard-setup.sh \
-		console-setup.sh kbd alsa-utils hdparm cpufrequtils irqbalance \
-		acpid ntp ntpsec chrony openntpd lvm2 mdadm; do
+	host_owned="hwclock.sh udev kmod procps brightness keyboard-setup.sh
+		console-setup.sh kbd alsa-utils hdparm cpufrequtils irqbalance
+		acpid ntp ntpsec chrony openntpd lvm2 mdadm"
+	if shares_host_network; then
+		host_owned="${host_owned} avahi-daemon avahi-dnsconfd"
+	fi
+	for script in ${host_owned}; do
 		[ -e "/etc/init.d/${script}" ] || continue
 		if command -v update-rc.d > /dev/null 2>&1; then
 			update-rc.d -f "${script}" remove > /dev/null 2>&1 || :
@@ -596,7 +627,8 @@ EOF
 # Otter containers set container=<manager>, so the check is widened to any
 # container. Host-owned services that mode does not guard are turned off the
 # Slackware way, by clearing their exec bit: console font and keymap, clock
-# sync, Bluetooth and, on a shared host network, network configuration.
+# sync, Bluetooth and, on a shared host network, network configuration and
+# avahi (use_host_avahi).
 # Arguments:
 #   None
 # Expected global variables:
@@ -619,7 +651,7 @@ bsd_keep_off_host()
 
 	host_owned="rc.font rc.keymap rc.ntpd rc.chronyd rc.bluetooth"
 	if shares_host_network; then
-		host_owned="${host_owned} rc.inet1 rc.networkmanager rc.wicd"
+		host_owned="${host_owned} rc.inet1 rc.networkmanager rc.wicd rc.avahidaemon rc.avahidnsconfd"
 	fi
 	for script in ${host_owned}; do
 		if [ -f "/etc/rc.d/${script}" ]; then
@@ -702,7 +734,8 @@ EOF
 # know nerdctl, and a stage3's rc.conf may hardcode another value. Services
 # that lack the keyword (Gentoo enables sysctl and kmod-static-nodes in
 # containers) get it through conf.d's rc_keyword, OpenRC's own per-service
-# override; instances such as agetty.tty1 read the base conf.d/agetty.
+# override; instances such as agetty.tty1 read the base conf.d/agetty. On a
+# shared host network avahi is keyworded off too (use_host_avahi).
 # Arguments:
 #   None
 # Expected global variables:
@@ -723,11 +756,15 @@ openrc_keep_off_host()
 		printf 'rc_sys="%s"\n' "${rc_sys}" >> /etc/rc.conf
 	fi
 
-	for service in sysctl kmod-static-nodes systemd-tmpfiles-setup-dev \
-		udev udev-trigger udev-settle udev-postmount mdev hwdrivers \
-		modules modules-load modloop hwclock swclock ntpd chronyd openntpd \
-		keymaps consolefont termencoding save-keymaps save-termencoding \
-		agetty acpid alsasound cpupower; do
+	host_owned="sysctl kmod-static-nodes systemd-tmpfiles-setup-dev
+		udev udev-trigger udev-settle udev-postmount mdev hwdrivers
+		modules modules-load modloop hwclock swclock ntpd chronyd openntpd
+		keymaps consolefont termencoding save-keymaps save-termencoding
+		agetty acpid alsasound cpupower"
+	if shares_host_network; then
+		host_owned="${host_owned} avahi-daemon avahi-dnsconfd"
+	fi
+	for service in ${host_owned}; do
 		[ -e "/etc/init.d/${service}" ] || continue
 		grep -qF '# otter: host-owned' "/etc/conf.d/${service}" 2> /dev/null && continue
 		mkdir -p /etc/conf.d
@@ -883,8 +920,12 @@ mask_packaged_sysctl()
 setup_init_runit()
 {
 	# Removing only the enable-symlinks, not the service definitions under
-	# /etc/sv: a getty would open the host's ttys.
+	# /etc/sv: a getty would open the host's ttys, and on a shared host
+	# network avahi would be a second mDNS daemon (use_host_avahi).
 	rm -f /etc/runit/runsvdir/*/*getty*
+	if shares_host_network; then
+		rm -f /etc/runit/runsvdir/*/avahi-daemon
+	fi
 	mask_packaged_sysctl
 
 	write_user_integration_script
@@ -1000,8 +1041,12 @@ setup_init_dinit()
 	# on its kernel, and the /dev tmpfiles pass on its /dev. A same-named
 	# service in /etc/dinit.d overrides the packaged one; an internal
 	# service does nothing and still satisfies the services that depend on
-	# it.
-	for service in udevd early-sysctl early-tmpfiles-dev; do
+	# it. On a shared host network avahi is overridden too (use_host_avahi).
+	host_owned="udevd early-sysctl early-tmpfiles-dev"
+	if shares_host_network; then
+		host_owned="${host_owned} avahi-daemon"
+	fi
+	for service in ${host_owned}; do
 		[ -e "/usr/lib/dinit.d/${service}" ] || continue
 		printf '# otter: host-owned, not run in a container\ntype = internal\n' > "/etc/dinit.d/${service}"
 	done

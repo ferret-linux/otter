@@ -890,11 +890,12 @@ pass 'no inittab getty survives, other entries untouched'
 rm -rf "$init_root"
 mkdir -p "$init_root/etc/init.d" "$init_root/usr/lib/otter"
 printf '#rc_sys=""\nrc_parallel="NO"\n' > "$init_root/etc/rc.conf"
-for service in sysctl hwclock agetty modules local; do : > "$init_root/etc/init.d/$service"; done
+for service in sysctl hwclock agetty modules local avahi-daemon; do : > "$init_root/etc/init.d/$service"; done
 echo podman > "$init_root/usr/lib/otter/container.manager"
 openrc_fn="$(extract_fn openrc_keep_off_host)"
 [ -n "$openrc_fn" ] || fail 'missing openrc_keep_off_host'
-sh -c "$openrc_fn"'
+sh -c "shares_host_network() { false; }
+$openrc_fn"'
 openrc_keep_off_host; openrc_keep_off_host'
 [ "$(grep -c '^rc_sys=' "$init_root/etc/rc.conf")" -eq 1 ] && grep -Fxq 'rc_sys="podman"' "$init_root/etc/rc.conf" ||
 	fail "rc_sys not set for podman: $(cat "$init_root/etc/rc.conf")"
@@ -903,40 +904,52 @@ for service in sysctl hwclock agetty modules; do
 		fail "$service is not skipped exactly once in containers"
 done
 [ ! -e "$init_root/etc/conf.d/local" ] || fail 'a container service was keyworded off'
+[ ! -e "$init_root/etc/conf.d/avahi-daemon" ] || fail 'avahi keyworded off on a private network'
 [ ! -e "$init_root/etc/conf.d/udev" ] || fail 'a conf.d file was made for a service the image lacks'
 # OpenRC sources conf.d, so the keyword must expand onto the existing one.
 kw="$(rc_keyword='-lxc'; . "$init_root/etc/conf.d/sysctl"; printf '%s' "$rc_keyword")"
 [ "$kw" = '-lxc -docker -podman' ] || fail "conf.d rc_keyword does not extend the service's: $kw"
 printf 'rc_parallel="NO"\n' > "$init_root/etc/rc.conf"
 echo docker > "$init_root/usr/lib/otter/container.manager"
-sh -c "$openrc_fn"'
+sh -c "shares_host_network() { true; }
+$openrc_fn"'
 openrc_keep_off_host'
 grep -Fxq 'rc_sys="docker"' "$init_root/etc/rc.conf" || fail 'rc_sys not appended for docker'
+[ "$(grep -c -- '-docker -podman' "$init_root/etc/conf.d/avahi-daemon" 2> /dev/null)" = 1 ] ||
+	fail 'avahi left on with the host network'
 pass 'OpenRC skips host-owned services in containers'
 
 # Debian-style LSB: host-owned scripts lose their rc links.
 rm -rf "$init_root"
 mkdir -p "$init_root/etc/init.d" "$init_root/etc/rcS.d" "$init_root/etc/rc2.d" "$init_root/etc/rc0.d"
-for script in hwclock.sh udev procps cron; do : > "$init_root/etc/init.d/$script"; done
+for script in hwclock.sh udev procps cron avahi-daemon; do : > "$init_root/etc/init.d/$script"; done
 : > "$init_root/etc/rcS.d/S02hwclock.sh"; : > "$init_root/etc/rcS.d/S03udev"
 : > "$init_root/etc/rcS.d/S10procps"; : > "$init_root/etc/rc0.d/K02hwclock.sh"
-: > "$init_root/etc/rc2.d/S01cron"
+: > "$init_root/etc/rc2.d/S01cron"; : > "$init_root/etc/rc2.d/S02avahi-daemon"
 lsb_fn="$(extract_fn lsb_keep_off_host)"
 [ -n "$lsb_fn" ] || fail 'missing lsb_keep_off_host'
 # Native path: update-rc.d, which Debian's insserv reorders cleanly after.
 mkdir -p "$tmp/lsb-native-bin" "$tmp/lsb-fallback-bin"
 printf '#!/bin/sh\necho "$*" >> "%s"\n' "$tmp/update-rc.d.calls" > "$tmp/lsb-native-bin/update-rc.d"
 chmod +x "$tmp/lsb-native-bin/update-rc.d"
-PATH="$tmp/lsb-native-bin:$PATH" sh -c "$lsb_fn"'
+PATH="$tmp/lsb-native-bin:$PATH" sh -c "shares_host_network() { false; }
+$lsb_fn"'
 lsb_keep_off_host'
 [ "$(cat "$tmp/update-rc.d.calls")" = "$(printf -- '-f hwclock.sh remove\n-f udev remove\n-f procps remove')" ] ||
 	fail "update-rc.d calls: $(cat "$tmp/update-rc.d.calls")"
 # Fallback without update-rc.d: the links themselves go.
 ln -s "$(command -v rm)" "$tmp/lsb-fallback-bin/rm"
-PATH="$tmp/lsb-fallback-bin" /bin/sh -c "$lsb_fn"'
+PATH="$tmp/lsb-fallback-bin" /bin/sh -c "shares_host_network() { false; }
+$lsb_fn"'
+lsb_keep_off_host'
+[ "$(find "$init_root/etc" -path '*/rc?.d/*' | sed "s|$init_root||" | sort | tr '\n' ' ')" = \
+	'/etc/rc2.d/S01cron /etc/rc2.d/S02avahi-daemon ' ] ||
+	fail "LSB host-owned links remain: $(find "$init_root/etc" -path '*/rc?.d/*')"
+PATH="$tmp/lsb-fallback-bin" /bin/sh -c "shares_host_network() { true; }
+$lsb_fn"'
 lsb_keep_off_host'
 [ "$(find "$init_root/etc" -path '*/rc?.d/*' | sed "s|$init_root||")" = /etc/rc2.d/S01cron ] ||
-	fail "LSB host-owned links remain: $(find "$init_root/etc" -path '*/rc?.d/*')"
+	fail "LSB avahi left on with the host network: $(find "$init_root/etc" -path '*/rc?.d/*')"
 pass 'LSB host-owned scripts are taken out of the runlevels'
 
 # Void runit's core-services apply sysctl.d even in containers: mask the
@@ -960,20 +973,22 @@ mkdir -p "$init_root/etc/rc.d"
 printf '#!/bin/sh\nif grep -aq container=lxc /proc/1/environ 2> /dev/null ; then\n  container="lxc"\nfi\n' > "$init_root/etc/rc.d/rc.6"
 ln -s rc.6 "$init_root/etc/rc.d/rc.0"
 cp "$init_root/etc/rc.d/rc.6" "$init_root/etc/rc.d/rc.S"
-for script in rc.font rc.ntpd rc.bluetooth rc.inet1 rc.crond; do
+for script in rc.font rc.ntpd rc.bluetooth rc.inet1 rc.avahidaemon rc.crond; do
 	printf '#!/bin/sh\n' > "$init_root/etc/rc.d/$script"
 	chmod +x "$init_root/etc/rc.d/$script"
 done
 bsd_fn="$(extract_fn bsd_keep_off_host)"
 [ -n "$bsd_fn" ] || fail 'missing bsd_keep_off_host'
 for network in private shared; do
-	chmod +x "$init_root/etc/rc.d/rc.inet1"
+	chmod +x "$init_root/etc/rc.d/rc.inet1" "$init_root/etc/rc.d/rc.avahidaemon"
 	sh -c "shares_host_network() { [ $network = shared ]; }
 $bsd_fn"'
 bsd_keep_off_host'
 	case "$network" in
-		private) [ -x "$init_root/etc/rc.d/rc.inet1" ] || fail 'rc.inet1 disabled on a private network' ;;
-		shared) [ ! -x "$init_root/etc/rc.d/rc.inet1" ] || fail 'rc.inet1 left on with the host network' ;;
+		private) [ -x "$init_root/etc/rc.d/rc.inet1" ] && [ -x "$init_root/etc/rc.d/rc.avahidaemon" ] ||
+			fail 'network services disabled on a private network' ;;
+		shared) [ ! -x "$init_root/etc/rc.d/rc.inet1" ] && [ ! -x "$init_root/etc/rc.d/rc.avahidaemon" ] ||
+			fail 'network services left on with the host network' ;;
 	esac
 done
 for rc in rc.6 rc.S; do
@@ -1005,6 +1020,21 @@ else
 	printf 'SKIP initctl isolation: unprivileged user+mount namespaces are unavailable\n'
 fi
 
+# On the host's network the container's avahi clients use the host's daemon.
+avahi_fn="$(awk '/^use_host_avahi\(\)$/ { c = 1 } c { print } c && /^}$/ { exit }' "$initsystem" |
+	sed "s| /run/avahi-daemon| $tmp/avahi-run|g")"
+[ -n "$avahi_fn" ] || fail 'missing use_host_avahi'
+for case in 'private:0:' 'shared:1:' 'shared:0:/run/host/run/avahi-daemon/socket'; do
+	network="${case%%:*}" rest="${case#*:}" no_host="${rest%%:*}" want="${rest#*:}"
+	rm -rf "$tmp/avahi-run"
+	no_host_fs="$no_host" sh -c "shares_host_network() { [ $network = shared ]; }
+$avahi_fn"'
+use_host_avahi'
+	got="$(readlink "$tmp/avahi-run/socket" 2> /dev/null || :)"
+	[ "$got" = "$want" ] || fail "avahi socket ($network network, no_host_fs=$no_host): got '$got', want '$want'"
+done
+pass "the host's avahi serves the container on a shared network"
+
 # The resync loop is the supervised process itself: su is exec'd (no
 # setsid fork the supervisor would lose), and elogind keeps the runtime dir.
 rm -rf "$init_root"
@@ -1027,7 +1057,7 @@ pass 'resync loop execs su and lingers under elogind'
 # process ordered after local.target (early-tmpfs remounts /run/user).
 dinit_fn="$(awk '/^setup_init_dinit\(\)$/ { c = 1 } c { print } c && /^}$/ { exit }' "$initsystem")"
 for want in 'type = process' 'restart = true' 'depends-on = local.target' \
-	'type = internal' 'udevd early-sysctl early-tmpfiles-dev'; do
+	'type = internal' 'udevd early-sysctl early-tmpfiles-dev' 'avahi-daemon'; do
 	printf '%s\n' "$dinit_fn" | grep -Fq -- "$want" || fail "dinit setup lost: $want"
 done
 ! printf '%s\n' "$dinit_fn" | grep -q 'type = scripted' || fail 'dinit integration is a scripted service again'
@@ -1035,7 +1065,8 @@ pass 'dinit overrides host-owned services and supervises integration'
 
 # systemd masks the units that would reach the host's kernel or hardware.
 for unit in systemd-sysctl.service systemd-modules-load.service kmod-static-nodes.service \
-	proc-sys-fs-binfmt_misc.automount 'systemd-oomd.*' 'systemd-tpm2-setup*' 'e2scrub*' 'dm-event.*'; do
+	proc-sys-fs-binfmt_misc.automount 'systemd-oomd.*' 'systemd-tpm2-setup*' 'e2scrub*' 'dm-event.*' \
+	'/usr/lib/systemd/system/avahi-*' 'rm -f /etc/runit/runsvdir/*/avahi-daemon'; do
 	grep -Fq -- "$unit" "$initsystem" || fail "systemd no longer masks $unit"
 done
 pass 'systemd host-owned units are masked'
