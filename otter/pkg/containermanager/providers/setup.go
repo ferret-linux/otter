@@ -26,6 +26,10 @@ func hasOtterManagedMarker(ctx context.Context, run containerRunner, containerNa
 // directly comparable. A marker left by an earlier boot is older than
 // bootStart and is ignored until otter-init rewrites it.
 //
+// GNU and busybox stat print the mtime with -c %Y; BSD stat (Chimera's
+// userland) has no -c and uses -f %m instead. Asking only GNU-style made
+// `otter start` wait forever on Chimera.
+//
 // The mtime is compared at whole-second precision because busybox stat has
 // no sub-second format. That only matters if an earlier boot finished setup
 // in the same second this one started, before otter-init removed its marker.
@@ -34,7 +38,9 @@ func hasOtterManagedMarker(ctx context.Context, run containerRunner, containerNa
 // mtime when its inode is first created, which can come after the marker was
 // written, and with --pid host /proc/1 is the host's init.
 func readyMarkerWrittenSince(ctx context.Context, run containerRunner, containerName string, bootStart time.Time) bool {
-	out, err := run(ctx, []string{"exec", containerName, "stat", "-c", "%Y", readyMarkerPath}, runOptions{})
+	out, err := run(ctx, []string{
+		"exec", containerName, "sh", "-c", `stat -c %Y "$1" 2> /dev/null || stat -f %m "$1"`, "sh", readyMarkerPath,
+	}, runOptions{})
 	if err != nil {
 		return false
 	}

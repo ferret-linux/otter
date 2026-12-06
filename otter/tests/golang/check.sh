@@ -4777,3 +4777,72 @@ print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'provider init tmpfs probe' go test -overlay="$tmp/zz_provider_tmpfs_probe-overlay.json" ./pkg/containermanager/providers \
     -run 'TestProviderInitTmpfsCreateArgvProbe' -count=1
+
+cat > "$tmp/zz_ready_marker_stat_probe_test.go" <<'EOF'
+package providers
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// readyMarkerWrittenSince must read the marker's mtime with GNU/busybox stat
+// (-c %Y) and with BSD stat (-f %m, Chimera), or `otter start` never sees
+// the container become ready.
+func TestReadyMarkerStatFlavoursProbe(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "container.ready")
+	if err := os.WriteFile(marker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bsdBin := t.TempDir()
+	bsdStat := `#!/bin/sh
+[ "$1" = -f ] && [ "$2" = %m ] || { echo "stat: unrecognized option: ${1#-}" >&2; exit 1; }
+exec ` + mustLookPath(t, "stat") + ` -c %Y "$3"
+`
+	if err := os.WriteFile(filepath.Join(bsdBin, "stat"), []byte(bsdStat), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, path := range map[string]string{"gnu": os.Getenv("PATH"), "bsd": bsdBin + ":" + os.Getenv("PATH")} {
+		t.Setenv("PATH", path)
+		// Run the exec'd command locally, as the container would.
+		run := func(ctx context.Context, args []string, _ runOptions) (string, error) {
+			if len(args) < 3 || args[0] != "exec" || args[1] != "box" {
+				t.Fatalf("unexpected call %q", args)
+			}
+			cmd := exec.CommandContext(ctx, args[2], args[3:]...)
+			cmd.Args[len(cmd.Args)-1] = marker
+			out, err := cmd.Output()
+			return string(out), err
+		}
+		if !readyMarkerWrittenSince(context.Background(), run, "box", time.Now().Add(-time.Minute)) {
+			t.Errorf("%s stat: a fresh marker was not seen", name)
+		}
+		if readyMarkerWrittenSince(context.Background(), run, "box", time.Now().Add(time.Hour)) {
+			t.Errorf("%s stat: a marker from an earlier boot counted as ready", name)
+		}
+	}
+}
+
+func mustLookPath(t *testing.T, name string) string {
+	t.Helper()
+	p, err := exec.LookPath(name)
+	if err != nil {
+		t.Skipf("%s not found", name)
+	}
+	return p
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/containermanager/providers/zz_ready_marker_stat_probe_test.go" "$tmp/zz_ready_marker_stat_probe_test.go" > "$tmp/zz_ready_marker_stat_probe-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'ready marker stat flavours probe' go test -overlay="$tmp/zz_ready_marker_stat_probe-overlay.json" ./pkg/containermanager/providers \
+    -run 'TestReadyMarkerStatFlavoursProbe' -count=1
