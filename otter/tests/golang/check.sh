@@ -244,7 +244,10 @@ exec)
     case "$3 $4" in
     "test -d") exit 0 ;;
     "test /usr/lib/otter/container.ready") exit 1 ;;
-    "stat -c") echo $(( $(date +%s) + ` + mtimeOffset + ` )) ;;
+    "sh -c")
+        # The marker's mtime, read through a GNU-or-BSD stat fallback.
+        [[ "$5" == *'stat -c %Y'*'stat -f %m'* ]] || exit 1
+        echo $(( $(date +%s) + ` + mtimeOffset + ` )) ;;
     *) exit 1 ;;
     esac ;;
 *) exit 1 ;;
