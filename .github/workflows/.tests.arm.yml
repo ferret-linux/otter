@@ -15,7 +15,6 @@ jobs:
     runs-on: ubuntu-26.04-arm
     permissions:
       contents: read
-      actions: read
 
     strategy:
       fail-fast: false
