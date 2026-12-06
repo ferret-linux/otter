@@ -384,19 +384,17 @@ func compressImageFile(profile, imagePath string, entries *int) (path string, si
 		if exceedsExpansionRatio(decompressed.n, compressed.n) {
 			return "", 0, errors.New("image payload exceeds expansion ratio limit")
 		}
-		if err := validateTarPath(header.Name, false); err != nil {
-			return "", 0, fmt.Errorf("invalid image tar entry %s: %w", header.Name, err)
-		}
-		if err := validateTarEntryType(header, false); err != nil {
+		if err := validateImageEntry(header); err != nil {
 			return "", 0, fmt.Errorf("invalid image tar entry %s: %w", header.Name, err)
 		}
 		if header.Typeflag == tar.TypeReg && header.Size > maxRegularFileBytes {
 			return "", 0, fmt.Errorf("image tar entry %s exceeds regular file limit", header.Name)
 		}
-		if seen[header.Name] {
+		name := strings.TrimSuffix(header.Name, "/")
+		if seen[name] {
 			return "", 0, fmt.Errorf("duplicate image tar entry %q", header.Name)
 		}
-		seen[header.Name] = true
+		seen[name] = true
 		(*entries)++
 		if *entries > maxEntries {
 			return "", 0, errors.New("archive entry limit exceeded while writing image")

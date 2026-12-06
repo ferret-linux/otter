@@ -949,7 +949,8 @@ func (p *Podman) SaveImage(ctx context.Context, imageName string, archivePath st
 		return fmt.Errorf("open image archive: %w", err)
 	}
 	defer out.Close()
-	if err := runImageStream(ctx, p.binary, p.sudoCommand, p.root, []string{"save", imageName}, nil, out); err != nil {
+	// The default Docker archive includes layer symlinks that backup validation rejects.
+	if err := runImageStream(ctx, p.binary, p.sudoCommand, p.root, []string{"save", "--format", "oci-archive", imageName}, nil, out); err != nil {
 		return fmt.Errorf("save image: %w", err)
 	}
 	if err := out.Sync(); err != nil {
@@ -1233,7 +1234,7 @@ func (p *Podman) Start(ctx context.Context, containerName string) error {
 	progress := ui.NewProgress(os.Stderr)
 	logTimestamp := containermanager.TimestampNow()
 
-	_, err = p.run(ctx, []string{"start", containerName}, runOptions{Interactive: true})
+	_, err = p.run(ctx, []string{"start", containerName}, runOptions{})
 	if err != nil {
 		return err
 	}

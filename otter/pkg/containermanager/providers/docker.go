@@ -1342,7 +1342,7 @@ func (d *Docker) Start(ctx context.Context, containerName string) error {
 	progress := ui.NewProgress(os.Stderr)
 	logTimestamp := containermanager.TimestampNow()
 
-	_, err = d.run(ctx, []string{"start", containerName}, runOptions{Interactive: true})
+	_, err = d.run(ctx, []string{"start", containerName}, runOptions{})
 	if err != nil {
 		return err
 	}

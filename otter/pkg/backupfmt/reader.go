@@ -728,6 +728,14 @@ func validateTarEntryType(header *tar.Header, allowDirectories bool) error {
 	}
 }
 
+// validateImageEntry accepts regular files and directories in engine archives.
+func validateImageEntry(header *tar.Header) error {
+	if err := validateTarPath(header.Name, header.Typeflag == tar.TypeDir); err != nil {
+		return err
+	}
+	return validateTarEntryType(header, true)
+}
+
 func validateTarPath(name string, allowDirectories bool) error {
 	if name == "" {
 		return errors.New("empty tar path")
@@ -1031,19 +1039,17 @@ func extractImagePayload(profile string, reader io.Reader, size int64, destinati
 		if err := state.addEntry(); err != nil {
 			return err
 		}
-		if err := validateTarPath(header.Name, false); err != nil {
-			return err
-		}
-		if err := validateTarEntryType(header, false); err != nil {
+		if err := validateImageEntry(header); err != nil {
 			return err
 		}
 		if header.Typeflag == tar.TypeReg && header.Size > maxRegularFileBytes {
 			return fmt.Errorf("image tar entry %s exceeds regular file limit", header.Name)
 		}
-		if seen[header.Name] {
+		name := strings.TrimSuffix(header.Name, "/")
+		if seen[name] {
 			return fmt.Errorf("duplicate image tar entry %q", header.Name)
 		}
-		seen[header.Name] = true
+		seen[name] = true
 		if _, err := io.CopyN(io.Discard, tarReader, header.Size); err != nil {
 			return fmt.Errorf("failed to consume image entry %s: %w", header.Name, err)
 		}

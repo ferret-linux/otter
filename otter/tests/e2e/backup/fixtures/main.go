@@ -7,8 +7,11 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/klauspost/compress/zstd"
 
 	"github.com/ferret-linux/otter/pkg/backupfmt"
 )
@@ -26,7 +29,11 @@ func main() {
 
 func run() error {
 	out := flag.String("out", "", "output directory")
+	decode := flag.Bool("decode-zstd", false, "decode a Zstandard stream from stdin to stdout")
 	flag.Parse()
+	if *decode {
+		return decodeZstd()
+	}
 	if *out == "" {
 		return errors.New("output directory is required")
 	}
@@ -74,15 +81,31 @@ func run() error {
 	return nil
 }
 
+func decodeZstd() error {
+	reader, err := zstd.NewReader(os.Stdin)
+	if err != nil {
+		return fmt.Errorf("open Zstandard stream: %w", err)
+	}
+	defer reader.Close()
+	if _, err := io.Copy(os.Stdout, reader); err != nil {
+		return fmt.Errorf("decode Zstandard stream: %w", err)
+	}
+	return nil
+}
+
 func writeImageTar(path string) error {
 	file, err := os.Create(path)
 	if err != nil {
 		return fmt.Errorf("create image tar: %w", err)
 	}
 	tw := tar.NewWriter(file)
+	if err := tw.WriteHeader(&tar.Header{Name: "blobs/", Mode: 0o755, Typeflag: tar.TypeDir}); err != nil {
+		_ = file.Close()
+		return fmt.Errorf("write image tar directory: %w", err)
+	}
 	payload := []byte("image")
 	header := &tar.Header{
-		Name:     "marker",
+		Name:     "blobs/marker",
 		Mode:     0o600,
 		Size:     int64(len(payload)),
 		Typeflag: tar.TypeReg,

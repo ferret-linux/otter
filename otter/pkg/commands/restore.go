@@ -618,7 +618,7 @@ func (c *RestoreCommand) restoreApplyLocked(
 	}
 
 	s.scratchTag = fmt.Sprintf("otter-restore-%s-%s",
-		strings.ToLower(s.target), time.Now().UTC().Format("20060102T150405.000000000"))
+		strings.ToLower(s.target), time.Now().UTC().Format("20060102t150405.000000000"))
 	if err := c.cm.LoadImage(ctx, s.imageTar, s.scratchTag); err != nil {
 		return restoreErr(StatusCodeManagerError, "failed to load archived image: %v", err)
 	}

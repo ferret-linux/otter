@@ -2934,8 +2934,12 @@ exec "$@"
 			t.Fatal(err)
 		}
 		text := string(raw)
+		saveArgs := "save otter-backup:image"
+		if tc.name == "podman" {
+			saveArgs = "save --format oci-archive otter-backup:image"
+		}
 		for _, want := range []string{
-			"sudo " + filepath.Join(bin, tc.name) + " save otter-backup:image",
+			"sudo " + filepath.Join(bin, tc.name) + " " + saveArgs,
 			"sudo " + filepath.Join(bin, tc.name) + " load",
 			"sudo " + filepath.Join(bin, tc.name) + " tag newid scratch:1",
 		} {

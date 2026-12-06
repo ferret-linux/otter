@@ -995,7 +995,7 @@ func (n *Nerdctl) Start(ctx context.Context, containerName string) error {
 	progress := ui.NewProgress(os.Stderr)
 	logTimestamp := containermanager.TimestampNow()
 
-	_, err = n.run(ctx, []string{"start", containerName}, runOptions{Interactive: true})
+	_, err = n.run(ctx, []string{"start", containerName}, runOptions{})
 	if err != nil {
 		return err
 	}

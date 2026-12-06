@@ -156,7 +156,10 @@ case "${1:-}" in
         }
         record_container "$OTTER_FAKE_CREATED" "$name"
         ;;
-    start) record_container "$OTTER_FAKE_STARTED" "${!#}" ;;
+    start)
+        record_container "$OTTER_FAKE_STARTED" "${!#}"
+        printf '%s\n' "${!#}"
+        ;;
     stop) forget_container "$OTTER_FAKE_STARTED" "${!#}" ;;
     rm)
         forget_container "$OTTER_FAKE_CREATED" "${!#}"
@@ -180,10 +183,9 @@ printf 'not an ocb archive\n' > "$CORRUPT"
 
 VALID_DIR="$SCRATCH/valid"
 mkdir -p "$VALID_DIR"
-(
-    cd "$ROOT_DIR"
-    go run ./tests/e2e/backup/fixtures -out "$VALID_DIR"
-)
+FIXTURES="$SCRATCH/fixtures"
+go build -o "$FIXTURES" ./tests/e2e/backup/fixtures
+"$FIXTURES" -out "$VALID_DIR"
 
 VALID_ARCHIVE="$VALID_DIR/valid.ocb"
 
@@ -191,7 +193,7 @@ VALID_ARCHIVE="$VALID_DIR/valid.ocb"
 # garbage. Trim at the footer boundary, then decode by payload magic rather
 # than by filename so the extension stays cosmetic.
 archive_members() {
-    python3 - "$1" <<'PY'
+    python3 - "$1" "$FIXTURES" <<'PY'
 import io
 import struct
 import subprocess
@@ -207,7 +209,7 @@ if payload.startswith(b"\x1f\x8b"):
     payload = zlib.decompressobj(16 + zlib.MAX_WBITS).decompress(payload)
 elif payload.startswith(b"\x28\xb5\x2f\xfd"):
     payload = subprocess.run(
-        ["zstd", "-q", "-dc"],
+        [sys.argv[2], "-decode-zstd"],
         input=payload,
         check=True,
         capture_output=True,
@@ -314,7 +316,7 @@ if ! "$OTTER" --container-manager=podman restore "$VALID_ARCHIVE" \
     sed 's/^/      /' "$OUT" "$ERR" >&2
     exit 1
 fi
-if ! grep -Fq '"status": "changed"' "$OUT"; then
+if ! python3 -c 'import json, sys; sys.exit(json.load(sys.stdin)["results"][0]["status"] != "changed")' <"$OUT"; then
     printf 'FAIL restore apply did not report changed\n' >&2
     sed 's/^/      /' "$OUT" "$ERR" >&2
     exit 1
@@ -334,7 +336,7 @@ if grep -Fq 'SENTINEL' "$OTTER_FAKE_MANAGER_LOG"; then
 fi
 pass 'restore apply never replays archived hooks'
 
-if ! grep -Fq 'tag new-image-id otter-restore-' "$OTTER_FAKE_MANAGER_LOG"; then
+if ! grep -Eq 'tag new-image-id otter-restore-[a-z0-9.-]+-[0-9]{8}t[0-9]{6}\.[0-9]{9}$' "$OTTER_FAKE_MANAGER_LOG"; then
     printf 'FAIL restore did not tag the loaded image with a scratch tag\n' >&2
     sed 's/^/      /' "$OTTER_FAKE_MANAGER_LOG" >&2
     exit 1
