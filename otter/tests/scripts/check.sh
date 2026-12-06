@@ -662,4 +662,39 @@ output="$(printf '%s\n' "$strict_block" 'false | true && echo masked || echo cau
 [ "$output" = 'caught' ] || fail 'otter-init no longer enables pipefail where available'
 pass 'otter-init enables pipefail where the shell supports it'
 
+printf '==> otter-init routes xdg-open to the host\n'
+
+# otter images ship xdg-utils, so a "link only when xdg-open is missing" check
+# never fires and URLs opened in the container go nowhere. Run the real block
+# against a scratch /usr/local/bin.
+xdg_block="$(awk '/^\txdg_open_link=/ {on = 1} on {print} on && /^\tfi$/ {exit}' "$init")"
+[ -n "$xdg_block" ] || fail 'otter-init xdg-open block not found'
+xdg_root="$tmp/xdg-root"
+xdg_run() { # xdg_run <init>
+    mkdir -p "$xdg_root/usr/local/bin"
+    printf 'init=%s\n%s\n' "$1" "$xdg_block" |
+        sed "s|/usr/local/bin|$xdg_root/usr/local/bin|g" | sh
+}
+xdg_link="$xdg_root/usr/local/bin/xdg-open"
+xdg_run 0
+[ "$(readlink "$xdg_link")" = /usr/lib/otter/scripts/otter-host-exec ] ||
+    fail 'otter-init does not link xdg-open to otter-host-exec'
+pass 'otter-init links xdg-open to otter-host-exec'
+xdg_run 0
+[ "$(readlink "$xdg_link")" = /usr/lib/otter/scripts/otter-host-exec ] ||
+    fail 'otter-init does not keep its own xdg-open link on restart'
+pass 'otter-init keeps its xdg-open link on restart'
+rm -f "$xdg_link"
+xdg_run 1
+if [ -e "$xdg_link" ] || [ -L "$xdg_link" ]; then
+    fail 'otter-init links xdg-open in an init container'
+fi
+pass 'otter-init leaves xdg-open alone in init containers'
+printf '#!/bin/sh\necho mine\n' > "$xdg_link"
+xdg_run 0
+if [ -L "$xdg_link" ] || ! grep -q mine "$xdg_link"; then
+    fail 'otter-init overwrote a user-owned /usr/local/bin/xdg-open'
+fi
+pass 'otter-init keeps a user-owned /usr/local/bin/xdg-open'
+
 printf 'all script regression checks passed\n'

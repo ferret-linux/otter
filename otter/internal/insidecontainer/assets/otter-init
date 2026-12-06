@@ -697,12 +697,18 @@ if [ "${no_host_fs}" -eq 0 ]; then
 	# continue in that case
 	/usr/lib/otter/scripts/otter-host-exec -Y test 2> /dev/null > /dev/null || :
 
-	# If xdg-open is not present and we don't have an init system, do a link of it.
-	# This is handy to handle opening of links, files and apps from inside the container
-	# into the host.
-	if [ "${init}" -eq 0 ] && ! command -v xdg-open; then
+	# Without an init system, route xdg-open to the host so links, files and
+	# apps opened from inside the container open on the host. otter images
+	# ship xdg-utils, so the link must shadow the image's own xdg-open:
+	# /usr/local/bin comes first in PATH. A /usr/local/bin/xdg-open that is
+	# not otter's link belongs to the user and is left alone.
+	xdg_open_link=/usr/local/bin/xdg-open
+	if [ "${init}" -eq 0 ] && {
+		[ ! -e "${xdg_open_link}" ] && [ ! -L "${xdg_open_link}" ] ||
+			[ "$(readlink "${xdg_open_link}" 2> /dev/null || :)" = /usr/lib/otter/scripts/otter-host-exec ]
+	}; then
 		mkdir -p /usr/local/bin/
-		ln -sf /usr/lib/otter/scripts/otter-host-exec /usr/local/bin/xdg-open
+		ln -sf /usr/lib/otter/scripts/otter-host-exec "${xdg_open_link}"
 	fi
 
 	# If flatpak is not present, do a link of it. This is handy to handle opening of
