@@ -88,33 +88,6 @@ func restoreDetail(err error) string {
 	return SanitizeDetail(err.Error())
 }
 
-// restoreIsChecksumSyntax identifies the bounded Open-time failures that come
-// from parsing checksums.sha256. A generic open failure is not proof of a
-// payload checksum mismatch.
-func restoreIsChecksumSyntax(err error) bool {
-	if err == nil {
-		return false
-	}
-	text := strings.ToLower(err.Error())
-	for _, marker := range []string{
-		"invalid checksum grammar",
-		"invalid checksum line",
-		"invalid checksum separator",
-		"checksum must be 64 lowercase hex characters",
-		"checksums.sha256 must not cover itself",
-		"unexpected checksum path",
-		"duplicate checksum path",
-		"missing checksum for",
-		"extra checksum entry",
-		"checksum mismatch for",
-	} {
-		if strings.Contains(text, marker) {
-			return true
-		}
-	}
-	return false
-}
-
 func restoreExtractError(err error) error {
 	if err == nil {
 		return nil
@@ -122,8 +95,8 @@ func restoreExtractError(err error) error {
 	if errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT) {
 		return restoreErr(StatusCodeManagerError, "failed to stage restore data: %v", err)
 	}
-	text := strings.ToLower(err.Error())
-	if strings.Contains(text, "checksum") {
+	if errors.Is(err, backupfmt.ErrPayloadDigest) || errors.Is(err, backupfmt.ErrChecksumMismatch) ||
+		errors.Is(err, backupfmt.ErrChecksumSyntax) {
 		return restoreErr(StatusCodeChecksumMismatch, "archive checksum verification failed: %v", err)
 	}
 	return restoreErr(StatusCodeUnsupportedArchive, "failed to extract archive: %v", err)
@@ -289,11 +262,7 @@ func PlanRestore(ctx context.Context, opts RestoreOptions) (ActionEnvelope, erro
 
 	archive, err := backupfmt.Open(opts.Archive)
 	if err != nil {
-		code := StatusCodeUnsupportedArchive
-		if restoreIsChecksumSyntax(err) {
-			code = StatusCodeChecksumMismatch
-		}
-		return fail(code, err)
+		return fail(StatusCodeUnsupportedArchive, err)
 	}
 	defer func() { _ = archive.Close() }()
 
@@ -482,11 +451,7 @@ func (c *RestoreCommand) restoreApply(ctx context.Context, s *restoreRun) error 
 
 	archive, err := backupfmt.Open(s.opts.Archive)
 	if err != nil {
-		code := StatusCodeUnsupportedArchive
-		if restoreIsChecksumSyntax(err) {
-			code = StatusCodeChecksumMismatch
-		}
-		return restoreErr(code, "%v", err)
+		return restoreErr(StatusCodeUnsupportedArchive, "%v", err)
 	}
 	defer func() { _ = archive.Close() }()
 
