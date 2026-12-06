@@ -1145,30 +1145,6 @@
       "build_number": 34
     },
     {
-      "name": "guix",
-      "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
-      "family": "guix",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-06T08:49:06Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1078968672,
-          "disk_size": 3404444304
-        },
-        "arm64": {
-          "compressed_size": 1040496915,
-          "disk_size": 3558907040
-        }
-      },
-      "build_number": 433
-    },
-    {
       "name": "fedora-rawhide",
       "official_image": "ghcr.io/ferret-linux/fedora-otr:rawhide",
       "family": "fedora",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
       "build_number": 28
+    },
+    {
+      "name": "guix",
+      "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
+      "family": "guix",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-06T15:55:49Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1078734637,
+          "disk_size": 3403994255
+        },
+        "arm64": {
+          "compressed_size": 1040226998,
+          "disk_size": 3558480035
+        }
+      },
+      "build_number": 434
     }
   ]
 }
