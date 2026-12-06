@@ -551,6 +551,9 @@ esac`)
 			"Error response from daemon: Could not find the file /usr/lib/otter/container.lock in container demo"},
 		{"nerdctl", `time="2026-12-06T00:00:00Z" level=fatal msg="cannot exec in a stopped state"`,
 			`level=fatal msg="unable to copy: source does not exist"`},
+		// nerdctl reports a never-started (created) container differently.
+		{"nerdctl-created", `time="2026-12-06T00:00:00Z" level=fatal msg="no running task found: task abc not found"`,
+			`level=fatal msg="unable to copy: source does not exist"`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

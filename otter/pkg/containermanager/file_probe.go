@@ -18,7 +18,9 @@ func execRefusedStoppedContainer(output string) bool {
 	message := strings.TrimSpace(output)
 	return strings.HasPrefix(message, "Error: can only create exec sessions on running containers:") ||
 		(strings.HasPrefix(message, "Error response from daemon: container ") && strings.HasSuffix(message, " is not running")) ||
-		strings.HasSuffix(message, `msg="cannot exec in a stopped state"`)
+		strings.HasSuffix(message, `msg="cannot exec in a stopped state"`) ||
+		// nerdctl, for a container that was created but never started.
+		(strings.Contains(message, `msg="no running task found: task `) && strings.HasSuffix(message, ` not found"`))
 }
 
 func probeStoppedContainerFile(ctx context.Context, program string, prefix []string, containerName, path string) (bool, error) {
