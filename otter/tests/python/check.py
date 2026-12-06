@@ -227,6 +227,32 @@ def check_container_python_syntax() -> None:
                 raise SystemExit(f"{name}:{line}: {problem} needs Python 3.12")
 
 
+def check_host_spawn_pins() -> None:
+    pattern = re.compile(r'^HOST_SPAWN_VERSION\s*=\s*"([^"]+)"', re.M)
+    versions = {}
+    for path in (
+        CONTAINER_ASSETS / "otter-host-exec",
+        CONTAINER_ASSETS / "otter-doctor",
+        ROOT.parent / "images" / "scripts" / "install-host-spawn.sh",
+    ):
+        match = pattern.search(path.read_text(encoding="utf-8"))
+        if not match:
+            raise SystemExit(f"{path.name}: HOST_SPAWN_VERSION not found")
+        versions[path.name] = match.group(1)
+    if len(set(versions.values())) != 1:
+        raise SystemExit(f"host-spawn versions disagree: {versions}")
+    source = (CONTAINER_ASSETS / "otter-host-exec").read_text(encoding="utf-8")
+    table = re.search(r"^HOST_SPAWN_SHA256 = \{(.*?)^\}", source, re.M | re.S)
+    if not table:
+        raise SystemExit("otter-host-exec: HOST_SPAWN_SHA256 not found")
+    digests = dict(re.findall(r'"([a-z0-9_]+)": "([^"]*)"', table.group(1)))
+    if set(digests) != {"x86_64", "aarch64"}:
+        raise SystemExit(f"otter-host-exec: host-spawn digests must cover exactly x86_64 and aarch64, got {sorted(digests)}")
+    for arch, digest in digests.items():
+        if not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise SystemExit(f"otter-host-exec: malformed host-spawn digest for {arch}")
+
+
 def main() -> int:
     help_files = sorted(HELP_DIR.glob("*.help"))
     if len(help_files) != EXPECTED_HELP_FILES:
@@ -293,6 +319,8 @@ def main() -> int:
     print("ok   hidden flag boundaries")
     check_reciprocal_links()
     print("ok   backup/restore reciprocal links")
+    check_host_spawn_pins()
+    print("ok   host-spawn version and digest pins agree")
     check_container_python_syntax()
     print(f"ok   in-container Python parses as Python {MIN_CONTAINER_PYTHON[0]}.{MIN_CONTAINER_PYTHON[1]}")
     return 0

@@ -24,6 +24,7 @@
 
 import argparse
 import contextlib
+import hashlib
 import os
 import platform
 import re
@@ -46,6 +47,13 @@ if not os.environ.get("SHELL"):
 
 # Defaults
 HOST_SPAWN_VERSION = "v1.6.2"
+# SHA-256 of the host-spawn release assets for the architectures otter
+# supports (amd64, arm64), from the release's published digests. Update
+# both together; the auto-install refuses a download that does not match.
+HOST_SPAWN_SHA256 = {
+    "aarch64": "8b30215b0b6b66c8c34a3e22d372dd39020295cd0904608bc2c5f5ecff829e5f",
+    "x86_64": "077bc09a087292447ba17cfe2156a93f71bf56c4c6be8e38d3abe65c1240f34c",
+}
 # A TCP connect during the optional host-spawn auto-install used to have no
 # timeout, which could stall container setup indefinitely. Keep it bounded;
 # the download is best-effort and init continues when it fails.
@@ -226,6 +234,10 @@ if not host_spawn_ok:
 
     if response in ("y", "Y", "Yes", "yes", "YES"):
         url = f"https://github.com/1player/host-spawn/releases/download/{HOST_SPAWN_VERSION}/host-spawn-{architecture}"
+        expected_sha256 = HOST_SPAWN_SHA256.get(architecture)
+        if expected_sha256 is None:
+            print(f"Error: Cannot install host-spawn: no release for architecture '{architecture}'", file=sys.stderr)
+            sys.exit(1)
         tmp_path = None
         try:
             with tempfile.NamedTemporaryFile(prefix="host-spawn-", dir="/tmp", delete=False) as tmp:
@@ -236,6 +248,10 @@ if not host_spawn_ok:
                 download_timeout = HOST_SPAWN_DOWNLOAD_TIMEOUT
             with urllib.request.urlopen(url, timeout=download_timeout) as response, open(tmp_path, "wb") as downloaded:
                 shutil.copyfileobj(response, downloaded)
+            with open(tmp_path, "rb") as downloaded:
+                actual_sha256 = hashlib.sha256(downloaded.read()).hexdigest()
+            if actual_sha256 != expected_sha256:
+                raise RuntimeError(f"sha256 mismatch for {url}")
             os.chmod(tmp_path, 0o755)
             run_privileged(["install", "-m", "0755", str(tmp_path), "/usr/bin/host-spawn"])
         except Exception as exc:
