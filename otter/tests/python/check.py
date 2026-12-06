@@ -163,6 +163,70 @@ def check_reciprocal_links() -> None:
         raise SystemExit("backup and restore documentation pages are not reciprocal")
 
 
+CONTAINER_ASSETS = ROOT / "internal" / "insidecontainer" / "assets"
+CONTAINER_PYTHON_SCRIPTS = (
+    "otter",
+    "otter-doctor",
+    "otter-export",
+    "otter-host-exec",
+    "otter-redirect",
+    "otter-service",
+    "otter-subreaper",
+)
+# In-container helpers run on each image's own python3. The oldest supported
+# base, Amazon Linux 2023, ships Python 3.9.
+MIN_CONTAINER_PYTHON = (3, 9)
+
+
+def fstring_312_only_forms(source: str) -> list[tuple[int, str]]:
+    """Return PEP 701 f-string forms that Python < 3.12 cannot parse.
+
+    ast.parse(feature_version=...) does not model these, so they are found
+    with the 3.12+ tokenizer, which exposes the expression parts of f-strings.
+    """
+    import io
+    import tokenize
+
+    start = {getattr(tokenize, name) for name in ("FSTRING_START", "TSTRING_START") if hasattr(tokenize, name)}
+    end = {getattr(tokenize, name) for name in ("FSTRING_END", "TSTRING_END") if hasattr(tokenize, name)}
+    middle = {getattr(tokenize, name) for name in ("FSTRING_MIDDLE", "TSTRING_MIDDLE") if hasattr(tokenize, name)}
+    quotes: list[str] = []
+    found: list[tuple[int, str]] = []
+    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        if token.type in start:
+            quote = token.string.lstrip("rRbBuUfFtT")[:1]
+            if quotes and quote == quotes[-1]:
+                found.append((token.start[0], "nested f-string reuses the enclosing quote"))
+            quotes.append(quote)
+        elif token.type in end:
+            quotes.pop()
+        elif quotes and token.type not in middle:
+            if token.type == tokenize.COMMENT:
+                found.append((token.start[0], "comment inside an f-string expression"))
+            elif token.type == tokenize.STRING:
+                if "\\" in token.string:
+                    found.append((token.start[0], "backslash inside an f-string expression"))
+                if token.string.lstrip("rRbBuU")[:1] == quotes[-1]:
+                    found.append((token.start[0], "string reuses the enclosing f-string quote"))
+    return found
+
+
+def check_container_python_syntax() -> None:
+    for name in CONTAINER_PYTHON_SCRIPTS:
+        path = CONTAINER_ASSETS / name
+        source = path.read_text(encoding="utf-8")
+        try:
+            compile(source, str(path), "exec")
+            import ast
+
+            ast.parse(source, str(path), feature_version=MIN_CONTAINER_PYTHON)
+        except SyntaxError as err:
+            raise SystemExit(f"{name}:{err.lineno}: not valid Python {MIN_CONTAINER_PYTHON}: {err.msg}") from err
+        if sys.version_info >= (3, 12):
+            for line, problem in fstring_312_only_forms(source):
+                raise SystemExit(f"{name}:{line}: {problem} needs Python 3.12")
+
+
 def main() -> int:
     help_files = sorted(HELP_DIR.glob("*.help"))
     if len(help_files) != EXPECTED_HELP_FILES:
@@ -229,6 +293,8 @@ def main() -> int:
     print("ok   hidden flag boundaries")
     check_reciprocal_links()
     print("ok   backup/restore reciprocal links")
+    check_container_python_syntax()
+    print(f"ok   in-container Python parses as Python {MIN_CONTAINER_PYTHON[0]}.{MIN_CONTAINER_PYTHON[1]}")
     return 0
 
 

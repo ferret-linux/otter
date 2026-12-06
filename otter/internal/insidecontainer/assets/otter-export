@@ -760,8 +760,8 @@ def build_run_command(sudo):
     quoted_extra = " ".join(shlex.quote(a) for a in extra_args)
     extra = f" {quoted_extra}" if quoted_extra else ""
     if sudo == "doas" or sudo == "su-exec root":
-        inner = f"{quoted_source}{extra}"
-        return f"{sudo} sh -c {shlex.quote(inner + ' \"$@\"')} otter-wrapper \"$@\""
+        inner = f'{quoted_source}{extra} "$@"'
+        return f'{sudo} sh -c {shlex.quote(inner)} otter-wrapper "$@"'
     prefix = f"{sudo} " if sudo else ""
     return f"{prefix}{quoted_source}{extra} \"$@\""
 
