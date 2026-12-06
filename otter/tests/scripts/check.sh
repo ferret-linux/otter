@@ -1046,4 +1046,41 @@ for want in '# Should-Start:      elogind' '# Default-Stop:      0 1 6' 'start-s
 done
 pass 'LSB integration script is stoppable and ordered after elogind'
 
+# otter stop: each init gets its own shutdown command.
+shutdown_fn="$(awk '/^shutdown_initsystem\(\)$/ { c = 1 } c { print } c && /^}$/ { exit }' "$initsystem")"
+[ -n "$shutdown_fn" ] || fail 'missing shutdown_initsystem'
+mkdir -p "$tmp/shutdown-bin"
+# kill is a shell builtin, so a fake in PATH is not enough: shadow it with a
+# function, or the test would signal the real PID 1.
+no_real_kill='kill() { echo kill "$@"; }
+'
+for tool in openrc-shutdown runit-init dinitctl telinit; do
+	printf '#!/bin/sh\necho %s "$@"\n' "$tool" > "$tmp/shutdown-bin/$tool"
+	chmod +x "$tmp/shutdown-bin/$tool"
+done
+for case in 'openrc-init:openrc-shutdown --poweroff now' 'runit:runit-init 0' \
+	'dinit:dinitctl shutdown' 'init:telinit 0' 'systemd:rc=3'; do
+	comm="${case%%:*}" want="${case#*:}"
+	got="$(PATH="$tmp/shutdown-bin:$PATH" sh -c "$no_real_kill$(printf '%s\n' "$shutdown_fn" | sed "s|cat /proc/1/comm|echo $comm|")"'
+shutdown_initsystem || echo "rc=$?"')"
+	[ "$got" = "$want" ] || fail "shutdown for $comm: got '$got', want '$want'"
+done
+# Without a control FIFO (rootless Slackware) telinit fails: Slackware's
+# runlevel 0 script runs with init's environment, so its halt powers off.
+mkdir -p "$tmp/slack-rc"
+printf '#!/bin/sh\necho "rc.0 RUNLEVEL=$RUNLEVEL INIT_VERSION=$INIT_VERSION" > "%s"\n' "$tmp/rc0.ran" > "$tmp/slack-rc/rc.0"
+chmod +x "$tmp/slack-rc/rc.0"
+printf '#!/bin/sh\necho "telinit: /dev/initctl: No such file or directory" >&2\nexit 1\n' > "$tmp/shutdown-bin/telinit"
+PATH="$tmp/shutdown-bin:$PATH" sh -c "$no_real_kill$(printf '%s\n' "$shutdown_fn" |
+	sed -e 's|cat /proc/1/comm|echo init|' -e "s|/etc/rc.d/rc.0|$tmp/slack-rc/rc.0|g")"'
+shutdown_initsystem' || fail 'Slackware shutdown without initctl failed'
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$tmp/rc0.ran" ] && break; sleep 0.2; done
+[ "$(cat "$tmp/rc0.ran" 2> /dev/null)" = 'rc.0 RUNLEVEL=0 INIT_VERSION=sysvinit' ] ||
+	fail "Slackware rc.0 not run as init would: $(cat "$tmp/rc0.ran" 2> /dev/null)"
+rm "$tmp/shutdown-bin/telinit"
+got="$(PATH="$tmp/shutdown-bin" /bin/sh -c "$no_real_kill$(printf '%s\n' "$shutdown_fn" | sed "s|cat /proc/1/comm|echo init|")"'
+shutdown_initsystem')"
+[ "$got" = 'kill -USR2 1' ] || fail "BusyBox init shutdown: $got"
+pass 'otter stop asks each init for its own shutdown'
+
 printf 'all script regression checks passed\n'

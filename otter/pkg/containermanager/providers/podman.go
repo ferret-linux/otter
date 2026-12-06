@@ -804,6 +804,7 @@ func (p *Podman) Remove(
 }
 
 func (p *Podman) Stop(ctx context.Context, containerNames []string, force bool) error {
+	var inits []string
 	for _, name := range containerNames {
 		inspectResult, err := p.InspectContainer(ctx, name)
 		if err != nil {
@@ -817,6 +818,25 @@ func (p *Podman) Stop(ctx context.Context, containerNames []string, force bool) 
 				return err
 			}
 		}
+		if !force && inspectResult.Init && (inspectResult.ContainerStatus == containermanager.RunningStatus ||
+			inspectResult.ContainerStatus == containermanager.PausedStatus) {
+			inits = append(inits, name)
+		}
+	}
+
+	if len(inits) > 0 {
+		containermanager.ShutdownInits(ctx, inits,
+			func(ctx context.Context, name string) error {
+				args := append([]string{"exec", "--user", "root", name}, containermanager.InitShutdownCommand...)
+				_, err := p.run(ctx, args, runOptions{})
+				return err
+			},
+			func(ctx context.Context, name string) bool {
+				result, err := p.InspectContainer(ctx, name)
+				return err == nil && result.ContainerStatus == containermanager.RunningStatus
+			},
+			containermanager.InitShutdownTimeout,
+		)
 	}
 
 	args := []string{"stop"}

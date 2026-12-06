@@ -4849,3 +4849,175 @@ print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'ready marker stat flavours probe' go test -overlay="$tmp/zz_ready_marker_stat_probe-overlay.json" ./pkg/containermanager/providers \
     -run 'TestReadyMarkerStatFlavoursProbe' -count=1
+
+cat > "$tmp/zz_init_shutdown_probe_test.go" <<'EOF'
+package containermanager
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+)
+
+func TestShutdownInitsProbe(t *testing.T) {
+	initShutdownPoll = time.Millisecond
+	t.Cleanup(func() { initShutdownPoll = 250 * time.Millisecond })
+
+	// "openrc" exits a few polls after its native shutdown; "systemd" has no
+	// native command (exit 3) and must be left to the manager's stop at once;
+	// "stuck" was asked but never exits, so the wait ends at the timeout.
+	polls := map[string]int{}
+	asked := map[string]bool{}
+	shutdown := func(_ context.Context, name string) error {
+		asked[name] = true
+		if name == "systemd" {
+			return errors.New("exit status 3")
+		}
+		return nil
+	}
+	running := func(_ context.Context, name string) bool {
+		polls[name]++
+		switch name {
+		case "openrc":
+			return polls[name] < 3
+		default:
+			return true
+		}
+	}
+
+	start := time.Now()
+	ShutdownInits(context.Background(), []string{"openrc", "systemd"}, shutdown, running, time.Second)
+	if took := time.Since(start); took > 500*time.Millisecond {
+		t.Fatalf("waited %v: a systemd container must not hold up stop", took)
+	}
+	if !asked["openrc"] || !asked["systemd"] {
+		t.Fatalf("every init must be asked to shut down: %v", asked)
+	}
+	if polls["openrc"] < 3 {
+		t.Fatalf("stop did not wait for the init to exit: %v polls", polls["openrc"])
+	}
+
+	start = time.Now()
+	ShutdownInits(context.Background(), []string{"stuck"}, shutdown, running, 50*time.Millisecond)
+	if took := time.Since(start); took < 50*time.Millisecond || took > time.Second {
+		t.Fatalf("a stuck init must be waited for until the timeout, waited %v", took)
+	}
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/containermanager/zz_init_shutdown_probe_test.go" "$tmp/zz_init_shutdown_probe_test.go" > "$tmp/zz_init_shutdown_probe-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'init shutdown wait probe' go test -overlay="$tmp/zz_init_shutdown_probe-overlay.json" ./pkg/containermanager \
+    -run 'TestShutdownInitsProbe' -count=1
+
+cat > "$tmp/zz_provider_init_stop_probe_test.go" <<'EOF'
+package providers
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+// A fake engine: inspect reports a running init container until the
+// in-container shutdown has been exec'd, then an exited one.
+const initStopProbeEngine = `#!/bin/sh
+printf '%s\n' "$*" >> "$PROBE_ENGINE_LOG"
+case "$1" in
+	exec) case "$*" in *shutdown_initsystem*) : > "$PROBE_STOPPED" ;; esac ;;
+	inspect|container)
+		status=running
+		[ -e "$PROBE_STOPPED" ] && status=exited
+		open='[' close=']'
+		# nerdctl's container inspect prints one object, not an array
+		[ "$PROBE_OBJECT" = 1 ] && open='' close=''
+		printf '%s{"Id":"cid","Name":"box","Created":"2026-01-01T00:00:00Z","Image":"img","State":{"Status":"%s","Running":%s},"Config":{"Image":"example/image","Hostname":"box","Labels":{"otter.managed_container":"1","otter.init":"%s"},"Env":["HOME=/home/tester"]},"HostConfig":{}}%s\n' \
+			"$open" "$status" "$([ "$status" = running ] && echo true || echo false)" "$PROBE_INIT" "$close"
+		;;
+esac
+exit 0
+`
+
+func TestProviderInitStopProbe(t *testing.T) {
+	base := t.TempDir()
+	binary := filepath.Join(base, "engine")
+	if err := os.WriteFile(binary, []byte(initStopProbeEngine), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"podman", "docker", "nerdctl"} {
+		for _, init := range []string{"1", "0"} {
+			log := filepath.Join(base, name+init+".argv")
+			t.Setenv("PROBE_ENGINE_LOG", log)
+			t.Setenv("PROBE_STOPPED", filepath.Join(base, name+init+".stopped"))
+			t.Setenv("PROBE_INIT", init)
+			t.Setenv("PROBE_OBJECT", map[bool]string{true: "1", false: "0"}[name == "nerdctl"])
+			var manager containermanager.ContainerManager
+			switch name {
+			case "podman":
+				manager = &Podman{command: podmanCommand("podman"), binary: binary}
+			case "docker":
+				manager = &Docker{binary: binary}
+			case "nerdctl":
+				manager = &Nerdctl{binary: binary}
+			}
+			if err := manager.Stop(context.Background(), []string{"box"}, false); err != nil {
+				t.Fatalf("%s Stop: %v", name, err)
+			}
+			raw, err := os.ReadFile(log)
+			if err != nil {
+				t.Fatal(err)
+			}
+			calls := string(raw)
+			shutdownAt := strings.Index(calls, "exec --user root box sh -c")
+			stopAt := strings.Index(calls, "stop box")
+			switch {
+			case stopAt < 0:
+				t.Errorf("%s init=%s: the manager's stop must still run: %s", name, init, calls)
+			case init == "1" && (shutdownAt < 0 || shutdownAt > stopAt):
+				t.Errorf("%s: an init container must get its init's shutdown before the stop: %s", name, calls)
+			case init == "0" && shutdownAt >= 0:
+				t.Errorf("%s: an initless container must not get an init shutdown: %s", name, calls)
+			}
+		}
+	}
+}
+
+func TestProviderInitForceStopProbe(t *testing.T) {
+	base := t.TempDir()
+	binary := filepath.Join(base, "engine")
+	if err := os.WriteFile(binary, []byte(initStopProbeEngine), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(base, "argv")
+	t.Setenv("PROBE_ENGINE_LOG", log)
+	t.Setenv("PROBE_STOPPED", filepath.Join(base, "stopped"))
+	t.Setenv("PROBE_INIT", "1")
+	t.Setenv("PROBE_OBJECT", "0")
+	manager := &Podman{command: podmanCommand("podman"), binary: binary}
+	if err := manager.Stop(context.Background(), []string{"box"}, true); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(log)
+	if strings.Contains(string(raw), "shutdown_initsystem") || !strings.Contains(string(raw), "stop -t 0 box") {
+		t.Fatalf("--force must stop at once, without the init's shutdown: %s", raw)
+	}
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/containermanager/providers/zz_provider_init_stop_probe_test.go" "$tmp/zz_provider_init_stop_probe_test.go" > "$tmp/zz_provider_init_stop_probe-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'provider init stop probes' go test -overlay="$tmp/zz_provider_init_stop_probe-overlay.json" ./pkg/containermanager/providers \
+    -run 'TestProviderInit(Force)?StopProbe' -count=1

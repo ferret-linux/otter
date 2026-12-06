@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // bindGOOS is the OS used to decide bind-mount propagation. It is a package
@@ -441,4 +442,71 @@ func BuildCommandArgs(customCommand []string, user string, tty bool, unshareGrou
 	}
 
 	return args
+}
+
+// InitShutdownCommand runs, as root inside an init container, the init's own
+// shutdown (shutdown_initsystem in setup_initsystem.sh). It exits 3 when the
+// container manager's stop signal is the right way (systemd).
+//
+//nolint:gochecknoglobals // immutable command shared by the providers
+var InitShutdownCommand = []string{
+	"sh", "-c",
+	". /usr/lib/otter/scripts/initialization-scripts/setup_initsystem.sh && shutdown_initsystem",
+}
+
+// InitShutdownTimeout bounds how long `otter stop` waits for an init's own
+// shutdown before the container manager's stop takes over.
+const InitShutdownTimeout = 30 * time.Second
+
+// initShutdownPoll is how often ShutdownInits checks whether a container has
+// exited. A package variable so tests can run fast.
+//
+//nolint:gochecknoglobals // deliberate test seam for ShutdownInits
+var initShutdownPoll = 250 * time.Millisecond
+
+// ShutdownInits asks each running init container's init to shut down
+// natively, then waits up to timeout for them to exit. The container
+// managers stop init containers with SIGRTMIN+3, which only systemd handles;
+// every other init ignored it and was killed after the stop timeout without
+// running its shutdown. Containers that are still running afterwards, because
+// their init has no native command (systemd) or did not finish in time, are
+// left to the manager's own stop, which callers run next.
+func ShutdownInits(
+	ctx context.Context,
+	names []string,
+	shutdown func(ctx context.Context, name string) error,
+	running func(ctx context.Context, name string) bool,
+	timeout time.Duration,
+) {
+	waiting := make([]string, 0, len(names))
+	for _, name := range names {
+		execCtx, cancel := context.WithTimeout(ctx, timeout)
+		err := shutdown(execCtx, name)
+		cancel()
+		// A shutdown that kills the container also ends the exec session
+		// with an error; only a container still running without having been
+		// asked (exit 3, or an unknown init) is skipped.
+		if err == nil || !running(ctx, name) {
+			waiting = append(waiting, name)
+		}
+	}
+
+	deadline := time.Now().Add(timeout)
+	for len(waiting) > 0 && time.Now().Before(deadline) {
+		still := waiting[:0]
+		for _, name := range waiting {
+			if running(ctx, name) {
+				still = append(still, name)
+			}
+		}
+		waiting = still
+		if len(waiting) == 0 {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(initShutdownPoll):
+		}
+	}
 }

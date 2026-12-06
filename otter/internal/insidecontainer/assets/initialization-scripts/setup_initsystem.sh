@@ -1064,3 +1064,45 @@ setup_init_generic()
 	# detected above
 	exec /sbin/init
 }
+
+# shutdown_initsystem asks the container's init (PID 1) to shut down the way
+# that init expects; `otter stop` runs it before the container manager's own
+# stop. The manager stops init containers with SIGRTMIN+3, which only systemd
+# understands: openrc-init, runit, sysvinit, BusyBox init and dinit ignore it
+# and were killed after the timeout, without running their shutdown.
+# Arguments:
+#   None
+# Expected global variables:
+#   None
+# Expected env variables:
+#   None
+# Outputs:
+#   Returns 3 when the manager's own stop is the right way (systemd) or PID 1
+#   is not a known init
+shutdown_initsystem()
+{
+	case "$(cat /proc/1/comm 2> /dev/null)" in
+		openrc-init) openrc-shutdown --poweroff now ;;
+		runit) runit-init 0 ;;
+		dinit) dinitctl shutdown ;;
+		init)
+			if command -v telinit > /dev/null 2>&1; then
+				# sysvinit, also under Gentoo's OpenRC
+				telinit 0 2> /dev/null && return 0
+				# Slackware's init has no control FIFO when it cannot create
+				# /dev/initctl in the host's /dev (rootless). Run its
+				# runlevel 0 script the way init runs it: halt reads
+				# INIT_VERSION and RUNLEVEL to tell it is already in runlevel
+				# 0 and powers off instead of calling shutdown. Detached, as
+				# the script kills every session but init's.
+				[ -x /etc/rc.d/rc.0 ] || return 1
+				INIT_VERSION=sysvinit RUNLEVEL=0 \
+					setsid /etc/rc.d/rc.0 < /dev/null > /dev/null 2>&1 &
+			else
+				# BusyBox init powers off on SIGUSR2
+				kill -USR2 1
+			fi
+			;;
+		*) return 3 ;;
+	esac
+}
