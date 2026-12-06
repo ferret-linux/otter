@@ -652,7 +652,7 @@ func (d *Docker) Enter(
 		return err
 	}
 
-	commandArgs := containermanager.BuildCommandArgs(options.CustomCommand, user, options.Background, inspectResult.UnshareGroups)
+	commandArgs := containermanager.BuildCommandArgs(options.CustomCommand, user, !options.Background && ttyutil.IsTTY(), inspectResult.UnshareGroups)
 
 	if inspectResult.ContainerStatus != containermanager.RunningStatus {
 		return fmt.Errorf("container '%s' is not running, use 'otter start' first", options.ContainerName)

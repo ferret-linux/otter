@@ -378,7 +378,10 @@ func GetWorkDir(hostHome, containerHome string, noWorkDir, unshareHostFs bool) (
 	return "/run/host" + workDir, nil
 }
 
-func BuildCommandArgs(customCommand []string, user string, background bool, unshareGroups bool) []string {
+// BuildCommandArgs returns the in-container command for enter. tty reports
+// whether the exec gets a terminal (not --background, and stdin and stdout are
+// both terminals); it must match the exec's own --tty decision.
+func BuildCommandArgs(customCommand []string, user string, tty bool, unshareGroups bool) []string {
 	args := customCommand
 	if len(args) == 0 {
 		// Default: execute user's shell with login
@@ -399,7 +402,10 @@ func BuildCommandArgs(customCommand []string, user string, background bool, unsh
 	// instead of falling through to the container's real PID 1.
 	if unshareGroups {
 		unshareArgs := []string{"python3", "/usr/lib/otter/scripts/otter-subreaper", "su"}
-		if !background {
+		// su --pty puts the session on a new pseudo-terminal. Only do that
+		// when the exec itself has one: under a pipe or redirect it would
+		// turn the output's line endings into CRLF.
+		if tty {
 			unshareArgs = append(unshareArgs, "--pty")
 		}
 		unshareArgs = append(unshareArgs, "-s", "/bin/sh", "-c", `"$0" "$@"`, "--", user)
