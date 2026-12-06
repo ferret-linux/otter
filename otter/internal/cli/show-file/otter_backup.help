@@ -10,7 +10,6 @@
 {2}│{R} {5}otter bk my-box2 -n -j{R}                                 {2}│{R}
 {2}│{R} {5}otter bak my-box2 -n -j{R}                                {2}│{R}
 {2}│{R} {5}otter backup my-box --output my-box.ocb{R}                {2}│{R}
-{2}│{R} {5}otter backup my-box --format ocx{R}                       {2}│{R}
 {2}├────────────────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ Options:{R}                                             {2}│{R}
 {2}│{R} {4}--json{R}    {2}╷{R} {4}-j{R}  {5}Output as JSON{R}                         {2}│{R}
