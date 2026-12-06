@@ -828,7 +828,7 @@ if unshare -rm true 2> /dev/null; then
         find /tmp -xdev ! -type d -delete
         echo done
     ' sh "$initsystem" "$fake_host_tmp" 2>&1)"
-    [ "$guard_out" = done ] || fail "init /tmp guard: $guard_out"
+    [ "$guard_out" = 'done' ] || fail "init /tmp guard: $guard_out"
     [ -e "$fake_host_tmp/host-file" ] && [ -e "$fake_host_tmp/.X11-unix/X0" ] ||
         fail 'a /tmp cleaner deleted host files through the guard'
     pass 'an init on the host /tmp gets a private one, X11 read-only'
@@ -880,7 +880,7 @@ si::sysinit:/sbin/openrc sysinit
 l0:0:wait:/sbin/openrc shutdown
 EOF
 sh -c "$inittab_sed"
-[ -z "$(grep -vE '^#' "$tmp/inittab" | grep getty)" ] || fail "inittab still spawns gettys: $(cat "$tmp/inittab")"
+if grep -vE '^#' "$tmp/inittab" | grep -q getty; then fail "inittab still spawns gettys: $(cat "$tmp/inittab")"; fi
 [ "$(grep -c '^[^#]' "$tmp/inittab")" -eq 3 ] || fail "inittab sed touched non-getty lines: $(cat "$tmp/inittab")"
 grep -Fxq '#c2:2345:respawn:/sbin/agetty 38400 tty2 linux' "$tmp/inittab" || fail 'inittab sed rewrote a commented line'
 pass 'no inittab getty survives, other entries untouched'
@@ -897,7 +897,7 @@ openrc_fn="$(extract_fn openrc_keep_off_host)"
 sh -c "shares_host_network() { false; }
 $openrc_fn"'
 openrc_keep_off_host; openrc_keep_off_host'
-[ "$(grep -c '^rc_sys=' "$init_root/etc/rc.conf")" -eq 1 ] && grep -Fxq 'rc_sys="podman"' "$init_root/etc/rc.conf" ||
+{ [ "$(grep -c '^rc_sys=' "$init_root/etc/rc.conf")" -eq 1 ] && grep -Fxq 'rc_sys="podman"' "$init_root/etc/rc.conf"; } ||
 	fail "rc_sys not set for podman: $(cat "$init_root/etc/rc.conf")"
 for service in sysctl hwclock agetty modules; do
 	[ "$(grep -c -- '-docker -podman' "$init_root/etc/conf.d/$service" 2> /dev/null)" = 1 ] ||
@@ -908,6 +908,7 @@ done
 	fail 'network services keyworded off on a private network'
 [ ! -e "$init_root/etc/conf.d/udev" ] || fail 'a conf.d file was made for a service the image lacks'
 # OpenRC sources conf.d, so the keyword must expand onto the existing one.
+# shellcheck source=/dev/null # written by the test above
 kw="$(rc_keyword='-lxc'; . "$init_root/etc/conf.d/sysctl"; printf '%s' "$rc_keyword")"
 [ "$kw" = '-lxc -docker -podman' ] || fail "conf.d rc_keyword does not extend the service's: $kw"
 printf 'rc_parallel="NO"\n' > "$init_root/etc/rc.conf"
@@ -957,7 +958,7 @@ $lsb_fn"'
 lsb_keep_off_host'
 [ "$(find "$init_root/etc" -path '*/rc?.d/*' | sed "s|$init_root||")" = /etc/rc2.d/S01cron ] ||
 	fail "LSB network services left on with the host network: $(find "$init_root/etc" -path '*/rc?.d/*')"
-[ "$(grep -c '^NETDOWN=' "$init_root/etc/default/halt")" = 1 ] && grep -Fxq NETDOWN=no "$init_root/etc/default/halt" ||
+{ [ "$(grep -c '^NETDOWN=' "$init_root/etc/default/halt")" = 1 ] && grep -Fxq NETDOWN=no "$init_root/etc/default/halt"; } ||
 	fail "halt still downs the host's interfaces: $(cat "$init_root/etc/default/halt")"
 pass 'LSB host-owned scripts are taken out of the runlevels'
 
@@ -998,6 +999,7 @@ bsd_keep_off_host'
 			fail 'network services disabled on a private network' ;;
 		shared) [ ! -x "$init_root/etc/rc.d/rc.inet1" ] && [ ! -x "$init_root/etc/rc.d/rc.avahidaemon" ] ||
 			fail 'network services left on with the host network' ;;
+		*) fail "unknown network case: $network" ;;
 	esac
 done
 for rc in rc.6 rc.S; do
@@ -1070,7 +1072,7 @@ if unshare -rm true 2> /dev/null; then
 		case ",$(findmnt -no OPTIONS "$tmp/devro")," in *,nosuid,*) ;; *) echo nosuid-dropped ;; esac
 		echo done
 	' sh "$devro_fn" "$tmp" 2>&1)" || :
-	[ "$devro_out" = done ] || fail "rootful /dev guard: $devro_out"
+	[ "$devro_out" = 'done' ] || fail "rootful /dev guard: $devro_out"
 	pass "a rootful init sees the host's /dev read-only, devices and /dev/shm still usable"
 else
 	printf 'SKIP rootful /dev guard: unprivileged user+mount namespaces are unavailable\n'
