@@ -185,31 +185,6 @@
       "build_number": 624
     },
     {
-      "name": "rocky-negativo17",
-      "official_image": "ghcr.io/ferret-linux/rocky-otr:negativo17",
-      "family": "rocky",
-      "image_variant": "negativo17",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-06T16:17:56Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 598766752,
-          "disk_size": 1851099240
-        },
-        "arm64": {
-          "compressed_size": 561069483,
-          "disk_size": 1779210863
-        }
-      },
-      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
-      "build_number": 50
-    },
-    {
       "name": "alpine-edge",
       "official_image": "ghcr.io/ferret-linux/alpine-otr:edge",
       "family": "alpine",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/chimeralinux/chimera:latest",
       "build_number": 618
+    },
+    {
+      "name": "rocky-negativo17",
+      "official_image": "ghcr.io/ferret-linux/rocky-otr:negativo17",
+      "family": "rocky",
+      "image_variant": "negativo17",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-06T20:47:03Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 598770473,
+          "disk_size": 1851097705
+        },
+        "arm64": {
+          "compressed_size": 561070863,
+          "disk_size": 1779210873
+        }
+      },
+      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
+      "build_number": 51
     }
   ]
 }
