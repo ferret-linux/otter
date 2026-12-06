@@ -751,4 +751,19 @@ if command -v script > /dev/null 2>&1; then
 fi
 rm -f "$pw_marker"
 
+printf '==> su --pty shim keeps the command'"'"'s own arguments\n'
+
+# On su builds without --pty, otter-init installs a shim that drops su's own
+# --pty. It used to drop every --pty, so `otter enter c -- tool --pty` lost the
+# argument in --unshare-groups/--initsystem containers.
+su_shim="$ROOT_DIR/internal/insidecontainer/assets/initialization-scripts/configs/su-pty-wrapper.sh"
+su_stub="$tmp/su-stub"
+printf '#!/bin/sh\nfor a do printf "[%%s]" "$a"; done\n' > "$su_stub"
+chmod +x "$su_stub"
+output="$(sed "s|/bin/su |$su_stub |" "$su_shim" |
+    sh -s -- --pty -s /bin/sh -c '"$0" "$@"' -- alice tool --pty 'a b')"
+[ "$output" = '[-s][/bin/sh][-c]["$0" "$@"][--][alice][tool][--pty][a b]' ] ||
+    fail "su shim mangles arguments: $output"
+pass 'su shim drops only su'"'"'s own --pty'
+
 printf 'all script regression checks passed\n'
