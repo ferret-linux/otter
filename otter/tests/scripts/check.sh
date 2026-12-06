@@ -766,4 +766,46 @@ output="$(sed "s|/bin/su |$su_stub |" "$su_shim" |
     fail "su shim mangles arguments: $output"
 pass 'su shim drops only su'"'"'s own --pty'
 
+printf '==> an init never boots on the host /tmp\n'
+
+# Init containers created before --unshare-tmpfs bind the host's /tmp, and an
+# init's boot cleans /tmp: Devuan's bootclean deleted every file in it. Stage
+# that layout in a private user+mount namespace (the host's mounts are not
+# touched) and check the init gets a private /tmp and read-only X11 sockets.
+if unshare -rm true 2> /dev/null; then
+    fake_host_tmp="$tmp/host-tmp"
+    mkdir -p "$fake_host_tmp/.X11-unix"
+    : > "$fake_host_tmp/host-file"
+    : > "$fake_host_tmp/.X11-unix/X0"
+    guard_out="$(unshare -rm sh -c '
+        mount -t tmpfs tmpfs /run && mkdir -p /run/host/tmp &&
+        mount --bind "$2" /run/host/tmp && mount --bind "$2" /tmp || exit 9
+        . "$1"
+        private_tmp_for_init
+        [ /tmp -ef /run/host/tmp ] && echo still-host-tmp
+        [ -e /tmp/host-file ] && echo host-file-visible
+        [ -e /tmp/.X11-unix/X0 ] || echo x11-missing
+        rm -f /tmp/.X11-unix/X0 2> /dev/null && echo x11-writable
+        find /tmp -xdev ! -type d -delete
+        echo done
+    ' sh "$initsystem" "$fake_host_tmp" 2>&1)"
+    [ "$guard_out" = done ] || fail "init /tmp guard: $guard_out"
+    [ -e "$fake_host_tmp/host-file" ] && [ -e "$fake_host_tmp/.X11-unix/X0" ] ||
+        fail 'a /tmp cleaner deleted host files through the guard'
+    pass 'an init on the host /tmp gets a private one, X11 read-only'
+
+    # A container whose /tmp is already private is left alone.
+    guard_out="$(unshare -rm sh -c '
+        mount -t tmpfs tmpfs /run && mkdir -p /run/host/tmp && mount --bind "$2" /run/host/tmp &&
+        mount -t tmpfs tmpfs /tmp && : > /tmp/mine || exit 9
+        . "$1"
+        private_tmp_for_init
+        [ -e /tmp/mine ] && echo kept
+    ' sh "$initsystem" "$fake_host_tmp" 2>&1)"
+    [ "$guard_out" = kept ] || fail "init /tmp guard remounted a private /tmp: $guard_out"
+    pass 'an init on a private /tmp is left alone'
+else
+    printf 'SKIP init /tmp guard: unprivileged user+mount namespaces are unavailable\n'
+fi
+
 printf 'all script regression checks passed\n'

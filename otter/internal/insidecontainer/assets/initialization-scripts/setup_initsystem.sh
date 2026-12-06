@@ -28,6 +28,8 @@ setup_initsystem()
 		if findmnt "${host_mount}" > /dev/null; then umount "${host_mount}"; fi
 	done
 
+	private_tmp_for_init
+
 	# Restore the symlink to host's timezone
 	if [ "${no_host_fs}" -eq 0 ] && [ -f /run/host/etc/localtime ]; then
 		rm -f /etc/localtime
@@ -137,6 +139,42 @@ setup_initsystem()
 	else
 		printf "Error: could not set up init system, no init found! Consider using an image that ships with an init system, or add it with \"--additional-packages\" during creation.!\n"
 		exit 1
+	fi
+}
+
+# private_tmp_for_init makes sure the init never boots on the host's /tmp.
+# An init's boot cleans /tmp (Devuan's bootclean deletes every file in it), so
+# init containers get a private tmpfs at creation. Containers created before
+# that still bind the host's /tmp here: mount a private tmpfs over it inside
+# the container, with the host's X11 sockets bound back read-only, and refuse
+# to boot if that fails. The host's /tmp is still reachable at /run/host/tmp,
+# on another mount, which the boot cleaners do not cross.
+# Arguments:
+#   None
+# Expected global variables:
+#   None
+# Expected env variables:
+#   None
+# Outputs:
+#   An error on stderr when the init cannot get a private /tmp
+private_tmp_for_init()
+{
+	host_tmp=/run/host/tmp
+	if ! [ -d "${host_tmp}" ] || ! [ /tmp -ef "${host_tmp}" ]; then
+		return 0
+	fi
+
+	if ! mount -t tmpfs -o rw,nosuid,nodev,mode=1777 tmpfs /tmp; then
+		printf "Error: /tmp is the host's /tmp and a private one could not be mounted. Booting the init system would let it delete the host's files: recreate the container.\n" >&2
+		exit 1
+	fi
+	if [ -d "${host_tmp}/.X11-unix" ]; then
+		mkdir -p /tmp/.X11-unix
+		if ! { mount --bind "${host_tmp}/.X11-unix" /tmp/.X11-unix &&
+			mount -o remount,bind,ro /tmp/.X11-unix; }; then
+			# Better no X11 than host sockets the boot could delete.
+			umount /tmp/.X11-unix 2> /dev/null || :
+		fi
 	fi
 }
 
