@@ -18,7 +18,7 @@ func newRestoreCommand(cfg *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "restore",
 		Aliases: []string{"rst", "re"},
-		Usage:   "Restore .ocb archives",
+		Usage:   "Restore container archives",
 		Flags: []cli.Flag{
 			&cli.StringFlag{
 				Name:    "name",

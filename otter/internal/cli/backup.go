@@ -24,6 +24,11 @@ func newBackupCommand(cfg *config.Values) *cli.Command {
 				Aliases: []string{"o"},
 				Usage:   "Archive output path",
 			},
+			&cli.StringFlag{
+				Name:    "format",
+				Aliases: []string{"f"},
+				Usage:   "Archive format: ocl, ocb, or ocx",
+			},
 			&cli.BoolFlag{
 				Name:    "no-home",
 				Aliases: []string{"n"},
@@ -61,6 +66,7 @@ func backupAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) err
 	opts := commands.BackupOptions{
 		Name:    args[0],
 		Output:  cmd.String("output"),
+		Format:  cmd.String("format"),
 		NoHome:  cmd.Bool("no-home"),
 		JSON:    jsonOutput,
 		Rootful: cmd.Bool("root"),

@@ -26,6 +26,7 @@ import (
 type BackupOptions struct {
 	Name    string
 	Output  string
+	Format  string
 	NoHome  bool
 	JSON    bool
 	Rootful bool
@@ -36,7 +37,7 @@ type BackupResult struct {
 	Results []ActionResult
 }
 
-// BackupCommand writes portable .ocb archives from stopped containers.
+// BackupCommand writes portable container archives from stopped containers.
 type BackupCommand struct {
 	cfg              *config.Values
 	containerManager containermanager.ContainerManager
@@ -81,6 +82,11 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 			cause = errors.New(detail)
 		}
 		return result, cause
+	}
+
+	profile, extension, formatErr := backupResolveFormat(opts.Format)
+	if formatErr != nil {
+		return fail(StatusCodeInvalidInput, formatErr.Error(), formatErr)
 	}
 
 	inspect, inspectErr := c.containerManager.InspectContainer(ctx, opts.Name)
@@ -130,7 +136,7 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 	}
 	row.Exports = len(exports)
 
-	outputPath, outputErr := backupResolveOutput(opts.Output, opts.Name)
+	outputPath, outputErr := backupResolveOutput(opts.Output, opts.Name, extension)
 	if outputErr != nil {
 		return fail(StatusCodeManagerError, outputErr.Error(), outputErr)
 	}
@@ -220,7 +226,7 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 	hostname := backupHostname(inspect.ContainerHostname, opts.Name, c.cfg)
 	manifest := backupfmt.Manifest{
 		Kind:      backupfmt.Kind,
-		Profile:   backupfmt.ProfileOCB,
+		Profile:   profile,
 		Version:   backupfmt.Version,
 		CreatedAt: time.Now().UTC().Format(time.RFC3339),
 		Source: backupfmt.Source{
@@ -247,7 +253,7 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 		Exports: exports,
 	}
 
-	archiveTemp := filepath.Join(tempDir, "archive.ocb")
+	archiveTemp := filepath.Join(tempDir, "archive"+extension)
 	if err := backupWriteArchive(archiveTemp, manifest, imageTarPath, homeDir, exports); err != nil {
 		detail := fmt.Sprintf("failed to write archive: %v", err)
 		return fail(StatusCodeManagerError, detail, err)
@@ -326,12 +332,33 @@ func backupWriteArchive(
 	return nil
 }
 
-func backupResolveOutput(output, name string) (string, error) {
-	if output == "" {
-		output = fmt.Sprintf("%s-%s.ocb", name, time.Now().UTC().Format("20060102T150405Z"))
+func backupResolveFormat(value string) (string, string, error) {
+	value = strings.ToLower(strings.TrimSpace(value))
+	if value == "" {
+		value = backupfmt.ProfileOCB
 	}
-	if strings.TrimSpace(output) == "" {
+	profile, err := backupfmt.ParseProfile(value)
+	if err != nil {
+		return "", "", fmt.Errorf("invalid archive format: %w", err)
+	}
+	extension, err := backupfmt.ProfileExtension(profile)
+	if err != nil {
+		return "", "", fmt.Errorf("resolve archive profile extension: %w", err)
+	}
+	return profile, extension, nil
+}
+
+// backupResolveOutput applies the profile extension to the destination. An
+// explicit path keeps a matching suffix and gets the chosen one appended
+// otherwise; only the auto-generated name is built from scratch.
+func backupResolveOutput(output, name, extension string) (string, error) {
+	switch {
+	case output == "":
+		output = fmt.Sprintf("%s-%s%s", name, time.Now().UTC().Format("20060102T150405Z"), extension)
+	case strings.TrimSpace(output) == "":
 		return "", errors.New("archive output path is empty")
+	case !strings.HasSuffix(strings.ToLower(output), extension):
+		output += extension
 	}
 	abs, err := filepath.Abs(output)
 	if err != nil {

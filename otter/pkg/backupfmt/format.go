@@ -34,6 +34,21 @@ func ParseProfile(value string) (string, error) {
 	}
 }
 
+// ProfileExtension returns the conventional filename extension for a profile.
+// The extension is cosmetic: payload magic selects the decoder on restore.
+func ProfileExtension(profile string) (string, error) {
+	switch profile {
+	case ProfileOCL:
+		return ".ocl", nil
+	case ProfileOCB:
+		return ".ocb", nil
+	case ProfileOCX:
+		return ".ocx", nil
+	default:
+		return "", fmt.Errorf("%w: %q", ErrProfile, profile)
+	}
+}
+
 // VersionToken is the exact byte content of the archive-version member.
 const VersionToken = "otter-backup-archive-v1" //nolint:gosec // format marker, not a credential
 

@@ -103,7 +103,8 @@ case "${1:-}" in
         fi
         ;;
     load) : > "$OTTER_FAKE_LOADED" ;;
-    tag) ;;
+    save) head -c 1024 /dev/zero ;;
+    container | tag) ;;
     create) : > "$OTTER_FAKE_CREATED" ;;
     start) : > "$OTTER_FAKE_STARTED" ;;
     stop | rm | rmi | exec | logs) ;;
@@ -232,6 +233,85 @@ if ! grep -Fq 'tag new-image-id otter-restore-' "$OTTER_FAKE_MANAGER_LOG"; then
     exit 1
 fi
 pass 'restore apply uses a locally generated scratch tag'
+
+# Successful backups exercise format selection through the real write path.
+archive_profile() {
+    python3 - "$1" <<'PY'
+import json
+import struct
+import sys
+
+with open(sys.argv[1], "rb") as archive:
+    raw = archive.read()
+trailer_len = 78
+meta_len = struct.unpack(">I", raw[-14:-10])[0]
+meta = json.loads(raw[-(trailer_len + meta_len):-trailer_len])
+print(meta["profile"])
+PY
+}
+
+backup_ok() {
+    local label="$1"
+    shift
+    if ! "$OTTER" --container-manager=podman backup otter-backup-target --json "$@" >"$OUT" 2>"$ERR"; then
+        printf 'FAIL %s\n' "$label" >&2
+        sed 's/^/      /' "$OUT" "$ERR" >&2
+        exit 1
+    fi
+    if ! grep -Fq '"status": "changed"' "$OUT"; then
+        printf 'FAIL %s (no changed row)\n' "$label" >&2
+        sed 's/^/      /' "$OUT" "$ERR" >&2
+        exit 1
+    fi
+    pass "$label"
+}
+
+touch "$OTTER_FAKE_CREATED"
+rm -f "$OTTER_FAKE_STARTED"
+
+backup_ok 'backup defaults to ocb' --output "$SCRATCH/default"
+[[ -f "$SCRATCH/default.ocb" ]] || fail 'default backup did not create a .ocb archive'
+[[ "$(archive_profile "$SCRATCH/default.ocb")" == ocb ]] || fail 'default backup footer profile is not ocb'
+
+backup_ok 'backup keeps a matching suffix' --output "$SCRATCH/exact.ocb"
+[[ -f "$SCRATCH/exact.ocb" ]] || fail 'matching output suffix was not preserved'
+[[ "$(archive_profile "$SCRATCH/exact.ocb")" == ocb ]] || fail 'exact output footer profile is not ocb'
+
+backup_ok 'backup --format ocl writes raw tar' --output "$SCRATCH/raw" --format ocl
+[[ -f "$SCRATCH/raw.ocl" ]] || fail 'ocl backup did not create a .ocl archive'
+[[ "$(archive_profile "$SCRATCH/raw.ocl")" == ocl ]] || fail 'ocl footer profile mismatch'
+
+backup_ok 'backup --format ocx writes zstd' --output "$SCRATCH/zstd" -f ocx
+[[ -f "$SCRATCH/zstd.ocx" ]] || fail 'ocx backup did not create a .ocx archive'
+[[ "$(archive_profile "$SCRATCH/zstd.ocx")" == ocx ]] || fail 'ocx footer profile mismatch'
+
+backup_ok 'backup appends a mismatched suffix' --output "$SCRATCH/mismatch.ocb" --format ocx
+[[ -f "$SCRATCH/mismatch.ocb.ocx" ]] || fail 'mismatched output suffix was not appended'
+[[ "$(archive_profile "$SCRATCH/mismatch.ocb.ocx")" == ocx ]] || fail 'appended output footer profile mismatch'
+
+for archive in "$SCRATCH/default.ocb" "$SCRATCH/raw.ocl" "$SCRATCH/zstd.ocx" "$SCRATCH/mismatch.ocb.ocx"; do
+    if ! "$OTTER" --container-manager=podman restore "$archive" --name otter-backup-target --no-apply --json >"$OUT" 2>"$ERR"; then
+        printf 'FAIL restore --no-apply rejected %s\n' "$(basename "$archive")" >&2
+        sed 's/^/      /' "$OUT" "$ERR" >&2
+        exit 1
+    fi
+    if ! grep -Fq '"status": "would_change"' "$OUT"; then
+        printf 'FAIL restore --no-apply did not plan %s\n' "$(basename "$archive")" >&2
+        sed 's/^/      /' "$OUT" "$ERR" >&2
+        exit 1
+    fi
+    pass "restore --no-apply accepts $(basename "$archive")"
+done
+
+manager_calls="$(wc -l < "$OTTER_FAKE_MANAGER_LOG")"
+expect_envelope_fail 'backup rejects an unknown format' \
+    '"status_code": "invalid_input"' \
+    "$OTTER" --container-manager=podman backup otter-backup-target \
+    --output "$SCRATCH/bogus" --format bogus --json
+if [[ "$(wc -l < "$OTTER_FAKE_MANAGER_LOG")" != "$manager_calls" ]]; then
+    fail 'invalid format reached the container manager'
+fi
+pass 'invalid format is rejected before manager access'
 
 # Later cases need the fake runtime to report no container again.
 rm -f "$OTTER_FAKE_CREATED" "$OTTER_FAKE_STARTED" "$OTTER_FAKE_LOADED"

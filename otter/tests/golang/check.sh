@@ -3880,6 +3880,70 @@ func TestBackupMissingDirsProbe(t *testing.T) {
 		t.Errorf("backupMissingDirs after creation = %v, want none", got)
 	}
 }
+
+func TestBackupFormatAndOutputProbe(t *testing.T) {
+	formats := []struct {
+		input         string
+		wantProfile   string
+		wantExtension string
+	}{
+		{input: "", wantProfile: backupfmt.ProfileOCB, wantExtension: ".ocb"},
+		{input: "ocb", wantProfile: backupfmt.ProfileOCB, wantExtension: ".ocb"},
+		{input: " OCL ", wantProfile: backupfmt.ProfileOCL, wantExtension: ".ocl"},
+		{input: "OcX", wantProfile: backupfmt.ProfileOCX, wantExtension: ".ocx"},
+	}
+	for _, tc := range formats {
+		profile, extension, err := backupResolveFormat(tc.input)
+		if err != nil {
+			t.Fatalf("backupResolveFormat(%q): %v", tc.input, err)
+		}
+		if profile != tc.wantProfile || extension != tc.wantExtension {
+			t.Errorf("backupResolveFormat(%q) = %q, %q; want %q, %q", tc.input, profile, extension, tc.wantProfile, tc.wantExtension)
+		}
+	}
+	for _, input := range []string{"zip", "ocb2", "o", "gzip"} {
+		if _, _, err := backupResolveFormat(input); err == nil {
+			t.Errorf("backupResolveFormat(%q) accepted an invalid profile", input)
+		} else if !errors.Is(err, backupfmt.ErrProfile) {
+			t.Errorf("backupResolveFormat(%q) error = %v, want ErrProfile", input, err)
+		}
+	}
+
+	outputs := []struct {
+		output string
+		ext    string
+		want   string
+	}{
+		{output: "fef", ext: ".ocl", want: "fef.ocl"},
+		{output: "fef.ocb", ext: ".ocx", want: "fef.ocb.ocx"},
+		{output: "fef.OCX", ext: ".ocx", want: "fef.OCX"},
+	}
+	for _, tc := range outputs {
+		got, err := backupResolveOutput(tc.output, "box", tc.ext)
+		if err != nil {
+			t.Fatalf("backupResolveOutput(%q): %v", tc.output, err)
+		}
+		abs, err := filepath.Abs(tc.want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != filepath.Clean(abs) {
+			t.Errorf("backupResolveOutput(%q, %s) = %q, want %q", tc.output, tc.ext, got, filepath.Clean(abs))
+		}
+	}
+
+	got, err := backupResolveOutput("", "box", ".ocx")
+	if err != nil {
+		t.Fatalf("default backupResolveOutput: %v", err)
+	}
+	base := strings.TrimSuffix(filepath.Base(got), ".ocx")
+	if !strings.HasPrefix(base, "box-") || !strings.HasSuffix(got, ".ocx") {
+		t.Errorf("default output = %q, want box-<timestamp>.ocx", got)
+	}
+	if _, err := backupResolveOutput("   ", "box", ".ocb"); err == nil {
+		t.Error("backupResolveOutput accepted an empty output path")
+	}
+}
 EOF
 
 python3 - "$ROOT_DIR/pkg/commands/zz_restore_behavior_probe_test.go" "$tmp/zz_restore_behavior_probe_test.go" > "$tmp/restore-behavior-overlay.json" <<'EOF'
@@ -3889,4 +3953,4 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'restore behavior probes' go test -overlay="$tmp/restore-behavior-overlay.json" ./pkg/commands \
-    -run 'TestRestoreReplaceRollbackProbe|TestRestoreReplaceHomeSuccessProbe|TestRestoreReplaceHomeScratchCleanupRollbackProbe|TestRestoreGenerateEntryAndHookProbe|TestRestoreHomeValidationProbe|TestRestoreMultiOwnerExportCollisionProbe|TestRestoreBinaryExportRegenerationProbe|TestRestoreRejectsExportPathMismatchProbe|TestRestoreRejectsOutsideHomeExportProbe|TestExportOwnerValidationProbe|TestBackupMissingDirsProbe' -count=1
+    -run 'TestRestoreReplaceRollbackProbe|TestRestoreReplaceHomeSuccessProbe|TestRestoreReplaceHomeScratchCleanupRollbackProbe|TestRestoreGenerateEntryAndHookProbe|TestRestoreHomeValidationProbe|TestRestoreMultiOwnerExportCollisionProbe|TestRestoreBinaryExportRegenerationProbe|TestRestoreRejectsExportPathMismatchProbe|TestRestoreRejectsOutsideHomeExportProbe|TestExportOwnerValidationProbe|TestBackupMissingDirsProbe|TestBackupFormatAndOutputProbe' -count=1

@@ -34,7 +34,7 @@ type RestoreResult struct {
 	Results []ActionResult
 }
 
-// RestoreCommand recreates a container from a portable .ocb archive.
+// RestoreCommand recreates a container from a portable container archive.
 type RestoreCommand struct {
 	cfg *config.Values
 	cm  containermanager.ContainerManager

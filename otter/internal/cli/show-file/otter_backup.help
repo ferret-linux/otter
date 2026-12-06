@@ -10,10 +10,12 @@
 {2}│{R} {5}otter bk my-box2 -n -j{R}                                 {2}│{R}
 {2}│{R} {5}otter bak my-box2 -n -j{R}                                {2}│{R}
 {2}│{R} {5}otter backup my-box --output my-box.ocb{R}                {2}│{R}
+{2}│{R} {5}otter backup my-box --format ocx{R}                       {2}│{R}
 {2}├────────────────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ Options:{R}                                             {2}│{R}
 {2}│{R} {4}--json{R}    {2}╷{R} {4}-j{R}  {5}Output as JSON{R}                         {2}│{R}
 {2}│{R} {4}--output{R}  {2}┆{R} {4}-o{R}  {5}Archive output path{R}                    {2}│{R}
+{2}│{R} {4}--format{R}  {2}┆{R} {4}-f{R}  {5}Archive format: ocl, ocb, or ocx{R}       {2}│{R}
 {2}│{R} {4}--no-home{R} {2}┆{R} {4}-n{R}  {5}Omit custom home payload{R}               {2}│{R}
 {2}├───────────┴────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ Extras:{R}                                              {2}│{R}

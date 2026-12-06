@@ -25,7 +25,7 @@
 {2}│{R} {0}unlock{R}     {2}╵{R} {0}ulk{R} {2}╵{R} {0}ul{R}  {5}Unlock a locked container{R}      {2}│{R}
 {2}│{R} {3}▸ Backup & Restore :{R}                                  {2}│{R}
 {2}│{R} {0}backup{R}     {2}╷{R} {0}bak{R} {2}╷{R} {0}bk{R}  {5}Write backup archives{R}          {2}│{R}
-{2}│{R} {0}restore{R}    {2}╵{R} {0}rst{R} {2}╵{R} {0}re{R}  {5}Restore .ocb archives{R}          {2}│{R}
+{2}│{R} {0}restore{R}    {2}╵{R} {0}rst{R} {2}╵{R} {0}re{R}  {5}Restore container archives{R}     {2}│{R}
 {2}│{R} {3}▸ Extras & Utilities :{R}                                {2}│{R}
 {2}│{R} {0}entry{R}      {2}╷{R} {0}pin{R} {2}╷{R} {0}pn{R}  {5}Create desktop launchers{R}       {2}│{R}
 {2}│{R} {0}index{R}      {2}┆{R} {0}idx{R} {2}┆{R} {0}ix{R}  {5}Manage host export index{R}       {2}│{R}
