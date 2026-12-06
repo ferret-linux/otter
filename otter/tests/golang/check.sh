@@ -3881,6 +3881,16 @@ func TestBackupMissingDirsProbe(t *testing.T) {
 	}
 }
 
+func TestBackupTagProbe(t *testing.T) {
+	tag := backupTag("My-Box")
+	if tag != strings.ToLower(tag) {
+		t.Errorf("backupTag = %q, want a lowercase image reference", tag)
+	}
+	if !strings.HasPrefix(tag, backupTagPrefix+"my-box-") {
+		t.Errorf("backupTag = %q, want prefix %q", tag, backupTagPrefix+"my-box-")
+	}
+}
+
 func TestBackupFormatAndOutputProbe(t *testing.T) {
 	formats := []struct {
 		input         string
@@ -3953,4 +3963,4 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'restore behavior probes' go test -overlay="$tmp/restore-behavior-overlay.json" ./pkg/commands \
-    -run 'TestRestoreReplaceRollbackProbe|TestRestoreReplaceHomeSuccessProbe|TestRestoreReplaceHomeScratchCleanupRollbackProbe|TestRestoreGenerateEntryAndHookProbe|TestRestoreHomeValidationProbe|TestRestoreMultiOwnerExportCollisionProbe|TestRestoreBinaryExportRegenerationProbe|TestRestoreRejectsExportPathMismatchProbe|TestRestoreRejectsOutsideHomeExportProbe|TestExportOwnerValidationProbe|TestBackupMissingDirsProbe|TestBackupFormatAndOutputProbe' -count=1
+    -run 'TestRestoreReplaceRollbackProbe|TestRestoreReplaceHomeSuccessProbe|TestRestoreReplaceHomeScratchCleanupRollbackProbe|TestRestoreGenerateEntryAndHookProbe|TestRestoreHomeValidationProbe|TestRestoreMultiOwnerExportCollisionProbe|TestRestoreBinaryExportRegenerationProbe|TestRestoreRejectsExportPathMismatchProbe|TestRestoreRejectsOutsideHomeExportProbe|TestExportOwnerValidationProbe|TestBackupMissingDirsProbe|TestBackupFormatAndOutputProbe|TestBackupTagProbe' -count=1

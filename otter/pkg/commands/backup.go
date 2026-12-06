@@ -578,8 +578,11 @@ func backupGenerateEntry(ctx context.Context, manager, name string, rootful bool
 	return staleDesktopEntryExists(desktopDir, manager, name, rootful)
 }
 
+// backupTag returns a temporary image reference. It is a repository name, not
+// repository:tag, and repository names must be lowercase, so the timestamp
+// separator is a literal lowercase "t".
 func backupTag(name string) string {
-	return backupTagPrefix + strings.ToLower(name) + "-" + time.Now().UTC().Format("20060102T150405.000000000")
+	return backupTagPrefix + strings.ToLower(name) + "-" + time.Now().UTC().Format("20060102t150405.000000000")
 }
 
 //nolint:gocognit,cyclop,funlen,gocyclo // index traversal keeps every validation check at the point of use
