@@ -514,6 +514,7 @@ func backupUnshare(inspect *containermanager.InspectResult) backupfmt.Unshare {
 		Netns:   inspect.UnshareNetNS,
 		Process: inspect.UnshareProcess,
 		HostFS:  inspect.UnshareHostFs,
+		Tmpfs:   inspect.UnshareTmpfs,
 	}
 }
 

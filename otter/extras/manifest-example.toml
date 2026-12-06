@@ -43,6 +43,7 @@ isolation.devsys          = false
 isolation.groups          = false
 isolation.all             = false
 isolation.unshare-host-fs = false
+isolation.tmpfs           = false
 isolation.userns-nolimit  = false
 
 # Format-2
@@ -61,7 +62,7 @@ exported = { apps = ["htop"], bins = ["/usr/bin/htop", "/usr/bin/git"], path = "
 hooks = { pre-init = ["touch /pre-init"], post-init = ["touch /init-normal", "ln -sf /usr/bin/otter-host-exec /usr/local/bin/docker"] }
 settings = { lock = false, entry = false, shell = "fish", rootful = false, init-system = false, hostname = "arch-linux" }
 hardware = { memory = "512m", gpu = "mesa", cpu = 0 }
-isolation = { netns = true, ipc = true, process = false, devsys = false, groups = false, all = false, unshare-host-fs = false, userns-nolimit = false }
+isolation = { netns = true, ipc = true, process = false, devsys = false, groups = false, all = false, unshare-host-fs = false, tmpfs = false, userns-nolimit = false }
 
 # Format-3
 
@@ -112,6 +113,7 @@ devsys            = false
 groups            = false
 all               = false
 unshare-host-fs   = false
+tmpfs             = false
 userns-nolimit    = false
 
 [[container]]
@@ -150,7 +152,7 @@ post-init = [
 
 settings = { lock = false, entry = false, shell = "fish", rootful = false, init-system = false, hostname = "arch-linux" }
 hardware  = { memory = "512m", gpu = "mesa", cpu = 0 }
-isolation = { netns = true, ipc = true, process = false, devsys = false, groups = false, all = false, unshare-host-fs = false, userns-nolimit = false }
+isolation = { netns = true, ipc = true, process = false, devsys = false, groups = false, all = false, unshare-host-fs = false, tmpfs = false, userns-nolimit = false }
 
 [[container]]
 name  = "tumbleweed"

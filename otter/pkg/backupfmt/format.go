@@ -181,6 +181,8 @@ type Unshare struct {
 	Netns   bool `json:"netns"`
 	Process bool `json:"process"`
 	HostFS  bool `json:"host_fs"`
+	// Tmpfs is optional on read: archives written before it existed omit it.
+	Tmpfs bool `json:"tmpfs,omitempty"`
 }
 
 // ExportRecord is one validated generator-input record in exports.json and

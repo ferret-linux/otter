@@ -65,6 +65,9 @@ type CreateOptions struct {
 	// /run/host. This is an opt-out of otter's bridge, not a security
 	// boundary: user volumes and additional flags can reintroduce access.
 	UnshareHostFs bool
+	// UnshareTmpfs if true, give the container a private /tmp instead of the
+	// host's. Implied by Init: an init's boot cleans /tmp.
+	UnshareTmpfs bool
 
 	AdditionalFlags      []string
 	AdditionalVolumes    []string
@@ -242,6 +245,7 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 			UnshareNetNS:              opts.UnshareNetNs,
 			UnshareProcess:            opts.UnshareProcess,
 			UnshareHostFs:             opts.UnshareHostFs,
+			UnshareTmpfs:              opts.UnshareTmpfs,
 			AdditionalFlags:           opts.AdditionalFlags,
 			AdditionalVolumes:         opts.AdditionalVolumes,
 			AdditionalPackages:        opts.AdditionalPackages,

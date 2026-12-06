@@ -54,6 +54,7 @@ type InspectResult struct {
 	UnshareProcess            bool
 	UnshareDevsys             bool
 	UnshareHostFs             bool
+	UnshareTmpfs              bool
 	Init                      bool
 	GPU                       string
 	Rootful                   bool
@@ -87,6 +88,7 @@ type CreateOptions struct {
 	UnshareNetNS              bool
 	UnshareProcess            bool
 	UnshareHostFs             bool
+	UnshareTmpfs              bool
 	AdditionalFlags           []string
 	AdditionalVolumes         []string
 	AdditionalPackages        []string

@@ -34,6 +34,14 @@ var manifestKeys = map[string][]string{
 	".exports[].owner": exportOwnerKeys,
 }
 
+// optionalJSONKeys are keys an object may omit: fields added to format v1
+// after archives were already being written without them.
+//
+//nolint:gochecknoglobals // immutable JSON schema table shared by the strict decoder
+var optionalJSONKeys = map[string][]string{
+	".source.unshare": {"tmpfs"},
+}
+
 //nolint:gochecknoglobals // immutable JSON schema tables shared by the strict decoder
 var exportsKeys = map[string][]string{
 	"[]":       exportRecordKeys,
@@ -176,6 +184,9 @@ func checkExactJSONKeys(objectPath string, keys []string, schemas map[string][]s
 	}
 	allowed := make(map[string]bool, len(required))
 	for _, key := range required {
+		allowed[key] = true
+	}
+	for _, key := range optionalJSONKeys[objectPath] {
 		allowed[key] = true
 	}
 	seen := make(map[string]bool, len(keys))

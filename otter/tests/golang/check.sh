@@ -4573,3 +4573,207 @@ print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'upgrade script probes' go test -overlay="$tmp/zz_upgrade_script_probe-overlay.json" ./pkg/commands \
     -run 'TestUpgradeScriptUsesOneEscalationToolProbe' -count=1
+
+cat > "$tmp/zz_tmpfs_mount_probe_test.go" <<'EOF'
+package containermanager
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestTmpMountOptionsProbe(t *testing.T) {
+	shared := strings.Join(TmpMountOptions(false), " ")
+	if !strings.Contains(shared, "--volume /tmp:/tmp") || strings.Contains(shared, "--tmpfs") {
+		t.Fatalf("a shared /tmp must bind the host's: %q", shared)
+	}
+
+	x11 := t.TempDir()
+	x11SocketDir = x11
+	t.Cleanup(func() { x11SocketDir = "/tmp/.X11-unix" })
+
+	private := strings.Join(TmpMountOptions(true), " ")
+	if strings.Contains(private, "/tmp:/tmp") {
+		t.Fatalf("a private /tmp must not bind the host's: %q", private)
+	}
+	if !strings.Contains(private, "--tmpfs /tmp:rw,exec,nosuid,nodev,mode=1777") {
+		t.Fatalf("a private /tmp must be an exec tmpfs: %q", private)
+	}
+	if !strings.Contains(private, "--volume "+x11+":/tmp/.X11-unix:ro") {
+		t.Fatalf("the X11 socket dir must be bound back read-only: %q", private)
+	}
+
+	x11SocketDir = filepath.Join(x11, "missing")
+	if noX11 := strings.Join(TmpMountOptions(true), " "); strings.Contains(noX11, ".X11-unix") {
+		t.Fatalf("a missing X11 socket dir must not be bound: %q", noX11)
+	}
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/containermanager/zz_tmpfs_mount_probe_test.go" "$tmp/zz_tmpfs_mount_probe_test.go" > "$tmp/zz_tmpfs_mount_probe-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'private /tmp mount probe' go test -overlay="$tmp/zz_tmpfs_mount_probe-overlay.json" ./pkg/containermanager \
+    -run 'TestTmpMountOptionsProbe' -count=1
+
+cat > "$tmp/zz_unshare_tmpfs_probe_test.go" <<'EOF'
+package backupfmt
+
+import (
+	"strings"
+	"testing"
+)
+
+const unshareWithoutTmpfs = `{"devsys":false,"groups":false,"ipc":false,"netns":false,"process":true,"host_fs":false}`
+
+func TestUnshareTmpfsIsOptionalProbe(t *testing.T) {
+	// Archives written before the tmpfs key existed must still restore.
+	var old Unshare
+	if err := decodeStrictJSON([]byte(unshareWithoutTmpfs), &old, map[string][]string{"": manifestKeys[".source.unshare"]}); err != nil {
+		t.Fatalf("an unshare object without tmpfs was rejected: %v", err)
+	}
+	if err := checkJSONKeys([]byte(`{"source":{"unshare":`+unshareWithoutTmpfs+`}}`), map[string][]string{".source.unshare": manifestKeys[".source.unshare"]}); err != nil {
+		t.Fatalf("an archive without tmpfs was rejected: %v", err)
+	}
+
+	withTmpfs := strings.Replace(unshareWithoutTmpfs, `}`, `,"tmpfs":true}`, 1)
+	if err := checkJSONKeys([]byte(`{"source":{"unshare":`+withTmpfs+`}}`), map[string][]string{".source.unshare": manifestKeys[".source.unshare"]}); err != nil {
+		t.Fatalf("an archive with tmpfs was rejected: %v", err)
+	}
+	var decoded Unshare
+	if err := decodeStrictJSON([]byte(withTmpfs), &decoded, nil); err != nil || !decoded.Tmpfs {
+		t.Fatalf("tmpfs did not decode: %+v, %v", decoded, err)
+	}
+
+	// Optional keys still reject unknown siblings.
+	unknown := strings.Replace(unshareWithoutTmpfs, `}`, `,"probe":true}`, 1)
+	if err := checkJSONKeys([]byte(`{"source":{"unshare":`+unknown+`}}`), map[string][]string{".source.unshare": manifestKeys[".source.unshare"]}); err == nil {
+		t.Fatal("an unknown unshare key was accepted")
+	}
+}
+
+func TestUnshareTmpfsOmittedWhenFalseProbe(t *testing.T) {
+	// Writing tmpfs only when set keeps archives of ordinary containers
+	// readable by otter builds that predate the key.
+	data, err := marshalStrictJSON(Unshare{Process: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "tmpfs") {
+		t.Fatalf("tmpfs=false was written: %s", data)
+	}
+	data, err = marshalStrictJSON(Unshare{Tmpfs: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"tmpfs":true`) {
+		t.Fatalf("tmpfs=true was not written: %s", data)
+	}
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/backupfmt/zz_unshare_tmpfs_probe_test.go" "$tmp/zz_unshare_tmpfs_probe_test.go" > "$tmp/zz_unshare_tmpfs_probe-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'backup unshare tmpfs probes' go test -overlay="$tmp/zz_unshare_tmpfs_probe-overlay.json" ./pkg/backupfmt \
+    -run 'TestUnshareTmpfs(IsOptional|OmittedWhenFalse)Probe' -count=1
+
+cat > "$tmp/zz_provider_tmpfs_probe_test.go" <<'EOF'
+package providers
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+// An init's boot cleans /tmp, so an init container gets a private /tmp even
+// when the caller did not ask for one (restores and clones of containers
+// created before --unshare-tmpfs existed).
+func TestProviderInitTmpfsCreateArgvProbe(t *testing.T) {
+	base := t.TempDir()
+	home := filepath.Join(base, "home")
+	scripts := filepath.Join(base, "scripts")
+	bin := filepath.Join(base, "bin")
+	for _, dir := range []string{home, scripts, bin} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("USER", "tester")
+
+	for _, name := range []string{"podman", "docker", "nerdctl"} {
+		for _, init := range []bool{false, true} {
+			binary := filepath.Join(bin, name)
+			log := filepath.Join(base, name+".argv")
+			_ = os.Remove(log)
+			if err := os.WriteFile(binary, []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$PROBE_ENGINE_LOG\"\nexit 0\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PROBE_ENGINE_LOG", log)
+			var manager containermanager.ContainerManager
+			switch name {
+			case "podman":
+				manager = &Podman{command: podmanCommand("podman"), binary: binary}
+			case "docker":
+				manager = &Docker{binary: binary}
+			case "nerdctl":
+				manager = &Nerdctl{binary: binary}
+			}
+			opts := containermanager.CreateOptions{
+				ContainerName:  "box",
+				ContainerImage: "example/image",
+				ContainerShell: "/bin/bash",
+				ImageVariant:   "generic",
+				Init:           init,
+				UnshareProcess: init,
+				ScriptsDir:     scripts,
+				TargetUserHome: home,
+			}
+			if err := manager.Create(context.Background(), opts); err != nil {
+				t.Fatalf("%s Create: %v", name, err)
+			}
+			raw, err := os.ReadFile(log)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var createLine string
+			for _, line := range strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n") {
+				if strings.HasPrefix(line, "create ") {
+					createLine = line
+					break
+				}
+			}
+			hostTmp := strings.Contains(createLine, "--volume /tmp:/tmp")
+			privateTmp := strings.Contains(createLine, "--tmpfs /tmp:rw,exec,nosuid,nodev,mode=1777")
+			switch {
+			case init && (hostTmp || !privateTmp || !strings.Contains(createLine, "--label otter.unshare_tmpfs=1")):
+				t.Errorf("%s init container must get a private /tmp: %s", name, createLine)
+			case !init && (!hostTmp || privateTmp || !strings.Contains(createLine, "--label otter.unshare_tmpfs=0")):
+				t.Errorf("%s initless container must share the host /tmp by default: %s", name, createLine)
+			}
+		}
+	}
+}
+EOF
+
+python3 - "$ROOT_DIR/pkg/containermanager/providers/zz_provider_tmpfs_probe_test.go" "$tmp/zz_provider_tmpfs_probe_test.go" > "$tmp/zz_provider_tmpfs_probe-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'provider init tmpfs probe' go test -overlay="$tmp/zz_provider_tmpfs_probe-overlay.json" ./pkg/containermanager/providers \
+    -run 'TestProviderInitTmpfsCreateArgvProbe' -count=1

@@ -364,6 +364,7 @@ func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item, j
 		UnshareIpc:              *item.Isolation.IPC || *item.Isolation.All,
 		UnshareProcess:          *item.Isolation.Process || *item.Isolation.All || initSystem,
 		UnshareHostFs:           *item.Isolation.HostFs || *item.Isolation.All,
+		UnshareTmpfs:            *item.Isolation.Tmpfs || *item.Isolation.All || initSystem,
 		AdditionalFlags:         item.Additional.Flags,
 		AdditionalVolumes:       item.Additional.Volumes,
 		AdditionalPackages:      item.Additional.Packages,

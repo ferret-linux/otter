@@ -151,6 +151,9 @@ func (n *Nerdctl) makeCreateCommand(
 	unshareNetNS := opts.UnshareNetNS
 	unshareProcess := opts.UnshareProcess
 	unshareHostFs := opts.UnshareHostFs
+	// An init's boot cleans /tmp: never hand it the host's, whatever the
+	// caller asked for (restores and clones of old init containers included).
+	unshareTmpfs := opts.UnshareTmpfs || opts.Init
 
 	containerUserName := userEnv.User
 	containerUserUID := userEnv.UserID
@@ -221,6 +224,7 @@ func (n *Nerdctl) makeCreateCommand(
 	options = append(options, "--label", fmt.Sprintf("otter.unshare_process=%d", containermanager.Btoi(unshareProcess)))
 	options = append(options, "--label", fmt.Sprintf("otter.unshare_devsys=%d", containermanager.Btoi(unshareDevsys)))
 	options = append(options, "--label", fmt.Sprintf("otter.unshare_host_fs=%d", containermanager.Btoi(unshareHostFs)))
+	options = append(options, "--label", fmt.Sprintf("otter.unshare_tmpfs=%d", containermanager.Btoi(unshareTmpfs)))
 	options = append(options, "--label", fmt.Sprintf("otter.init=%d", containermanager.Btoi(init)))
 	options = append(options, "--label", "otter.gpu="+gpu)
 	options = append(options, "--label", fmt.Sprintf("otter.rootful=%d", containermanager.Btoi(n.root)))
@@ -245,7 +249,7 @@ func (n *Nerdctl) makeCreateCommand(
 	if hostnameExplicit {
 		options = append(options, "--env", "OTTER_HOSTNAME_EXPLICIT=1")
 	}
-	options = append(options, "--volume", "/tmp:/tmp"+containermanager.BindPropagation())
+	options = append(options, containermanager.TmpMountOptions(unshareTmpfs)...)
 	options = append(options, "--volume", fmt.Sprintf("%s:%s", otterExportPath, "/usr/lib/otter/scripts/otter-export:ro"))
 	options = append(
 		options,
@@ -749,6 +753,7 @@ func (n *Nerdctl) InspectContainer(ctx context.Context, containerName string) (*
 	config.UnshareProcess = labels["otter.unshare_process"] == "1"
 	config.UnshareDevsys = labels["otter.unshare_devsys"] == "1"
 	config.UnshareHostFs = labels["otter.unshare_host_fs"] == "1"
+	config.UnshareTmpfs = labels["otter.unshare_tmpfs"] == "1"
 	config.Init = labels["otter.init"] == "1"
 	config.GPU = labels["otter.gpu"]
 	if config.GPU == "" {

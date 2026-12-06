@@ -34,6 +34,7 @@
 {2}│{R} {4}--unshare-all{R}         {2}╷{R} {4}-ua{R}  {5}Activate all unshare flags{R}                              {2}│{R}
 {2}│{R} {4}--unshare-ipc{R}         {2}┆{R} {4}-ui{R}  {5}Do not share IPC namespace with host{R}                    {2}│{R}
 {2}│{R} {4}--unshare-netns{R}       {2}┆{R} {4}-un{R}  {5}Do not share net namespace with host{R}                    {2}│{R}
+{2}│{R} {4}--unshare-tmpfs{R}       {2}┆{R} {4}-ut{R}  {5}Do not share the host's /tmp{R}                            {2}│{R}
 {2}│{R} {4}--unshare-groups{R}      {2}┆{R} {4}-ug{R}  {5}Do not forward user's additional groups into container{R}  {2}│{R}
 {2}│{R} {4}--unshare-devsys{R}      {2}┆{R} {4}-ud{R}  {5}Do not share host devices and sysfs dirs{R}                {2}│{R}
 {2}│{R} {4}--unshare-process{R}     {2}┆{R} {4}-up{R}  {5}Do not share process namespace with host{R}                {2}│{R}
@@ -63,9 +64,10 @@
 {2}│{R} {4}--clone{R}{5}  Creates a renameable copy of an existing container environment. The target{R}  {2}│{R}
 {2}│{R} {5}         container environment it clones is used a base image for the new container.{R} {2}│{R}
 {2}│{R} {5}{R}                                                                                     {2}│{R}
-{2}│{R} {4}--initsystem{R}{5}  Hides host processes;it assumes --unshare-process and --unshare-groups{R} {2}│{R}
-{2}│{R} {5}              by default , this is needed for initsystem to work inside a container.{R} {2}│{R}
-{2}│{R} {5}              External non-official images may need extra packages, like 'systemd'.{R}  {2}│{R}
+{2}│{R} {4}--initsystem{R}{5}  Hides host processes; it assumes --unshare-process,{R}                    {2}│{R}
+{2}│{R} {5}              --unshare-groups and --unshare-tmpfs by default, this is needed{R}        {2}│{R}
+{2}│{R} {5}              for an initsystem to work inside a container. External{R}                 {2}│{R}
+{2}│{R} {5}              non-official images may need extra packages, like 'systemd'.{R}           {2}│{R}
 {2}├──────────────────────────────────────────────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ See also:{R}                                                                          {2}│{R}
 {2}│{R} {5}See "Commands › {R}{3}create{R}{5}" in documentation.{R}                                            {2}│{R}

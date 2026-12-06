@@ -33,6 +33,7 @@ const UNSHARE_FLAGS = [
   { key: 'unshareGroups', flag: '--unshare-groups', label: 'Additional groups' },
   { key: 'unshareDevsys', flag: '--unshare-devsys', label: 'Devices & sysfs' },
   { key: 'unshareProcess', flag: '--unshare-process', label: 'Process namespace' },
+  { key: 'unshareTmpfs', flag: '--unshare-tmpfs', label: 'Temporary files (/tmp)' },
 ] as const;
 
 const isWholeNumber = (value: string): boolean => /^[1-9]\d*$/.test(value.trim());

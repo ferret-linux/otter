@@ -138,6 +138,11 @@ func newCreateCommand(cfg *config.Values) *cli.Command {
 				Usage:   "Do not share the host root filesystem at /run/host",
 			},
 			&cli.BoolFlag{
+				Name:    "unshare-tmpfs",
+				Aliases: []string{"ut"},
+				Usage:   "Do not share the host's /tmp",
+			},
+			&cli.BoolFlag{
 				Name:    "unshare-all",
 				Aliases: []string{"ua"},
 				Usage:   "Activate all unshare flags",
@@ -184,6 +189,7 @@ func createAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) err
 		UnshareIpc:              cmd.Bool("unshare-ipc") || cmd.Bool("unshare-all"),
 		UnshareProcess:          cmd.Bool("unshare-process") || cmd.Bool("unshare-all") || cmd.Bool("initsystem"),
 		UnshareHostFs:           cmd.Bool("unshare-host-fs") || cmd.Bool("unshare-all"),
+		UnshareTmpfs:            cmd.Bool("unshare-tmpfs") || cmd.Bool("unshare-all") || cmd.Bool("initsystem"),
 		AdditionalFlags:         cmd.StringSlice("additional-flags"),
 		AdditionalVolumes:       cmd.StringSlice("volume"),
 		AdditionalPackages:      cmd.StringSlice("additional-packages"),

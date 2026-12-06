@@ -1211,6 +1211,40 @@ if any(line.startswith("create ") for line in lines):
     sys.exit("forbidden create call after rejected env file: " + repr(lines))
 PY
 
+# /tmp: shared by default; private (tmpfs, never the host's /tmp) with
+# --unshare-tmpfs, -ut, --unshare-all, and always with --initsystem, whose
+# boot cleans /tmp.
+tmp_expect_create_argv() {
+    local name="$1" private="$2"
+    python3 - "$OTTER_FAKE_MANAGER_LOG" "$name" "$private" <<'PY'
+import sys
+
+log, name, private = sys.argv[1:]
+lines = [line for line in open(log, encoding="utf-8").read().splitlines() if line.startswith("create ")]
+if len(lines) != 1 or "--name " + name not in lines[0]:
+    sys.exit("expected one create call for " + name + ": " + repr(lines))
+line = lines[0]
+shared_bind = "--volume /tmp:/tmp" in line
+tmpfs = "--tmpfs /tmp:" in line
+if private == "yes":
+    if shared_bind or not tmpfs or "otter.unshare_tmpfs=1" not in line:
+        sys.exit("expected a private /tmp for " + name + ": " + line)
+elif not shared_bind or tmpfs or "otter.unshare_tmpfs=0" not in line:
+    sys.exit("expected the host /tmp for " + name + ": " + line)
+PY
+    pass "tmp create argv for $name"
+}
+
+for spec in 'phase5-tmp-shared:no:' 'phase5-tmp-flag:yes:--unshare-tmpfs' 'phase5-tmp-alias:yes:-ut' \
+    'phase5-tmp-init:yes:--initsystem' 'phase5-tmp-all:yes:--unshare-all'; do
+    IFS=: read -r name private flag <<< "$spec"
+    : > "$OTTER_FAKE_MANAGER_LOG"
+    # shellcheck disable=SC2086 # flag is empty or a single word
+    expect_ok "create $name" 'successfully created' \
+        "$OTTER" --container-manager=podman create $flag --image=alpine --no-entry "$name"
+    tmp_expect_create_argv "$name" "$private"
+done
+
 PHASE5_MANIFEST="$SCRATCH/phase5-manifest.toml"
 cat > "$PHASE5_MANIFEST" <<'TOML'
 [[container]]

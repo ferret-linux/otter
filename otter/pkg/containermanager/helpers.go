@@ -48,6 +48,33 @@ func PathExists(path string) bool {
 	return err == nil
 }
 
+// x11SocketDir is where X servers put their sockets. It is a package variable
+// so tests can point it at a fixture.
+//
+//nolint:gochecknoglobals // deliberate test seam for TmpMountOptions
+var x11SocketDir = "/tmp/.X11-unix"
+
+// TmpMountOptions returns the run flags that give a container its /tmp.
+//
+// By default the container shares the host's /tmp. With unshareTmpfs it gets a
+// private tmpfs instead, and only the host's X11 socket directory is bound
+// back, read-only, so X clients still reach the host's display. Init
+// containers always take this path: their boot cleans /tmp (Devuan's
+// bootclean, systemd-tmpfiles, ...) and must not reach the host's files or
+// its X sockets. Clients can connect through a read-only bind; nothing can
+// delete or create sockets through it. The tmpfs is exec, like a host /tmp:
+// Docker's default noexec would break programs that run from /tmp.
+func TmpMountOptions(unshareTmpfs bool) []string {
+	if !unshareTmpfs {
+		return []string{"--volume", "/tmp:/tmp" + BindPropagation()}
+	}
+	options := []string{"--tmpfs", "/tmp:rw,exec,nosuid,nodev,mode=1777"}
+	if PathExists(x11SocketDir) {
+		options = append(options, "--volume", x11SocketDir+":/tmp/.X11-unix"+ReadOnlyBindPropagation())
+	}
+	return options
+}
+
 // ProbeFileExistsInContainer runs one strictly read-only file test inside a
 // container. It deliberately bypasses provider run(), which collapses stderr
 // into error strings and hides exit-code classification. When the runtime

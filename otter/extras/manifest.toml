@@ -57,6 +57,7 @@ isolation.devsys          = false  # true | false — isolate devices and sysfs
 isolation.groups          = false  # true | false — do not forward host user groups
 isolation.all             = false  # true | false — enable all isolation options above
 isolation.unshare-host-fs = false  # true | false — omit the host root bridge at /run/host
+isolation.tmpfs           = false  # true | false — give the container a private /tmp (implied by init)
 isolation.userns-nolimit  = false  # true | false — disable the rootless uid/gid range limit for user namespaces
 
 # Format-2
@@ -78,7 +79,7 @@ exported   = { apps = [], bins = [], path = "" }
 hooks      = { pre-init = [], post-init = [] }
 settings   = { lock = false, entry = false, shell = "", rootful = false, init-system = false, hostname = "" }
 hardware   = { memory = "", gpu = "mesa", cpu = 0 }
-isolation  = { netns = false, ipc = false, process = false, devsys = false, groups = false, all = false, unshare-host-fs = false, userns-nolimit = false }
+isolation  = { netns = false, ipc = false, process = false, devsys = false, groups = false, all = false, unshare-host-fs = false, tmpfs = false, userns-nolimit = false }
 
 # Format-3
 # Each group gets its own [container.group] header, turning it into a proper named section.
@@ -129,6 +130,7 @@ devsys            = false
 groups            = false
 all               = false
 unshare-host-fs   = false
+tmpfs             = false
 userns-nolimit    = false
 
 # Format-4
@@ -159,6 +161,6 @@ post-init = []
 
 settings  = { lock = false, entry = false, shell = "", rootful = false, init-system = false, hostname = "" }
 hardware  = { memory = "", gpu = "mesa", cpu = 0 }
-isolation = { netns = false, ipc = false, process = false, devsys = false, groups = false, all = false, unshare-host-fs = false, userns-nolimit = false }
+isolation = { netns = false, ipc = false, process = false, devsys = false, groups = false, all = false, unshare-host-fs = false, tmpfs = false, userns-nolimit = false }
 
 # NOTE : All four formats produce identical parsed output. The parser does not distinguish between them.

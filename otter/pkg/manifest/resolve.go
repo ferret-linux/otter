@@ -88,6 +88,9 @@ func finalizeBoolDefaults(item *Item) {
 	if item.Isolation.HostFs == nil {
 		item.Isolation.HostFs = new(bool)
 	}
+	if item.Isolation.Tmpfs == nil {
+		item.Isolation.Tmpfs = new(bool)
+	}
 	if item.Isolation.UsernsNoLimit == nil {
 		item.Isolation.UsernsNoLimit = new(bool)
 	}
@@ -245,6 +248,9 @@ func mergeItems(base, item Item) Item {
 	}
 	if item.Isolation.HostFs == nil {
 		item.Isolation.HostFs = base.Isolation.HostFs
+	}
+	if item.Isolation.Tmpfs == nil {
+		item.Isolation.Tmpfs = base.Isolation.Tmpfs
 	}
 	if item.Isolation.UsernsNoLimit == nil {
 		item.Isolation.UsernsNoLimit = base.Isolation.UsernsNoLimit
