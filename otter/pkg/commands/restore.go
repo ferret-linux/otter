@@ -389,7 +389,7 @@ func (c *RestoreCommand) restoreApply(ctx context.Context, s *restoreRun) error 
 			record.Owner.Rootful != sourceOwner.Rootful {
 			return restoreErr(StatusCodeUnsupportedArchive, errors.New("archive export owner disagrees with its source"))
 		}
-		converted := fromOCBExportRecord(record)
+		converted := fromBackupExportRecord(record)
 		converted.Owner = sourceOwner
 		records = append(records, converted)
 	}
@@ -1186,7 +1186,7 @@ func restoreExpandPath(value, home string) (string, error) {
 	return clean, nil
 }
 
-func fromOCBExportRecord(record backupfmt.ExportRecord) ExportRecord {
+func fromBackupExportRecord(record backupfmt.ExportRecord) ExportRecord {
 	return ExportRecord{
 		Version:      record.Version,
 		Kind:         record.Kind,

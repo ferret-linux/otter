@@ -125,7 +125,7 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 	exports := make([]backupfmt.ExportRecord, 0, len(records))
 	for _, record := range records {
 		if sameExportOwner(record.Owner, owner) {
-			exports = append(exports, toOCBExportRecord(record))
+			exports = append(exports, toBackupExportRecord(record))
 		}
 	}
 	row.Exports = len(exports)
@@ -844,7 +844,7 @@ func backupCheckExportMetadata(record ExportRecord) error {
 	return fmt.Errorf("read export metadata: %w", metaErr)
 }
 
-func toOCBExportRecord(record ExportRecord) backupfmt.ExportRecord {
+func toBackupExportRecord(record ExportRecord) backupfmt.ExportRecord {
 	base := strings.TrimSuffix(filepath.Base(record.Path), filepath.Ext(record.Path))
 	requested := backupTextValue(record.Requested, backupTextValue(record.OriginalName, base, 256), 256)
 	source := backupTextValue(record.Source, requested, 1024)

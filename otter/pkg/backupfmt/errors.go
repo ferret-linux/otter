@@ -19,5 +19,4 @@ var (
 	ErrLimitExceeded       = errors.New("archive limit exceeded")
 	ErrTrailingBytes       = errors.New("trailing archive bytes")
 	ErrArchiveDefect       = errors.New("archive defect")
-	ErrFormatRequest       = errors.New("archive format request mismatch")
 )
