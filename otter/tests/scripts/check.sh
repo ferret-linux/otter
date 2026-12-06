@@ -927,10 +927,10 @@ pass 'OpenRC skips host-owned services in containers'
 # Debian-style LSB: host-owned scripts lose their rc links.
 rm -rf "$init_root"
 mkdir -p "$init_root/etc/init.d" "$init_root/etc/rcS.d" "$init_root/etc/rc2.d" "$init_root/etc/rc0.d"
-for script in hwclock.sh udev procps cron avahi-daemon networking halt; do : > "$init_root/etc/init.d/$script"; done
+for script in hwclock.sh udev procps cron umountfs avahi-daemon networking halt; do : > "$init_root/etc/init.d/$script"; done
 mkdir -p "$init_root/etc/default"; printf '# halt\nNETDOWN=yes\n' > "$init_root/etc/default/halt"
 : > "$init_root/etc/rcS.d/S02hwclock.sh"; : > "$init_root/etc/rcS.d/S03udev"
-: > "$init_root/etc/rcS.d/S10procps"; : > "$init_root/etc/rc0.d/K02hwclock.sh"
+: > "$init_root/etc/rcS.d/S10procps"; : > "$init_root/etc/rc0.d/K02hwclock.sh"; : > "$init_root/etc/rc0.d/K04umountfs"
 : > "$init_root/etc/rc2.d/S01cron"; : > "$init_root/etc/rc2.d/S02avahi-daemon"
 lsb_fn="$(extract_fn lsb_keep_off_host)"
 [ -n "$lsb_fn" ] || fail 'missing lsb_keep_off_host'
@@ -941,7 +941,7 @@ chmod +x "$tmp/lsb-native-bin/update-rc.d"
 PATH="$tmp/lsb-native-bin:$PATH" sh -c "shares_host_network() { false; }
 $lsb_fn"'
 lsb_keep_off_host'
-[ "$(cat "$tmp/update-rc.d.calls")" = "$(printf -- '-f hwclock.sh remove\n-f udev remove\n-f procps remove')" ] ||
+[ "$(cat "$tmp/update-rc.d.calls")" = "$(printf -- '-f hwclock.sh remove\n-f udev remove\n-f procps remove\n-f umountfs remove')" ] ||
 	fail "update-rc.d calls: $(cat "$tmp/update-rc.d.calls")"
 # Fallback without update-rc.d: the links themselves go.
 for tool in rm grep sed; do ln -s "$(command -v "$tool")" "$tmp/lsb-fallback-bin/$tool"; done
@@ -961,6 +961,31 @@ lsb_keep_off_host'
 { [ "$(grep -c '^NETDOWN=' "$init_root/etc/default/halt")" = 1 ] && grep -Fxq NETDOWN=no "$init_root/etc/default/halt"; } ||
 	fail "halt still downs the host's interfaces: $(cat "$init_root/etc/default/halt")"
 pass 'LSB host-owned scripts are taken out of the runlevels'
+
+# Debian-style bootclean empties /run unless it is marked a tmpfs, and its
+# find would cross into /run/host: once the boot is over (bootmisc unmarks
+# it), the readiness step marks /run again, only where bootclean exists.
+runlevel_fn="$(awk '/^wait_for_sysvinit_runlevel\(\)$/ { c = 1 } c { print } c && /^}$/ { exit }' "$initsystem" |
+	sed -e "s| /run/| $tmp/bc/run/|g" -e "s|/lib/init/bootclean.sh|$tmp/bc/bootclean.sh|" -e "s|/usr/lib/otter/|$tmp/bc/otter/|g")"
+[ -n "$runlevel_fn" ] || fail 'missing wait_for_sysvinit_runlevel'
+mkdir -p "$tmp/bc-bin"
+printf '#!/bin/sh\necho N 2\n' > "$tmp/bc-bin/runlevel"
+chmod +x "$tmp/bc-bin/runlevel"
+for layout in debian slackware; do
+	rm -rf "$tmp/bc"
+	mkdir -p "$tmp/bc/run/lock" "$tmp/bc/otter"
+	[ "$layout" = slackware ] || : > "$tmp/bc/bootclean.sh"
+	PATH="$tmp/bc-bin:$PATH" sh -c "$runlevel_fn"'
+wait_for_sysvinit_runlevel; wait' > /dev/null
+	[ -e "$tmp/bc/otter/container.ready" ] || fail "$layout: container not marked ready"
+	case "$layout" in
+		debian) [ -e "$tmp/bc/run/.tmpfs" ] && [ -e "$tmp/bc/run/lock/.tmpfs" ] ||
+			fail 'bootclean may still empty /run after boot' ;;
+		slackware) [ ! -e "$tmp/bc/run/.tmpfs" ] || fail 'a bootclean marker was written without bootclean' ;;
+		*) fail "unknown layout: $layout" ;;
+	esac
+done
+pass 'Debian bootclean leaves /run, and the host behind it, alone after boot'
 
 # Void runit's core-services apply sysctl.d even in containers: mask the
 # packaged files, keep the admin's own.

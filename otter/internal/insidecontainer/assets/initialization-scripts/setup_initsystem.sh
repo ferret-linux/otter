@@ -545,6 +545,11 @@ setup_init_sysvinit()
 
 # wait_for_sysvinit_runlevel blocks until sysvinit reports a real runlevel,
 # then marks the container ready. Shared by both sysvinit layouts.
+# Debian-style bootclean empties /run unless /run/.tmpfs marks it a tmpfs,
+# and its find does not stay on one filesystem: run again after boot, it
+# would walk into /run/host and delete the host's files. The boot marks /run
+# and bootmisc unmarks it at the end of rcS; the runlevel switches only after
+# rcS, so /run (a fresh tmpfs at every start) is marked again here.
 # Arguments:
 #   None
 # Expected global variables:
@@ -562,6 +567,7 @@ wait_for_sysvinit_runlevel()
 	    [ \"\${current_runlevel}\" != \"unknown\" ] && [ -n \"\${current_runlevel}\" ] && break; \
 		echo 'waiting for sysvinit to come up...\n' && sleep 1 && timeout=\$(( timeout -1 )); \
 	done && [ \"\${timeout}\" -gt 0 ] && \
+	{ [ ! -e /lib/init/bootclean.sh ] || touch /run/.tmpfs /run/lock/.tmpfs 2> /dev/null || :; } && \
 	touch /usr/lib/otter/container.ready && \
 	touch /usr/lib/otter/container.bootstrapped && \
 	echo container_setup_done || :" &
@@ -572,10 +578,13 @@ wait_for_sysvinit_runlevel()
 # systemd, OpenRC, runit and dinit, these scripts have no notion of
 # containers (udev only skips a read-only /sys, which a privileged container
 # does not have), so their links are removed with update-rc.d, which also
-# reorders the rest. A package upgrade may relink them; this runs at every
-# boot. On a shared host network the network configuration scripts and avahi
-# (use_host_avahi) are unlinked too, and halt no longer downs the interfaces,
-# which are the host's.
+# reorders the rest. The shutdown scripts that unmount and remount
+# filesystems are unlinked too, as LXC's Debian template does: umountfs runs
+# swapoff -a, which turns off the host's swap, and falls back to remounting
+# read-only, which a bind mount passes on to the host's filesystem. A package
+# upgrade may relink them; this runs at every boot. On a shared host network
+# the network configuration scripts and avahi (use_host_avahi) are unlinked
+# too, and halt no longer downs the interfaces, which are the host's.
 # Arguments:
 #   None
 # Expected global variables:
@@ -588,7 +597,7 @@ lsb_keep_off_host()
 {
 	host_owned="hwclock.sh udev kmod procps brightness keyboard-setup.sh
 		console-setup.sh kbd alsa-utils hdparm cpufrequtils irqbalance
-		acpid ntp ntpsec chrony openntpd lvm2 mdadm"
+		acpid ntp ntpsec chrony openntpd lvm2 mdadm umountfs umountroot umountnfs.sh"
 	if shares_host_network; then
 		host_owned="${host_owned} networking network-manager dhcpcd connman
 			avahi-daemon avahi-dnsconfd"
