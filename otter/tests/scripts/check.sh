@@ -290,7 +290,7 @@ init="$ROOT_DIR/internal/insidecontainer/assets/otter-init"
 
 awk '
 	/^set -o errexit$/ { errexit = NR }
-	/^set -o pipefail/ { pipefail = NR }
+	/^[ \t]*set -o pipefail$/ { pipefail = NR }
 	/OTTER_UNSHARE_HOST_FS:-0/ { marker = NR }
 	/host filesystem bridge disabled; skipping host integrations/ { quiet = NR; n++ }
 	/HOST_LOCALE=\$\(grep/ { locale = NR }
@@ -637,5 +637,29 @@ output="$(PATH="$tmp/empty-bin:$PATH" python3 "$doctor_probe")"
 [ "$output" = 'DOCTOR_MARKER_WARNINGS_OK' ] ||
     fail "doctor marker branches changed: $output"
 pass 'doctor reports bridge checks as marker warnings with exit 0'
+
+printf '==> otter-init strict mode on shells without pipefail\n'
+
+# Some image shells (Void's dash 0.5.12) reject `set -o pipefail`, and an error
+# in the special builtin `set` exits a non-interactive shell even under `||`.
+# Run otter-init's real strict-mode block under a `set` that fails the same way.
+strict_block="$(awk '/^set -o errexit$/ {on = 1} /^NO_HOST_FS_MARKER=/ {exit} on' "$init")"
+[ -n "$strict_block" ] || fail 'otter-init strict-mode block not found'
+strict_probe="$tmp/strict-probe.sh"
+{
+    printf '%s\n' 'set() {'
+    printf '%s\n' '    case " $* " in *" pipefail "*) echo "set: Illegal option -o pipefail" >&2; exit 2 ;; esac'
+    printf '%s\n' '    builtin set "$@"'
+    printf '%s\n' '}'
+    printf '%s\n' "$strict_block"
+    printf '%s\n' 'echo STRICT_MODE_SURVIVED'
+} > "$strict_probe"
+output="$(bash "$strict_probe" 2>/dev/null || :)"
+[ "$output" = 'STRICT_MODE_SURVIVED' ] ||
+    fail 'otter-init exits on shells without pipefail'
+pass 'otter-init strict mode survives a shell without pipefail'
+output="$(printf '%s\n' "$strict_block" 'false | true && echo masked || echo caught' | bash)"
+[ "$output" = 'caught' ] || fail 'otter-init no longer enables pipefail where available'
+pass 'otter-init enables pipefail where the shell supports it'
 
 printf 'all script regression checks passed\n'
