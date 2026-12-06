@@ -21,7 +21,7 @@ import (
 // EOF. The caller owns the output writer: atomic rename, fsync and owner repair
 // happen outside this package.
 //
-//nolint:cyclop,funlen,gocognit,gocyclo,nestif,nonamedreturns // pinned member writing keeps each validation and checksum step explicit
+//nolint:funlen,gocognit,nonamedreturns // pinned member writing keeps each validation and checksum step explicit
 func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 	spec, err := normalizeWriteSpec(spec)
 	if err != nil {
@@ -33,13 +33,12 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 	homeName := homeMember(profile)
 
 	payloadDigest := sha256.New()
-	payload := &countingWriter{writer: io.MultiWriter(w, payloadDigest), max: archivePayloadLimit(profile)}
+	payload := io.MultiWriter(w, payloadDigest)
 	encoder, err := newPayloadWriter(profile, payload)
 	if err != nil {
 		return err
 	}
-	outerRaw := &countingWriter{writer: encoder, max: maxOuterDecompressed}
-	tw := tar.NewWriter(outerRaw)
+	tw := tar.NewWriter(encoder)
 	closed := false
 	defer func() {
 		if closed {
@@ -48,12 +47,6 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 		_ = tw.Close()
 		_ = encoder.Close()
 	}()
-	checkOuter := func() error {
-		if exceedsExpansionRatio(outerRaw.n, payload.n) {
-			return errors.New("outer archive exceeds expansion ratio limit")
-		}
-		return nil
-	}
 	totalEntries := len(order)
 	addEntries := func(count int) error {
 		totalEntries += count
@@ -78,9 +71,6 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 	if writeErr = writeBytesMember(tw, memberVersion, versionData, hashes); writeErr != nil {
 		return writeErr
 	}
-	if writeErr = checkOuter(); writeErr != nil {
-		return writeErr
-	}
 
 	manifestData, err := marshalStrictJSON(spec.Manifest)
 	if err != nil {
@@ -90,9 +80,6 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 		return fmt.Errorf("%s exceeds %d bytes", memberManifest, maxManifestBytes)
 	}
 	if writeErr = writeBytesMember(tw, memberManifest, manifestData, hashes); writeErr != nil {
-		return writeErr
-	}
-	if writeErr = checkOuter(); writeErr != nil {
 		return writeErr
 	}
 
@@ -107,9 +94,7 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 		if writeErr = writeBytesMember(tw, memberExports, exportsData, hashes); writeErr != nil {
 			return writeErr
 		}
-		if writeErr = checkOuter(); writeErr != nil {
-			return writeErr
-		}
+
 		present[memberExports] = true
 	}
 
@@ -125,9 +110,7 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 	if writeErr = writeFileMember(tw, imageName, imageTemp, imageSize, hashes); writeErr != nil {
 		return writeErr
 	}
-	if writeErr = checkOuter(); writeErr != nil {
-		return writeErr
-	}
+
 	if err := os.Remove(imageTemp); err != nil {
 		return fmt.Errorf("failed to remove temporary image payload: %w", err)
 	}
@@ -147,9 +130,7 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 		if writeErr = writeFileMember(tw, homeName, homeTemp, homeSize, hashes); writeErr != nil {
 			return writeErr
 		}
-		if writeErr = checkOuter(); writeErr != nil {
-			return writeErr
-		}
+
 		if err := os.Remove(homeTemp); err != nil {
 			return fmt.Errorf("failed to remove temporary home payload: %w", err)
 		}
@@ -160,9 +141,7 @@ func Write(w io.Writer, spec WriteSpec) (writeErr error) {
 	if err != nil {
 		return err
 	}
-	if writeErr = checkOuter(); writeErr != nil {
-		return writeErr
-	}
+
 	if writeErr = writeBytesMember(tw, memberChecksums, checksumData, nil); writeErr != nil {
 		return writeErr
 	}
@@ -345,9 +324,6 @@ func compressImageFile(profile, imagePath string, stats *payloadStats) (path str
 	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 		return "", 0, fmt.Errorf("image tar must be a regular file: %s", imagePath)
 	}
-	if info.Size() > maxImageDecompressed {
-		return "", 0, errors.New("image tar exceeds decompressed limit")
-	}
 
 	temp, err := os.CreateTemp("", "otter-image-*")
 	if err != nil {
@@ -366,8 +342,7 @@ func compressImageFile(profile, imagePath string, stats *payloadStats) (path str
 	}
 	defer source.Close()
 
-	compressed := &countingWriter{writer: temp, max: imagePayloadLimit(profile)}
-	encoder, err := newPayloadWriter(profile, compressed)
+	encoder, err := newPayloadWriter(profile, temp)
 	if err != nil {
 		return "", 0, err
 	}
@@ -385,12 +360,7 @@ func compressImageFile(profile, imagePath string, stats *payloadStats) (path str
 		if readErr != nil {
 			return "", 0, fmt.Errorf("failed to read image tar: %w", readErr)
 		}
-		if decompressed.n > maxImageDecompressed {
-			return "", 0, errors.New("image tar exceeds decompressed limit")
-		}
-		if exceedsExpansionRatio(decompressed.n, compressed.n) {
-			return "", 0, errors.New("image payload exceeds expansion ratio limit")
-		}
+
 		if err := validateImageEntry(header); err != nil {
 			return "", 0, fmt.Errorf("invalid image tar entry %s: %w", header.Name, err)
 		}
@@ -406,27 +376,17 @@ func compressImageFile(profile, imagePath string, stats *payloadStats) (path str
 		if _, err := io.CopyN(io.Discard, tarReader, header.Size); err != nil {
 			return "", 0, fmt.Errorf("failed to copy image tar entry %s: %w", header.Name, err)
 		}
-		if exceedsExpansionRatio(decompressed.n, compressed.n) {
-			return "", 0, errors.New("image payload exceeds expansion ratio limit")
-		}
 	}
 	// tar.Reader stops at its end marker; drain any trailing engine bytes so
 	// the image payload remains byte-for-byte identical to the save output.
 	if _, err := io.Copy(io.Discard, guarded); err != nil {
 		return "", 0, fmt.Errorf("failed to drain image tar: %w", err)
 	}
-	if decompressed.n > maxImageDecompressed {
-		return "", 0, errors.New("image tar exceeds decompressed limit")
-	}
-	if exceedsExpansionRatio(decompressed.n, compressed.n) {
-		return "", 0, errors.New("image payload exceeds expansion ratio limit")
-	}
+
 	if err := encoder.Close(); err != nil {
 		return "", 0, fmt.Errorf("failed to finish image compression: %w", err)
 	}
-	if exceedsExpansionRatio(decompressed.n, compressed.n) {
-		return "", 0, errors.New("image payload exceeds expansion ratio limit")
-	}
+
 	if err := temp.Close(); err != nil {
 		return "", 0, fmt.Errorf("failed to close temporary image payload: %w", err)
 	}
@@ -438,7 +398,7 @@ func compressImageFile(profile, imagePath string, stats *payloadStats) (path str
 	return temp.Name(), stat.Size(), nil
 }
 
-//nolint:cyclop,funlen,gocognit,gocyclo,nonamedreturns // named returns drive cleanup; traversal keeps every check explicit
+//nolint:funlen,gocognit,nonamedreturns // named returns drive cleanup; traversal keeps every check explicit
 func compressHomeDir(profile, homeDir string, stats *payloadStats) (path string, size int64, err error) {
 	if err := checkSourceHomeDir(homeDir); err != nil {
 		return "", 0, err
@@ -455,13 +415,11 @@ func compressHomeDir(profile, homeDir string, stats *payloadStats) (path string,
 		}
 	}()
 
-	compressed := &countingWriter{writer: temp, max: homePayloadLimit(profile)}
-	encoder, err := newPayloadWriter(profile, compressed)
+	encoder, err := newPayloadWriter(profile, temp)
 	if err != nil {
 		return "", 0, err
 	}
-	decompressed := &countingWriter{writer: encoder, max: maxHomeDecompressed}
-	inner := tar.NewWriter(decompressed)
+	inner := tar.NewWriter(encoder)
 
 	walkErr := filepath.WalkDir(homeDir, func(entryPath string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -493,9 +451,6 @@ func compressHomeDir(profile, homeDir string, stats *payloadStats) (path string,
 		default:
 			return fmt.Errorf("unsupported home entry type: %s", name)
 		}
-		if mode.IsRegular() && info.Size() > maxHomeFileBytes {
-			return fmt.Errorf("home entry %s exceeds regular file limit", name)
-		}
 
 		stats.entries++
 		if stats.entries > maxEntries {
@@ -516,9 +471,7 @@ func compressHomeDir(profile, homeDir string, stats *payloadStats) (path string,
 		if err := inner.WriteHeader(header); err != nil {
 			return fmt.Errorf("failed to write home entry %s: %w", name, err)
 		}
-		if exceedsExpansionRatio(decompressed.n, compressed.n) {
-			return errors.New("home payload exceeds expansion ratio limit")
-		}
+
 		if !mode.IsRegular() || info.Size() == 0 {
 			return nil
 		}
@@ -532,26 +485,9 @@ func compressHomeDir(profile, homeDir string, stats *payloadStats) (path string,
 		if err != nil {
 			return fmt.Errorf("failed to open home entry %s: %w", entryPath, err)
 		}
-		buf := make([]byte, 128<<10)
-		for {
-			n, readErr := file.Read(buf)
-			if n > 0 {
-				if _, err := inner.Write(buf[:n]); err != nil {
-					_ = file.Close()
-					return fmt.Errorf("failed to write home entry %s: %w", name, err)
-				}
-				if exceedsExpansionRatio(decompressed.n, compressed.n) {
-					_ = file.Close()
-					return errors.New("home payload exceeds expansion ratio limit")
-				}
-			}
-			if errors.Is(readErr, io.EOF) {
-				break
-			}
-			if readErr != nil {
-				_ = file.Close()
-				return fmt.Errorf("failed to read home entry %s: %w", entryPath, readErr)
-			}
+		if _, err := io.Copy(inner, file); err != nil {
+			_ = file.Close()
+			return fmt.Errorf("failed to stream home entry %s: %w", name, err)
 		}
 		if err := file.Close(); err != nil {
 			return fmt.Errorf("failed to close home entry %s: %w", entryPath, err)
@@ -567,9 +503,7 @@ func compressHomeDir(profile, homeDir string, stats *payloadStats) (path string,
 	if err := encoder.Close(); err != nil {
 		return "", 0, fmt.Errorf("failed to finish home compression: %w", err)
 	}
-	if exceedsExpansionRatio(decompressed.n, compressed.n) {
-		return "", 0, errors.New("home payload exceeds expansion ratio limit")
-	}
+
 	if err := temp.Close(); err != nil {
 		return "", 0, fmt.Errorf("failed to close temporary home payload: %w", err)
 	}

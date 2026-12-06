@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 
@@ -316,8 +317,8 @@ func inspectZstdFrameHeader(head []byte) (zstdHeader, error) {
 	if window == 0 || window > zstdWindowSize {
 		return zstdHeader{}, fmt.Errorf("zstd window %d is out of bounds", window)
 	}
-	if header.hasFCS && header.fcs > maxOuterDecompressed {
-		return zstdHeader{}, fmt.Errorf("%w: zstd content size is too large", ErrLimitExceeded)
+	if header.hasFCS && header.fcs > math.MaxInt64 {
+		return zstdHeader{}, fmt.Errorf("%w: zstd content size exceeds integer range", ErrLimitExceeded)
 	}
 	header.length = position
 	header.window = window

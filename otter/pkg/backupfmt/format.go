@@ -100,43 +100,22 @@ func memberOrderFor(profile string) []string {
 	}
 }
 
-// archivePayloadLimit bounds the encoded payload for a profile. Raw profiles
-// are not compressed, so their payload may reach the decompressed limit.
-func archivePayloadLimit(profile string) int64 {
-	if profile == ProfileOCL {
-		return maxOuterDecompressed
-	}
-	return maxOuterCompressed
-}
-
-// imagePayloadLimit and homePayloadLimit bound one encoded payload member.
-func imagePayloadLimit(profile string) int64 {
-	if profile == ProfileOCL {
-		return maxImageDecompressed
-	}
-	return maxImageCompressed
-}
-
-func homePayloadLimit(profile string) int64 {
-	if profile == ProfileOCL {
-		return maxHomeDecompressed
-	}
-	return maxHomeCompressed
-}
-
 const (
-	maxVersionBytes      = 64
-	maxManifestBytes     = 1 << 20
-	maxExportsBytes      = 1 << 20
-	maxChecksumsBytes    = 64 << 10
-	maxImageCompressed   = 10 << 30
-	maxImageDecompressed = 20 << 30
-	maxHomeCompressed    = 2 << 30
-	maxHomeDecompressed  = 8 << 30
-	maxPathBytes         = 256
-	maxExpansionRatio    = 20
-	ratioSlack           = 64 << 10
-	tarOverhead          = 1 << 20
+	maxVersionBytes   = 64
+	maxManifestBytes  = 1 << 20
+	maxExportsBytes   = 1 << 20
+	maxChecksumsBytes = 64 << 10
+
+	maxPathBytes = 256
+
+	maxHeaderOverhead = 1 << 20
+)
+
+// Header inspection bounds both input and decoded metadata before the first
+// payload, including extension headers consumed internally by the tar reader.
+const (
+	maxHeaderDecodedBytes = maxVersionBytes + maxManifestBytes + maxExportsBytes + maxHeaderOverhead
+	maxHeaderEncodedBytes = 2 * maxHeaderDecodedBytes
 )
 
 const (
@@ -156,12 +135,6 @@ const (
 //
 //nolint:gochecknoglobals // overlay-only probes mutate this cap during isolated test runs
 var maxEntries = defaultMaxEntries
-
-const (
-	maxOuterCompressed   = maxImageCompressed + maxHomeCompressed + maxManifestBytes + maxExportsBytes + maxVersionBytes + maxChecksumsBytes + tarOverhead
-	maxOuterDecompressed = maxImageDecompressed + maxHomeDecompressed + maxManifestBytes + maxExportsBytes + maxVersionBytes + maxChecksumsBytes + tarOverhead
-	maxArchiveSize       = maxOuterDecompressed + maxFooterMeta + footerTrailerLen
-)
 
 // dangerousModeBits are stripped (and, on input, rejected) because they can
 // turn an extracted archive file into an execution or traversal primitive.

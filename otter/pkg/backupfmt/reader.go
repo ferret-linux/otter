@@ -23,7 +23,6 @@ import (
 const (
 	streamBufferSize = 64 << 10
 	tarBlockSize     = 512
-	maxHomeFileBytes = 512 << 20
 )
 
 type scanMode uint8
@@ -86,7 +85,7 @@ func Open(filePath string) (*Archive, error) {
 	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("archive must be a regular file: %s", filePath)
 	}
-	if info.Size() <= 0 || info.Size() > maxArchiveSize {
+	if info.Size() <= 0 {
 		return nil, fmt.Errorf("%w: archive size is out of bounds", ErrLimitExceeded)
 	}
 	file, err := os.OpenFile(filePath, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
@@ -117,8 +116,8 @@ func Open(filePath string) (*Archive, error) {
 
 // Read validates an archive from an io.Reader. The reader must implement
 // io.ReaderAt so every pass reads the same handle; non-seekable readers should
-// use Open. compressedLimit is the maximum archive size (0 uses the format
-// default).
+// use Open. compressedLimit is an optional caller-supplied bound and also
+// supplies the archive size if the reader cannot seek.
 func Read(reader io.Reader, compressedLimit int64) (*Archive, error) {
 	source, ok := reader.(io.ReaderAt)
 	if !ok {
@@ -135,7 +134,7 @@ func Read(reader io.Reader, compressedLimit int64) (*Archive, error) {
 	if size <= 0 {
 		return nil, errors.New("archive size is required")
 	}
-	if size > maxArchiveSize || (compressedLimit > 0 && size > compressedLimit) {
+	if compressedLimit > 0 && size > compressedLimit {
 		return nil, fmt.Errorf("%w: archive size is out of bounds", ErrLimitExceeded)
 	}
 	archive := &Archive{
@@ -164,7 +163,7 @@ func (a *Archive) scan(mode scanMode, onPayload payloadHandler) (*scanResult, er
 		return nil, errors.New("archive source is not available")
 	}
 	section := io.NewSectionReader(a.source, 0, a.payloadEnd)
-	return scanArchive(section, a.payloadEnd, a.profile, mode, onPayload)
+	return scanArchive(section, a.profile, mode, onPayload)
 }
 
 func (a *Archive) loadHeaders() error {
@@ -360,18 +359,17 @@ func preflightExtract(profile string, meta *scanResult, homeDir, imageTarPath st
 }
 
 //nolint:funlen,gocognit,gocyclo,cyclop // strict streaming validation keeps every cap and ordering rule local
-func scanArchive(source io.Reader, payloadEnd int64, profile string, mode scanMode, onPayload payloadHandler) (*scanResult, error) {
-	if payloadEnd <= 0 || payloadEnd > archivePayloadLimit(profile) {
-		return nil, fmt.Errorf("%w: invalid payload size limit", ErrLimitExceeded)
-	}
+func scanArchive(source io.Reader, profile string, mode scanMode, onPayload payloadHandler) (*scanResult, error) {
 	if _, err := ParseProfile(profile); err != nil {
 		return nil, err
 	}
 	imageName := imageMember(profile)
 	homeName := homeMember(profile)
 
-	compressed := &countingReader{reader: io.LimitReader(source, payloadEnd+1)}
-	buffered := bufio.NewReaderSize(compressed, streamBufferSize)
+	if mode == scanHeaders {
+		source = io.LimitReader(source, maxHeaderEncodedBytes)
+	}
+	buffered := bufio.NewReaderSize(source, streamBufferSize)
 	decoder, err := newPayloadReader(profile, buffered)
 	if err != nil {
 		return nil, fmt.Errorf("invalid outer %s stream: %w", profile, err)
@@ -379,12 +377,12 @@ func scanArchive(source io.Reader, payloadEnd int64, profile string, mode scanMo
 	defer decoder.Close()
 
 	guarded := newPaxGlobalGuard(decoder)
-	monitored := &monitoredReader{
-		reader:     guarded,
-		compressed: compressed,
-		max:        maxOuterDecompressed,
+	if mode == scanHeaders {
+		// Bound the decoded prefix independently of payload size, including
+		// tar extension headers the reader consumes before returning a member.
+		guarded = io.LimitReader(guarded, maxHeaderDecodedBytes)
 	}
-	tarReader := tar.NewReader(monitored)
+	tarReader := tar.NewReader(guarded)
 	state := &scanState{}
 	result := &scanResult{
 		checksums: make(map[string]string),
@@ -420,8 +418,7 @@ func scanArchive(source io.Reader, payloadEnd int64, profile string, mode scanMo
 		lastIndex = index
 		result.seen[header.Name] = true
 
-		limit := memberSizeLimit(profile, header.Name)
-		if header.Size > limit {
+		if limit := metadataSizeLimit(header.Name); limit > 0 && header.Size > limit {
 			return nil, fmt.Errorf("%s exceeds size limit", header.Name)
 		}
 
@@ -458,9 +455,6 @@ func scanArchive(source io.Reader, payloadEnd int64, profile string, mode scanMo
 
 	if err := checkStreamTrailing(guarded, "outer"); err != nil {
 		return nil, err
-	}
-	if compressed.n > payloadEnd {
-		return nil, fmt.Errorf("%w: archive exceeds encoded size limit", ErrLimitExceeded)
 	}
 	if _, err := buffered.Peek(1); err == nil {
 		return nil, fmt.Errorf("%w: trailing data after outer %s stream", ErrTrailingBytes, profile)
@@ -746,14 +740,7 @@ func validateImageEntry(header *tar.Header) error {
 	if err := validateTarPath(header.Name, header.Typeflag == tar.TypeDir); err != nil {
 		return err
 	}
-	if err := validateTarEntryType(header, true); err != nil {
-		return err
-	}
-	// Engine image layers can exceed the per-file limit used for custom homes.
-	if header.Size > maxImageDecompressed {
-		return fmt.Errorf("image tar entry %s exceeds the image size limit", header.Name)
-	}
-	return nil
+	return validateTarEntryType(header, true)
 }
 
 func validateTarPath(name string, allowDirectories bool) error {
@@ -809,7 +796,7 @@ func memberIndex(profile, name string) (int, bool) {
 	return 0, false
 }
 
-func memberSizeLimit(profile, name string) int64 {
+func metadataSizeLimit(name string) int64 {
 	switch name {
 	case memberVersion:
 		return maxVersionBytes
@@ -819,33 +806,9 @@ func memberSizeLimit(profile, name string) int64 {
 		return maxExportsBytes
 	case memberChecksums:
 		return maxChecksumsBytes
-	case imageMember(profile):
-		return imagePayloadLimit(profile)
-	case homeMember(profile):
-		return homePayloadLimit(profile)
 	default:
 		return 0
 	}
-}
-
-type monitoredReader struct {
-	reader     io.Reader
-	compressed *countingReader
-	max        int64
-	n          int64
-}
-
-//nolint:wrapcheck // io.Reader must return the original error, including io.EOF
-func (m *monitoredReader) Read(p []byte) (int, error) {
-	n, err := m.reader.Read(p)
-	m.n += int64(n)
-	if m.n > m.max {
-		return n, fmt.Errorf("decompressed stream exceeds %d bytes", m.max)
-	}
-	if exceedsExpansionRatio(m.n, m.compressed.n) {
-		return n, errors.New("expansion ratio exceeds 20:1")
-	}
-	return n, err
 }
 
 // paxGlobalGuard rejects PAX global header blocks before archive/tar can fold
@@ -901,34 +864,11 @@ type countingReader struct {
 //nolint:wrapcheck // io.Reader must return the original error, including io.EOF
 func (c *countingReader) Read(p []byte) (int, error) {
 	n, err := c.reader.Read(p)
+	if int64(n) > math.MaxInt64-c.n {
+		return n, fmt.Errorf("%w: stream byte count exceeds integer range", ErrLimitExceeded)
+	}
 	c.n += int64(n)
 	return n, err
-}
-
-type countingWriter struct {
-	writer io.Writer
-	n      int64
-	max    int64
-}
-
-//nolint:wrapcheck // io.Writer must return the original error from the wrapped writer
-func (c *countingWriter) Write(p []byte) (int, error) {
-	if c.max > 0 && c.n+int64(len(p)) > c.max {
-		return 0, fmt.Errorf("compressed stream exceeds %d bytes", c.max)
-	}
-	n, err := c.writer.Write(p)
-	c.n += int64(n)
-	return n, err
-}
-
-func exceedsExpansionRatio(decompressed, compressed int64) bool {
-	if compressed <= 0 {
-		return decompressed > ratioSlack
-	}
-	if compressed > (math.MaxInt64-ratioSlack)/maxExpansionRatio {
-		return false
-	}
-	return decompressed > compressed*maxExpansionRatio+ratioSlack
 }
 
 func checkImageDestination(filePath string) error {
@@ -1009,19 +949,13 @@ func extractImagePayload(profile string, reader io.Reader, size int64, destinati
 	// The engine expects its own tar bytes verbatim. Write the whole
 	// decompressed stream before validating it: re-tarring its entries would
 	// discard the engine's headers and break image load.
-	limited := &countingReader{reader: io.LimitReader(reader, size)}
-	buffered := bufio.NewReaderSize(limited, streamBufferSize)
+	buffered := bufio.NewReaderSize(io.LimitReader(reader, size), streamBufferSize)
 	decoder, err := newPayloadReader(profile, buffered)
 	if err != nil {
 		return fmt.Errorf("invalid inner image payload: %w", err)
 	}
 	guarded := newPaxGlobalGuard(decoder)
-	monitored := &monitoredReader{
-		reader:     guarded,
-		compressed: limited,
-		max:        maxImageDecompressed,
-	}
-	if _, err := io.Copy(file, monitored); err != nil {
+	if _, err := io.Copy(file, guarded); err != nil {
 		return fmt.Errorf("failed to stage image tar: %w", err)
 	}
 	if err := checkStreamTrailing(guarded, "inner image"); err != nil {
@@ -1076,7 +1010,7 @@ func extractImagePayload(profile string, reader io.Reader, size int64, destinati
 //nolint:gocognit // quarantined home extraction keeps every path and mode check explicit
 func extractHomePayload(profile string, reader io.Reader, size int64, root string, state *scanState) error {
 	dirModes := make(map[string]os.FileMode)
-	err := readInnerPayload(profile, reader, size, maxHomeDecompressed, func(tarReader *tar.Reader) error {
+	err := readInnerPayload(profile, reader, size, func(tarReader *tar.Reader) error {
 		seen := make(map[string]bool)
 		for {
 			header, err := tarReader.Next()
@@ -1094,9 +1028,6 @@ func extractHomePayload(profile string, reader io.Reader, size int64, root strin
 			}
 			if err := validateTarEntryType(header, true); err != nil {
 				return err
-			}
-			if header.Typeflag == tar.TypeReg && header.Size > maxHomeFileBytes {
-				return fmt.Errorf("home tar entry %s exceeds regular file limit", header.Name)
 			}
 			if header.Mode&dangerousModeBits != 0 {
 				return fmt.Errorf("unsafe mode on home entry %s", header.Name)
@@ -1222,9 +1153,8 @@ func safeMode(mode int64, directory bool) os.FileMode {
 	return perm
 }
 
-func readInnerPayload(profile string, reader io.Reader, size, maxDecompressed int64, visit func(*tar.Reader) error) error {
-	limited := &countingReader{reader: io.LimitReader(reader, size)}
-	buffered := bufio.NewReaderSize(limited, streamBufferSize)
+func readInnerPayload(profile string, reader io.Reader, size int64, visit func(*tar.Reader) error) error {
+	buffered := bufio.NewReaderSize(io.LimitReader(reader, size), streamBufferSize)
 	decoder, err := newPayloadReader(profile, buffered)
 	if err != nil {
 		return fmt.Errorf("invalid inner %s payload: %w", profile, err)
@@ -1232,12 +1162,7 @@ func readInnerPayload(profile string, reader io.Reader, size, maxDecompressed in
 	defer decoder.Close()
 
 	guarded := newPaxGlobalGuard(decoder)
-	monitored := &monitoredReader{
-		reader:     guarded,
-		compressed: limited,
-		max:        maxDecompressed,
-	}
-	if err := visit(tar.NewReader(monitored)); err != nil {
+	if err := visit(tar.NewReader(guarded)); err != nil {
 		return err
 	}
 	if err := checkStreamTrailing(guarded, "inner"); err != nil {
@@ -1252,7 +1177,7 @@ func readInnerPayload(profile string, reader io.Reader, size, maxDecompressed in
 }
 
 // checkStreamTrailing reads at most one byte after the tar end marker. Reading
-// all remaining bytes would let a crafted stream defeat the decompressor caps.
+// all remaining bytes would accept unnecessary work after the archive ends.
 func checkStreamTrailing(decoder io.Reader, label string) error {
 	n, err := io.CopyN(io.Discard, decoder, 1)
 	if err != nil && !errors.Is(err, io.EOF) {

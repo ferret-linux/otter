@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/ferret-linux/otter/internal/userenv"
@@ -114,6 +115,9 @@ func restoreIsChecksumSyntax(err error) bool {
 func restoreExtractError(err error) error {
 	if err == nil {
 		return nil
+	}
+	if errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT) {
+		return restoreErr(StatusCodeManagerError, "failed to stage restore data: %v", err)
 	}
 	text := strings.ToLower(err.Error())
 	if strings.Contains(text, "checksum") {

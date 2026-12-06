@@ -1971,7 +1971,7 @@ func TestOCBChecksumGrammarProbe(t *testing.T) {
 	}
 }
 
-func TestOCBInnerLimitsProbe(t *testing.T) {
+func TestOCBTruncatedLayerProbe(t *testing.T) {
 	newArchive := func(t *testing.T, image []byte) *Archive {
 		t.Helper()
 		members := ocbProbeMembers(ocbProbeManifestJSON(t, "none", false, ""), image, nil, nil)
@@ -1987,31 +1987,19 @@ func TestOCBInnerLimitsProbe(t *testing.T) {
 		return archive.Extract(quarantine, filepath.Join(base, "restored.tar"))
 	}
 
-	t.Run("image entry cap", func(t *testing.T) {
-		var inner bytes.Buffer
-		writer := tar.NewWriter(&inner)
-		if err := writer.WriteHeader(&tar.Header{Name: "large", Mode: 0o600, Size: maxImageDecompressed + 1, Format: tar.FormatGNU}); err != nil {
-			t.Fatal(err)
-		}
-		err := extract(t, newArchive(t, ocbProbeGzip(t, inner.Bytes())))
-		if err == nil || !strings.Contains(err.Error(), "image size limit") {
-			t.Fatalf("oversized image entry was not rejected: %v", err)
-		}
-	})
-	t.Run("large image layers still require complete bodies", func(t *testing.T) {
-		inner := append(ocbProbeRawHeader(t, "layer.tar", maxHomeFileBytes+1, tar.TypeReg), make([]byte, 1024)...)
-		err := extract(t, newArchive(t, ocbProbeGzip(t, inner)))
-		if !errors.Is(err, io.ErrUnexpectedEOF) {
-			t.Fatalf("truncated image layer was not rejected: %v", err)
-		}
-	})
-	t.Run("gzip ratio cap", func(t *testing.T) {
-		image := ocbProbeGzip(t, bytes.Repeat([]byte{0}, 2<<20))
-		err := extract(t, newArchive(t, image))
-		if err == nil || !strings.Contains(err.Error(), "ratio") {
-			t.Fatalf("high-ratio inner stream was not rejected: %v", err)
-		}
-	})
+	for _, size := range []int64{513 << 20, 21 << 30} {
+		t.Run(fmt.Sprintf("truncated %d byte layer", size), func(t *testing.T) {
+			var inner bytes.Buffer
+			writer := tar.NewWriter(&inner)
+			if err := writer.WriteHeader(&tar.Header{Name: "layer.tar", Mode: 0o600, Size: size, Format: tar.FormatGNU}); err != nil {
+				t.Fatal(err)
+			}
+			err := extract(t, newArchive(t, ocbProbeGzip(t, inner.Bytes())))
+			if !errors.Is(err, io.ErrUnexpectedEOF) {
+				t.Fatalf("truncated image layer was not rejected: %v", err)
+			}
+		})
+	}
 }
 
 func TestOCBPaxSparseProbe(t *testing.T) {
@@ -2124,7 +2112,7 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'ocb archive probes' go test -overlay="$tmp/ocb-overlay.json" ./pkg/backupfmt \
-    -run 'TestOCBRoundTripProbe|TestOCBOuterDuplicate|TestOCBDuplicateJSONKeyProbe|TestOCBUnknownJSONFieldProbe|TestOCBChecksumCorruptionProbe|TestOCBNonCanonicalTarPathProbe|TestOCBSymlinkProbe|TestOCBProbeDoesNotDecompressInnerPayloadProbe|TestOCBAggregateEntryCapProbe|TestOCBPinnedMemberOrderProbe|TestOCBStrictOuterRejectionProbe|TestOCBPaxGlobalHeaderProbe|TestOCBChecksumGrammarProbe|TestOCBInnerLimitsProbe|TestOCBPaxSparseProbe|TestOCBReadOnlyHomeDirProbe' -count=1
+    -run 'TestOCBRoundTripProbe|TestOCBOuterDuplicate|TestOCBDuplicateJSONKeyProbe|TestOCBUnknownJSONFieldProbe|TestOCBChecksumCorruptionProbe|TestOCBNonCanonicalTarPathProbe|TestOCBSymlinkProbe|TestOCBProbeDoesNotDecompressInnerPayloadProbe|TestOCBAggregateEntryCapProbe|TestOCBPinnedMemberOrderProbe|TestOCBStrictOuterRejectionProbe|TestOCBPaxGlobalHeaderProbe|TestOCBChecksumGrammarProbe|TestOCBTruncatedLayerProbe|TestOCBPaxSparseProbe|TestOCBReadOnlyHomeDirProbe' -count=1
 
 cat > "$tmp/zz_profile_probe_test.go" <<'EOF'
 package backupfmt
@@ -2355,6 +2343,50 @@ func TestProfileRoundTripProbe(t *testing.T) {
 	}
 }
 
+func TestProfileHighlyCompressibleHomeProbe(t *testing.T) {
+	for _, profile := range []string{ProfileOCL, ProfileOCB, ProfileOCX} {
+		t.Run(profile, func(t *testing.T) {
+			result := profileProbeWrite(t, profile, true, false)
+			payload := make([]byte, 2 << 20)
+			if err := os.WriteFile(filepath.Join(result.homeDir, "compressible"), payload, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			imagePath := filepath.Join(t.TempDir(), "source.tar")
+			if err := os.WriteFile(imagePath, result.imageTar, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var buf bytes.Buffer
+			if err := Write(&buf, WriteSpec{
+				Manifest: profileProbeManifest(profile, result.homeDir, nil),
+				ImageTarPath: imagePath,
+				HomeDir: result.homeDir,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			archive, err := Read(bytes.NewReader(buf.Bytes()), 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := t.TempDir()
+			imageOut := filepath.Join(t.TempDir(), "image.tar")
+			if err := archive.Extract(out, imageOut); err != nil {
+				t.Fatal(err)
+			}
+			actual, err := os.ReadFile(filepath.Join(out, "compressible"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(actual, payload) {
+				t.Fatal("restored highly compressible file differs from the original")
+			}
+			sizes := archive.RestoreStagingSizes()
+			if sizes.ImageTarBytes != int64(len(result.imageTar)) || sizes.HomeFileBytes != int64(len(actual)+len("home")) {
+				t.Fatalf("incorrect decoded sizes: %+v", sizes)
+			}
+		})
+	}
+}
+
 func TestProfileMagicDetectionProbe(t *testing.T) {
 	for _, profile := range []string{ProfileOCL, ProfileOCB, ProfileOCX} {
 		t.Run(profile, func(t *testing.T) {
@@ -2420,7 +2452,7 @@ func profileProbeZstdHead(descriptor byte, tail []byte) []byte {
 
 func TestProfileZstdHeaderRejectionProbe(t *testing.T) {
 	bigFCS := make([]byte, 8)
-	binary.LittleEndian.PutUint64(bigFCS, uint64(maxOuterDecompressed)+1)
+	binary.LittleEndian.PutUint64(bigFCS, 1<<63)
 	cases := []struct {
 		name string
 		head []byte
