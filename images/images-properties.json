@@ -800,26 +800,6 @@
       "build_number": 48
     },
     {
-      "name": "opensuse-leap-nonfree",
-      "official_image": "ghcr.io/ferret-linux/opensuse-otr:leap-nonfree",
-      "family": "opensuse",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-05T22:40:49Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 530450904,
-          "disk_size": 1535277018
-        }
-      },
-      "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
-      "build_number": 25
-    },
-    {
       "name": "devuan-nonfree",
       "official_image": "ghcr.io/ferret-linux/devuan-otr:stable-nonfree",
       "family": "devuan",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
       "build_number": 603
+    },
+    {
+      "name": "opensuse-leap-nonfree",
+      "official_image": "ghcr.io/ferret-linux/opensuse-otr:leap-nonfree",
+      "family": "opensuse",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-06T01:02:24Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 530374346,
+          "disk_size": 1535268819
+        }
+      },
+      "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
+      "build_number": 26
     }
   ]
 }
