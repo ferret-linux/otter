@@ -125,6 +125,12 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 		cause := errors.New("container inspect returned no data")
 		return fail(StatusCodeManagerError, cause.Error(), cause)
 	}
+	if inspect.ContainerStatus == backupCreatedStatus {
+		// Not every engine can commit a container that has never run, and its
+		// filesystem is still the unprovisioned image.
+		detail := "container has never been started; start it once and stop it before backup"
+		return fail(StatusCodeInvalidState, detail, errors.New(detail))
+	}
 	if inspect.ContainerStatus != backupStoppedStatus {
 		detail := fmt.Sprintf("container must be stopped for backup (status %q)", inspect.ContainerStatus)
 		return fail(StatusCodeInvalidState, detail, errors.New(detail))

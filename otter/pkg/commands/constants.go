@@ -89,6 +89,7 @@ const (
 const (
 	backupActionName    = "backup"
 	backupStoppedStatus = "exited"
+	backupCreatedStatus = "created"
 
 	backupHomeReasonNone   = "none"
 	backupHomeReasonNoHome = "no-home"
