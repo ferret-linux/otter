@@ -166,8 +166,9 @@ case "${1:-}" in
         forget_container "$OTTER_FAKE_STARTED" "${!#}"
         ;;
     exec)
-        # Readiness polls stat the setup marker; report it written now.
-        if [[ "${3:-}" == stat ]]; then
+        # Readiness polls stat the setup marker (GNU stat -c, BSD stat -f,
+        # through sh -c); report it written now.
+        if [[ "${3:-} ${4:-}" == "sh -c" && "${5:-}" == *"stat -c %Y"* && "${5:-}" == *"stat -f %m"* ]]; then
             date +%s
         fi
         ;;
