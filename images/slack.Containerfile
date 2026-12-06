@@ -152,10 +152,11 @@ EOF
 # not be pulled in as transitive dependencies. This list may need
 # to be more exhaustive than other distros' equivalents.
 #
-# NOTE: default BSD-style init (/etc/rc.d, sysvinit package) is
-# already present as part of Slackware's mandatory base "A" series -
-# nothing installed or changed here. systemd is intentionally not
-# in this list (not part of Slackware)
+# NOTE: the BSD-style init (sysvinit, and sysvinit-scripts for
+# /etc/inittab and /etc/rc.d/rc.S, rc.M, rc.6, ...) belongs to a full
+# install's "A" series but is not in the minimal base image, so it is
+# installed here for --initsystem. systemd is intentionally not in this
+# list (not part of Slackware)
 #
 # NOTE: this list is NOT guaranteed exhaustive for the multimedia/
 # graphics/portal stack (ffmpeg, gstreamer plugins, mesa, pipewire,
@@ -289,6 +290,7 @@ RUN rm -f /var/lock/slackpkg.*; \
         pinentry \
         pipewire \
         qrencode \
+        sysvinit \
         xcb-util \
         xvidcore \
         xdg-utils \
@@ -362,11 +364,13 @@ RUN rm -f /var/lock/slackpkg.*; \
         gst-plugins-ugly \
         libcdio-paranoia \
         shared-mime-info \
+        sysvinit-scripts \
         xcb-util-keysyms \
         xkeyboard-config \
         gst-plugins-libav \
         wayland-protocols \
         hicolor-icon-theme \
+        sysvinit-functions \
         xdg-desktop-portal \
         xcb-util-renderutil \
         xorg-server-xwayland) && \
