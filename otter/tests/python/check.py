@@ -322,6 +322,52 @@ def check_export_relative_path() -> None:
         raise SystemExit(f"otter-export relative --export-path: rc={result.returncode} stderr={result.stderr!r}")
 
 
+def check_redirect_install() -> None:
+    """Redirect wrappers land atomically in a writable or a root-owned dir."""
+    import ast
+
+    source = (CONTAINER_ASSETS / "otter-redirect").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    funcs = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "install_wrapper"]
+    if not funcs:
+        raise SystemExit("otter-redirect has no install_wrapper(): /usr/local/bin is root-owned")
+    with tempfile.TemporaryDirectory(prefix="otter-redirect-") as scratch:
+        bin_dir = pathlib.Path(scratch) / "bin"
+        bin_dir.mkdir()
+        escalations = []
+
+        def fake_privileged(argv):
+            # Stand in for sudo: lift the directory's write protection only for
+            # the escalated command, the way root would bypass it.
+            escalations.append(argv)
+            bin_dir.chmod(0o755)
+            try:
+                return subprocess.run(argv, check=False).returncode == 0
+            finally:
+                bin_dir.chmod(0o555)
+
+        namespace = {"os": os, "tempfile": tempfile, "REDIRECT_DIR": str(bin_dir), "run_privileged": fake_privileged}
+        exec(compile(ast.Module(body=funcs, type_ignores=[]), "otter-redirect", "exec"), namespace)
+        install = namespace["install_wrapper"]
+        if not install(bin_dir / "direct", "#!/bin/sh\necho direct\n") or escalations:
+            raise SystemExit("otter-redirect escalated or failed for a writable directory")
+        bin_dir.chmod(0o555)
+        try:
+            if not install(bin_dir / "escalated", "#!/bin/sh\necho escalated\n") or len(escalations) != 1:
+                raise SystemExit("otter-redirect did not escalate for a root-owned directory")
+        finally:
+            bin_dir.chmod(0o755)
+        for name in ("direct", "escalated"):
+            wrapper = bin_dir / name
+            if not os.access(wrapper, os.X_OK) or subprocess.run(
+                [str(wrapper)], capture_output=True, text=True, check=False
+            ).stdout.strip() != name:
+                raise SystemExit(f"otter-redirect {name} wrapper is not an executable copy")
+        leftovers = sorted(p.name for p in bin_dir.iterdir() if p.name not in ("direct", "escalated"))
+        if leftovers:
+            raise SystemExit(f"otter-redirect left staging files: {leftovers}")
+
+
 def check_export_sudo_selection() -> None:
     """--sudo picks a tool that can elevate, without a hidden password prompt."""
     import ast
@@ -443,6 +489,8 @@ def main() -> int:
     print("ok   host-exec maps the container cwd to a host directory")
     check_export_relative_path()
     print("ok   otter-export rejects a relative --export-path cleanly")
+    check_redirect_install()
+    print("ok   otter-redirect installs wrappers into root-owned directories")
     check_export_sudo_selection()
     print("ok   otter-export --sudo picks an elevating tool without prompting")
     check_container_python_syntax()

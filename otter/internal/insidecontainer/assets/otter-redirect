@@ -23,6 +23,7 @@ import os
 import re
 import shlex
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -129,6 +130,58 @@ exec /usr/lib/otter/scripts/otter-host-exec {quoted} "$@"
 """
 
 
+def run_privileged(argv):
+    """Run argv as root: directly when already root, else via sudo/doas/su."""
+    if os.geteuid() == 0:
+        return subprocess.run(argv, check=False).returncode == 0
+    if shutil.which("sudo"):
+        return subprocess.run(["sudo", *argv], check=False).returncode == 0
+    if shutil.which("doas"):
+        return subprocess.run(["doas", *argv], check=False).returncode == 0
+    if shutil.which("su"):
+        command = " ".join(shlex.quote(arg) for arg in argv)
+        return subprocess.run(["su", "root", "-c", command], check=False).returncode == 0
+    print("Error: no privilege escalation command found (sudo/doas/su).", file=sys.stderr)
+    return False
+
+
+def install_wrapper(dest_file, content):
+    """Write the wrapper atomically, escalating when REDIRECT_DIR is root-owned.
+
+    A temp file is renamed into place, so a failed write cannot leave a
+    truncated wrapper behind.
+    """
+    direct = os.access(REDIRECT_DIR, os.W_OK)
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            dir=REDIRECT_DIR if direct else None,
+            prefix=f".{dest_file.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as tmp:
+            tmp_path = tmp.name
+            tmp.write(content)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        os.chmod(tmp_path, 0o755)
+        if direct:
+            os.replace(tmp_path, dest_file)
+            tmp_path = None
+            return True
+        staged = f"{dest_file}.otter-tmp"
+        return run_privileged(
+            ["sh", "-c", 'install -m 0755 "$1" "$2" && mv -f "$2" "$3"', "sh", tmp_path, staged, str(dest_file)]
+        )
+    finally:
+        if tmp_path is not None:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+
+
 def add_redirect(host_cmd, as_name):
     if not host_cmd:
         _error("--host-cmd is required.")
@@ -153,27 +206,13 @@ def add_redirect(host_cmd, as_name):
         return 1
 
     dest_file = redirect_path(name)
-    tmp_path = None
-
-    # Write into a temp file in the same directory and rename it into
-    # place, so a failed write cannot leave a truncated wrapper behind.
     try:
-        with tempfile.NamedTemporaryFile(
-            mode="w", dir=REDIRECT_DIR, prefix=f".{name}.", suffix=".tmp", delete=False
-        ) as tmp:
-            tmp_path = tmp.name
-            tmp.write(generate_wrapper(args_list, host_cmd))
-            tmp.flush()
-            os.fsync(tmp.fileno())
-        os.chmod(tmp_path, 0o755)
-        os.replace(tmp_path, dest_file)
+        installed = install_wrapper(dest_file, generate_wrapper(args_list, host_cmd))
     except OSError as exc:
-        if tmp_path is not None:
-            try:
-                os.unlink(tmp_path)
-            except OSError:
-                pass
         print(f"Error: cannot create {dest_file}: {exc}", file=sys.stderr)
+        return 1
+    if not installed:
+        print(f"Error: cannot create {dest_file}.", file=sys.stderr)
         return 1
 
     print(f"'{name}' now redirects to '{host_cmd}' on the host.\nOK!")
@@ -201,10 +240,14 @@ def remove_redirect(name):
         print(f"Error: '{name}' is not a redirect.", file=sys.stderr)
         return 1
 
-    try:
-        dest_file.unlink()
-    except OSError as exc:
-        print(f"Error: cannot remove {dest_file}: {exc}", file=sys.stderr)
+    if os.access(REDIRECT_DIR, os.W_OK):
+        try:
+            dest_file.unlink()
+        except OSError as exc:
+            print(f"Error: cannot remove {dest_file}: {exc}", file=sys.stderr)
+            return 1
+    elif not run_privileged(["rm", "-f", "--", str(dest_file)]):
+        print(f"Error: cannot remove {dest_file}.", file=sys.stderr)
         return 1
 
     print(f"'{name}' redirect removed.\nOK!")
