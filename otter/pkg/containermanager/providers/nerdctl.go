@@ -667,10 +667,16 @@ func (n *Nerdctl) LoadImage(ctx context.Context, archivePath string, targetTag s
 	if err != nil {
 		return err
 	}
-	if _, err := n.run(ctx, []string{"tag", id, targetTag}, runOptions{}); err != nil {
-		return fmt.Errorf("tag loaded image: %w", err)
+	// nerdctl lists manifest digests as IDs, but tag requires a named image.
+	for _, image := range after {
+		if image.ID == id && len(image.RepoTags) > 0 {
+			if _, err := n.run(ctx, []string{"tag", "--", image.RepoTags[0], targetTag}, runOptions{}); err != nil {
+				return fmt.Errorf("tag loaded image: %w", err)
+			}
+			return nil
+		}
 	}
-	return nil
+	return errors.New("loaded image has no local tag")
 }
 
 func (n *Nerdctl) CopyFromContainer(ctx context.Context, containerName string, srcPath string, destPath string) error {

@@ -2861,7 +2861,7 @@ case "$1" in
         n=$((n + 1))
         printf '%s' "$n" > "$PROBE_LS_STATE"
         if [ "$n" -ge 2 ]; then
-          printf '[{"ID":"newid","RepoTags":["scratch:1","otter-backup:image"],"Labels":{}}]\n'
+          printf '[{"ID":"newid","RepoTags":["otter-backup:image"],"Labels":{}}]\n'
         else
           printf '[]\n'
         fi
@@ -2955,18 +2955,22 @@ exec "$@"
 		if tc.name == "podman" {
 			saveArgs = "save --format oci-archive otter-backup:image"
 		}
+		tagArgs := "tag newid"
+		if tc.name == "nerdctl" {
+			tagArgs = "tag -- otter-backup:image"
+		}
 		for _, want := range []string{
 			"sudo " + filepath.Join(bin, tc.name) + " " + saveArgs,
 			"sudo " + filepath.Join(bin, tc.name) + " load",
-			"sudo " + filepath.Join(bin, tc.name) + " tag newid scratch:1",
-			"sudo " + filepath.Join(bin, tc.name) + " tag newid scratch:2",
+			"sudo " + filepath.Join(bin, tc.name) + " " + tagArgs + " scratch:1",
+			"sudo " + filepath.Join(bin, tc.name) + " " + tagArgs + " scratch:2",
 		} {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s log missing %q: %s", tc.name, want, text)
 			}
 		}
-		if strings.Contains(text, "tag otter-backup:image") {
-			t.Errorf("%s used archive metadata as a tag: %s", tc.name, text)
+		if tc.name != "nerdctl" && strings.Contains(text, "tag otter-backup:image") {
+			t.Errorf("%s used an archive reference instead of the loaded ID: %s", tc.name, text)
 		}
 	}
 
