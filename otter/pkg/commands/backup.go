@@ -20,6 +20,7 @@ import (
 	"github.com/ferret-linux/otter/pkg/backupfmt"
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/ui"
 )
 
 // BackupOptions controls one archive write.
@@ -72,6 +73,9 @@ func (c *BackupCommand) Run(ctx context.Context, w io.Writer, opts BackupOptions
 	}
 	if !envelope.OK {
 		return fmt.Errorf("backup failed: %d target(s)", envelope.Summary.Failed)
+	}
+	for _, row := range envelope.Results {
+		ui.DefaultLogger.Info("backed up", "name", row.Name, "archive", row.Archive)
 	}
 	return nil
 }

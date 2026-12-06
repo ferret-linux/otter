@@ -360,6 +360,9 @@ func (c *RestoreCommand) Run(ctx context.Context, w io.Writer, opts RestoreOptio
 	if !envelope.OK {
 		return fmt.Errorf("restore failed: %d target(s)", envelope.Summary.Failed)
 	}
+	for _, row := range envelope.Results {
+		ui.DefaultLogger.Info("restored", "name", row.Name, "archive", row.Archive)
+	}
 	return nil
 }
 
