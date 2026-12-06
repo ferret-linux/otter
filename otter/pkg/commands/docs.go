@@ -415,6 +415,20 @@ type DocsModel struct {
 	treeWidth int
 }
 
+// RunDocs runs the interactive documentation viewer.
+func RunDocs() error {
+	m, err := NewDocsModel()
+	if err != nil {
+		return fmt.Errorf("failed to start docs viewer: %w", err)
+	}
+
+	p := tea.NewProgram(m)
+	if _, err := p.Run(); err != nil {
+		return fmt.Errorf("docs viewer exited with error: %w", err)
+	}
+	return nil
+}
+
 // NewDocsModel builds the initial docs UI model, walking the
 // embedded assets/docs tree and preparing the markdown renderer. Returns
 // an error if assets/docs itself can't be walked (a build-time embedding

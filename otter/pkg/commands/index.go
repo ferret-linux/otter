@@ -742,6 +742,20 @@ func NewIndexListCommand() *IndexListCommand {
 	return &IndexListCommand{}
 }
 
+// Run lists the recorded exports in the requested format.
+func (c *IndexListCommand) Run(ctx context.Context, w io.Writer, opts IndexListOptions) error {
+	result, err := c.Execute(ctx, opts)
+	if err != nil {
+		return fmt.Errorf("failed to list exports: %w", err)
+	}
+	if opts.JSON {
+		if err := WriteIndexListJSON(w, result.Exports); err != nil {
+			return fmt.Errorf("failed to write index list JSON: %w", err)
+		}
+	}
+	return nil
+}
+
 // WriteIndexListJSON writes one bare JSON array and exactly one newline.
 func WriteIndexListJSON(w io.Writer, exports []ExportRecord) error {
 	records := make([]IndexListJSONRecord, 0, len(exports))
@@ -838,6 +852,18 @@ func (r *IndexRebuildResult) Envelope() ActionEnvelope {
 
 func NewIndexRebuildCommand() *IndexRebuildCommand {
 	return &IndexRebuildCommand{}
+}
+
+// Run rebuilds the export index and reports the result in JSON mode.
+func (c *IndexRebuildCommand) Run(ctx context.Context, w io.Writer, opts IndexRebuildOptions) error {
+	result, err := c.Execute(ctx, opts)
+	if err != nil {
+		return fmt.Errorf("failed to rebuild export index: %w", err)
+	}
+	if opts.JSON {
+		return WriteActionEnvelopeResult(w, result.Envelope(), nil, ActionEnvelopeScope{}, "index rebuild failed")
+	}
+	return nil
 }
 
 //nolint:gocognit // rebuild flow: explicit validation and scan steps
@@ -1017,6 +1043,28 @@ func (r *IndexPruneResult) Envelope() ActionEnvelope {
 
 func NewIndexPruneCommand() *IndexPruneCommand {
 	return &IndexPruneCommand{}
+}
+
+// RunIndexPrunePlan writes a read-only plan for pruning exports.
+func RunIndexPrunePlan(ctx context.Context, w io.Writer, opts IndexPruneOptions) error {
+	envelope, err := PlanIndexPrune(ctx, opts)
+	return writePlanResult(w, envelope, err, opts.JSON, "index prune", printIndexPrunePlan)
+}
+
+func printIndexPrunePlan(w io.Writer, envelope ActionEnvelope) {
+	fmt.Fprintf(w, "Would prune exports: %s\n", envelope.Results[0].Detail)
+}
+
+// Run prunes stale export records and artifacts, with JSON reporting on request.
+func (c *IndexPruneCommand) Run(ctx context.Context, w io.Writer, opts IndexPruneOptions) error {
+	result, err := c.Execute(ctx, opts)
+	if err != nil {
+		return fmt.Errorf("failed to prune exports: %w", err)
+	}
+	if opts.JSON {
+		return WriteActionEnvelopeResult(w, result.Envelope(), nil, ActionEnvelopeScope{}, "index prune failed")
+	}
+	return nil
 }
 
 //nolint:gocognit // prune flow: explicit confirmation and scan steps
@@ -1497,6 +1545,18 @@ func (r *IndexDeleteResult) Envelope() ActionEnvelope {
 
 func NewIndexDeleteCommand() *IndexDeleteCommand {
 	return &IndexDeleteCommand{}
+}
+
+// Run deletes an export and reports the result in JSON mode.
+func (c *IndexDeleteCommand) Run(ctx context.Context, w io.Writer, opts IndexDeleteOptions, jsonOutput bool) error {
+	result, err := c.Execute(ctx, opts)
+	if err != nil {
+		return fmt.Errorf("failed to delete export: %w", err)
+	}
+	if jsonOutput {
+		return WriteActionEnvelopeResult(w, result.Envelope(), nil, ActionEnvelopeScope{}, "index delete failed")
+	}
+	return nil
 }
 
 //nolint:gocognit // delete flow: explicit validation and cleanup steps

@@ -332,6 +332,18 @@ type SettingsModel struct {
 	treeWidth int
 }
 
+// RunSettingsEditor starts the interactive settings editor.
+func RunSettingsEditor() error {
+	m, err := NewSettingsModel()
+	if err != nil {
+		return fmt.Errorf("failed to start settings editor: %w", err)
+	}
+	if _, err := tea.NewProgram(m).Run(); err != nil {
+		return fmt.Errorf("settings editor exited with error: %w", err)
+	}
+	return nil
+}
+
 // NewSettingsModel loads otter.conf's current merged state and builds the
 // initial settings UI model. Returns an error if the config can't be
 // loaded — the same failure LoadValues would hit elsewhere in otter, not

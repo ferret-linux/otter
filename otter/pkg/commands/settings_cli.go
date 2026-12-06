@@ -218,3 +218,46 @@ func SettingsSet(pairs []SettingsPair) ([]SettingsSetResult, error) {
 	}
 	return results, nil
 }
+
+// RunSettingsList writes every setting in the selected format.
+func RunSettingsList(w io.Writer, jsonOutput bool) error {
+	entries, err := SettingsList()
+	if err != nil {
+		return fmt.Errorf("list settings: %w", err)
+	}
+	if jsonOutput {
+		return WriteSettingsJSON(w, entries)
+	}
+	for _, entry := range entries {
+		fmt.Fprintf(w, "%s=%v\n", entry.Field, entry.Value)
+	}
+	return nil
+}
+
+// RunSettingsGet writes one setting in the selected format.
+func RunSettingsGet(w io.Writer, field string, jsonOutput bool) error {
+	entry, err := SettingsGet(field)
+	if err != nil {
+		return fmt.Errorf("get settings: %w", err)
+	}
+	if jsonOutput {
+		return WriteSettingsJSON(w, entry)
+	}
+	fmt.Fprintf(w, "%s=%v\n", entry.Field, entry.Value)
+	return nil
+}
+
+// RunSettingsSet applies settings and writes the outcome.
+func RunSettingsSet(w io.Writer, pairs []SettingsPair, jsonOutput bool) error {
+	results, err := SettingsSet(pairs)
+	if err != nil {
+		return fmt.Errorf("set settings: %w", err)
+	}
+	if jsonOutput {
+		return WriteActionEnvelopeResult(w, SettingsSetEnvelope(results), nil, ActionEnvelopeScope{}, "settings set failed")
+	}
+	for _, result := range results {
+		fmt.Fprintf(w, "%s %s=%s\n", result.Status, result.Field, result.Value)
+	}
+	return nil
+}
