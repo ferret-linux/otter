@@ -1,12 +1,12 @@
 import { useEffect } from 'react';
 
-const CHANGE_ACTIONS = new Set(['create', 'start', 'stop', 'restart', 'pause', 'remove', 'rm', 'cleanup', 'purge']);
+const CHANGE_ACTIONS = new Set(['create', 'start', 'stop', 'restart', 'pause', 'remove', 'rm', 'cleanup']);
 
 export default function useOtterEvents(onChange: () => void): void {
   useEffect(() => {
     return window.otter.onLog((entry) => {
       if (entry.status === 'running') return;
-      if (entry.args[0] === 'reg') {
+      if (entry.args[0] === 'registry') {
         const sub = entry.args[1];
         if (sub === 'pull' || sub === 'remove') onChange();
         return;

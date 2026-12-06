@@ -81,7 +81,7 @@ export default function Create() {
 
   const load = useCallback(async () => {
     try {
-      const { stdout, stderr } = await window.otter.run('otter', ['reg', 'list', '--json']);
+      const { stdout, stderr } = await window.otter.run('otter', ['registry', 'list', '--json']);
       if (stderr) notify('warning', 'otter reported', stderr.trim());
       setImages(normalizeRegistryEntries(JSON.parse(stdout)));
     } catch (err) {

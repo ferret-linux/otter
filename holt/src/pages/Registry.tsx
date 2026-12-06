@@ -95,7 +95,7 @@ export default function Registry({ search }: RegistryProps) {
     setFailed(false);
     try {
       const [reg, containers] = await Promise.all([
-        window.otter.run('otter', ['reg', 'list', '--json']),
+        window.otter.run('otter', ['registry', 'list', '--json']),
         window.otter.run('otter', ['list', '--json']),
       ]);
       const nonEmpty = (s: string) => s.trim().length > 0;
@@ -299,7 +299,7 @@ export default function Registry({ search }: RegistryProps) {
                           fullWidth
                           startIcon={syncIcon}
                           disabled={syncDisabled || isBusy}
-                          onClick={() => void run(entry.name, 'pull', ['reg', 'pull', entry.name])}
+                          onClick={() => void run(entry.name, 'pull', ['registry', 'pull', entry.name])}
                           sx={{ justifyContent: 'flex-start' }}
                         >
                           {syncLabel}
@@ -315,7 +315,7 @@ export default function Registry({ search }: RegistryProps) {
                           fullWidth
                           startIcon={<DeleteOutlinedIcon fontSize="small" />}
                           disabled={removeDisabled}
-                          onClick={() => void run(entry.name, 'remove', ['reg', 'remove', entry.name])}
+                          onClick={() => void run(entry.name, 'remove', ['registry', 'remove', entry.name])}
                           sx={{ justifyContent: 'flex-start' }}
                         >
                           Remove
