@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strings"
 	"syscall"
-	"time"
 )
 
 // bindGOOS is the OS used to decide bind-mount propagation. It is a package
@@ -409,8 +408,4 @@ func BuildCommandArgs(customCommand []string, user string, background bool, unsh
 	}
 
 	return args
-}
-
-func TimestampNow() string {
-	return time.Now().UTC().Format(time.RFC3339Nano)
 }

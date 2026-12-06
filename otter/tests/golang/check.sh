@@ -172,6 +172,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
 )
@@ -215,6 +216,61 @@ func TestProviderMarkerUsesTargetHome(t *testing.T) {
 		t.Error("custom home was not marked for the target user's home")
 	}
 }
+
+// readyStub fakes a podman whose container finished otter-init before the
+// first readiness poll: the marker exists with the given mtime offset, and
+// "test -nt /proc/1" fails as it does when procfs instantiates the /proc/1
+// inode after the marker was written.
+func readyStub(t *testing.T, mtimeOffset string) *Podman {
+	t.Helper()
+	base := t.TempDir()
+	state := filepath.Join(base, "state")
+	if err := os.WriteFile(state, []byte("exited"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stub := filepath.Join(base, "podman")
+	script := `#!/usr/bin/env bash
+state="` + state + `"
+case "$1" in
+inspect)
+    if [[ "$5" == json ]]; then
+        printf '[{"Id":"id","State":{"Status":"%s"}}]\n' "$(cat "$state")"
+    else
+        cat "$state"
+    fi ;;
+start) echo running > "$state" ;;
+logs) ;;
+exec)
+    case "$3 $4" in
+    "test -d") exit 0 ;;
+    "test /usr/lib/otter/container.ready") exit 1 ;;
+    "stat -c") echo $(( $(date +%s) + ` + mtimeOffset + ` )) ;;
+    *) exit 1 ;;
+    esac ;;
+*) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(stub, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return &Podman{command: "podman", binary: stub}
+}
+
+func TestPodmanStartSeesReadyMarkerWrittenBeforeFirstPoll(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := readyStub(t, "0").Start(ctx, "box"); err != nil {
+		t.Fatalf("Start did not accept a marker written during this boot: %v", err)
+	}
+}
+
+func TestPodmanStartIgnoresReadyMarkerFromEarlierBoot(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := readyStub(t, "-60").Start(ctx, "box"); err == nil {
+		t.Fatal("Start accepted a container.ready marker left by an earlier boot")
+	}
+}
 EOF
 
 python3 - \
@@ -227,7 +283,7 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2], sys.argv[3]: sys.argv[4]}}))
 EOF
 run 'home root custom-home probe' go test -overlay="$tmp/go-overlay.json" ./pkg/containermanager -run TestHomeRootIsNotOtterManaged -count=1
-run 'provider target-home marker probe' go test -overlay="$tmp/go-overlay.json" ./pkg/containermanager/providers -run TestProviderMarkerUsesTargetHome -count=1
+run 'provider target-home marker probe' go test -overlay="$tmp/go-overlay.json" ./pkg/containermanager/providers -run 'TestProviderMarkerUsesTargetHome|TestPodmanStart' -count=1
 
 cat > "$tmp/zz_dangling_probe_test.go" <<'EOF'
 package registry

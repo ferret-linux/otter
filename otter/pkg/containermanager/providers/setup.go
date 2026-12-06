@@ -1,7 +1,14 @@
 //nolint:goconst // CLI flag strings are intentionally repeated per-provider; they may diverge independently
 package providers
 
-import "context"
+import (
+	"context"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const readyMarkerPath = "/usr/lib/otter/container.ready"
 
 type containerRunner func(ctx context.Context, args []string, opts runOptions) (string, error)
 
@@ -11,4 +18,26 @@ type containerRunner func(ctx context.Context, args []string, opts runOptions) (
 func hasOtterManagedMarker(ctx context.Context, run containerRunner, containerName string) bool {
 	_, err := run(ctx, []string{"exec", containerName, "test", "-d", "/usr/lib/otter"}, runOptions{})
 	return err == nil
+}
+
+// readyMarkerWrittenSince reports whether otter-init wrote container.ready
+// after bootStart, the host time taken just before the engine started the
+// container. Containers share the host clock, so the marker's mtime is
+// directly comparable. A marker left by an earlier boot is older than
+// bootStart and is ignored until otter-init rewrites it.
+//
+// The mtime is compared at whole-second precision because busybox stat has
+// no sub-second format. That only matters if an earlier boot finished setup
+// in the same second this one started, before otter-init removed its marker.
+//
+// Comparing against /proc/1 does not work: procfs sets a pid directory's
+// mtime when its inode is first created, which can come after the marker was
+// written, and with --pid host /proc/1 is the host's init.
+func readyMarkerWrittenSince(ctx context.Context, run containerRunner, containerName string, bootStart time.Time) bool {
+	out, err := run(ctx, []string{"exec", containerName, "stat", "-c", "%Y", readyMarkerPath}, runOptions{})
+	if err != nil {
+		return false
+	}
+	mtime, err := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
+	return err == nil && mtime >= bootStart.Unix()
 }

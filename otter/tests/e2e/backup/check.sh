@@ -165,7 +165,13 @@ case "${1:-}" in
         forget_container "$OTTER_FAKE_CREATED" "${!#}"
         forget_container "$OTTER_FAKE_STARTED" "${!#}"
         ;;
-    rmi | untag | exec | logs) ;;
+    exec)
+        # Readiness polls stat the setup marker; report it written now.
+        if [[ "${3:-}" == stat ]]; then
+            date +%s
+        fi
+        ;;
+    rmi | untag | logs) ;;
     *)
         printf 'unexpected fake podman call: %s\n' "$*" >&2
         exit 1

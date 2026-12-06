@@ -1006,7 +1006,8 @@ func (n *Nerdctl) Start(ctx context.Context, containerName string) error {
 	}
 
 	progress := ui.NewProgress(os.Stderr)
-	logTimestamp := containermanager.TimestampNow()
+	bootStart := time.Now()
+	logTimestamp := bootStart.UTC().Format(time.RFC3339Nano)
 
 	_, err = n.run(ctx, []string{"start", containerName}, runOptions{})
 	if err != nil {
@@ -1024,7 +1025,7 @@ func (n *Nerdctl) Start(ctx context.Context, containerName string) error {
 
 	progress.Next("starting container...")
 
-	if err := n.waitForSetup(ctx, containerName, logTimestamp, progress); err != nil {
+	if err := n.waitForSetup(ctx, containerName, bootStart, logTimestamp, progress); err != nil {
 		return err
 	}
 
@@ -1036,6 +1037,7 @@ func (n *Nerdctl) Start(ctx context.Context, containerName string) error {
 func (n *Nerdctl) waitForSetup(
 	ctx context.Context,
 	containerName string,
+	bootStart time.Time,
 	since string,
 	progress *ui.Progress,
 ) error {
@@ -1064,12 +1066,10 @@ func (n *Nerdctl) waitForSetup(
 			return fmt.Errorf("container stopped during setup: status=%s", status)
 		}
 
-		// A fresh container.ready marker written by this boot is the
-		// authoritative setup-complete signal. -nt /proc/1 rules out a
-		// marker left behind by a previous boot (removed only after the
-		// network check in otter-init). The log-line check below remains
-		// as a fallback for images that do not write the marker.
-		if _, err := n.run(ctx, []string{"exec", containerName, "test", "/usr/lib/otter/container.ready", "-nt", "/proc/1"}, runOptions{}); err == nil {
+		// A container.ready marker written during this boot is the
+		// authoritative setup-complete signal. The log-line check below
+		// remains as a fallback for images that do not write the marker.
+		if readyMarkerWrittenSince(ctx, n.run, containerName, bootStart) {
 			return nil
 		}
 
