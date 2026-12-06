@@ -251,9 +251,29 @@ else:
             status_ok = rc == 0
             status_detail = f"rc-status exit {rc}"
         elif initsystem in ("sysvinit-lsb", "sysvinit-bsd"):
-            out = subprocess.run(["runlevel"], capture_output=True, text=True).stdout.strip()
+            # runlevel lives in /sbin, which a user's PATH may lack (Slackware).
+            runlevel = shutil.which(
+                "runlevel", path=os.pathsep.join([os.environ.get("PATH", ""), "/usr/sbin", "/sbin"])
+            ) or "runlevel"
+            out = subprocess.run([runlevel], capture_output=True, text=True).stdout.strip()
             status_detail = out
             status_ok = bool(out) and "unknown" not in out
+        elif initsystem in ("runit", "dinit") and os.geteuid() != 0:
+            # runit's supervise dirs and dinit's control socket are root-only,
+            # so a user cannot query either. Check what a user can see: the
+            # init is PID 1 and its supervised integration loop is alive.
+            pid1 = Path("/proc/1/comm").read_text().strip()
+            loop_alive = False
+            for cmdline in glob.glob("/proc/[0-9]*/cmdline"):
+                try:
+                    args = Path(cmdline).read_bytes()
+                except OSError:
+                    continue
+                if b"while true" in args and b"/usr/local/bin/user-integration" in args:
+                    loop_alive = True
+                    break
+            status_detail = f"PID 1 is {pid1}, user integration {'running' if loop_alive else 'not running'}"
+            status_ok = pid1 == initsystem and loop_alive
         elif initsystem == "runit":
             out = subprocess.run(
                 ["sh", "-c", "sv status /var/service/* 2>/dev/null"],

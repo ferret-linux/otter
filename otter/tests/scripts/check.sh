@@ -638,6 +638,42 @@ output="$(PATH="$tmp/empty-bin:$PATH" python3 "$doctor_probe")"
     fail "doctor marker branches changed: $output"
 pass 'doctor reports bridge checks as marker warnings with exit 0'
 
+# runit's supervise dirs and dinit's control socket are root-only: a user's
+# doctor checks PID 1 and the integration loop through /proc instead of
+# failing with "access denied".
+init_expr="$(awk '
+    /^# 11\. Init system status/ { capture = 1 }
+    capture { print }
+    /^# 12\. Custom home/ { exit }
+' "$ROOT_DIR/internal/insidecontainer/assets/otter-doctor" | sed '$d')"
+[ -n "$init_expr" ] || fail 'missing doctor init-system branch'
+fake_proc="$tmp/fake-proc"
+init_expr="${init_expr//\/proc\//$fake_proc/}"
+init_probe="$tmp/doctor-init-probe.py"
+{
+    printf '%s\n' 'import glob, os, subprocess, sys' 'from pathlib import Path'
+    printf '%s\n' "MARKERS_DIR = '$tmp/fake-markers'"
+    printf '%s\n' 'results = []'
+    printf '%s\n' 'def report(label, status, message): results.append((status, message))'
+    printf '%s\n' 'def fail(label, message): report(label, "fail", message)'
+    printf '%s\n' 'os.geteuid = lambda: 1000'
+    printf '%s\n' "$init_expr"
+    printf '%s\n' 'print(results[0][0], results[0][1])'
+} > "$init_probe"
+mkdir -p "$tmp/fake-markers" "$fake_proc/1" "$fake_proc/42"
+for doctor_init in runit dinit; do
+    printf '%s' "$doctor_init" > "$tmp/fake-markers/container.initsystem"
+    printf '%s\n' "$doctor_init" > "$fake_proc/1/comm"
+    printf 'su\0-s\0/bin/sh\0-\0alice\0-c\0while true; do /usr/local/bin/user-integration; sleep 60; done\0' > "$fake_proc/42/cmdline"
+    output="$(python3 "$init_probe")"
+    [ "$output" = "ok $doctor_init: PID 1 is $doctor_init, user integration running" ] || fail "user doctor on $doctor_init: $output"
+    : > "$fake_proc/42/cmdline"
+    output="$(python3 "$init_probe")"
+    [ "$output" = "fail $doctor_init unhealthy: PID 1 is $doctor_init, user integration not running" ] ||
+        fail "user doctor on $doctor_init missed a dead integration loop: $output"
+done
+pass 'doctor checks runit and dinit health as a user'
+
 printf '==> otter-init strict mode on shells without pipefail\n'
 
 # Some image shells (Void's dash 0.5.12) reject `set -o pipefail`, and an error
