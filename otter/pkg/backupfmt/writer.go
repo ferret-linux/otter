@@ -387,9 +387,6 @@ func compressImageFile(profile, imagePath string, entries *int) (path string, si
 		if err := validateImageEntry(header); err != nil {
 			return "", 0, fmt.Errorf("invalid image tar entry %s: %w", header.Name, err)
 		}
-		if header.Typeflag == tar.TypeReg && header.Size > maxRegularFileBytes {
-			return "", 0, fmt.Errorf("image tar entry %s exceeds regular file limit", header.Name)
-		}
 		name := strings.TrimSuffix(header.Name, "/")
 		if seen[name] {
 			return "", 0, fmt.Errorf("duplicate image tar entry %q", header.Name)
@@ -489,7 +486,7 @@ func compressHomeDir(profile, homeDir string, entries *int) (path string, size i
 		default:
 			return fmt.Errorf("unsupported home entry type: %s", name)
 		}
-		if mode.IsRegular() && info.Size() > maxRegularFileBytes {
+		if mode.IsRegular() && info.Size() > maxHomeFileBytes {
 			return fmt.Errorf("home entry %s exceeds regular file limit", name)
 		}
 

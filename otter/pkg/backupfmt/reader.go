@@ -21,9 +21,9 @@ import (
 )
 
 const (
-	streamBufferSize    = 64 << 10
-	tarBlockSize        = 512
-	maxRegularFileBytes = 512 << 20
+	streamBufferSize = 64 << 10
+	tarBlockSize     = 512
+	maxHomeFileBytes = 512 << 20
 )
 
 type scanMode uint8
@@ -733,7 +733,14 @@ func validateImageEntry(header *tar.Header) error {
 	if err := validateTarPath(header.Name, header.Typeflag == tar.TypeDir); err != nil {
 		return err
 	}
-	return validateTarEntryType(header, true)
+	if err := validateTarEntryType(header, true); err != nil {
+		return err
+	}
+	// Engine image layers can exceed the per-file limit used for custom homes.
+	if header.Size > maxImageDecompressed {
+		return fmt.Errorf("image tar entry %s exceeds the image size limit", header.Name)
+	}
+	return nil
 }
 
 func validateTarPath(name string, allowDirectories bool) error {
@@ -970,7 +977,7 @@ func checkNoSymlinkComponents(location string) error {
 	}
 }
 
-//nolint:funlen,gocognit // staged image validation keeps each stream and structural check explicit
+//nolint:gocognit // staged image validation keeps each stream and structural check explicit
 func extractImagePayload(profile string, reader io.Reader, size int64, destination string, state *scanState) (err error) {
 	file, err := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
@@ -1042,9 +1049,6 @@ func extractImagePayload(profile string, reader io.Reader, size int64, destinati
 		if err := validateImageEntry(header); err != nil {
 			return err
 		}
-		if header.Typeflag == tar.TypeReg && header.Size > maxRegularFileBytes {
-			return fmt.Errorf("image tar entry %s exceeds regular file limit", header.Name)
-		}
 		name := strings.TrimSuffix(header.Name, "/")
 		if seen[name] {
 			return fmt.Errorf("duplicate image tar entry %q", header.Name)
@@ -1078,7 +1082,7 @@ func extractHomePayload(profile string, reader io.Reader, size int64, root strin
 			if err := validateTarEntryType(header, true); err != nil {
 				return err
 			}
-			if header.Typeflag == tar.TypeReg && header.Size > maxRegularFileBytes {
+			if header.Typeflag == tar.TypeReg && header.Size > maxHomeFileBytes {
 				return fmt.Errorf("home tar entry %s exceeds regular file limit", header.Name)
 			}
 			if header.Mode&dangerousModeBits != 0 {

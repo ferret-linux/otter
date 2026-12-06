@@ -1987,11 +1987,22 @@ func TestOCBInnerLimitsProbe(t *testing.T) {
 		return archive.Extract(quarantine, filepath.Join(base, "restored.tar"))
 	}
 
-	t.Run("regular file cap", func(t *testing.T) {
-		inner := append(ocbProbeRawHeader(t, "large", maxRegularFileBytes+1, tar.TypeReg), make([]byte, 1024)...)
+	t.Run("image entry cap", func(t *testing.T) {
+		var inner bytes.Buffer
+		writer := tar.NewWriter(&inner)
+		if err := writer.WriteHeader(&tar.Header{Name: "large", Mode: 0o600, Size: maxImageDecompressed + 1, Format: tar.FormatGNU}); err != nil {
+			t.Fatal(err)
+		}
+		err := extract(t, newArchive(t, ocbProbeGzip(t, inner.Bytes())))
+		if err == nil || !strings.Contains(err.Error(), "image size limit") {
+			t.Fatalf("oversized image entry was not rejected: %v", err)
+		}
+	})
+	t.Run("large image layers still require complete bodies", func(t *testing.T) {
+		inner := append(ocbProbeRawHeader(t, "layer.tar", maxHomeFileBytes+1, tar.TypeReg), make([]byte, 1024)...)
 		err := extract(t, newArchive(t, ocbProbeGzip(t, inner)))
-		if err == nil || !strings.Contains(err.Error(), "regular file limit") {
-			t.Fatalf("oversized inner file was not rejected: %v", err)
+		if !errors.Is(err, io.ErrUnexpectedEOF) {
+			t.Fatalf("truncated image layer was not rejected: %v", err)
 		}
 	})
 	t.Run("gzip ratio cap", func(t *testing.T) {
