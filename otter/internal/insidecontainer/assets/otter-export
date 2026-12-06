@@ -260,7 +260,11 @@ def expand_host_path(path):
     return os.path.normpath(path)
 
 
-dest_path = expand_host_path(args.dest_path or f"{host_home}/.local/bin")
+try:
+    dest_path = expand_host_path(args.dest_path or f"{host_home}/.local/bin")
+except ValueError as exc:
+    print(f"Error: {exc}", file=sys.stderr)
+    sys.exit(2)
 dest_path_container = f"/run/host{dest_path}"
 apps_dir_host = f"{host_home}/.local/share/applications"
 apps_dir_container = f"/run/host{apps_dir_host}"

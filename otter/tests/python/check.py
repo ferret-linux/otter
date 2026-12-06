@@ -308,6 +308,19 @@ def check_host_exec_working_directory() -> None:
         raise SystemExit("otter-host-exec no longer passes --cwd to host-spawn")
 
 
+def check_export_relative_path() -> None:
+    """A relative --export-path is a usage error, not a traceback."""
+    with tempfile.TemporaryDirectory(prefix="otter-export-") as scratch:
+        env = {"PATH": os.environ.get("PATH", ""), "CONTAINER_ID": "probe", "HOME": scratch}
+        result = subprocess.run(
+            [sys.executable, "-I", str(CONTAINER_ASSETS / "otter-export"),
+             "--bin", "/bin/sh", "--export-path", "relative/dir"],
+            capture_output=True, text=True, env=env, cwd=scratch, check=False,
+        )
+    if result.returncode != 2 or "Traceback" in result.stderr or "must be absolute" not in result.stderr:
+        raise SystemExit(f"otter-export relative --export-path: rc={result.returncode} stderr={result.stderr!r}")
+
+
 def main() -> int:
     help_files = sorted(HELP_DIR.glob("*.help"))
     if len(help_files) != EXPECTED_HELP_FILES:
@@ -378,6 +391,8 @@ def main() -> int:
     print("ok   host-spawn version and digest pins agree")
     check_host_exec_working_directory()
     print("ok   host-exec maps the container cwd to a host directory")
+    check_export_relative_path()
+    print("ok   otter-export rejects a relative --export-path cleanly")
     check_container_python_syntax()
     print(f"ok   in-container Python parses as Python {MIN_CONTAINER_PYTHON[0]}.{MIN_CONTAINER_PYTHON[1]}")
     return 0
