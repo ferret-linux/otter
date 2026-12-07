@@ -106,7 +106,7 @@ export default function Home({ search = '' }: HomeProps) {
     const running = state === 'running';
     const paused = state === 'paused';
     return [
-      { action: 'start', label: 'Start', icon: <PlayArrowOutlinedIcon />, disabled: running || paused },
+      { action: 'start', label: paused ? 'Resume' : 'Start', icon: <PlayArrowOutlinedIcon />, disabled: running },
       { action: 'stop', label: 'Stop', icon: <StopOutlinedIcon />, disabled: !running && !paused },
       { action: 'restart', label: 'Restart', icon: <ReplayOutlinedIcon />, disabled: !running && !paused },
       { action: 'pause', label: 'Pause', icon: <PauseOutlinedIcon />, disabled: !running },
