@@ -4,6 +4,7 @@
 {2}│{R} {3}▸ Usage:{R}                                    {2}│{R}
 {2}│{R} {5}otter ck      ⟮options...⟯ ⟮container⟯{R}      {2}│{R}
 {2}│{R} {5}otter pry     ⟮options...⟯ ⟮container⟯{R}      {2}│{R}
+{2}│{R} {5}otter info    ⟮options...⟯ ⟮container⟯{R}      {2}│{R}
 {2}│{R} {5}otter inspect ⟮options...⟯ ⟮container⟯{R}      {2}│{R}
 {2}├─────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ Examples:{R}                                 {2}│{R}

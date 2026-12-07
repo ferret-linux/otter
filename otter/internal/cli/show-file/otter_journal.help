@@ -4,6 +4,7 @@
 {2}│{R} {3}▸ Usage:{R}                                        {2}│{R}
 {2}│{R} {5}otter lg      ⟮options...⟯ ⟮container⟯{R}          {2}│{R}
 {2}│{R} {5}otter log     ⟮options...⟯ ⟮container⟯{R}          {2}│{R}
+{2}│{R} {5}otter logs    ⟮options...⟯ ⟮container⟯{R}          {2}│{R}
 {2}│{R} {5}otter journal ⟮options...⟯ ⟮container⟯{R}          {2}│{R}
 {2}├─────────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ Examples:{R}                                     {2}│{R}

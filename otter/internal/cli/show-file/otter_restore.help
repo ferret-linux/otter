@@ -2,9 +2,9 @@
 {2}│{R} {1}⦿  Restore a container archive into an environment ⦿ {2}│{R}
 {2}├──────────────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ Usage:{R}                                             {2}│{R}
-{2}│{R} {5}otter re      ⟮options...⟯ ⟮archive...⟯{R}              {2}│{R}
-{2}│{R} {5}otter rst     ⟮options...⟯ ⟮archive...⟯{R}              {2}│{R}
-{2}│{R} {5}otter restore ⟮options...⟯ ⟮archive...⟯{R}              {2}│{R}
+{2}│{R} {5}otter re      ⟮options...⟯ ⟮archive⟯{R}                 {2}│{R}
+{2}│{R} {5}otter rst     ⟮options...⟯ ⟮archive⟯{R}                 {2}│{R}
+{2}│{R} {5}otter restore ⟮options...⟯ ⟮archive⟯{R}                 {2}│{R}
 {2}├──────────────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ Examples:{R}                                          {2}│{R}
 {2}│{R} {5}otter re my-box.ocb -p{R}                               {2}│{R}
