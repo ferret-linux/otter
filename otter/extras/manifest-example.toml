@@ -22,7 +22,7 @@ exported.path = "~/.local/bin"
 hooks.pre-init  = ["touch /pre-init"]
 hooks.post-init = [
   "touch /init-normal",
-  "ln -sf /usr/bin/otter-host-exec /usr/local/bin/docker",
+  "ln -sf /usr/lib/otter/scripts/otter-host-exec /usr/local/bin/docker",
 ]
 
 settings.lock = false
@@ -59,7 +59,7 @@ include     = ""
 
 additional = { packages = ["git", "vim", "tmux", "nodejs"], volumes = ["/tmp/test:/run/a", "/tmp/test:/run/b"], flags = ["--cap-add=SYS_PTRACE"] }
 exported = { apps = ["htop"], bins = ["/usr/bin/htop", "/usr/bin/git"], path = "~/.local/bin" }
-hooks = { pre-init = ["touch /pre-init"], post-init = ["touch /init-normal", "ln -sf /usr/bin/otter-host-exec /usr/local/bin/docker"] }
+hooks = { pre-init = ["touch /pre-init"], post-init = ["touch /init-normal", "ln -sf /usr/lib/otter/scripts/otter-host-exec /usr/local/bin/docker"] }
 settings = { lock = false, entry = false, shell = "fish", rootful = false, init-system = false, hostname = "arch-linux" }
 hardware = { memory = "512m", gpu = "mesa", cpu = 0 }
 isolation = { netns = true, ipc = true, process = false, devsys = false, groups = false, all = false, unshare-host-fs = false, tmpfs = false, userns-nolimit = false }
@@ -89,7 +89,7 @@ path = "~/.local/bin"
 pre-init  = ["touch /pre-init"]
 post-init = [
   "touch /init-normal",
-  "ln -sf /usr/bin/otter-host-exec /usr/local/bin/docker",
+  "ln -sf /usr/lib/otter/scripts/otter-host-exec /usr/local/bin/docker",
 ]
 
 [container.settings]
@@ -147,7 +147,7 @@ exported.path = "~/.local/bin"
 pre-init  = ["touch /pre-init"]
 post-init = [
   "touch /init-normal",
-  "ln -sf /usr/bin/otter-host-exec /usr/local/bin/docker",
+  "ln -sf /usr/lib/otter/scripts/otter-host-exec /usr/local/bin/docker",
 ]
 
 settings = { lock = false, entry = false, shell = "fish", rootful = false, init-system = false, hostname = "arch-linux" }
