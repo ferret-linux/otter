@@ -902,3 +902,7 @@ func (p *Podman) containerStatus(ctx context.Context, containerName string) (str
 func (p *Podman) Start(ctx context.Context, containerName string) error {
 	return startContainer(ctx, p, containerName)
 }
+
+func (p *Podman) WaitForSetup(ctx context.Context, containerName string) error {
+	return waitForRunningSetup(ctx, p, containerName)
+}

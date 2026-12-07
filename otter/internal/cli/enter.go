@@ -50,6 +50,11 @@ func newEnterCommand(_ *config.Values) *cli.Command {
 				Aliases: []string{"s"},
 				Usage:   "Do not copy host environment",
 			},
+			&cli.BoolFlag{
+				Name:    "wait",
+				Aliases: []string{"w"},
+				Usage:   "Wait for setup to finish",
+			},
 		},
 		Action: enterAction,
 	}
@@ -74,6 +79,7 @@ func enterAction(ctx context.Context, cmd *cli.Command) error {
 		CleanPath:       cmd.Bool("clean-path"),
 		EmptyEnv:        cmd.Bool("empty-env"),
 		NoWorkDir:       cmd.Bool("no-workdir"),
+		Wait:            cmd.Bool("wait"),
 	}
 
 	_, err := commands.NewEnterCommand(containerManager).Execute(ctx, options)

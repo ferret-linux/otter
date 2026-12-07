@@ -73,6 +73,10 @@ type ContainerManager interface {
 	FileExistsInContainer(ctx context.Context, containerName string, path string) (bool, error)
 	// IsSetupDone returns true if the container has completed its initial setup.
 	IsSetupDone(ctx context.Context, containerName string) bool
+
+	// WaitForSetup follows a running container until its first-time setup
+	// finishes, showing the same progress and idle limit as Start.
+	WaitForSetup(ctx context.Context, containerName string) error
 	// Journal streams the logs of a container to stdout.
 	Journal(ctx context.Context, containerName string, opts JournalOptions) error
 	// Pause freezes a running container without stopping it.

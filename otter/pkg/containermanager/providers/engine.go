@@ -267,6 +267,24 @@ func startContainer(ctx context.Context, m provider, containerName string) error
 	return nil
 }
 
+// waitForRunningSetup follows an already running container until otter-init
+// finishes its setup. otter-init removes a previous boot's ready marker
+// before setup starts, so a container without one is still in this boot's
+// setup and any marker that appears from now on is this boot's: the marker
+// check accepts any mtime, and the logs are followed from now.
+func waitForRunningSetup(ctx context.Context, m provider, containerName string) error {
+	progress := ui.NewProgress(os.Stderr)
+	since := time.Now().UTC().Format(time.RFC3339Nano)
+	progress.Next("waiting for container setup...")
+
+	if err := waitForSetup(ctx, m, containerName, time.Time{}, since, progress); err != nil {
+		return err
+	}
+
+	progress.Finalize("container setup complete!")
+	return nil
+}
+
 // stopContainers stops containers, first asking any running init system to
 // shut down cleanly unless force is set.
 func stopContainers(ctx context.Context, m provider, containerNames []string, force bool) error {

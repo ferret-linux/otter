@@ -34,6 +34,9 @@ type EnterOptions struct {
 	CleanPath       bool
 	EmptyEnv        bool
 	NoWorkDir       bool
+	// Wait waits for a container that is still running its first-time
+	// setup instead of refusing to enter it.
+	Wait bool
 	// JSON suppresses human log output when assemble wraps enter.
 	JSON bool
 }
@@ -48,6 +51,26 @@ func NewEnterCommand(
 	return &EnterCommand{
 		containerManager: cm,
 	}
+}
+
+// awaitSetup returns once the running container has finished its
+// first-time setup. Without wait, a container still setting up is refused.
+func (c *EnterCommand) awaitSetup(ctx context.Context, name string, wait bool) error {
+	if c.containerManager.IsSetupDone(ctx, name) {
+		return nil
+	}
+	if !wait {
+		return fmt.Errorf("container '%s' is initializing, please wait", name)
+	}
+	if err := c.containerManager.WaitForSetup(ctx, name); err != nil {
+		// A setup that fails while we wait leaves the container broken.
+		if after, inspectErr := c.containerManager.InspectContainer(ctx, name); inspectErr == nil &&
+			isBroken(ctx, c.containerManager, name, after) {
+			return BrokenError(name)
+		}
+		return fmt.Errorf("failed while waiting for '%s' to finish setup: %w", name, err)
+	}
+	return nil
 }
 
 func (c *EnterCommand) Execute(ctx context.Context, opts EnterOptions) (*EnterResult, error) {
@@ -71,8 +94,8 @@ func (c *EnterCommand) Execute(ctx context.Context, opts EnterOptions) (*EnterRe
 		}
 		inspectResult.ContainerStatus = containermanager.RunningStatus
 	}
-	if !c.containerManager.IsSetupDone(ctx, opts.ContainerName) {
-		return nil, fmt.Errorf("container '%s' is initializing, please wait", opts.ContainerName)
+	if err := c.awaitSetup(ctx, opts.ContainerName, opts.Wait); err != nil {
+		return nil, err
 	}
 
 	cmdOpts := containermanager.EnterOptions{

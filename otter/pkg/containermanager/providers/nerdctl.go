@@ -674,3 +674,7 @@ func (n *Nerdctl) containerStatus(ctx context.Context, containerName string) (st
 func (n *Nerdctl) Start(ctx context.Context, containerName string) error {
 	return startContainer(ctx, n, containerName)
 }
+
+func (n *Nerdctl) WaitForSetup(ctx context.Context, containerName string) error {
+	return waitForRunningSetup(ctx, n, containerName)
+}

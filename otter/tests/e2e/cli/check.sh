@@ -104,6 +104,21 @@ case "${1:-}" in
         fi
         ;;
     exec)
+        # With OTTER_FAKE_READY_FILE set, setup is done once that file exists.
+        if [[ -n "${OTTER_FAKE_READY_FILE:-}" ]]; then
+            if [[ "$*" == *'test -f /usr/lib/otter/container.ready'* ]]; then
+                [[ -e "$OTTER_FAKE_READY_FILE" ]]
+                exit
+            fi
+            if [[ "${3:-}" == sh && "${7:-}" == /usr/lib/otter/container.ready ]]; then
+                [[ -e "$OTTER_FAKE_READY_FILE" ]] || exit 1
+                date +%s
+                exit 0
+            fi
+            if [[ "${3:-}" == test && "${4:-}" == -d && "${5:-}" == /usr/lib/otter ]]; then
+                exit 0
+            fi
+        fi
         # The state resolver's setup check on running containers: ready.
         if [[ "${3:-}" == "sh" && "$*" == *'test -f /usr/lib/otter/container.ready && [ ! -f /usr/lib/otter/container.borked ]'* ]]; then
             exit 0
@@ -142,8 +157,14 @@ case "${1:-}" in
             exit 1
         fi
         ;;
+    logs)
+        ;;
     inspect)
         name="${@: -1}"
+        if [[ -n "${OTTER_FAKE_READY_FILE:-}" && "$*" == *'{{.State.Status}}'* ]]; then
+            printf 'running\n'
+            exit 0
+        fi
         if [[ "$name" == "phase5-inspect" ]]; then
             printf '%s\n' '[{"Id":"cid","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"running"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{"otter.unshare_host_fs":"1"},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{}}]'
             exit 0
@@ -750,6 +771,31 @@ for status in 0 7; do
         fail "enter reported an error for a command that exited $status"
     fi
     pass "enter -- command keeps stdout and exit status $status"
+done
+
+# enter on a container still setting up: refused without --wait; --wait
+# waits for setup, then enters.
+READY_FILE="$SCRATCH/otter-smoke.ready"
+printf '  $ otter enter otter-smoke (setup not finished)\n'
+if OTTER_FAKE_READY_FILE="$READY_FILE" OTTER_FAKE_ENTER_EXIT=0 "$OTTER" --container-manager=podman \
+    enter otter-smoke -- otter-fake-enter-command > "$OUT" 2> "$ERR"; then
+    show_output
+    fail 'enter without --wait entered a container still setting up'
+fi
+grep -Fq "container 'otter-smoke' is initializing, please wait" "$ERR" ||
+    { show_output; fail 'enter without --wait did not report initializing'; }
+pass 'enter without --wait refuses a container still setting up'
+for wait_flag in --wait -w; do
+    printf '  $ otter enter %s otter-smoke (setup finishes after 1 s)\n' "$wait_flag"
+    ( sleep 1 && : > "$READY_FILE" ) &
+    ready_pid=$!
+    OTTER_FAKE_READY_FILE="$READY_FILE" OTTER_FAKE_ENTER_EXIT=0 "$OTTER" --container-manager=podman \
+        enter "$wait_flag" otter-smoke -- otter-fake-enter-command > "$OUT" 2> "$ERR" ||
+        { show_output; fail "enter $wait_flag failed"; }
+    wait "$ready_pid"
+    [[ "$(cat "$OUT")" == entered ]] || { show_output; fail "enter $wait_flag did not enter after setup"; }
+    pass "enter $wait_flag waits for setup, then enters"
+    mv "$READY_FILE" "$READY_FILE.done"
 done
 
 : > "$OTTER_FAKE_MANAGER_LOG"

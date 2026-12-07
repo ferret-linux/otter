@@ -1008,3 +1008,7 @@ func (d *Docker) containerStatus(ctx context.Context, containerName string) (str
 func (d *Docker) Start(ctx context.Context, containerName string) error {
 	return startContainer(ctx, d, containerName)
 }
+
+func (d *Docker) WaitForSetup(ctx context.Context, containerName string) error {
+	return waitForRunningSetup(ctx, d, containerName)
+}

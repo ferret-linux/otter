@@ -14,6 +14,7 @@
 {2}│{R} {3}▸ Options:{R}                                                {2}│{R}
 {2}│{R} {4}--{R}                 {2}╷{R} {4}--{R}   {5}Command to run inside container{R} {2}│{R}
 {2}│{R} {4}--root{R}             {2}┆{R} {4}-r{R}   {5}Use root privileges{R}             {2}│{R}
+{2}│{R} {4}--wait{R}             {2}┆{R} {4}-w{R}   {5}Wait for setup to finish{R}        {2}│{R}
 {2}│{R} {4}--add-env{R}          {2}┆{R} {4}-e{R}   {5}Copy NAME or set NAME=value{R}     {2}│{R}
 {2}│{R} {4}--empty-env{R}        {2}┆{R} {4}-s{R}   {5}Do not copy host environment{R}    {2}│{R}
 {2}│{R} {4}--clean-path{R}       {2}┆{R} {4}-c{R}   {5}Reset PATH to FHS standard{R}      {2}│{R}
