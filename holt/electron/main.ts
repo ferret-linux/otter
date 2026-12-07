@@ -101,12 +101,13 @@ interface RunOptions {
   onStdoutLine?: (line: string) => void;
 }
 
+// Holt always invokes otter's canonical command names, never their aliases.
 const ROOTLESS_COMMANDS = new Set([
-  'create', 'enter', 'sh', 'list', 'ls', 'start', 'stop', 'restart', 'pause',
-  'remove', 'rm', 'upgrade', 'lock', 'unlock', 'inspect', 'journal', 'entry',
-  'cleanup', 'backup', 'restore',
+  'create', 'enter', 'list', 'start', 'stop', 'restart', 'pause', 'remove',
+  'upgrade', 'lock', 'unlock', 'inspect', 'journal', 'entry', 'cleanup',
+  'backup', 'restore',
 ]);
-const ROOTLESS_REG_SUBCOMMANDS = new Set(['list', 'ls', 'pull', 'remove', 'rm']);
+const ROOTLESS_REG_SUBCOMMANDS = new Set(['list', 'pull', 'remove']);
 
 const enforceRootlessArgs = (args: string[]): string[] => {
   if (args.length === 0) return args;
@@ -117,7 +118,7 @@ const enforceRootlessArgs = (args: string[]): string[] => {
   const [sub, maybeRegSub] = args;
   if (ROOTLESS_COMMANDS.has(sub)) return [sub, '--root=false', ...args.slice(1)];
   if (
-    (sub === 'reg' || sub === 'registry') &&
+    sub === 'registry' &&
     maybeRegSub !== undefined &&
     ROOTLESS_REG_SUBCOMMANDS.has(maybeRegSub)
   ) {
