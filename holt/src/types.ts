@@ -258,6 +258,8 @@ export interface OtterApi {
 
   clearLog: () => Promise<void>;
   onLog: (callback: (entry: LogEntry) => void) => () => void;
+  /** The oldest commands were dropped from the log (past 300 or 50 MB). */
+  onLogDrop: (callback: (ids: number[]) => void) => () => void;
   expandEnv: (value: string) => Promise<string>;
   /** Run otter and resolve with its exit code, even when it fails. */
   exec: (args: string[], input?: string) => Promise<ExecResult>;

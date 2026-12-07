@@ -6,6 +6,7 @@ import * as path from 'path';
 import { spawn } from 'child_process';
 import type { ChildProcessWithoutNullStreams } from 'child_process';
 import * as pty from 'node-pty';
+import { keepTail, LOG_MAX_BYTES, LOG_MAX_COMMANDS, OUTPUT_MAX_BYTES, overflow } from './logCap';
 
 function createWindow(): void {
   Menu.setApplicationMenu(null);
@@ -65,9 +66,16 @@ interface LogEntry {
   stderr?: string;
 }
 
-const LOG_CAP = 300;
 let logId = 0;
 const otterLog: LogEntry[] = [];
+/** Each kept entry's size in bytes, in the same order as otterLog. */
+const logSizes: number[] = [];
+
+const entrySize = (entry: LogEntry): number =>
+  [entry.stdout, entry.stderr, entry.input, entry.args.join(' ')].reduce(
+    (sum, text) => sum + (text ? Buffer.byteLength(text) : 0),
+    0,
+  );
 
 const broadcastLog = (entry: LogEntry): void => {
   for (const win of BrowserWindow.getAllWindows()) win.webContents.send('otter:log', entry);
@@ -75,7 +83,14 @@ const broadcastLog = (entry: LogEntry): void => {
 
 const appendLog = (entry: LogEntry): void => {
   otterLog.push(entry);
-  while (otterLog.length > LOG_CAP) otterLog.shift();
+  logSizes.push(entrySize(entry));
+  // Past the caps the oldest commands go, here and in every open Verbose page.
+  const drop = overflow(logSizes, LOG_MAX_COMMANDS, LOG_MAX_BYTES);
+  if (drop > 0) {
+    const dropped = otterLog.splice(0, drop).map((old) => old.id);
+    logSizes.splice(0, drop);
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.send('otter:log:drop', dropped);
+  }
   broadcastLog(entry);
 };
 
@@ -101,6 +116,7 @@ ipcMain.handle('otter:expand-env', (_event, value: string) => expandValue(value)
 ipcMain.handle('otter:log:get', () => otterLog.slice());
 ipcMain.handle('otter:log:clear', () => {
   otterLog.length = 0;
+  logSizes.length = 0;
 });
 
 interface RunOptions {
@@ -176,8 +192,8 @@ const runCommand = (options: RunOptions): Promise<RunOutcome> => {
       entry.status = status;
       entry.exitCode = exitCode;
       entry.durationMs = Date.now() - entry.ts;
-      entry.stdout = stripAnsi(stdout);
-      entry.stderr = stripAnsi(stderr);
+      entry.stdout = keepTail(stripAnsi(stdout), OUTPUT_MAX_BYTES);
+      entry.stderr = keepTail(stripAnsi(stderr), OUTPUT_MAX_BYTES);
       appendLog(entry);
     };
 

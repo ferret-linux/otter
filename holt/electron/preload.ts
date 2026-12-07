@@ -58,6 +58,13 @@ const api = {
       ipcRenderer.removeListener('otter:log', listener);
     };
   },
+  onLogDrop: (callback: (ids: number[]) => void) => {
+    const listener = (_event: unknown, ids: number[]) => callback(ids);
+    ipcRenderer.on('otter:log:drop', listener);
+    return () => {
+      ipcRenderer.removeListener('otter:log:drop', listener);
+    };
+  },
 };
 
 contextBridge.exposeInMainWorld('otter', api);

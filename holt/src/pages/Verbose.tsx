@@ -42,6 +42,12 @@ export default function Verbose() {
         return next;
       });
     });
+    // The log keeps the newest 300 commands and 50 MB of output; the main
+    // process says which old ones it dropped.
+    const offDrop = window.otter.onLogDrop((ids) => {
+      const gone = new Set(ids);
+      setEntries((prev) => prev.filter((entry) => !gone.has(entry.id)));
+    });
     window.otter
       .getLog()
       .then((log) => {
@@ -59,6 +65,7 @@ export default function Verbose() {
     return () => {
       active = false;
       unsubscribe();
+      offDrop();
     };
   }, []);
 
@@ -78,7 +85,7 @@ export default function Verbose() {
     <Box>
       <PageHeader
         title="Verbose"
-        subtitle="Every otter command Holt ran, with its output"
+        subtitle="Every otter command Holt ran, with its output. The newest 300 commands and 50 MB are kept."
         actions={
           <Button
             startIcon={<DeleteSweepOutlinedIcon />}
