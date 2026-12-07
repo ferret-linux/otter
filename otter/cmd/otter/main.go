@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/signal"
 	"syscall"
@@ -13,6 +14,10 @@ import (
 
 func main() {
 	if err := run(); err != nil {
+		var exitStatus *cli.ExitStatusError
+		if errors.As(err, &exitStatus) {
+			os.Exit(exitStatus.Code)
+		}
 		os.Exit(1)
 	}
 }

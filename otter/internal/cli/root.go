@@ -22,6 +22,16 @@ import (
 
 type contextKey string
 
+// ExitStatusError makes otter exit with Code without reporting an error, for
+// a command that has already reported its own failure.
+type ExitStatusError struct {
+	Code int
+}
+
+func (e *ExitStatusError) Error() string {
+	return fmt.Sprintf("exit status %d", e.Code)
+}
+
 type errorReportedKey struct{}
 
 // WithErrorReportFlag attaches a flag that the root ExitErrHandler sets when
@@ -193,6 +203,10 @@ func NewRootCommand(cfg *config.Values) *cli.Command {
 			}
 			if reported, ok := ctx.Value(errorReportedKey{}).(*bool); ok && reported != nil {
 				*reported = true
+			}
+			var exitStatus *ExitStatusError
+			if errors.As(err, &exitStatus) {
+				return
 			}
 			if errors.Is(err, registry.ErrUnreliableUnavailable) {
 				ui.DefaultLogger.Error(registry.ErrUnreliableUnavailable.Error())

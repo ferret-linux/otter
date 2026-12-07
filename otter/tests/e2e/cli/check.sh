@@ -85,6 +85,15 @@ case "${1:-}" in
         fi
         ;;
     exec)
+        if [[ -n "${OTTER_FAKE_ENTER_EXIT:-}" ]]; then
+            if [[ "$*" == *'test -f /usr/lib/otter/container.ready'* ]]; then
+                exit 0
+            fi
+            if [[ "${@: -1}" == otter-fake-enter-command ]]; then
+                printf 'entered\n'
+                exit "$OTTER_FAKE_ENTER_EXIT"
+            fi
+        fi
         if [[ "${3:-}" == "mkdir" && "${4:-}" == "-p" ]]; then
             exit 0
         fi
@@ -693,6 +702,25 @@ OTTER_FAKE_LOCK_PROBE_FAIL=1 OTTER_FAKE_STOPPED=1 expect_failed_apply_json 'back
 grep -Fq '"status_code": "lock_state_unknown"' "$OUT" ||
     fail 'backup did not report the unreadable lock state'
 [[ ! -e "$SCRATCH/locked.ocb" ]] || fail 'backup wrote an archive with unreadable lock state'
+
+# enter -- COMMAND keeps stdout to the command's own output and exits with
+# its status.
+for status in 0 7; do
+    printf '  $ otter enter otter-smoke -- otter-fake-enter-command (exit %s)\n' "$status"
+    set +e
+    OTTER_FAKE_ENTER_EXIT="$status" "$OTTER" --container-manager=podman enter otter-smoke -- \
+        otter-fake-enter-command > "$OUT" 2> "$ERR"
+    got=$?
+    set -e
+    [[ "$got" == "$status" ]] || { show_output; fail "enter exited $got, expected $status"; }
+    [[ "$(od -An -c "$OUT")" == "$(printf 'entered\n' | od -An -c)" ]] ||
+        { show_output; fail "enter added output to the command's stdout (exit $status)"; }
+    if grep -Fq 'ERROR' "$ERR"; then
+        show_output
+        fail "enter reported an error for a command that exited $status"
+    fi
+    pass "enter -- command keeps stdout and exit status $status"
+done
 
 : > "$OTTER_FAKE_MANAGER_LOG"
 snapshot_tree > "$SCRATCH/fs.before"
