@@ -22,7 +22,7 @@
 {2}├─────────────┴───────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ Notes:{R}                                                    {2}│{R}
 {2}│{R} {5}--no-apply is read-only;no writes, locks, or extra changes.{R} {2}│{R}
-{2}│{R} {5}--root is a local scope selector;no escalator is queried.{R}   {2}│{R}
+{2}│{R} {5}--root is a local scope selector; no escalator is queried.{R}  {2}│{R}
 {2}├─────────────────────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ See also:{R}                                                 {2}│{R}
 {2}│{R} {5}See "Commands › {R}{3}index{R}{5}" in documentation.{R}                    {2}│{R}

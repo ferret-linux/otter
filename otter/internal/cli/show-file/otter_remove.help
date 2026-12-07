@@ -28,8 +28,8 @@
 {2}│{R} {4}--root{R}{5}  Prefer '--root' over 'sudo otter'.{R}             {2}│{R}
 {2}│{R} {5}        Use 'preferences.sudo-program' for a different{R} {2}│{R}
 {2}│{R} {5}        escalator.{R}                                     {2}│{R}
-{2}│{R} {5}Locked containers are skipped with --all; named locked{R} {2}│{R}
-{2}│{R} {5}containers log an error.{R}                               {2}│{R}
+{2}│{R} {5}Locked containers are skipped with a warning; remove{R}   {2}│{R}
+{2}│{R} {5}fails only if every requested container is locked.{R}     {2}│{R}
 {2}│{R} {5}Use 'otter unlock' first, or pass --bypass-lock.{R}       {2}│{R}
 {2}│{R} {5}--prune also removes exports, backups, and temp files.{R} {2}│{R}
 {2}│{R} {5}--no-apply is read-only; bounded rootful reads may use{R} {2}│{R}

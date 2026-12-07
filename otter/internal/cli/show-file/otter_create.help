@@ -53,16 +53,16 @@
 {2}│{R} {4}--disable-root-password-i-fully-understand-the-risks-and-accept-the-responsibilities{R} {2}│{R}
 {2}├──────────────────────────────────────────────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ Notes:{R}                                                                             {2}│{R}
-{2}│{R} {4}--gpu{R}{5}  gpu mode 'mesa' needs no setup as it uses the build in kernel module.{R}         {2}│{R}
-{2}│{R} {5}       'nvidia' mirrors host drivers into the container ,So it needs a working host.{R} {2}│{R}
-{2}│{R} {5}       'nvidia-toolkit' to use the CDI injection method ,This is the official way.{R}   {2}│{R}
+{2}│{R} {4}--gpu{R}{5}  'mesa' needs no setup; it uses the in-kernel drivers.{R}                         {2}│{R}
+{2}│{R} {5}       'nvidia' mirrors host drivers into the container, so it needs a working host.{R} {2}│{R}
+{2}│{R} {5}       'nvidia-toolkit' uses CDI injection; this is the official way.{R}                {2}│{R}
 {2}│{R} {5}{R}                                                                                     {2}│{R}
-{2}│{R} {4}--root{R}{5}  Prefer '--root' over 'sudo otter'. As 'sudo otter' will error out & not work{R} {2}│{R}
-{2}│{R} {5}        instead use 'preferences.sudo-program' to configure a default & then use{R}     {2}│{R}
-{2}│{R} {5}        'otter --root' to use rootful escalated container runtime managers.{R}          {2}│{R}
+{2}│{R} {4}--root{R}{5}  Prefer '--root' over 'sudo otter'; running otter as root is unsupported.{R}     {2}│{R}
+{2}│{R} {5}        Set 'preferences.sudo-program' to choose the escalator that{R}                  {2}│{R}
+{2}│{R} {5}        '--root' uses to run rootful container managers.{R}                             {2}│{R}
 {2}│{R} {5}{R}                                                                                     {2}│{R}
 {2}│{R} {4}--clone{R}{5}  Creates a renameable copy of an existing container environment. The target{R}  {2}│{R}
-{2}│{R} {5}         container environment it clones is used a base image for the new container.{R} {2}│{R}
+{2}│{R} {5}         container it clones is used as the base image for the new container.{R}        {2}│{R}
 {2}│{R} {5}{R}                                                                                     {2}│{R}
 {2}│{R} {4}--initsystem{R}{5}  Hides host processes; it assumes --unshare-process,{R}                    {2}│{R}
 {2}│{R} {5}              --unshare-groups and --unshare-tmpfs by default, this is needed{R}        {2}│{R}
