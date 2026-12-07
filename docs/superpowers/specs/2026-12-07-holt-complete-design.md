@@ -108,10 +108,10 @@ The phase each addition belongs to is noted.
 | Addition | Where | Phase |
 | --- | --- | --- |
 | `otter doctor --json` | `internal/insidecontainer/assets/otter-doctor` | 1 |
-| `entry` in `otter inspect --json` | `pkg/commands/inspect.go` | 1 |
+| `entry`, `custom_home` in `otter inspect --json` | `pkg/commands/inspect.go` | 1 |
 | `otter export --available --json` | `internal/insidecontainer/assets/otter-export` | 2 |
 | `container.custom-home` marker | `internal/insidecontainer/assets/otter-init` | 2 |
-| `otter assemble ... --json` | `pkg/commands/assemble.go` | 3 |
+| `otter export --bin NAME` (resolved via `PATH`) | `internal/insidecontainer/assets/otter-export` | 2 |
 
 **`otter doctor --json`.** Output is one JSON object on stdout, with no
 colour or tags:
@@ -192,10 +192,9 @@ read container filesystems. Exported apps already have host icon copies
 recorded in `otter index list --json` (`icon`), and Holt shows those.
 Embedding icon data in `--available` is deliberately left out for now.
 
-**`otter assemble create|remove ... --json`.** Use the same envelope
-shape the other batch commands use (`ok`, `dry_run`, `command`,
-`results`, `errors`), with one result per manifest box. Builder: match
-the existing batch JSON helpers instead of inventing a new shape.
+**`assemble --json`** already exists (with `--no-apply`), so Holt uses it
+as-is. **`custom_home`** joins `entry` in `inspect --json` so the remove
+dialog knows when to offer `--rm-home`.
 
 **Existing commands Holt uses as they are:**
 
@@ -274,14 +273,13 @@ probes) together with the Holt screens, as separate commits.
    `doctor --json` and `entry` in `inspect --json`.
 2. **Apps & Binaries tab.** Adds `export --available --json` and the
    `container.custom-home` marker.
-3. **Clone, backup/restore, assemble, cleanup.** Adds
-   `assemble --json`.
+3. **Clone, backup/restore, assemble, cleanup.** No otter additions.
 
 ## Testing
 
 - **otter:**
-  - Go probes for `inspect`'s `entry` field and the `assemble --json`
-    envelope.
+  - A Go probe for the desktop-entry check behind `inspect`'s `entry`
+    field.
   - Python checks (`tests/python/check.py`) for the help-box golden
     output, plus behaviour checks of `otter-doctor --json` and
     `otter-export --available`. Run them against fixture directories
