@@ -79,6 +79,7 @@ func PrintListJSON(result *ListResult) error {
 		ID     string `json:"id"`
 		Name   string `json:"name"`
 		Status string `json:"status"`
+		State  string `json:"state"`
 		Image  string `json:"image"`
 	}
 
@@ -88,6 +89,7 @@ func PrintListJSON(result *ListResult) error {
 			ID:     c.ID,
 			Name:   c.Name,
 			Status: c.Status,
+			State:  c.State(),
 			Image:  c.Image,
 		})
 	}
@@ -181,6 +183,7 @@ type AllManagersListRow struct {
 	Manager string `json:"manager"`
 	Rootful bool   `json:"rootful"`
 	Status  string `json:"status"`
+	State   string `json:"state"`
 	Image   string `json:"image"`
 }
 
@@ -287,6 +290,7 @@ func listManagerScope(
 			Manager: managerType,
 			Rootful: rootful,
 			Status:  container.Status,
+			State:   container.State(),
 			Image:   container.Image,
 		})
 	}

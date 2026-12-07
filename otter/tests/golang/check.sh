@@ -5219,3 +5219,41 @@ print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'provider init stop probes' go test -overlay="$tmp/zz_provider_init_stop_probe-overlay.json" ./pkg/containermanager/providers \
     -run 'TestProviderInit(Force)?StopProbe' -count=1
+
+# Normalized container state for `otter list --json`: engine status text
+# varies, so the State() keyword is what scripts filter on.
+cat > "$tmp/zz_container_state_probe_test.go" <<'EOF'
+package containermanager
+
+import "testing"
+
+func TestContainerStateProbe(t *testing.T) {
+	cases := map[string]string{
+		"Up 2 hours":               StateRunning,
+		"Up 5 minutes (Paused)":    StatePaused,
+		"Paused":                   StatePaused,
+		"running":                  StateRunning,
+		"Exited (0) 3 hours ago":   StateStopped,
+		"Exited 1 hour ago":        StateStopped,
+		"stopped":                  StateStopped,
+		"Created":                  StateCreated,
+		"Restarting (1) 2 seconds": StateOther,
+		"Removal In Progress":      StateOther,
+		"":                         StateOther,
+		"Upgrading":                StateOther,
+	}
+	for status, want := range cases {
+		if got := (Container{Status: status}).State(); got != want {
+			t.Errorf("State(%q) = %q, want %q", status, got, want)
+		}
+	}
+}
+EOF
+python3 - "$ROOT_DIR/pkg/containermanager/zz_container_state_probe_test.go" "$tmp/zz_container_state_probe_test.go" > "$tmp/container-state-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'container state probe' go test -overlay="$tmp/container-state-overlay.json" ./pkg/containermanager -run TestContainerStateProbe -count=1
+

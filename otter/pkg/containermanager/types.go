@@ -135,6 +135,36 @@ func (c Container) IsOtterContainer() bool {
 	return c.Labels["otter.managed_container"] == "1"
 }
 
+// Normalized container states reported by Container.State.
+const (
+	StateRunning = "running"
+	StatePaused  = "paused"
+	StateStopped = "stopped"
+	StateCreated = "created"
+	StateOther   = "other"
+)
+
+// State maps the manager's free-form status text ("Up 2 hours",
+// "Up 5 minutes (Paused)", "Exited (0) 3 hours ago", "Created", ...) to one
+// of the State* keywords, so scripts don't have to parse engine-specific
+// wording. Anything unrecognized (restarting, dead, removing) is StateOther.
+func (c Container) State() string {
+	s := strings.ToLower(strings.TrimSpace(c.Status))
+	firstWord, _, _ := strings.Cut(s, " ")
+	switch {
+	case s == PausedStatus || strings.Contains(s, "(paused)"):
+		return StatePaused
+	case firstWord == "up" || firstWord == RunningStatus:
+		return StateRunning
+	case firstWord == "exited" || firstWord == "stopped":
+		return StateStopped
+	case firstWord == "created" || firstWord == "configured":
+		return StateCreated
+	default:
+		return StateOther
+	}
+}
+
 func (c Container) IsRunning() bool {
 	s := strings.ToLower(c.Status)
 	if strings.Contains(s, PausedStatus) {

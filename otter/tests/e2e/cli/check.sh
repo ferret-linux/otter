@@ -431,6 +431,7 @@ cat > "$SCRATCH/default-list-expected.json" <<'JSON'
     "id": "0123456789abcdef0123456789abcdef01234567",
     "name": "otter-smoke",
     "status": "Up 5 minutes",
+    "state": "running",
     "image": "docker.io/library/alpine:latest"
   }
 ]
@@ -488,6 +489,7 @@ cat > "$SCRATCH/all-managers-expected.json" <<'JSON'
       "manager": "docker",
       "rootful": false,
       "status": "Exited 1 hour ago",
+      "state": "stopped",
       "image": "docker.io/library/postgres:latest"
     },
     {
@@ -496,6 +498,7 @@ cat > "$SCRATCH/all-managers-expected.json" <<'JSON'
       "manager": "nerdctl",
       "rootful": false,
       "status": "Up 3 minutes",
+      "state": "running",
       "image": "docker.io/library/ubuntu:latest"
     },
     {
@@ -504,6 +507,7 @@ cat > "$SCRATCH/all-managers-expected.json" <<'JSON'
       "manager": "podman",
       "rootful": false,
       "status": "Up 5 minutes",
+      "state": "running",
       "image": "docker.io/library/alpine:latest"
     }
   ],
