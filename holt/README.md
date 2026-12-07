@@ -41,41 +41,33 @@ private and the repository does not define a release installer for it.
 
 ## Run in development
 
-From the repository root, build the CLI and install Holt's locked npm
-dependencies:
+From `holt/`:
 
 ```sh
-cd otter
-make build
-cd ../holt
-npm ci
+make run   # build the otter CLI and Holt, then launch Holt
+make dev   # same, with live reload (Vite + Electron)
 ```
 
-`npm ci` also rebuilds the `node-pty` terminal module for Electron
-(`postinstall` runs `electron-rebuild`), so a C++ toolchain (`make`, `g++`)
-and Python are needed the first time.
+Both put this repository's `otter/bin` first on `PATH`, so Holt drives the
+`otter` you just built rather than an installed one. The first run installs
+the locked npm dependencies with `npm ci`, which also rebuilds the `node-pty`
+terminal module for Electron (`postinstall` runs `electron-rebuild`), so a
+C++ toolchain (`make`, `g++`) and Python are needed then.
 
-Then start the development app:
-
-```sh
-PATH="../otter/bin:$PATH" npm run electron:dev
-```
-
-The `electron:dev` script starts Vite, watches the Electron TypeScript files,
-and launches Electron after the local Vite server is ready. If Otter is
-already installed and available on `PATH`, the extra `PATH=...` prefix is not
-needed.
-
-## Package scripts
-
-Run these from `holt/`:
+## Make targets
 
 | Command | Purpose |
 | --- | --- |
-| `npm run dev` | Start the Vite renderer development server. |
-| `npm run build` | Type-check the Electron main process and build the renderer. |
-| `npm start` | Build the app, then launch it with Electron. |
-| `npm run electron:dev` | Run the renderer and Electron app together with development reloads. |
+| `make deps` | Install the locked npm dependencies (`npm ci`); skipped when up to date. |
+| `make build` | Type-check the Electron main process and build the renderer. |
+| `make otter` | Build the otter CLI in `../otter` (`OTTER_DIR=...` to change). |
+| `make run` | Build otter and Holt, then launch Holt. |
+| `make dev` | Run the renderer and Electron together with development reloads. |
+| `make clean` | Remove `dist/` and `dist-electron/`. |
+| `make distclean` | Also remove `node_modules/`. |
+
+The `npm run dev`, `npm run build`, `npm start` and `npm run electron:dev`
+scripts still work if you prefer npm; they do not touch `PATH`.
 
 The UI communicates with Electron's main process through a narrow preload
 API. That process runs the `otter` CLI and relays command output and status to
