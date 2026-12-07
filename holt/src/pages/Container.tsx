@@ -24,6 +24,8 @@ import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
+import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined';
 import type { ContainerState, InspectInfo } from '../types';
 import { useNotifications } from '../notifications';
 import { envelopeError, errorMessage, runAction, runJson } from '../otterJson';
@@ -34,6 +36,8 @@ import LogsTab from '../components/container/LogsTab';
 import HealthTab from '../components/container/HealthTab';
 import AppsTab from '../components/container/AppsTab';
 import RemoveDialog from '../components/container/RemoveDialog';
+import CloneDialog from '../components/container/CloneDialog';
+import BackupDialog from '../components/container/BackupDialog';
 
 type TabKey = 'overview' | 'terminal' | 'logs' | 'health' | 'apps';
 
@@ -63,6 +67,7 @@ export default function Container() {
   const [busy, setBusy] = useState<string | null>(null);
   const [tab, setTab] = useState<TabKey>('overview');
   const [removing, setRemoving] = useState(false);
+  const [dialog, setDialog] = useState<'clone' | 'backup' | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -164,6 +169,20 @@ export default function Container() {
           <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
           {manage.map(actionButton)}
           <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
+          <Tooltip title="Clone">
+            <span>
+              <IconButton aria-label="Clone" disabled={busy !== null} onClick={() => setDialog('clone')}>
+                <ContentCopyOutlinedIcon />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title="Back up">
+            <span>
+              <IconButton aria-label="Back up" disabled={busy !== null} onClick={() => setDialog('backup')}>
+                <ArchiveOutlinedIcon />
+              </IconButton>
+            </span>
+          </Tooltip>
           <Tooltip title="Remove">
             <span>
               <IconButton aria-label="Remove" disabled={busy !== null} onClick={() => setRemoving(true)}>
@@ -194,6 +213,30 @@ export default function Container() {
       {tab === 'apps' && <AppsTab name={name} />}
       {tab === 'logs' && <LogsTab name={name} />}
       {tab === 'health' && <HealthTab name={name} />}
+
+      {dialog === 'clone' && (
+        <CloneDialog
+          info={info}
+          open
+          onClose={() => setDialog(null)}
+          onCloned={(clone) => {
+            setDialog(null);
+            notify('success', `Cloned ${info.name} as ${clone}`);
+            navigate(`/container/${encodeURIComponent(clone)}`);
+          }}
+        />
+      )}
+      {dialog === 'backup' && (
+        <BackupDialog
+          info={info}
+          open
+          onClose={() => setDialog(null)}
+          onDone={(path) => {
+            setDialog(null);
+            notify('success', `Backed up ${info.name}`, path);
+          }}
+        />
+      )}
 
       {removing && (
         <RemoveDialog

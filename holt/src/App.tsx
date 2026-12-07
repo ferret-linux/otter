@@ -16,6 +16,9 @@ import AddCircleOutlinedIcon from '@mui/icons-material/AddCircleOutlined';
 import HomeIcon from '@mui/icons-material/Home';
 import LayersIcon from '@mui/icons-material/Layers';
 import SettingsIcon from '@mui/icons-material/Settings';
+import UnarchiveOutlinedIcon from '@mui/icons-material/UnarchiveOutlined';
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
+import CleaningServicesOutlinedIcon from '@mui/icons-material/CleaningServicesOutlined';
 import TerminalOutlinedIcon from '@mui/icons-material/TerminalOutlined';
 import SearchOutlinedIcon from '@mui/icons-material/SearchOutlined';
 import ClearIcon from '@mui/icons-material/Clear';
@@ -27,6 +30,9 @@ import { NotificationProvider, NotificationToggle } from './notifications';
 
 const Home = lazy(() => import('./pages/Home'));
 const Container = lazy(() => import('./pages/Container'));
+const Restore = lazy(() => import('./pages/Restore'));
+const Assemble = lazy(() => import('./pages/Assemble'));
+const Cleanup = lazy(() => import('./pages/Cleanup'));
 const Create = lazy(() => import('./pages/Create'));
 const Registry = lazy(() => import('./pages/Registry'));
 const Settings = lazy(() => import('./pages/Settings'));
@@ -88,6 +94,26 @@ export default function App() {
           </ListItemButton>
         </ListItem>
       </StyledNavLink>
+      <StyledNavLink to="/assemble">
+        <ListItem disablePadding>
+          <ListItemButton>
+            <ListItemIcon>
+              <DescriptionOutlinedIcon />
+            </ListItemIcon>
+            <ListItemText primary="Assemble" />
+          </ListItemButton>
+        </ListItem>
+      </StyledNavLink>
+      <StyledNavLink to="/restore">
+        <ListItem disablePadding>
+          <ListItemButton>
+            <ListItemIcon>
+              <UnarchiveOutlinedIcon />
+            </ListItemIcon>
+            <ListItemText primary="Restore" />
+          </ListItemButton>
+        </ListItem>
+      </StyledNavLink>
     </List>
   );
 
@@ -95,6 +121,16 @@ export default function App() {
     <Box sx={{ mt: 'auto', pb: 1 }}>
       <NotificationToggle />
       <Divider sx={{ mx: 2, mb: 1 }} />
+      <StyledNavLink to="/cleanup">
+        <ListItem disablePadding>
+          <ListItemButton>
+            <ListItemIcon>
+              <CleaningServicesOutlinedIcon />
+            </ListItemIcon>
+            <ListItemText primary="Cleanup" />
+          </ListItemButton>
+        </ListItem>
+      </StyledNavLink>
       <StyledNavLink to="/verbose">
         <ListItem disablePadding>
           <ListItemButton>
@@ -204,6 +240,9 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Home search={query} />} />
             <Route path="/container/:name" element={<Container />} />
+            <Route path="/restore" element={<Restore />} />
+            <Route path="/assemble" element={<Assemble />} />
+            <Route path="/cleanup" element={<Cleanup />} />
             <Route path="/create" element={<Create />} />
             <Route path="/registry" element={<Registry search={query} />} />
             <Route path="/settings" element={<Settings />} />

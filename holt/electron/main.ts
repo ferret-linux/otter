@@ -119,10 +119,11 @@ const ROOTLESS_COMMANDS = new Set([
   'upgrade', 'lock', 'unlock', 'inspect', 'journal', 'entry', 'cleanup',
   'backup', 'restore',
 ]);
-// Commands whose --root flag belongs after a subcommand.
+// Commands whose --root flag belongs after a subcommand. `assemble` has no
+// --root flag: each manifest entry's settings.rootful decides, so the
+// Assemble page refuses plans that contain rootful boxes instead.
 const ROOTLESS_SUBCOMMANDS: Record<string, Set<string>> = {
   registry: new Set(['list', 'pull', 'remove']),
-  assemble: new Set(['create', 'remove']),
 };
 
 const isRootFlag = (arg: string): boolean =>
