@@ -20,6 +20,7 @@
 
 import argparse
 import glob
+import json
 import os
 import re
 import shutil
@@ -62,6 +63,7 @@ HELP_TEXT = """\
 {2}│{R}  {5}otter doctor{R}                            {2}│{R}
 {2}├──────────────────────────────────────────┤{R}
 {2}│{R}{3}▸ Extras:{R}                                 {2}│{R}
+{2}│{R} {4}--json{R}    {2}┆{R} {4}-j{R}  {5}Output as JSON{R}           {2}│{R}
 {2}│{R} {4}--help{R}    {2}┆{R} {4}-h{R}  {5}Show this help message{R}   {2}│{R}
 {2}│{R} {4}--version{R} {2}┆{R} {4}-V{R}  {5}Show version information{R} {2}│{R}
 {2}╰──────────────────────────────────────────╯{R}"""
@@ -77,6 +79,7 @@ parser = argparse.ArgumentParser(add_help=False)
 parser.error = _parser_error
 parser.add_argument("-h", "--help", action="store_true")
 parser.add_argument("-V", "--version", action="store_true")
+parser.add_argument("-j", "--json", action="store_true")
 args = parser.parse_args()
 
 if args.help:
@@ -410,9 +413,21 @@ else:
     report("integration-sockets", "warn", "non-init container, nothing to check")
 
 # Print results
-status_colors = {"ok": "{0}OK{R}", "warn": "{5}WARN{R}", "fail": "{4}FAIL{R}"}
-for label, status, message in results:
-    tag = render_help(status_colors[status])
-    print(f"[{tag}] {label}: {message}")
+# These checks describe the container rather than its health; they never
+# affect the exit code, even when they report "warn".
+INFORMATIONAL = {"official", "root-mode", "network", "lock"}
+if args.json:
+    print(json.dumps({
+        "ok": exit_code == 0,
+        "checks": [
+            {"id": label, "status": status, "message": message, "informational": label in INFORMATIONAL}
+            for label, status, message in results
+        ],
+    }, indent=2))
+else:
+    status_colors = {"ok": "{0}OK{R}", "warn": "{5}WARN{R}", "fail": "{4}FAIL{R}"}
+    for label, status, message in results:
+        tag = render_help(status_colors[status])
+        print(f"[{tag}] {label}: {message}")
 
 sys.exit(exit_code)

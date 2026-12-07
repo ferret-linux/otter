@@ -401,6 +401,37 @@ def check_doctor_custom_home() -> None:
             raise SystemExit(f"doctor custom-home with the home missing: {missing!r}")
 
 
+def check_doctor_json() -> None:
+    """doctor --json emits one machine-readable report and keeps the exit code."""
+    import json
+
+    with tempfile.TemporaryDirectory(prefix="otter-doctor-json-") as scratch:
+        env = {
+            "PATH": os.environ.get("PATH", ""), "USER": "probe", "HOME": scratch,
+            "OTTER_CUSTOM_HOME": "/host/only/source", "OTTER_HOST_UID": str(os.getuid()),
+        }
+        result = subprocess.run(
+            [sys.executable, "-I", str(CONTAINER_ASSETS / "otter-doctor"), "--json"],
+            capture_output=True, text=True, env=env, check=False,
+        )
+    try:
+        report = json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        raise SystemExit(f"doctor --json: stdout is not JSON ({exc}): {result.stdout!r} {result.stderr!r}")
+    if report.get("ok") is not (result.returncode == 0):
+        raise SystemExit(f"doctor --json: ok={report.get('ok')!r} but exit {result.returncode}")
+    checks = {check.get("id"): check for check in report.get("checks", [])}
+    for check in checks.values():
+        if set(check) != {"id", "status", "message", "informational"}:
+            raise SystemExit(f"doctor --json: unexpected check keys: {check!r}")
+    if checks.get("lock", {}).get("informational") is not True:
+        raise SystemExit(f"doctor --json: lock must be informational: {checks.get('lock')!r}")
+    if checks.get("custom-home", {}).get("informational") is not False:
+        raise SystemExit(f"doctor --json: custom-home must not be informational: {checks.get('custom-home')!r}")
+    if "[OK]" in result.stdout or "\x1b" in result.stdout:
+        raise SystemExit("doctor --json: human-readable or colored output leaked into stdout")
+
+
 def check_export_sudo_selection() -> None:
     """--sudo picks a tool that can elevate, without a hidden password prompt."""
     import ast
@@ -701,6 +732,8 @@ def main() -> int:
     print("ok   otter-redirect installs wrappers into root-owned directories")
     check_doctor_custom_home()
     print("ok   otter-doctor checks the mounted custom home")
+    check_doctor_json()
+    print("ok   otter-doctor --json emits one JSON report")
     check_export_sudo_selection()
     print("ok   otter-export --sudo picks an elevating tool without prompting")
     check_service_lsb_enable()
