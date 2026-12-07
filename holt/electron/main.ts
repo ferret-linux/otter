@@ -15,6 +15,9 @@ function createWindow(): void {
     height: 800,
     minWidth: 800,
     minHeight: 600,
+    // Dark from the first frame, before the page paints: Electron's default
+    // is white, which flashed on launch. Holt's background (surfaces.base).
+    backgroundColor: '#191C1C',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
