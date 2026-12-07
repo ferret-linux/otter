@@ -32,9 +32,10 @@ import OverviewTab from '../components/container/OverviewTab';
 import TerminalTab from '../components/container/TerminalTab';
 import LogsTab from '../components/container/LogsTab';
 import HealthTab from '../components/container/HealthTab';
+import AppsTab from '../components/container/AppsTab';
 import RemoveDialog from '../components/container/RemoveDialog';
 
-type TabKey = 'overview' | 'terminal' | 'logs' | 'health';
+type TabKey = 'overview' | 'terminal' | 'logs' | 'health' | 'apps';
 
 const stateColors: Record<ContainerState, 'success' | 'warning' | 'error' | 'info' | 'default'> = {
   running: 'success',
@@ -183,12 +184,14 @@ export default function Container() {
       <Tabs value={tab} onChange={(_event, value: TabKey) => setTab(value)} sx={{ mb: 2 }}>
         <Tab value="overview" label="Overview" />
         <Tab value="terminal" label="Terminal" />
+        <Tab value="apps" label="Apps & binaries" />
         <Tab value="logs" label="Logs" />
         <Tab value="health" label="Health" />
       </Tabs>
 
       {tab === 'overview' && <OverviewTab info={info} />}
       {tab === 'terminal' && <TerminalTab name={name} />}
+      {tab === 'apps' && <AppsTab name={name} />}
       {tab === 'logs' && <LogsTab name={name} />}
       {tab === 'health' && <HealthTab name={name} />}
 
