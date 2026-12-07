@@ -4003,6 +4003,31 @@ func TestBackupCancelledRemovesTemporaryTagProbe(t *testing.T) {
 	}
 }
 
+func TestBackupRefusesOutputInsideIncludedHomeProbe(t *testing.T) {
+	base, _ := restoreProbeEnv(t)
+	inspect := restoreProbeStoppedInspect()
+	inspect.ContainerCustomHomeSource = base
+	mgr := &backupCancelProbeManager{
+		restoreProbeManager: &restoreProbeManager{name: "podman", exists: map[string]bool{"dev": true}, inspect: inspect},
+		cancel: func() {},
+	}
+	outputDir := filepath.Join(base, "absent-output-dir")
+	result, err := NewBackupCommand(&config.Values{}, mgr).Execute(
+		context.Background(),
+		BackupOptions{Name: "dev", Output: filepath.Join(outputDir, "dev.ocb"), JSON: true},
+	)
+	if err == nil || result == nil || result.Results[0].StatusCode != StatusCodeInvalidInput ||
+		!strings.Contains(result.Results[0].Detail, "inside the custom home") {
+		t.Fatalf("backup result = %+v, %v", result, err)
+	}
+	if len(mgr.committed) != 0 {
+		t.Fatalf("container was committed: %v", mgr.committed)
+	}
+	if _, err := os.Stat(outputDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("backup touched the output directory: %v", err)
+	}
+}
+
 func TestBackupRefusesNeverStartedContainerProbe(t *testing.T) {
 	base, _ := restoreProbeEnv(t)
 	inspect := restoreProbeStoppedInspect()
@@ -4458,7 +4483,7 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'restore behavior probes' go test -overlay="$tmp/restore-behavior-overlay.json" ./pkg/commands \
-    -run 'TestRestoreReplaceRollbackProbe|TestRestoreReplaceHomeSuccessProbe|TestRestoreReplaceHomeScratchCleanupRollbackProbe|TestRestoreGenerateEntryAndHookProbe|TestRestoreHomeValidationProbe|TestRestoreMultiOwnerExportCollisionProbe|TestRestoreBinaryExportRegenerationProbe|TestRestoreRejectsExportPathMismatchProbe|TestRestoreRejectsOutsideHomeExportProbe|TestExportOwnerValidationProbe|TestBackupMissingDirsProbe|TestBackupFormatAndOutputProbe|TestBackupTagProbe|TestRestoreCancelledApplyRollbackProbe|TestBackupCancelledRemovesTemporaryTagProbe|TestBackupRefusesNeverStartedContainerProbe' -count=1
+    -run 'TestRestoreReplaceRollbackProbe|TestRestoreReplaceHomeSuccessProbe|TestRestoreReplaceHomeScratchCleanupRollbackProbe|TestRestoreGenerateEntryAndHookProbe|TestRestoreHomeValidationProbe|TestRestoreMultiOwnerExportCollisionProbe|TestRestoreBinaryExportRegenerationProbe|TestRestoreRejectsExportPathMismatchProbe|TestRestoreRejectsOutsideHomeExportProbe|TestExportOwnerValidationProbe|TestBackupMissingDirsProbe|TestBackupFormatAndOutputProbe|TestBackupTagProbe|TestRestoreCancelledApplyRollbackProbe|TestBackupCancelledRemovesTemporaryTagProbe|TestBackupRefusesNeverStartedContainerProbe|TestBackupRefusesOutputInsideIncludedHomeProbe' -count=1
 
 cat > "$tmp/zz_command_args_probe_test.go" <<'EOF'
 package containermanager

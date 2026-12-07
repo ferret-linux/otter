@@ -171,6 +171,10 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 		return fail(StatusCodeManagerError, outputErr.Error(), outputErr)
 	}
 	outputDir := filepath.Dir(outputPath)
+	if homeIncluded && pathWithin(homeDir, outputPath) {
+		detail := "archive output is inside the custom home; choose an output path outside it or use --no-home"
+		return fail(StatusCodeInvalidInput, detail, nil)
+	}
 	if err := backupNoSymlinkComponents(outputDir); err != nil {
 		return fail(StatusCodeManagerError, err.Error(), err)
 	}
