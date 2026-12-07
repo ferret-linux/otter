@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
@@ -19,7 +20,7 @@ var escalatorPreference = []string{"sudo", "sudo-rs", "doas", "run0", "pkexec"} 
 // only that the chosen program exists. It deliberately performs no privilege
 // probe, so read-only plan mode can use it without prompting or validating.
 func Resolve(sudoCommand string) (string, error) {
-	if sudoCommand != "" && sudoCommand != "autodetect" {
+	if sudoCommand != "" && sudoCommand != config.Autodetect {
 		return sudoCommand, nil
 	}
 	for _, name := range escalatorPreference {
@@ -63,7 +64,7 @@ func Validate(ctx context.Context, sudoCommand string) (string, error) {
 
 func check(ctx context.Context, sudoCommand string) (string, error) {
 	switch filepath.Base(sudoCommand) {
-	case "autodetect":
+	case config.Autodetect:
 		for _, name := range escalatorPreference {
 			if resolved, err := check(ctx, name); err == nil {
 				return resolved, nil

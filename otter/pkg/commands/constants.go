@@ -12,7 +12,6 @@ const (
 	settingsValue    = "settings"
 	preferencesValue = "preferences"
 	rootlessValue    = "rootless"
-	autodetectValue  = "autodetect"
 
 	// Shell values.
 	shellBash = "bash"

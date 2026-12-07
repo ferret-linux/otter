@@ -14,6 +14,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/ferret-linux/otter/pkg/config"
 )
 
 // bindGOOS is the OS used to decide bind-mount propagation. It is a package
@@ -99,7 +101,7 @@ func ProbeFileExistsInContainer(
 	var prefix []string
 	program := binary
 	if root {
-		if sudoCommand == "" || sudoCommand == "autodetect" {
+		if sudoCommand == "" || sudoCommand == config.Autodetect {
 			return false, errors.New("root container file probe requires a resolved escalator")
 		}
 		prefix = []string{binary}

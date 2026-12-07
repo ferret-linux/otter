@@ -11,8 +11,6 @@ const (
 	flagAllManagersUsageCleanup = "Include all installed managers"
 	flagAllManagersUsageList    = "Try all installed engines"
 	flagScanPath                = "scan-path"
-
-	autodetectEscalator = "autodetect"
 )
 
 const (

@@ -184,9 +184,9 @@ func InspectRestoreArchive(path string, w io.Writer, jsonOutput bool) error {
 
 func printRestoreInspection(w io.Writer, info restoreInspection) error {
 	encoding := map[string]string{backupfmt.ProfileOCL: "raw tar", backupfmt.ProfileOCB: "gzip", backupfmt.ProfileOCX: "Zstandard"}
-	mode := "rootless"
+	mode := rootlessValue
 	if info.Rootful {
-		mode = "rootful"
+		mode = rootfulValue
 	}
 	locked := "No"
 	if info.Locked {
@@ -282,7 +282,7 @@ func PlanRestore(ctx context.Context, opts RestoreOptions) (ActionEnvelope, erro
 	// The CLI passes the configured manager verbatim; "autodetect" is the
 	// default sentinel and is resolved only for apply. A read-only plan must
 	// not reject the default configuration before that resolution occurs.
-	if opts.Manager != "" && opts.Manager != autodetectValue && opts.Manager != info.Manager {
+	if opts.Manager != "" && opts.Manager != config.Autodetect && opts.Manager != info.Manager {
 		return fail(StatusCodeUnsupportedArchive, fmt.Errorf("archive manager %q does not match selected manager %q", info.Manager, opts.Manager))
 	}
 

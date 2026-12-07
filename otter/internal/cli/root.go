@@ -635,7 +635,7 @@ func buildContainerManager(
 	sudoCommand string,
 	root bool,
 ) (containermanager.ContainerManager, error) {
-	if root && sudoCommand == autodetectEscalator {
+	if root && sudoCommand == config.Autodetect {
 		resolved, err := rootcheck.Validate(ctx, sudoCommand)
 		if err != nil {
 			return nil, fmt.Errorf("failed to auto-detect sudo program: %w", err)
@@ -643,25 +643,21 @@ func buildContainerManager(
 		sudoCommand = resolved
 	}
 
-	switch containerManagerType {
-	case "docker":
-		return providers.NewDocker(root, sudoCommand), nil
-	case "podman":
-		return providers.NewPodman(root, sudoCommand), nil
-	case "nerdctl":
-		return providers.NewNerdctl(root, sudoCommand), nil
-	case autodetectEscalator, "":
-		cm, err := providers.NewAutoDetect(root, sudoCommand)
+	if containerManagerType != config.Autodetect && containerManagerType != "" {
+		cm, err := providers.NewByType(containerManagerType, root, sudoCommand)
 		if err != nil {
-			if errors.Is(err, providers.ErrNoContainerManager) {
-				return nil, errors.New("missing dependency: we need a container manager; install one of podman, nerdctl, or docker (run `otter docs` for details)")
-			}
-			return nil, fmt.Errorf("failed to auto-detect container manager: %w", err)
+			return nil, fmt.Errorf("invalid input value=%s; available choices: 'autodetect', 'podman', 'nerdctl', 'docker'", containerManagerType)
 		}
 		return cm, nil
-	default:
-		return nil, fmt.Errorf("invalid input value=%s; available choices: 'autodetect', 'podman', 'nerdctl', 'docker'", containerManagerType)
 	}
+	cm, err := providers.NewAutoDetect(root, sudoCommand)
+	if errors.Is(err, providers.ErrNoContainerManager) {
+		return nil, errors.New("missing dependency: we need a container manager; install one of podman, nerdctl, or docker (run `otter docs` for details)")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to auto-detect container manager: %w", err)
+	}
+	return cm, nil
 }
 
 // CommandComposer is a helper for building commands with options.

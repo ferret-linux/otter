@@ -5,6 +5,10 @@ import (
 	"path/filepath"
 )
 
+// Autodetect is the preferences value that asks otter to pick the container
+// manager or privilege escalator itself.
+const Autodetect = "autodetect"
+
 func defaults() FileConfig {
 	return FileConfig{
 		Container: ContainerConfig{
@@ -16,8 +20,8 @@ func defaults() FileConfig {
 			StalenessAutopullThreshold: 10,
 		},
 		Preferences: PreferencesConfig{
-			ContainerManager: "autodetect",
-			SudoProgram:      "autodetect",
+			ContainerManager: Autodetect,
+			SudoProgram:      Autodetect,
 		},
 	}
 }

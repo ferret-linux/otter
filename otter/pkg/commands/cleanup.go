@@ -19,6 +19,7 @@ import (
 	"syscall"
 
 	"github.com/ferret-linux/otter/internal/userenv"
+	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/containermanager/providers"
 	"github.com/ferret-linux/otter/pkg/registry"
@@ -512,7 +513,7 @@ func (p *cleanupPlanner) buildScopes() {
 	sudoCommand := p.opts.SudoCommand
 
 	managerType := p.opts.ManagerType
-	if managerType != "" && managerType != autodetectValue &&
+	if managerType != "" && managerType != config.Autodetect &&
 		!slices.Contains(supportedManagers, managerType) {
 		p.fail(managerValue, managerHost, "", fmt.Sprintf("invalid container manager %q", managerType))
 		return
@@ -520,7 +521,7 @@ func (p *cleanupPlanner) buildScopes() {
 
 	managerTypes := supportedManagers
 	if !p.opts.AllManagers {
-		if managerType == "" || managerType == autodetectValue {
+		if managerType == "" || managerType == config.Autodetect {
 			managerType = firstInstalledManager()
 		}
 		if managerType == "" {

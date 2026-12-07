@@ -114,7 +114,7 @@ func assembleAction(ctx context.Context, cmd *cli.Command, cfg *config.Values, d
 		return nil
 	}
 
-	if needsRoot && sudoCommand == autodetectEscalator {
+	if needsRoot && sudoCommand == config.Autodetect {
 		// Rootful boxes need a concrete escalate program for the manager
 		// clones; resolve it once for both those clones and the options.
 		resolved, err := rootcheck.Validate(ctx, sudoCommand)
