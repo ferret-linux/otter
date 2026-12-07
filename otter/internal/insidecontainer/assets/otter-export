@@ -465,19 +465,6 @@ def record_for_path(owner, export_path):
     return None
 
 
-def records_for(owner, kind, requested="", source=""):
-    matches = []
-    for record in load_records(owner):
-        if record.get("kind") != kind:
-            continue
-        if requested and record.get("requested") != requested:
-            continue
-        if source and record.get("source") != source:
-            continue
-        matches.append(record)
-    return matches
-
-
 def atomic_write(path, data, mode):
     if isinstance(data, str):
         data = data.encode()
