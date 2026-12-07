@@ -675,30 +675,6 @@
       "build_number": 54
     },
     {
-      "name": "homebrew",
-      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
-      "family": "homebrew",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-07T01:39:35Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 830052662,
-          "disk_size": 2020177846
-        },
-        "arm64": {
-          "compressed_size": 790105855,
-          "disk_size": 1950929345
-        }
-      },
-      "build_number": 514
-    },
-    {
       "name": "chimera",
       "official_image": "ghcr.io/ferret-linux/chimera-otr:latest",
       "family": "chimera",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "quay.io/centos/centos:stream10",
       "build_number": 50
+    },
+    {
+      "name": "homebrew",
+      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
+      "family": "homebrew",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-07T10:36:18Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 829673081,
+          "disk_size": 2019794359
+        },
+        "arm64": {
+          "compressed_size": 790726264,
+          "disk_size": 1951556548
+        }
+      },
+      "build_number": 515
     }
   ]
 }
