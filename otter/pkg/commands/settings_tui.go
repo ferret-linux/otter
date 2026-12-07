@@ -86,9 +86,13 @@ type settingsEntry struct {
 	// the design spec §3).
 	options []string
 
-	// numeric marks a text field that must parse as an int on commit
-	// (the two staleness thresholds).
+	// numeric marks a text field that must parse as a non-negative int on
+	// commit (the two staleness thresholds).
 	numeric bool
+
+	// absolutePath marks a text field that must be empty or an absolute
+	// path on commit (scripts-dir), because it becomes a bind mount source.
+	absolutePath bool
 
 	getText func(*config.FileConfig) string
 	setText func(*config.FileConfig, string)
@@ -162,9 +166,10 @@ func buildSettingsEntries() []settingsEntry {
 		},
 		{
 			section: settingsValue, field: "scripts-dir", kind: settingsKindText,
-			description: "Host directory where otter's provisioned helper scripts (otter-init, otter-export, otter-host-exec) are stored.",
-			getText:     func(c *config.FileConfig) string { return c.Settings.ScriptsDir },
-			setText:     func(c *config.FileConfig, v string) { c.Settings.ScriptsDir = v },
+			absolutePath: true,
+			description:  "Host directory where otter's provisioned helper scripts (otter-init, otter-export, otter-host-exec) are stored.",
+			getText:      func(c *config.FileConfig) string { return c.Settings.ScriptsDir },
+			setText:      func(c *config.FileConfig, v string) { c.Settings.ScriptsDir = v },
 		},
 
 		{isSection: true, section: preferencesValue},

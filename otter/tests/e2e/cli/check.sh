@@ -1134,6 +1134,10 @@ expect_pre_envelope_fail 'settings set invalid toggle' 'expects true or false' \
     "$OTTER" settings set init-system True
 expect_pre_envelope_fail 'settings set empty numeric' 'must be a whole number' \
     "$OTTER" settings set staleness-warn-threshold ''
+expect_pre_envelope_fail 'settings set negative numeric' 'must be a whole number' \
+    "$OTTER" settings set staleness-autopull-threshold -1
+expect_pre_envelope_fail 'settings set relative scripts-dir' '"scripts-dir" must be an absolute path' \
+    "$OTTER" settings set scripts-dir '~/otter-scripts'
 
 expect_ok 'settings set human output' 'changed shell=zsh' \
     "$OTTER" settings set shell zsh init-system true
@@ -1351,6 +1355,21 @@ expect_fail 'create rejects an invalid container name' 'invalid container name' 
     "$OTTER" --container-manager=podman create --image=alpine --no-entry 'phase5 bad/name'
 if grep -Eq '^(create|commit|pull) ' "$OTTER_FAKE_MANAGER_LOG"; then
     fail 'create changed the engine for a missing or invalid container name'
+fi
+
+# A hand-edited relative scripts-dir must not scatter scripts into the
+# working directory or reach the engine as a bind mount source.
+mkdir -p "$SCRATCH/relative-scripts-config/otter" "$SCRATCH/relative-scripts-cwd"
+printf '[settings]\nscripts-dir = "otter-scripts"\n' > "$SCRATCH/relative-scripts-config/otter/otter.conf"
+: > "$OTTER_FAKE_MANAGER_LOG"
+(
+    cd "$SCRATCH/relative-scripts-cwd"
+    XDG_CONFIG_HOME="$SCRATCH/relative-scripts-config" expect_fail 'create rejects a relative scripts-dir' \
+        'must be an absolute path' "$OTTER" --container-manager=podman create --image=alpine --no-entry phase5-relative
+)
+[[ -z "$(ls -A "$SCRATCH/relative-scripts-cwd")" ]] || fail 'relative scripts-dir wrote into the working directory'
+if grep -q '^create ' "$OTTER_FAKE_MANAGER_LOG"; then
+    fail 'create reached the engine with a relative scripts-dir'
 fi
 
 for name in phase5-json-create otter-smoke; do

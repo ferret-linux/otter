@@ -45,6 +45,9 @@ func ProvisionScripts(scriptsDir string) (string, bool, error) {
 	if scriptsDir == "" {
 		return "", false, errors.New("scripts directory could not be determined: set 'scripts-dir' in otter.conf or ensure HOME is set")
 	}
+	if !filepath.IsAbs(scriptsDir) {
+		return "", false, fmt.Errorf("scripts directory %q must be an absolute path: fix 'scripts-dir' in otter.conf", scriptsDir)
+	}
 
 	dir := scriptsDir
 	//nolint:gosec // 0755 is correct for directories: executable bit grants traversal permission to all users

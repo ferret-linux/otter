@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -131,17 +132,21 @@ func parseSettingsToggle(value string) (bool, error) {
 }
 
 // validateSettingsValue is the single validation rule used by the settings
-// CLI and TUI. Numeric fields use strconv.Atoi; option fields use exact
-// membership; unconstrained text accepts any string, including the empty one.
+// CLI and TUI. Numeric fields must be non-negative ints; option fields use
+// exact membership; path fields must be absolute or empty; unconstrained text
+// accepts any string, including the empty one.
 func validateSettingsValue(e settingsEntry, value string) error {
 	if e.kind == settingsKindToggle {
 		_, err := parseSettingsToggle(value)
 		return err
 	}
 	if e.numeric {
-		if _, err := strconv.Atoi(value); err != nil {
+		if n, err := strconv.Atoi(value); err != nil || n < 0 {
 			return fmt.Errorf("settings field %q must be a whole number", e.field)
 		}
+	}
+	if e.absolutePath && value != "" && !filepath.IsAbs(value) {
+		return fmt.Errorf("settings field %q must be an absolute path", e.field)
 	}
 	if len(e.options) > 0 && !slices.Contains(e.options, value) {
 		return fmt.Errorf("settings field %q must be one of: %s", e.field, strings.Join(e.options, ", "))
