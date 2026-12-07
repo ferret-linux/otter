@@ -71,31 +71,6 @@
       "build_number": 510
     },
     {
-      "name": "wolfi",
-      "official_image": "ghcr.io/ferret-linux/wolfi-otr:latest",
-      "family": "wolfi",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-06T17:25:25Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 271419290,
-          "disk_size": 798493023
-        },
-        "arm64": {
-          "compressed_size": 259275854,
-          "disk_size": 792812891
-        }
-      },
-      "fallback_vendor_image": "cgr.dev/chainguard/wolfi-base:latest",
-      "build_number": 504
-    },
-    {
       "name": "chimera",
       "official_image": "ghcr.io/ferret-linux/chimera-otr:latest",
       "family": "chimera",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest",
       "build_number": 630
+    },
+    {
+      "name": "wolfi",
+      "official_image": "ghcr.io/ferret-linux/wolfi-otr:latest",
+      "family": "wolfi",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-07T01:06:21Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 271418920,
+          "disk_size": 798493016
+        },
+        "arm64": {
+          "compressed_size": 259274550,
+          "disk_size": 792812888
+        }
+      },
+      "fallback_vendor_image": "cgr.dev/chainguard/wolfi-base:latest",
+      "build_number": 505
     }
   ]
 }
