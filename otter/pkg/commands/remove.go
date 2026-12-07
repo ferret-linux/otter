@@ -203,9 +203,8 @@ func (c *RmCommand) execute(ctx context.Context, options RmOptions, reportOnly b
 		locked := false
 		if !options.BypassLock {
 			var err error
-			locked, err = c.containerManager.FileExistsInContainer(ctx, name, lockFilePath)
+			locked, err = readLockState(ctx, c.containerManager, name)
 			if err != nil {
-				err = fmt.Errorf("could not verify lock state for %q: %w", name, err)
 				if !options.JSON {
 					ui.DefaultLogger.Error(err)
 				}

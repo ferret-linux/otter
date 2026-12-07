@@ -60,7 +60,11 @@ func (c *LockCommand) lockOne(ctx context.Context, name string, jsonOutput bool)
 		return fmt.Errorf("container '%s' not found", name)
 	}
 
-	if isLocked(ctx, c.containerManager, name) {
+	locked, err := readLockState(ctx, c.containerManager, name)
+	if err != nil {
+		return err
+	}
+	if locked {
 		return fmt.Errorf("'%s' %w", name, ErrAlreadyLocked)
 	}
 
@@ -83,17 +87,10 @@ func (c *LockCommand) lockOne(ctx context.Context, name string, jsonOutput bool)
 	return nil
 }
 
-// isLocked checks whether a container has a lock file present.
-// Shared by lock, unlock, remove, and upgrade.
-func isLocked(ctx context.Context, cm containermanager.ContainerManager, containerName string) bool {
-	tmp, err := os.CreateTemp("", "otter-lockcheck-*")
+func readLockState(ctx context.Context, cm containermanager.ContainerManager, containerName string) (bool, error) {
+	locked, err := cm.FileExistsInContainer(ctx, containerName, lockFilePath)
 	if err != nil {
-		return false
+		return false, fmt.Errorf("could not verify lock state for %q: %w", containerName, err)
 	}
-	defer os.Remove(tmp.Name())
-	if err := tmp.Close(); err != nil {
-		return false
-	}
-
-	return cm.CopyFromContainer(ctx, containerName, lockFilePath, tmp.Name()) == nil
+	return locked, nil
 }

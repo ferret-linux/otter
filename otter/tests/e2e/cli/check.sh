@@ -119,6 +119,10 @@ case "${1:-}" in
         if [[ "$name" == "planned-box" || "$name" == phase5-* ]]; then
             exit 1
         fi
+        if [[ -n "${OTTER_FAKE_STOPPED:-}" ]]; then
+            printf '%s\n' '[{"Id":"cid","Image":"imgid","State":{"Status":"exited"},"Config":{"Image":"alpine","Hostname":"otter-smoke"},"HostConfig":{}}]'
+            exit 0
+        fi
         printf '%s\n' '[{"Id":"cid","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"running"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{}}]'
         ;;
     *)
@@ -675,6 +679,20 @@ if grep -Eq '^(stop|rm) ' "$OTTER_FAKE_MANAGER_LOG"; then
 fi
 grep -Fq '"status_code": "lock_state_unknown"' "$OUT" ||
     fail 'remove did not report the unreadable lock state'
+
+for command in lock unlock upgrade; do
+    OTTER_FAKE_LOCK_PROBE_FAIL=1 expect_failed_apply_json "$command with unreadable lock state" \
+        "$OTTER" --container-manager=podman "$command" --json otter-smoke
+    grep -Fq 'could not verify lock state' "$OUT" ||
+        fail "$command did not report the unreadable lock state"
+done
+OTTER_FAKE_LOCK_PROBE_FAIL=1 expect_fail 'inspect with unreadable lock state' \
+    'could not verify lock state' "$OTTER" --container-manager=podman inspect --json otter-smoke
+OTTER_FAKE_LOCK_PROBE_FAIL=1 OTTER_FAKE_STOPPED=1 expect_failed_apply_json 'backup with unreadable lock state' \
+    "$OTTER" --container-manager=podman backup --json --no-home --output "$SCRATCH/locked.ocb" otter-smoke
+grep -Fq '"status_code": "lock_state_unknown"' "$OUT" ||
+    fail 'backup did not report the unreadable lock state'
+[[ ! -e "$SCRATCH/locked.ocb" ]] || fail 'backup wrote an archive with unreadable lock state'
 
 : > "$OTTER_FAKE_MANAGER_LOG"
 snapshot_tree > "$SCRATCH/fs.before"

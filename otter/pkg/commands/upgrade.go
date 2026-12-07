@@ -87,7 +87,17 @@ func (c *UpgradeCommand) Execute(ctx context.Context, opts *UpgradeOptions) (*Ba
 
 	outcome := runBatchWithResults(ctx, containerNames, func(ctx context.Context, name string) (bool, ActionResult, error) {
 		result := batchActionResult(name, "upgrade", c.containerManager, opts.Rootful)
-		if isLocked(ctx, c.containerManager, name) {
+		locked, lockErr := readLockState(ctx, c.containerManager, name)
+		if lockErr != nil {
+			result.Status = ActionFailed
+			result.StatusCode = StatusCodeLockStateUnknown
+			result.Detail = SanitizeDetail(lockErr.Error())
+			if !opts.JSON {
+				ui.DefaultLogger.Error(lockErr)
+			}
+			return false, result, lockErr
+		}
+		if locked {
 			result.Status = ActionSkipped
 			result.StatusCode = StatusCodeLocked
 			result.Detail = "container is locked"

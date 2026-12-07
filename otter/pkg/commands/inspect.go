@@ -132,7 +132,10 @@ func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error
 		return fmt.Errorf("failed to inspect container: %w", err)
 	}
 
-	locked := isLocked(ctx, c.containerManager, opts.ContainerName)
+	locked, err := readLockState(ctx, c.containerManager, opts.ContainerName)
+	if err != nil {
+		return err
+	}
 
 	if opts.JSON {
 		return printInspectJSON(result, locked, opts)

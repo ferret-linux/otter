@@ -59,7 +59,11 @@ func (c *UnlockCommand) unlockOne(ctx context.Context, name string, jsonOutput b
 		return fmt.Errorf("container '%s' not found", name)
 	}
 
-	if !isLocked(ctx, c.containerManager, name) {
+	locked, err := readLockState(ctx, c.containerManager, name)
+	if err != nil {
+		return err
+	}
+	if !locked {
 		return fmt.Errorf("'%s' %w", name, ErrNotLocked)
 	}
 
