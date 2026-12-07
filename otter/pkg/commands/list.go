@@ -89,7 +89,7 @@ func PrintListJSON(result *ListResult) error {
 			ID:     c.ID,
 			Name:   c.Name,
 			Status: c.Status,
-			State:  c.State(),
+			State:  engineStateOnly(c.Status),
 			Image:  c.Image,
 		})
 	}
@@ -290,7 +290,7 @@ func listManagerScope(
 			Manager: managerType,
 			Rootful: rootful,
 			Status:  container.Status,
-			State:   container.State(),
+			State:   engineStateOnly(container.Status),
 			Image:   container.Image,
 		})
 	}

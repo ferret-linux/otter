@@ -1,0 +1,106 @@
+// Package oplock records which otter operation is working on a container,
+// so other otter processes can report it (the restarting and removing
+// states). An operation holds an exclusive flock on a per-container file
+// for as long as it runs; readers probe it with a non-blocking shared lock.
+// The kernel drops the lock when the holder exits, even if it is killed, so
+// a leftover file never reports a stale operation.
+package oplock
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"syscall"
+)
+
+// maxOpLength bounds how much of a lock file is read back.
+const maxOpLength = 64
+
+// validID accepts container IDs (and names) without path separators or
+// leading dots, so an ID can never address a file outside the lock dir.
+var validID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
+
+// dir is $XDG_RUNTIME_DIR/otter/ops, or a per-user directory under the
+// system temp dir when XDG_RUNTIME_DIR is unset.
+func dir() string {
+	if runtime := os.Getenv("XDG_RUNTIME_DIR"); runtime != "" {
+		return filepath.Join(runtime, "otter", "ops")
+	}
+	return filepath.Join(os.TempDir(), "otter-"+strconv.Itoa(os.Getuid()), "ops")
+}
+
+func path(containerID string) (string, error) {
+	if !validID.MatchString(containerID) {
+		return "", fmt.Errorf("invalid container id %q for an operation lock", containerID)
+	}
+	return filepath.Join(dir(), containerID), nil
+}
+
+// Hold marks op (for example "restarting") as running on containerID until
+// release is called. It waits if another otter process holds the lock.
+func Hold(containerID, op string) (func(), error) {
+	lockPath, err := path(containerID)
+	if err != nil {
+		return nil, err
+	}
+	lockDir := filepath.Dir(lockPath)
+	if err := os.MkdirAll(lockDir, 0o700); err != nil {
+		return nil, fmt.Errorf("failed to create operation lock directory: %w", err)
+	}
+	if info, err := os.Lstat(lockDir); err != nil || !info.IsDir() {
+		return nil, fmt.Errorf("refusing to use operation lock directory %s", lockDir)
+	}
+	file, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open operation lock: %w", err)
+	}
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
+		_ = file.Close()
+		return nil, fmt.Errorf("failed to take operation lock: %w", err)
+	}
+	if err := file.Truncate(0); err == nil {
+		_, _ = file.WriteAt([]byte(op), 0)
+	}
+	return func() {
+		_ = file.Truncate(0)
+		_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
+		_ = file.Close()
+	}, nil
+}
+
+// Current reports the operation a live otter process is running on
+// containerID. held is false when no process holds the lock.
+func Current(containerID string) (string, bool) {
+	lockPath, err := path(containerID)
+	if err != nil {
+		return "", false
+	}
+	file, err := os.OpenFile(lockPath, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return "", false
+	}
+	defer func() { _ = file.Close() }()
+	err = syscall.Flock(int(file.Fd()), syscall.LOCK_SH|syscall.LOCK_NB)
+	if err == nil {
+		_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
+		return "", false
+	}
+	if !errors.Is(err, syscall.EWOULDBLOCK) {
+		return "", false
+	}
+	buf := make([]byte, maxOpLength)
+	n, err := file.ReadAt(buf, 0)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, fs.ErrClosed) {
+		return "", false
+	}
+	if n == 0 {
+		// Locked but not written yet: the holder is between flock and write.
+		return "", false
+	}
+	return string(buf[:n]), true
+}

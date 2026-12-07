@@ -2,6 +2,7 @@ package containermanager
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 )
 
@@ -135,34 +136,71 @@ func (c Container) IsOtterContainer() bool {
 	return c.Labels["otter.managed_container"] == "1"
 }
 
-// Normalized container states reported by Container.State.
+// Container states otter reports. These nine are the only states that ever
+// appear in otter's output; engine-specific wording never does.
 const (
-	StateRunning = "running"
-	StatePaused  = "paused"
-	StateStopped = "stopped"
-	StateCreated = "created"
-	StateOther   = "other"
+	StateCreated    = "created"
+	StateStarting   = "starting"
+	StateRunning    = "running"
+	StateRestarting = "restarting"
+	StateStopping   = "stopping"
+	StatePaused     = "paused"
+	StateStopped    = "stopped"
+	StateRemoving   = "removing"
+	StateBroken     = "broken"
 )
 
-// State maps the manager's free-form status text ("Up 2 hours",
-// "Up 5 minutes (Paused)", "Exited (0) 3 hours ago", "Created", ...) to one
-// of the State* keywords, so scripts don't have to parse engine-specific
-// wording. Anything unrecognized (restarting, dead, removing) is StateOther.
-func (c Container) State() string {
-	s := strings.ToLower(strings.TrimSpace(c.Status))
-	firstWord, _, _ := strings.Cut(s, " ")
+// BrokenExitCode is the exit status otter-init reserves for "first-time setup
+// failed" (EX_SOFTWARE from sysexits.h). A stopped container that exited with
+// it is broken. otter-init's other exit statuses are ordinary shell codes.
+const BrokenExitCode = 70
+
+// ParseEngineStatus maps an engine's status text — free-form `ps` wording
+// ("Up 2 hours", "Up 5 minutes (Paused)", "Exited (0) 3 hours ago") or an
+// inspect State.Status word ("running", "exited", "configured") — to the
+// engine-visible states: created, running, restarting, stopping, paused,
+// stopped or removing. starting, broken and otter's own operations need more
+// than the engine's word; the state resolver in pkg/commands adds them.
+// exitCode is the N of "Exited (N)", or -1 when the text carries none.
+// Anything unrecognized, "dead" included, is stopped.
+func ParseEngineStatus(status string) (string, int) {
+	s := strings.ToLower(strings.TrimSpace(status))
+	firstWord, rest, _ := strings.Cut(s, " ")
 	switch {
 	case s == PausedStatus || strings.Contains(s, "(paused)"):
-		return StatePaused
+		return StatePaused, -1
 	case firstWord == "up" || firstWord == RunningStatus:
-		return StateRunning
-	case firstWord == "exited" || firstWord == "stopped":
-		return StateStopped
-	case firstWord == "created" || firstWord == "configured":
-		return StateCreated
+		return StateRunning, -1
+	case firstWord == "exited":
+		return StateStopped, parseExitCode(rest)
+	case firstWord == "created" || firstWord == "configured" || firstWord == "initialized":
+		return StateCreated, -1
+	case firstWord == "stopping":
+		return StateStopping, -1
+	case firstWord == "restarting":
+		return StateRestarting, -1
+	case firstWord == "removing" || firstWord == "removal":
+		return StateRemoving, -1
 	default:
-		return StateOther
+		return StateStopped, -1
 	}
+}
+
+// parseExitCode reads the "(N)" that follows "Exited" in ps status text.
+func parseExitCode(rest string) int {
+	inner, ok := strings.CutPrefix(rest, "(")
+	if !ok {
+		return -1
+	}
+	digits, _, ok := strings.Cut(inner, ")")
+	if !ok {
+		return -1
+	}
+	code, err := strconv.Atoi(digits)
+	if err != nil {
+		return -1
+	}
+	return code
 }
 
 func (c Container) IsRunning() bool {

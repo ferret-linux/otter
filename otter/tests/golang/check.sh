@@ -5220,42 +5220,6 @@ EOF
 run 'provider init stop probes' go test -overlay="$tmp/zz_provider_init_stop_probe-overlay.json" ./pkg/containermanager/providers \
     -run 'TestProviderInit(Force)?StopProbe' -count=1
 
-# Normalized container state for `otter list --json`: engine status text
-# varies, so the State() keyword is what scripts filter on.
-cat > "$tmp/zz_container_state_probe_test.go" <<'EOF'
-package containermanager
-
-import "testing"
-
-func TestContainerStateProbe(t *testing.T) {
-	cases := map[string]string{
-		"Up 2 hours":               StateRunning,
-		"Up 5 minutes (Paused)":    StatePaused,
-		"Paused":                   StatePaused,
-		"running":                  StateRunning,
-		"Exited (0) 3 hours ago":   StateStopped,
-		"Exited 1 hour ago":        StateStopped,
-		"stopped":                  StateStopped,
-		"Created":                  StateCreated,
-		"Restarting (1) 2 seconds": StateOther,
-		"Removal In Progress":      StateOther,
-		"":                         StateOther,
-		"Upgrading":                StateOther,
-	}
-	for status, want := range cases {
-		if got := (Container{Status: status}).State(); got != want {
-			t.Errorf("State(%q) = %q, want %q", status, got, want)
-		}
-	}
-}
-EOF
-python3 - "$ROOT_DIR/pkg/containermanager/zz_container_state_probe_test.go" "$tmp/zz_container_state_probe_test.go" > "$tmp/container-state-overlay.json" <<'EOF'
-import json
-import sys
-
-print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
-EOF
-run 'container state probe' go test -overlay="$tmp/container-state-overlay.json" ./pkg/containermanager -run TestContainerStateProbe -count=1
 
 # A manifest's settings.entry must stay nil when unset, so assemble can fall
 # back to preferences.no-entry, while an explicit value (own or included)
@@ -5359,3 +5323,111 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'desktop entry exists probe' go test -overlay="$tmp/desktop-entry-overlay.json" ./pkg/commands -run TestDesktopEntryExistsProbe -count=1
+
+# Nine-state probes: engine status parsing, operation locks, and the
+# resolver's precedence rules.
+overlay_probe() {
+    local name="$1" pkg="$2" file="$3" run_regex="$4"
+    python3 - "$ROOT_DIR/$pkg/$file" "$tmp/$file" > "$tmp/$file.overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+    run "$name" go test -overlay="$tmp/$file.overlay.json" "./$pkg" -run "$run_regex" -count=1
+}
+
+cat > "$tmp/zz_engine_status_probe_test.go" <<'EOF'
+package containermanager
+
+import "testing"
+
+func TestParseEngineStatusProbe(t *testing.T) {
+	cases := map[string]struct {
+		state string
+		code  int
+	}{
+		"Up 2 hours":                   {"running", -1},
+		"running":                      {"running", -1},
+		"Up 5 minutes (Paused)":        {"paused", -1},
+		"paused":                       {"paused", -1},
+		"Exited (0) 3 hours ago":       {"stopped", 0},
+		"Exited (70) 1 minute ago":     {"stopped", 70},
+		"Exited (143) 9 minutes ago":   {"stopped", 143},
+		"exited":                       {"stopped", -1},
+		"Created":                      {"created", -1},
+		"configured":                   {"created", -1},
+		"initialized":                  {"created", -1},
+		"Stopping":                     {"stopping", -1},
+		"Restarting (1) 5 seconds ago": {"restarting", -1},
+		"Removal In Progress":          {"removing", -1},
+		"Removing":                     {"removing", -1},
+		"Dead":                         {"stopped", -1},
+		"Paused":                       {"paused", -1},
+		"Exited 1 hour ago":            {"stopped", -1},
+		"stopped":                      {"stopped", -1},
+		"Upgrading":                    {"stopped", -1},
+		"":                             {"stopped", -1},
+	}
+	for in, want := range cases {
+		if s, c := ParseEngineStatus(in); s != want.state || c != want.code {
+			t.Errorf("%q: got %s/%d want %s/%d", in, s, c, want.state, want.code)
+		}
+	}
+}
+EOF
+overlay_probe 'engine status parsing probe' pkg/containermanager zz_engine_status_probe_test.go TestParseEngineStatusProbe
+
+cat > "$tmp/zz_oplock_probe_test.go" <<'EOF'
+package oplock
+
+import "testing"
+
+func TestOplockProbe(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	if _, held := Current("abc"); held {
+		t.Fatal("held before Hold")
+	}
+	release, err := Hold("abc", "removing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if op, held := Current("abc"); !held || op != "removing" {
+		t.Fatalf("got %q %v", op, held)
+	}
+	release()
+	if _, held := Current("abc"); held {
+		t.Fatal("held after release")
+	}
+	if _, held := Current("../escape"); held {
+		t.Fatal("path-like id accepted")
+	}
+}
+EOF
+overlay_probe 'operation lock probe' pkg/oplock zz_oplock_probe_test.go TestOplockProbe
+
+cat > "$tmp/zz_resolve_state_probe_test.go" <<'EOF'
+package commands
+
+import "testing"
+
+func TestResolveStateProbe(t *testing.T) {
+	never := func() (bool, bool) { t.Fatal("ready check on a non-running container"); return false, false }
+	check := func(got, want string) {
+		t.Helper()
+		if got != want {
+			t.Fatalf("got %s want %s", got, want)
+		}
+	}
+	check(ResolveState("stopped", 70, "", false, never), "broken")
+	check(ResolveState("stopped", 143, "", false, never), "stopped")
+	check(ResolveState("stopped", 137, "", false, never), "stopped")
+	check(ResolveState("running", -1, "restarting", true, never), "restarting")
+	check(ResolveState("stopped", -1, "removing", false, never), "stopped")
+	check(ResolveState("paused", -1, "", false, never), "paused")
+	check(ResolveState("running", -1, "", false, func() (bool, bool) { return false, false }), "starting")
+	check(ResolveState("running", -1, "", false, func() (bool, bool) { return true, false }), "running")
+	check(ResolveState("running", -1, "", false, func() (bool, bool) { return false, true }), "broken")
+}
+EOF
+overlay_probe 'state resolver probe' pkg/commands zz_resolve_state_probe_test.go TestResolveStateProbe
