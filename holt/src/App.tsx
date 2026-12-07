@@ -1,6 +1,6 @@
 import { lazy, useState } from 'react';
 import { styled } from '@mui/material/styles';
-import { selectedTint } from './theme';
+import { RADIUS, selectedTint } from './theme';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
 import AppBar from '@mui/material/AppBar';
@@ -77,6 +77,7 @@ const StyledNavLink = styled(NavLink)(({ theme }) => ({
 export default function App() {
   const location = useLocation();
   const [query, setQuery] = useState('');
+  const [main, setMain] = useState<HTMLElement | null>(null);
   const showTools = location.pathname === '/' || location.pathname === '/registry';
 
   const nav = (
@@ -183,7 +184,9 @@ export default function App() {
 
   return (
     <NotificationProvider>
-      <Box sx={{ display: 'flex', minHeight: '100vh' }}>
+      {/* The app bar and sidebar form one frame; the page sits in it as a
+          panel with a rounded corner, and scrolls inside it. */}
+      <Box sx={{ display: 'flex', height: '100vh', overflow: 'hidden', bgcolor: 'background.paper' }}>
       <AppBar position="fixed" elevation={0} color="default">
         <StyledToolbar sx={{ pl: 2, pr: 2 }}>
           <Typography variant="h6" component="div" sx={{ fontWeight: 700 }}>
@@ -247,15 +250,22 @@ export default function App() {
 
       <Box
         component="main"
+        ref={setMain}
         sx={{
           flexGrow: 1,
+          minWidth: 0,
           p: 3,
           mt: '64px',
+          height: 'calc(100vh - 64px)',
+          overflow: 'auto',
+          bgcolor: 'background.default',
+          borderTopLeftRadius: `${RADIUS}px`,
           width: { sm: `calc(100% - ${DRAWER_WIDTH}px)` },
         }}
       >
         <KeepAliveRoutes
           patterns={PAGE_PATTERNS}
+          scroller={main}
           fallback={
             <Box sx={{ display: 'flex', justifyContent: 'center', py: 12 }}>
               <CircularProgress />

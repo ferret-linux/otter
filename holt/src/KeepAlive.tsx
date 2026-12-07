@@ -21,6 +21,12 @@ interface KeepAliveRoutesProps {
   /** Route patterns that are kept alive; any other path redirects to `/`. */
   patterns: string[];
   fallback: ReactNode;
+  /**
+   * The element the pages scroll in; each page keeps its own position there.
+   * An element rather than a ref: a parent's ref is set only after this
+   * component's layout effects have run.
+   */
+  scroller: HTMLElement | null;
   /** Renders the routes for one kept page, resolved against its own location. */
   render: (location: Location) => ReactNode;
 }
@@ -30,7 +36,7 @@ interface KeepAliveRoutesProps {
  * page keeps its state (inputs, results, running operations, scroll position)
  * when you navigate away and back, the way a desktop app's views do.
  */
-export default function KeepAliveRoutes({ patterns, fallback, render }: KeepAliveRoutesProps) {
+export default function KeepAliveRoutes({ patterns, fallback, scroller, render }: KeepAliveRoutesProps) {
   const location = useLocation();
   const current = location.pathname;
   const known = patterns.some((pattern) => matchPath(pattern, current) !== null);
@@ -61,13 +67,14 @@ export default function KeepAliveRoutes({ patterns, fallback, render }: KeepAliv
   const shown = useRef(current);
   useLayoutEffect(() => {
     shown.current = current;
-    window.scrollTo(0, scroll.current.get(current) ?? 0);
-  }, [current]);
+    scroller?.scrollTo(0, scroll.current.get(current) ?? 0);
+  }, [current, scroller]);
   useLayoutEffect(() => {
-    const save = () => scroll.current.set(shown.current, window.scrollY);
-    window.addEventListener('scroll', save, { passive: true });
-    return () => window.removeEventListener('scroll', save);
-  }, []);
+    if (!scroller) return undefined;
+    const save = () => scroll.current.set(shown.current, scroller.scrollTop);
+    scroller.addEventListener('scroll', save, { passive: true });
+    return () => scroller.removeEventListener('scroll', save);
+  }, [scroller]);
 
   const value = useMemo<KeepAliveValue>(
     () => ({
