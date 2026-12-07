@@ -857,13 +857,14 @@ openrc_keep_off_host()
 # OpenRC is layered on top of another init rather than being one itself.
 # Concretely, two real cases exist and are handled internally rather than as
 # separate dispatch branches:
-#   - "openrc-init" is present: OpenRC's own real init binary is PID 1 (it can
-#     be launched directly or symlinked to /sbin/init).
-#   - "openrc-init" is absent: some other program (e.g. busybox-init, or
-#     sysvinit as on default Gentoo) is PID 1 and hands off to OpenRC via
-#     "openrc sysinit"/"boot"/"default" calls from its own inittab. This is
-#     detected here, not by distro, because the /sbin/init this case launches
-#     is a foreign binary we don't own and can't distro-match reliably.
+#   - /sbin/init is openrc-init (Artix, Wolfi): OpenRC's own init is PID 1.
+#   - /sbin/init is another init (BusyBox init on Alpine, sysvinit on Gentoo)
+#     that hands off to OpenRC through "openrc sysinit"/"boot"/"default" in
+#     its inittab.
+# The distro's /sbin/init is what runs, even where openrc-init is installed
+# too: the distro's poweroff, reboot and halt talk to that init (BusyBox's
+# signals, sysvinit's /run/initctl), and openrc-init answers neither.
+# openrc-init runs directly when /sbin/init is openrc-init or missing.
 # Either way, OpenRC itself does the same service management (dependency
 # resolution, /etc/init.d, "default" runlevel), so integration and readiness
 # are handled identically; only the final exec target differs.
@@ -927,15 +928,16 @@ EOF
 	touch /usr/lib/otter/container.bootstrapped && \
 	echo container_setup_done || :" &
 
+	# openrc-init runs under its own name, which `otter stop` goes by
+	# (shutdown_initsystem), also where /sbin/init links to it.
+	case "$(readlink -f /sbin/init 2> /dev/null)" in
+		*/openrc-init) ;;
+		*) [ ! -e /sbin/init ] || exec /sbin/init ;;
+	esac
 	if [ -e /usr/sbin/openrc-init ]; then
 		exec /usr/sbin/openrc-init
-	elif [ -e /sbin/openrc-init ]; then
-		exec /sbin/openrc-init
-	else
-		# Some other program (busybox-init, sysvinit, ...) is PID 1 and is
-		# the one that actually calls into openrc; just hand off to it.
-		exec /sbin/init
 	fi
+	exec /sbin/openrc-init
 }
 
 # mask_packaged_sysctl masks the packaged sysctl.d files with same-named

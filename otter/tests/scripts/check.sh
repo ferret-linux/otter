@@ -924,6 +924,29 @@ grep -Fxq 'rc_sys="docker"' "$init_root/etc/rc.conf" || fail 'rc_sys not appende
 	fail "netifrc's interfaces left on with the host network"
 pass 'OpenRC skips host-owned services in containers'
 
+# OpenRC: the distro's /sbin/init runs, as the distro's poweroff, reboot and
+# halt talk to it (BusyBox's signals, sysvinit's /run/initctl), and
+# openrc-init answers neither. openrc-init runs only when it is the only init.
+# openrc-init keeps its own name where /sbin/init links to it (Artix, Wolfi):
+# `otter stop` picks the shutdown command by PID 1's name.
+openrc_exec="$(awk '/^setup_init_openrc\(\)$/ { c = 1 } c && /^\tcase "\$\(readlink -f \/sbin\/init/ { e = 1 }
+	e { print } e && /^\texec / { exit }' "$initsystem" |
+	sed -e 's|exec \([^ ;]*\)|{ echo \1; exit; }|' -e "s| /\([su]\)| $init_root/\\1|g")"
+[ -n "$openrc_exec" ] || fail 'missing the OpenRC init choice'
+for case in 'sbin/init sbin/openrc-init:sbin/init' 'usr/sbin/openrc-init sbin/openrc-init:usr/sbin/openrc-init' \
+	'sbin/openrc-init:sbin/openrc-init' 'sbin/init>usr/bin/openrc-init usr/sbin/openrc-init:usr/sbin/openrc-init' \
+	'sbin/init>usr/bin/openrc-init sbin/openrc-init:sbin/openrc-init'; do
+	rm -rf "$init_root"
+	for path in ${case%%:*}; do
+		target="${path#*>}" path="${path%%>*}"
+		mkdir -p "$init_root/${path%/*}" "$init_root/${target%/*}" && : > "$init_root/$target"
+		[ "$target" = "$path" ] || ln -s "$init_root/$target" "$init_root/$path"
+	done
+	got="$(sh -c "$openrc_exec")"
+	[ "$got" = "$init_root/${case#*:}" ] || fail "OpenRC with ${case%%:*} runs ${got#"$init_root"/}, want ${case#*:}"
+done
+pass "OpenRC runs the distro's init, and openrc-init by its own name"
+
 # Debian-style LSB: host-owned scripts lose their rc links.
 rm -rf "$init_root"
 mkdir -p "$init_root/etc/init.d" "$init_root/etc/rcS.d" "$init_root/etc/rc2.d" "$init_root/etc/rc0.d"

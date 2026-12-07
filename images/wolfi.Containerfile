@@ -19,7 +19,7 @@ RUN touch /usr/lib/otter/container.wolfi
 
 # Install OpenRC from Wolfi's own repositories and wire up /sbin/init.
 # Otter's init integration detects OpenRC via /usr/sbin/openrc and execs
-# /usr/sbin/openrc-init when it is PID 1.
+# /sbin/init, which is openrc-init here.
 RUN apk add --no-cache openrc \
     && ln -sf /usr/sbin/openrc-init /sbin/init
 
