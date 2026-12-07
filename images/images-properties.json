@@ -41,31 +41,6 @@
       "build_number": 492
     },
     {
-      "name": "debian",
-      "official_image": "ghcr.io/ferret-linux/debian-otr:stable",
-      "family": "debian",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-07T10:48:42Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 611236217,
-          "disk_size": 1599401802
-        },
-        "arm64": {
-          "compressed_size": 588240727,
-          "disk_size": 1586489690
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:stable",
-      "build_number": 631
-    },
-    {
       "name": "slackware-current",
       "official_image": "ghcr.io/ferret-linux/slackware-otr:current",
       "family": "slackware",
@@ -1427,6 +1402,31 @@
         }
       },
       "build_number": 438
+    },
+    {
+      "name": "debian",
+      "official_image": "ghcr.io/ferret-linux/debian-otr:stable",
+      "family": "debian",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-07T22:07:30Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 611243820,
+          "disk_size": 1599401289
+        },
+        "arm64": {
+          "compressed_size": 588238282,
+          "disk_size": 1586489177
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:stable",
+      "build_number": 632
     }
   ]
 }
