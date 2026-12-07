@@ -215,6 +215,8 @@ export interface TerminalInfo {
   id: number;
   name: string;
   exited: boolean;
+  /** The session's exit code once it has exited. */
+  exitCode: number | null;
 }
 
 export interface PickFileOptions {

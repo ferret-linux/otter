@@ -20,6 +20,7 @@ import UnarchiveOutlinedIcon from '@mui/icons-material/UnarchiveOutlined';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import CleaningServicesOutlinedIcon from '@mui/icons-material/CleaningServicesOutlined';
 import TerminalOutlinedIcon from '@mui/icons-material/TerminalOutlined';
+import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import SearchOutlinedIcon from '@mui/icons-material/SearchOutlined';
 import ClearIcon from '@mui/icons-material/Clear';
 import InputAdornment from '@mui/material/InputAdornment';
@@ -35,6 +36,7 @@ const Restore = lazy(() => import('./pages/Restore'));
 const Assemble = lazy(() => import('./pages/Assemble'));
 const Cleanup = lazy(() => import('./pages/Cleanup'));
 const Create = lazy(() => import('./pages/Create'));
+const Console = lazy(() => import('./pages/Console'));
 const Registry = lazy(() => import('./pages/Registry'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Verbose = lazy(() => import('./pages/Verbose'));
@@ -49,6 +51,7 @@ const PAGE_PATTERNS = [
   '/assemble',
   '/cleanup',
   '/create',
+  '/console',
   '/registry',
   '/settings',
   '/verbose',
@@ -93,6 +96,16 @@ export default function App() {
               <AddCircleOutlinedIcon />
             </ListItemIcon>
             <ListItemText primary="Create" />
+          </ListItemButton>
+        </ListItem>
+      </StyledNavLink>
+      <StyledNavLink to="/console">
+        <ListItem disablePadding>
+          <ListItemButton>
+            <ListItemIcon>
+              <TerminalOutlinedIcon />
+            </ListItemIcon>
+            <ListItemText primary="Console" />
           </ListItemButton>
         </ListItem>
       </StyledNavLink>
@@ -147,7 +160,7 @@ export default function App() {
         <ListItem disablePadding>
           <ListItemButton>
             <ListItemIcon>
-              <TerminalOutlinedIcon />
+              <ReceiptLongOutlinedIcon />
             </ListItemIcon>
             <ListItemText primary="Verbose" />
           </ListItemButton>
@@ -257,6 +270,7 @@ export default function App() {
               <Route path="/assemble" element={<Assemble />} />
               <Route path="/cleanup" element={<Cleanup />} />
               <Route path="/create" element={<Create />} />
+              <Route path="/console" element={<Console />} />
               <Route path="/registry" element={<Registry search={query} />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/verbose" element={<Verbose />} />

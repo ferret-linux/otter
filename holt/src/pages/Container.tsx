@@ -23,6 +23,7 @@ import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
+import TerminalOutlinedIcon from '@mui/icons-material/TerminalOutlined';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined';
@@ -33,7 +34,6 @@ import { envelopeError, errorMessage, runAction, runJson } from '../otterJson';
 import useOtterEvents from '../useOtterEvents';
 import { useKeepAlive } from '../KeepAlive';
 import OverviewTab from '../components/container/OverviewTab';
-import TerminalTab from '../components/container/TerminalTab';
 import LogsTab from '../components/container/LogsTab';
 import HealthTab from '../components/container/HealthTab';
 import AppsTab from '../components/container/AppsTab';
@@ -41,7 +41,7 @@ import RemoveDialog from '../components/container/RemoveDialog';
 import CloneDialog from '../components/container/CloneDialog';
 import BackupDialog from '../components/container/BackupDialog';
 
-type TabKey = 'overview' | 'terminal' | 'logs' | 'health' | 'apps';
+type TabKey = 'overview' | 'logs' | 'health' | 'apps';
 
 interface HeaderAction {
   key: string;
@@ -139,7 +139,7 @@ export default function Container() {
       : { key: 'entry', label: 'Pin to app menu', icon: <PushPinOutlinedIcon />, args: ['entry', '--json', name], disabled: broken },
   ];
   // Tabs that need a working container fall back to Overview once it breaks.
-  const shownTab: TabKey = broken && (tab === 'terminal' || tab === 'apps' || tab === 'health') ? 'overview' : tab;
+  const shownTab: TabKey = broken && (tab === 'apps' || tab === 'health') ? 'overview' : tab;
 
   const actionButton = (action: HeaderAction) => (
     <Tooltip key={action.key} title={action.label}>
@@ -171,6 +171,15 @@ export default function Container() {
           {info.image}
         </Typography>
         <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center' }}>
+          <Button
+            component={Link}
+            to={`/console?c=${encodeURIComponent(name)}`}
+            startIcon={<TerminalOutlinedIcon />}
+            disabled={broken}
+            sx={{ mr: 1 }}
+          >
+            Open in Console
+          </Button>
           {lifecycle.map(actionButton)}
           <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
           {manage.map(actionButton)}
@@ -208,14 +217,12 @@ export default function Container() {
 
       <Tabs value={shownTab} onChange={(_event, value: TabKey) => setTab(value)} sx={{ mb: 2 }}>
         <Tab value="overview" label="Overview" />
-        <Tab value="terminal" label="Terminal" disabled={broken} />
         <Tab value="apps" label="Apps & binaries" disabled={broken} />
         <Tab value="logs" label="Logs" />
         <Tab value="health" label="Health" disabled={broken} />
       </Tabs>
 
       {shownTab === 'overview' && <OverviewTab info={info} />}
-      {shownTab === 'terminal' && <TerminalTab name={name} />}
       {shownTab === 'apps' && <AppsTab name={name} />}
       {shownTab === 'logs' && <LogsTab name={name} />}
       {shownTab === 'health' && <HealthTab name={name} />}

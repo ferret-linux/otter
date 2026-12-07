@@ -345,6 +345,7 @@ interface TerminalSession {
   proc: pty.IPty;
   buffer: string;
   exited: boolean;
+  exitCode: number | null;
   owner: WebContents;
 }
 
@@ -376,7 +377,7 @@ ipcMain.handle('term:spawn', (event, name: string, cols: number, rows: number) =
     cwd: os.homedir(),
     env: { ...process.env, TERM: 'xterm-256color' } as Record<string, string>,
   });
-  const session: TerminalSession = { id: ++terminalId, name, proc, buffer: '', exited: false, owner: event.sender };
+  const session: TerminalSession = { id: ++terminalId, name, proc, buffer: '', exited: false, exitCode: null, owner: event.sender };
   terminals.set(session.id, session);
   const entry: LogEntry = { id: logId++, ts: Date.now(), command: 'otter', args, status: 'running' };
   broadcastLog(entry);
@@ -386,6 +387,7 @@ ipcMain.handle('term:spawn', (event, name: string, cols: number, rows: number) =
   });
   proc.onExit(({ exitCode }) => {
     session.exited = true;
+    session.exitCode = exitCode;
     entry.status = exitCode === 0 ? 'ok' : 'error';
     entry.exitCode = exitCode;
     entry.durationMs = Date.now() - entry.ts;
@@ -417,7 +419,7 @@ ipcMain.handle('term:kill-for', (_event, name: string) => {
 });
 
 ipcMain.handle('term:list', () =>
-  [...terminals.values()].map(({ id, name, exited }) => ({ id, name, exited })),
+  [...terminals.values()].map(({ id, name, exited, exitCode }) => ({ id, name, exited, exitCode })),
 );
 
 // ---- Console layout: groups and order of the Console's container list ----
