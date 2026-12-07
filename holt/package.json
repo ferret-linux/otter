@@ -7,7 +7,7 @@
   "type": "commonjs",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -p tsconfig.node.json && vite build",
+    "build": "tsc -p tsconfig.node.json && tsc --noEmit -p tsconfig.json && vite build",
     "start": "npm run build && electron .",
     "electron:dev": "concurrently -k -n vite,tsc,app -c cyan,blue,green \"vite --port 5173\" \"tsc -p tsconfig.node.json --watch --preserveWatchOutput\" \"wait-on tcp:127.0.0.1:5173 && electronmon . --dev\"",
     "postinstall": "electron-rebuild -f -w node-pty"

@@ -19,7 +19,9 @@ interface RemoveDialogProps {
 }
 
 export default function RemoveDialog({ info, open, onClose, onRemoved }: RemoveDialogProps) {
-  const [force, setForce] = useState(info.state === 'running' || info.state === 'paused');
+  const [force, setForce] = useState(
+    info.state === 'running' || info.state === 'paused' || info.state === 'starting',
+  );
   const [prune, setPrune] = useState(true);
   const [removeHome, setRemoveHome] = useState(false);
   const [busy, setBusy] = useState(false);

@@ -80,12 +80,21 @@ export function normalizeRegistryEntries(value: unknown): RegistryEntry[] {
   return Array.isArray(value) ? value.map(normalizeRegistryEntry) : [];
 }
 
-export type ContainerState = 'running' | 'paused' | 'stopped' | 'created' | 'other';
+/** otter's nine container states, as `otter list --json` / `inspect --json` report them. */
+export type ContainerState =
+  | 'created'
+  | 'starting'
+  | 'running'
+  | 'restarting'
+  | 'stopping'
+  | 'paused'
+  | 'stopped'
+  | 'removing'
+  | 'broken';
 
 export interface DataContainer {
   id: string;
   name: string;
-  status: string;
   state: ContainerState;
   image: string;
 }
@@ -95,7 +104,6 @@ export interface InspectInfo {
   id: string;
   name: string;
   created: string;
-  status: string;
   state: ContainerState;
   image: string;
   platform: string;

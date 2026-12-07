@@ -26,7 +26,8 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined';
-import type { ContainerState, InspectInfo } from '../types';
+import type { InspectInfo } from '../types';
+import { isBusy, lifecycle as allowedActions, stateColor, stateLabel } from '../containerState';
 import { useNotifications } from '../notifications';
 import { envelopeError, errorMessage, runAction, runJson } from '../otterJson';
 import useOtterEvents from '../useOtterEvents';
@@ -41,14 +42,6 @@ import CloneDialog from '../components/container/CloneDialog';
 import BackupDialog from '../components/container/BackupDialog';
 
 type TabKey = 'overview' | 'terminal' | 'logs' | 'health' | 'apps';
-
-const stateColors: Record<ContainerState, 'success' | 'warning' | 'error' | 'info' | 'default'> = {
-  running: 'success',
-  paused: 'warning',
-  stopped: 'error',
-  created: 'info',
-  other: 'default',
-};
 
 interface HeaderAction {
   key: string;
@@ -71,15 +64,16 @@ export default function Container() {
   const [removing, setRemoving] = useState(false);
   const [dialog, setDialog] = useState<'clone' | 'backup' | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  // quiet: a background refresh, without the Refresh button's spinner.
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
     try {
       setInfo(await runJson<InspectInfo>(['inspect', '--json', name]));
       setLoadError(null);
     } catch (err) {
       setLoadError(errorMessage(err));
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, [name]);
 
@@ -88,6 +82,13 @@ export default function Container() {
   }, [load]);
 
   useOtterEvents(load);
+
+  // While the container is changing on its own, refresh quietly until it settles.
+  useEffect(() => {
+    if (!info || !isBusy(info.state)) return undefined;
+    const timer = window.setTimeout(() => void load(true), 2000);
+    return () => window.clearTimeout(timer);
+  }, [info, load]);
 
   const run = async (action: HeaderAction) => {
     setBusy(action.key);
@@ -119,23 +120,26 @@ export default function Container() {
     );
   }
 
-  const running = info.state === 'running';
-  const paused = info.state === 'paused';
+  // A broken container can only be removed (and looked at).
+  const broken = info.state === 'broken';
+  const allowed = allowedActions(info.state);
   const lifecycle: HeaderAction[] = [
-    { key: 'start', label: paused ? 'Resume' : 'Start', icon: <PlayArrowOutlinedIcon />, args: ['start', '--json', name], disabled: running },
-    { key: 'stop', label: 'Stop', icon: <StopOutlinedIcon />, args: ['stop', '--json', name], disabled: !running && !paused },
-    { key: 'restart', label: 'Restart', icon: <ReplayOutlinedIcon />, args: ['restart', '--json', name], disabled: !running && !paused },
-    { key: 'pause', label: 'Pause', icon: <PauseOutlinedIcon />, args: ['pause', '--json', name], disabled: !running },
+    { key: 'start', label: info.state === 'paused' ? 'Resume' : 'Start', icon: <PlayArrowOutlinedIcon />, args: ['start', '--json', name], disabled: !allowed.start },
+    { key: 'stop', label: 'Stop', icon: <StopOutlinedIcon />, args: ['stop', '--json', name], disabled: !allowed.stop },
+    { key: 'restart', label: 'Restart', icon: <ReplayOutlinedIcon />, args: ['restart', '--json', name], disabled: !allowed.restart },
+    { key: 'pause', label: 'Pause', icon: <PauseOutlinedIcon />, args: ['pause', '--json', name], disabled: !allowed.pause },
   ];
   const manage: HeaderAction[] = [
-    { key: 'upgrade', label: 'Upgrade packages', icon: <SystemUpdateAltOutlinedIcon />, args: ['upgrade', '--json', name] },
+    { key: 'upgrade', label: 'Upgrade packages', icon: <SystemUpdateAltOutlinedIcon />, args: ['upgrade', '--json', name], disabled: broken },
     info.locked
-      ? { key: 'unlock', label: 'Unlock', icon: <LockOpenOutlinedIcon />, args: ['unlock', '--json', name] }
-      : { key: 'lock', label: 'Lock', icon: <LockOutlinedIcon />, args: ['lock', '--json', name] },
+      ? { key: 'unlock', label: 'Unlock', icon: <LockOpenOutlinedIcon />, args: ['unlock', '--json', name], disabled: broken }
+      : { key: 'lock', label: 'Lock', icon: <LockOutlinedIcon />, args: ['lock', '--json', name], disabled: broken },
     info.entry
-      ? { key: 'entry', label: 'Unpin from app menu', icon: <PushPinOutlinedIcon />, args: ['entry', '--delete', '--json', name] }
-      : { key: 'entry', label: 'Pin to app menu', icon: <PushPinOutlinedIcon />, args: ['entry', '--json', name] },
+      ? { key: 'entry', label: 'Unpin from app menu', icon: <PushPinOutlinedIcon />, args: ['entry', '--delete', '--json', name], disabled: broken }
+      : { key: 'entry', label: 'Pin to app menu', icon: <PushPinOutlinedIcon />, args: ['entry', '--json', name], disabled: broken },
   ];
+  // Tabs that need a working container fall back to Overview once it breaks.
+  const shownTab: TabKey = broken && (tab === 'terminal' || tab === 'apps' || tab === 'health') ? 'overview' : tab;
 
   const actionButton = (action: HeaderAction) => (
     <Tooltip key={action.key} title={action.label}>
@@ -161,7 +165,7 @@ export default function Container() {
         <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
           {info.name}
         </Typography>
-        <Chip label={info.state} color={stateColors[info.state]} variant="outlined" size="small" />
+        <Chip label={stateLabel(info.state)} color={stateColor(info.state)} variant="outlined" size="small" />
         {info.locked && <Chip label="locked" size="small" variant="outlined" icon={<LockOutlinedIcon />} />}
         <Typography color="text.secondary" variant="body2" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {info.image}
@@ -173,14 +177,14 @@ export default function Container() {
           <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
           <Tooltip title="Clone">
             <span>
-              <IconButton aria-label="Clone" disabled={busy !== null} onClick={() => setDialog('clone')}>
+              <IconButton aria-label="Clone" disabled={broken || busy !== null} onClick={() => setDialog('clone')}>
                 <ContentCopyOutlinedIcon />
               </IconButton>
             </span>
           </Tooltip>
           <Tooltip title="Back up">
             <span>
-              <IconButton aria-label="Back up" disabled={busy !== null} onClick={() => setDialog('backup')}>
+              <IconButton aria-label="Back up" disabled={broken || busy !== null} onClick={() => setDialog('backup')}>
                 <ArchiveOutlinedIcon />
               </IconButton>
             </span>
@@ -202,19 +206,19 @@ export default function Container() {
         </Box>
       </Stack>
 
-      <Tabs value={tab} onChange={(_event, value: TabKey) => setTab(value)} sx={{ mb: 2 }}>
+      <Tabs value={shownTab} onChange={(_event, value: TabKey) => setTab(value)} sx={{ mb: 2 }}>
         <Tab value="overview" label="Overview" />
-        <Tab value="terminal" label="Terminal" />
-        <Tab value="apps" label="Apps & binaries" />
+        <Tab value="terminal" label="Terminal" disabled={broken} />
+        <Tab value="apps" label="Apps & binaries" disabled={broken} />
         <Tab value="logs" label="Logs" />
-        <Tab value="health" label="Health" />
+        <Tab value="health" label="Health" disabled={broken} />
       </Tabs>
 
-      {tab === 'overview' && <OverviewTab info={info} />}
-      {tab === 'terminal' && <TerminalTab name={name} />}
-      {tab === 'apps' && <AppsTab name={name} />}
-      {tab === 'logs' && <LogsTab name={name} />}
-      {tab === 'health' && <HealthTab name={name} />}
+      {shownTab === 'overview' && <OverviewTab info={info} />}
+      {shownTab === 'terminal' && <TerminalTab name={name} />}
+      {shownTab === 'apps' && <AppsTab name={name} />}
+      {shownTab === 'logs' && <LogsTab name={name} />}
+      {shownTab === 'health' && <HealthTab name={name} />}
 
       {dialog === 'clone' && (
         <CloneDialog

@@ -20,25 +20,22 @@ import PauseOutlinedIcon from '@mui/icons-material/PauseOutlined';
 import AddCircleOutlinedIcon from '@mui/icons-material/AddCircleOutlined';
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined';
 import OpenInNewOutlinedIcon from '@mui/icons-material/OpenInNewOutlined';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import { Link } from 'react-router-dom';
-import type { DataContainer } from '../types';
+import type { DataContainer, InspectInfo } from '../types';
 import PageHeader from '../components/PageHeader';
+import RemoveDialog from '../components/container/RemoveDialog';
 import { useNotifications } from '../notifications';
 import useOtterEvents from '../useOtterEvents';
+import { useKeepAlive } from '../KeepAlive';
+import { errorMessage, runJson } from '../otterJson';
+import { isBusy, lifecycle, stateColor, stateLabel } from '../containerState';
 
 type Action = 'start' | 'stop' | 'restart' | 'pause';
 
 interface HomeProps {
   search?: string;
 }
-
-const statusColors = {
-  running: 'success',
-  paused: 'warning',
-  stopped: 'error',
-  created: 'info',
-  other: 'default',
-} as const;
 
 export default function Home({ search = '' }: HomeProps) {
   const { notify } = useNotifications();
@@ -47,9 +44,20 @@ export default function Home({ search = '' }: HomeProps) {
   const [failed, setFailed] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<Action | null>(null);
+  const [removeInfo, setRemoveInfo] = useState<InspectInfo | null>(null);
+  const { drop: dropPage } = useKeepAlive();
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const openRemove = async (c: DataContainer) => {
+    try {
+      setRemoveInfo(await runJson<InspectInfo>(['inspect', '--json', c.name]));
+    } catch (err) {
+      notify('error', `Failed to inspect ${c.name}`, errorMessage(err));
+    }
+  };
+
+  // quiet: a background refresh, without the header's loading spinner.
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
     setFailed(false);
     try {
       const res = await window.otter.run('otter', ['list', '--json']);
@@ -62,7 +70,7 @@ export default function Home({ search = '' }: HomeProps) {
       setFailed(true);
       notify('error', 'Failed to list containers', e.stderr || e.message || 'Unknown error');
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, [notify]);
 
@@ -71,6 +79,15 @@ export default function Home({ search = '' }: HomeProps) {
   }, [load]);
 
   useOtterEvents(load);
+
+  // While a container is starting, stopping, restarting or being removed,
+  // refresh quietly until it settles.
+  const changing = all.some((c) => isBusy(c.state));
+  useEffect(() => {
+    if (!changing) return undefined;
+    const timer = window.setTimeout(() => void load(true), 2000);
+    return () => window.clearTimeout(timer);
+  }, [changing, all, load]);
 
   const runAction = async (action: Action, container: DataContainer) => {
     setBusyAction(action);
@@ -96,21 +113,21 @@ export default function Home({ search = '' }: HomeProps) {
   );
 
   const actionsFor = (c: DataContainer): { action: Action; label: string; icon: ReactNode; disabled: boolean }[] => {
-    const state = c.state;
-    const running = state === 'running';
-    const paused = state === 'paused';
+    // A broken container can only be removed.
+    if (c.state === 'broken') return [];
+    const allowed = lifecycle(c.state);
     return [
-      { action: 'start', label: paused ? 'Resume' : 'Start', icon: <PlayArrowOutlinedIcon />, disabled: running },
-      { action: 'stop', label: 'Stop', icon: <StopOutlinedIcon />, disabled: !running && !paused },
-      { action: 'restart', label: 'Restart', icon: <ReplayOutlinedIcon />, disabled: !running && !paused },
-      { action: 'pause', label: 'Pause', icon: <PauseOutlinedIcon />, disabled: !running },
+      { action: 'start', label: c.state === 'paused' ? 'Resume' : 'Start', icon: <PlayArrowOutlinedIcon />, disabled: !allowed.start },
+      { action: 'stop', label: 'Stop', icon: <StopOutlinedIcon />, disabled: !allowed.stop },
+      { action: 'restart', label: 'Restart', icon: <ReplayOutlinedIcon />, disabled: !allowed.restart },
+      { action: 'pause', label: 'Pause', icon: <PauseOutlinedIcon />, disabled: !allowed.pause },
     ];
   };
 
   const renderRow = (c: DataContainer) => {
     const isExpanded = expanded === c.name;
     const actions = actionsFor(c);
-    const dotColor = statusColors[c.state] ?? 'default';
+    const dotColor = stateColor(c.state);
     return (
       <Card key={c.name} variant="outlined" sx={{ mb: 1.5 }}>
         <CardContent
@@ -131,7 +148,7 @@ export default function Home({ search = '' }: HomeProps) {
             <Typography variant="h6" component="h2" sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {c.name}
             </Typography>
-            <Chip label={c.status} color={dotColor} variant="outlined" size="small" />
+            <Chip label={stateLabel(c.state)} color={dotColor} variant="outlined" size="small" />
             <ExpandMoreIcon
               sx={{
                 ml: 'auto',
@@ -162,6 +179,19 @@ export default function Home({ search = '' }: HomeProps) {
                   </span>
                 </Tooltip>
               ))}
+              {c.state === 'broken' && (
+                <Tooltip title="Remove">
+                  <IconButton
+                    aria-label="Remove"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void openRemove(c);
+                    }}
+                  >
+                    <DeleteOutlineIcon />
+                  </IconButton>
+                </Tooltip>
+              )}
               <Button
                 component={Link}
                 to={`/container/${encodeURIComponent(c.name)}`}
@@ -222,6 +252,20 @@ export default function Home({ search = '' }: HomeProps) {
 
       {!loading && all.length > 0 && (
         <Box>{filtered.map(renderRow)}</Box>
+      )}
+
+      {removeInfo && (
+        <RemoveDialog
+          info={removeInfo}
+          open
+          onClose={() => setRemoveInfo(null)}
+          onRemoved={() => {
+            notify('success', `Removed ${removeInfo.name}`);
+            dropPage(`/container/${encodeURIComponent(removeInfo.name)}`);
+            setRemoveInfo(null);
+            void load();
+          }}
+        />
       )}
     </Box>
   );

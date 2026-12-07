@@ -3,6 +3,7 @@ import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Typography from '@mui/material/Typography';
 import type { InspectInfo } from '../../types';
+import { stateLabel } from '../../containerState';
 
 interface OverviewTabProps {
   info: InspectInfo;
@@ -17,7 +18,7 @@ export default function OverviewTab({ info }: OverviewTabProps) {
       title: 'General',
       rows: [
         ['Image', info.image],
-        ['Status', info.status],
+        ['State', stateLabel(info.state)],
         ['Created', info.created.replace('T', ' ').replace(/\..*$/, '').replace(/Z$/, '')],
         ['Platform', info.platform],
         ['Hostname', info.hostname],
