@@ -5,16 +5,17 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
+import CardActions from '@mui/material/CardActions';
 import Chip from '@mui/material/Chip';
 import Button from '@mui/material/Button';
+import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import CircularProgress from '@mui/material/CircularProgress';
 import Alert from '@mui/material/Alert';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import DownloadIcon from '@mui/icons-material/Download';
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import ErrorOutlinedIcon from '@mui/icons-material/ErrorOutlined';
+import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { normalizeRegistryEntries } from '../types';
 import type { DataContainer, RegistryEntry } from '../types';
@@ -78,6 +79,40 @@ function stalenessChip(entry: RegistryEntry): StalenessChip {
 
 type BusyAction = 'pull' | 'remove';
 
+type Filter = 'all' | 'pulled' | 'updates' | 'not_pulled';
+
+const FILTERS: { id: Filter; label: string; match: (entry: RegistryEntry) => boolean }[] = [
+  { id: 'all', label: 'All', match: () => true },
+  { id: 'pulled', label: 'Pulled', match: (entry) => entry.pulled },
+  { id: 'updates', label: 'Updates', match: (entry) => entry.pulled && entry.staleness === 'behind' },
+  { id: 'not_pulled', label: 'Not pulled', match: (entry) => !entry.pulled },
+];
+
+// Every card is exactly this tall, whatever its name or chips, so the grid
+// stays even. The name gets two full-width lines of its own.
+const CARD_HEIGHT = 236;
+
+interface SyncAction {
+  label: string;
+  icon: ReactNode;
+  disabled: boolean;
+  tooltip: string;
+}
+
+function syncAction(entry: RegistryEntry): SyncAction {
+  const pretty = prettyName(entry.name);
+  if (entry.staleness === 'behind' && entry.pulled) {
+    return { label: 'Refresh', icon: <RefreshIcon fontSize="small" />, disabled: false, tooltip: 'Update to the latest build' };
+  }
+  if (entry.staleness === 'current') {
+    return { label: 'Up to date', icon: <CheckCircleOutlinedIcon fontSize="small" />, disabled: true, tooltip: 'Image is already up to date' };
+  }
+  if (entry.staleness === 'ahead') {
+    return { label: 'Ahead', icon: <CheckCircleOutlinedIcon fontSize="small" />, disabled: true, tooltip: 'Pulled image is ahead of the registry' };
+  }
+  return { label: 'Pull', icon: <DownloadIcon fontSize="small" />, disabled: false, tooltip: `Pull ${pretty}` };
+}
+
 interface RegistryProps {
   search?: string;
 }
@@ -89,6 +124,7 @@ export default function Registry({ search }: RegistryProps) {
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<{ name: string; action: BusyAction } | null>(null);
   const [inUseImages, setInUseImages] = useState<string[]>([]);
+  const [filter, setFilter] = useState<Filter>('all');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -133,26 +169,33 @@ export default function Registry({ search }: RegistryProps) {
   };
 
   const q = (search ?? '').trim().toLowerCase();
-  const filteredEntries = q
-    ? entries.filter(
-        (entry) =>
-          entry.name.toLowerCase().includes(q) ||
-          imageBase(entry.image).toLowerCase().includes(q),
-      )
-    : entries;
+  const searched = useMemo(
+    () =>
+      q
+        ? entries.filter(
+            (entry) =>
+              entry.name.toLowerCase().includes(q) ||
+              prettyName(entry.name).toLowerCase().includes(q) ||
+              imageBase(entry.image).toLowerCase().includes(q),
+          )
+        : entries,
+    [entries, q],
+  );
 
-  const groupedEntries = useMemo(() => {
-    const groups = new Map<string, RegistryEntry[]>();
-    for (const entry of filteredEntries) {
-      const family = entry.family.trim() || 'other';
-      const group = groups.get(family);
-      if (group) group.push(entry);
-      else groups.set(family, [entry]);
-    }
-    return [...groups.entries()].sort(([a], [b]) =>
-      familyTitle(a).localeCompare(familyTitle(b)),
-    );
-  }, [filteredEntries]);
+  // One flat grid, sorted by family so a family's images sit together; the
+  // family is shown on each card instead of as a heading that breaks rows.
+  const visible = useMemo(() => {
+    const match = FILTERS.find((item) => item.id === filter)?.match ?? (() => true);
+    return searched
+      .map((entry, index) => ({ entry, index }))
+      .filter(({ entry }) => match(entry))
+      .sort(
+        (a, b) =>
+          familyTitle(a.entry.family.trim() || 'other').localeCompare(familyTitle(b.entry.family.trim() || 'other')) ||
+          a.index - b.index,
+      )
+      .map(({ entry }) => entry);
+  }, [searched, filter]);
 
   return (
     <Box>
@@ -167,171 +210,163 @@ export default function Registry({ search }: RegistryProps) {
         <Alert severity="info">No entries in the registry.</Alert>
       )}
 
+      {entries.length > 0 && (
+        <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 1, mb: 2 }}>
+          {FILTERS.map((item) => {
+            const count = searched.filter(item.match).length;
+            const selected = filter === item.id;
+            return (
+              <Chip
+                key={item.id}
+                label={`${item.label} ${count}`}
+                color={selected ? 'primary' : 'default'}
+                variant={selected ? 'filled' : 'outlined'}
+                onClick={() => setFilter(item.id)}
+              />
+            );
+          })}
+        </Stack>
+      )}
+
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(400px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
           gap: 2,
         }}
       >
-        {groupedEntries.map(([family, familyEntries]) => (
-          <Box key={family} sx={{ display: 'contents' }}>
-            <Typography
-              variant="subtitle2"
-              component="h3"
-              sx={{ gridColumn: '1 / -1', mt: 1, color: 'text.secondary' }}
+        {visible.map((entry) => {
+          const pretty = prettyName(entry.name);
+          const chip = stalenessChip(entry);
+          const inUse = inUseImages.includes(imageBase(entry.image));
+          const isBusy = busy?.name === entry.name;
+          const sync = syncAction(entry);
+
+          let statusLabel = chip.label;
+          let statusColor = chip.color;
+          if (isBusy) {
+            if (busy?.action === 'pull') {
+              statusLabel = entry.staleness === 'behind' && entry.pulled ? 'Refreshing' : 'Pulling';
+              statusColor = 'info';
+            } else {
+              statusLabel = 'Removing';
+              statusColor = 'error';
+            }
+          }
+
+          const removeDisabled = isBusy || !entry.pulled || inUse;
+          const removeTooltip = inUse
+            ? 'Image is in use by a container'
+            : !entry.pulled
+              ? 'Image is not pulled'
+              : `Remove ${pretty}`;
+
+          return (
+            <Card
+              key={entry.name}
+              variant="outlined"
+              sx={{ height: CARD_HEIGHT, display: 'flex', flexDirection: 'column' }}
             >
-              {familyTitle(family)}
-            </Typography>
-            {familyEntries.map((entry) => {
-              const chip = stalenessChip(entry);
-              const inUse = inUseImages.includes(imageBase(entry.image));
-              const pulled = entry.pulled;
-              const stale = entry.staleness;
-              const isBusy = busy?.name === entry.name;
-
-              let syncLabel: string;
-              let syncIcon: ReactNode = <DownloadIcon fontSize="small" />;
-              let syncDisabled = false;
-              let syncTooltip = `Pull ${prettyName(entry.name)}`;
-              if (stale === 'behind' && pulled) {
-                syncLabel = 'Refresh';
-                syncIcon = <RefreshIcon fontSize="small" />;
-                syncTooltip = 'Update to the latest build';
-              } else if (stale === 'current') {
-                syncLabel = 'Up to date';
-                syncDisabled = true;
-                syncTooltip = 'Image is already up to date';
-              } else if (stale === 'ahead') {
-                syncLabel = 'Ahead';
-                syncDisabled = true;
-                syncTooltip = 'Pulled image is ahead of the registry';
-              } else {
-                syncLabel = 'Pull';
-              }
-
-              let statusLabel = chip.label;
-              let statusColor = chip.color;
-              if (isBusy) {
-                if (busy?.action === 'pull') {
-                  statusLabel = stale === 'behind' && pulled ? 'Refreshing' : 'Pulling';
-                  statusColor = 'info';
-                } else {
-                  statusLabel = 'Removing';
-                  statusColor = 'error';
-                }
-              }
-
-              const removeDisabled = isBusy || !pulled || inUse;
-              const removeTooltip = inUse
-                ? 'Image is in use by a container'
-                : !pulled
-                  ? 'Image is not pulled'
-                  : `Remove ${prettyName(entry.name)}`;
-
-              return (
-                <Card
-                  key={entry.name}
-                  variant="outlined"
-                  sx={{ display: 'flex', alignItems: 'stretch', minHeight: 168 }}
-                >
-                  <CardContent sx={{ flexGrow: 1, minWidth: 0 }}>
-                    <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
-                      {isBusy ? (
-                        <CircularProgress size={20} />
-                      ) : chip.color === 'success' ? (
-                        <CheckCircleIcon sx={{ color: 'success.main', fontSize: 20 }} />
-                      ) : chip.color === 'error' ? (
-                        <ErrorOutlinedIcon sx={{ color: 'error.main', fontSize: 20 }} />
-                      ) : null}
-                      <Typography variant="h6" component="h2" sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {prettyName(entry.name)}
-                      </Typography>
-                      <Chip label={statusLabel} color={statusColor} variant="outlined" size="small" />
-                      {inUse && (
-                        <Tooltip title="In use by a container">
-                          <Chip
-                            icon={<LockOutlinedIcon />}
-                            label="In use"
-                            size="small"
-                            variant="outlined"
-                            sx={{ ml: 'auto' }}
-                          />
-                        </Tooltip>
-                      )}
-                    </Stack>
-
-                    <Typography
-                      variant="body2"
-                      component="div"
-                      color="text.secondary"
-                      sx={{ fontFamily: 'monospace', mt: 0.5 }}
-                    >
-                      {entry.image}
-                    </Typography>
-
-                    <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mt: 1 }}>
-                      {entry.architecture.map((arch) => (
-                        <Chip key={arch} label={arch} size="small" variant="outlined" />
-                      ))}
-                    </Stack>
-
-                    <Stack direction="row" spacing={3} sx={{ mt: 1.5, color: 'text.secondary' }}>
-                      <span>{formatBytes(entry.size ?? 0)}</span>
-                      <span>Built {relativeTime(entry.built_at)}</span>
-                    </Stack>
-                  </CardContent>
-
-                  <Stack
-                    sx={{
-                      justifyContent: 'center',
-                      px: 1.5,
-                      borderLeft: 1,
-                      borderColor: 'divider',
-                      gap: 1,
-                    }}
+              <CardContent sx={{ flexGrow: 1, minWidth: 0, pb: 1 }}>
+                <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+                  <Typography
+                    variant="overline"
+                    noWrap
+                    sx={{ color: 'text.secondary', lineHeight: 1.6, minWidth: 0 }}
                   >
-                    <Tooltip title={syncTooltip}>
-                      <span>
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          fullWidth
-                          startIcon={syncIcon}
-                          disabled={syncDisabled || isBusy}
-                          onClick={() => void run(entry.name, 'pull', ['registry', 'pull', entry.name])}
-                          sx={{ justifyContent: 'flex-start' }}
-                        >
-                          {syncLabel}
-                        </Button>
-                      </span>
+                    {familyTitle(entry.family.trim() || 'other')}
+                  </Typography>
+                  <Chip
+                    label={statusLabel}
+                    color={statusColor}
+                    variant="outlined"
+                    size="small"
+                    sx={{ ml: 'auto', flexShrink: 0 }}
+                  />
+                </Stack>
+
+                <Typography
+                  variant="h6"
+                  component="h2"
+                  title={pretty}
+                  sx={{
+                    fontWeight: 600,
+                    lineHeight: 1.3,
+                    // Two lines are always reserved, so a long name wraps
+                    // instead of being cut, and every card keeps its height.
+                    minHeight: '2.6em',
+                    mt: 0.25,
+                    overflowWrap: 'anywhere',
+                    display: '-webkit-box',
+                    WebkitLineClamp: 2,
+                    WebkitBoxOrient: 'vertical',
+                    overflow: 'hidden',
+                  }}
+                >
+                  {pretty}
+                </Typography>
+
+                <Stack direction="row" sx={{ alignItems: 'center', gap: 1, mt: 0.5, minWidth: 0 }}>
+                  <Typography
+                    variant="body2"
+                    noWrap
+                    title={entry.image}
+                    sx={{ fontFamily: 'monospace', color: 'text.secondary', minWidth: 0 }}
+                  >
+                    {entry.image}
+                  </Typography>
+                  {inUse && (
+                    <Tooltip title="In use by a container">
+                      <LockOutlinedIcon sx={{ fontSize: 16, color: 'text.secondary', flexShrink: 0 }} />
                     </Tooltip>
-                    <Tooltip title={removeTooltip}>
-                      <span>
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          color="error"
-                          fullWidth
-                          startIcon={<DeleteOutlinedIcon fontSize="small" />}
-                          disabled={removeDisabled}
-                          onClick={() => void run(entry.name, 'remove', ['registry', 'remove', entry.name])}
-                          sx={{ justifyContent: 'flex-start' }}
-                        >
-                          Remove
-                        </Button>
-                      </span>
-                    </Tooltip>
-                  </Stack>
-                </Card>
-              );
-            })}
-          </Box>
-        ))}
+                  )}
+                </Stack>
+
+                <Typography variant="body2" noWrap sx={{ color: 'text.secondary', mt: 0.75 }}>
+                  {entry.architecture.join(' · ') || '—'}
+                </Typography>
+                <Typography variant="body2" noWrap sx={{ color: 'text.secondary' }}>
+                  {formatBytes(entry.size ?? 0)} · built {relativeTime(entry.built_at)}
+                </Typography>
+              </CardContent>
+
+              <CardActions sx={{ borderTop: 1, borderColor: 'divider', px: 2, py: 1 }}>
+                <Tooltip title={sync.tooltip}>
+                  <span>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={isBusy && busy?.action === 'pull' ? <CircularProgress size={14} /> : sync.icon}
+                      disabled={sync.disabled || isBusy}
+                      onClick={() => void run(entry.name, 'pull', ['registry', 'pull', entry.name])}
+                    >
+                      {sync.label}
+                    </Button>
+                  </span>
+                </Tooltip>
+                <Tooltip title={removeTooltip}>
+                  <span style={{ marginLeft: 'auto' }}>
+                    <IconButton
+                      size="small"
+                      color="error"
+                      aria-label={`Remove ${pretty}`}
+                      disabled={removeDisabled}
+                      onClick={() => void run(entry.name, 'remove', ['registry', 'remove', entry.name])}
+                    >
+                      {isBusy && busy?.action === 'remove' ? <CircularProgress size={16} /> : <DeleteOutlinedIcon fontSize="small" />}
+                    </IconButton>
+                  </span>
+                </Tooltip>
+              </CardActions>
+            </Card>
+          );
+        })}
       </Box>
 
-      {!loading && entries.length > 0 && q && filteredEntries.length === 0 && (
-        <Alert severity="info">No entries match &ldquo;{search?.trim()}&rdquo;.</Alert>
+      {!loading && entries.length > 0 && visible.length === 0 && (
+        <Alert severity="info">
+          {q ? <>No entries match &ldquo;{search?.trim()}&rdquo;.</> : 'No entries in this view.'}
+        </Alert>
       )}
     </Box>
   );
