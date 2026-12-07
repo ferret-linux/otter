@@ -72,7 +72,7 @@ export default function BackupDialog({ info, open, onClose, onDone }: BackupDial
         )}
         <Stack sx={{ flexDirection: 'row', gap: 1 }}>
           <TextField fullWidth size="small" label="Archive" value={output} slotProps={{ input: { readOnly: true } }} />
-          <Button variant="outlined" onClick={() => void choose()} disabled={busy}>
+          <Button onClick={() => void choose()} disabled={busy}>
             Choose…
           </Button>
         </Stack>

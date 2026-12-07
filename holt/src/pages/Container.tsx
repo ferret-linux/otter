@@ -165,8 +165,8 @@ export default function Container() {
         <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
           {info.name}
         </Typography>
-        <Chip label={stateLabel(info.state)} color={stateColor(info.state)} variant="outlined" size="small" />
-        {info.locked && <Chip label="locked" size="small" variant="outlined" icon={<LockOutlinedIcon />} />}
+        <Chip label={stateLabel(info.state)} color={stateColor(info.state)} size="small" />
+        {info.locked && <Chip label="locked" size="small" icon={<LockOutlinedIcon />} />}
         <Typography color="text.secondary" variant="body2" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {info.image}
         </Typography>

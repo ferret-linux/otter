@@ -148,7 +148,7 @@ export default function Home({ search = '' }: HomeProps) {
             <Typography variant="h6" component="h2" sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {c.name}
             </Typography>
-            <Chip label={stateLabel(c.state)} color={dotColor} variant="outlined" size="small" />
+            <Chip label={stateLabel(c.state)} color={dotColor} size="small" />
             <ExpandMoreIcon
               sx={{
                 ml: 'auto',
@@ -237,7 +237,6 @@ export default function Home({ search = '' }: HomeProps) {
             <Button
               component={Link}
               to="/registry"
-              variant="outlined"
               startIcon={<LayersOutlinedIcon />}
             >
               Browse registry

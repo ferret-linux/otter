@@ -87,7 +87,7 @@ export default function Assemble() {
           <Stack sx={{ gap: 2 }}>
             <Stack sx={{ flexDirection: 'row', gap: 1 }}>
               <TextField fullWidth size="small" label="Manifest" value={file} slotProps={{ input: { readOnly: true } }} />
-              <Button variant="outlined" onClick={() => void choose()} disabled={busy !== null}>
+              <Button onClick={() => void choose()} disabled={busy !== null}>
                 Choose…
               </Button>
             </Stack>
@@ -114,7 +114,7 @@ export default function Assemble() {
               )}
             </Stack>
             <Stack sx={{ flexDirection: 'row', gap: 1 }}>
-              <Button variant="outlined" onClick={() => void run(false)} disabled={!file || busy !== null}>
+              <Button onClick={() => void run(false)} disabled={!file || busy !== null}>
                 Preview
               </Button>
               <Button

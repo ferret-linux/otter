@@ -92,7 +92,7 @@ export default function Restore() {
           <Stack sx={{ gap: 2 }}>
             <Stack sx={{ flexDirection: 'row', gap: 1 }}>
               <TextField fullWidth size="small" label="Archive" value={archive} slotProps={{ input: { readOnly: true } }} />
-              <Button variant="outlined" onClick={() => void choose()} disabled={busy !== null}>
+              <Button onClick={() => void choose()} disabled={busy !== null}>
                 Choose…
               </Button>
             </Stack>
@@ -117,7 +117,7 @@ export default function Restore() {
               />
             </Box>
             <Stack sx={{ flexDirection: 'row', gap: 1 }}>
-              <Button variant="outlined" onClick={() => void run(false)} disabled={!archive || busy !== null}>
+              <Button onClick={() => void run(false)} disabled={!archive || busy !== null}>
                 Preview
               </Button>
               <Button variant="contained" onClick={() => void run(true)} disabled={!planOk || busy !== null}>

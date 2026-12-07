@@ -1,5 +1,20 @@
 import { alpha, createTheme } from '@mui/material/styles';
 
+// Holt's buttons are filled (the main action) or tonal (everything else):
+// never outlined or bare text. Chips are tinted fills, never outlined.
+declare module '@mui/material/Button' {
+  interface ButtonPropsVariantOverrides {
+    tonal: true;
+    outlined: false;
+    text: false;
+  }
+}
+declare module '@mui/material/Chip' {
+  interface ChipPropsVariantOverrides {
+    outlined: false;
+  }
+}
+
 // Material You (Material Design 3) dark scheme, seeded from the otter teal.
 // Every surface is a tone of the same teal-tinted neutral, so elevation is
 // shown by tone (a lighter container), never by MUI's grey dark-mode overlay.
@@ -30,7 +45,7 @@ export const RADIUS = 8;
 /** Background of a selected item: navigation, list rows, segmented buttons. */
 export const selectedTint = alpha(primary, 0.16);
 
-export const theme = createTheme({
+const base = createTheme({
   palette: {
     mode: 'dark',
     primary: { main: primary, contrastText: onPrimary },
@@ -44,6 +59,23 @@ export const theme = createTheme({
   typography: {
     button: { textTransform: 'none', fontWeight: 500 },
   },
+});
+
+const tones = ['primary', 'secondary', 'error', 'warning', 'info', 'success'] as const;
+
+/** A Material You tonal fill: a soft tint of the colour, with the colour as text. */
+const tonal = (main: string) => ({
+  backgroundColor: alpha(main, 0.16),
+  color: main,
+  '&:hover': { backgroundColor: alpha(main, 0.24) },
+});
+const neutral = {
+  backgroundColor: surfaces.highest,
+  color: base.palette.text.primary,
+  '&:hover': { backgroundColor: '#3C3F3F' },
+};
+
+export const theme = createTheme(base, {
   components: {
     // No grey overlay on elevated surfaces: tone does that job.
     MuiPaper: { styleOverrides: { root: { backgroundImage: 'none' } } },
@@ -56,13 +88,51 @@ export const theme = createTheme({
     MuiAppBar: { styleOverrides: { root: { backgroundColor: surfaces.container } } },
     MuiDrawer: { styleOverrides: { paper: { backgroundColor: surfaces.container, borderRight: 'none' } } },
     MuiButton: {
-      defaultProps: { disableElevation: true },
-      styleOverrides: { root: { borderRadius: RADIUS, paddingLeft: 16, paddingRight: 16 } },
+      defaultProps: { variant: 'tonal', disableElevation: true },
+      styleOverrides: { root: { borderRadius: RADIUS } },
+      variants: [
+        { props: { variant: 'tonal' }, style: { padding: '6px 16px', ...tonal(primary) } },
+        { props: { variant: 'tonal', size: 'small' }, style: { padding: '4px 12px', fontSize: '0.8125rem' } },
+        { props: { variant: 'tonal', size: 'large' }, style: { padding: '8px 22px', fontSize: '0.9375rem' } },
+        ...tones.map((tone) => ({ props: { variant: 'tonal', color: tone }, style: tonal(base.palette[tone].main) })),
+        { props: { variant: 'tonal', color: 'inherit' }, style: neutral },
+        {
+          props: { variant: 'tonal' },
+          style: {
+            '&.Mui-disabled': { backgroundColor: base.palette.action.disabledBackground, color: base.palette.action.disabled },
+          },
+        },
+      ],
     },
-    MuiChip: { styleOverrides: { root: { borderRadius: RADIUS, fontWeight: 500 } } },
+    // Chips are tinted fills: status badges in their colour, filters neutral
+    // until selected.
+    MuiChip: {
+      styleOverrides: { root: { borderRadius: RADIUS, fontWeight: 500 } },
+      variants: [
+        { props: { color: 'default' }, style: { backgroundColor: surfaces.highest, color: base.palette.text.secondary } },
+        { props: { color: 'default', clickable: true }, style: { '&:hover': { backgroundColor: '#3C3F3F' } } },
+        ...tones.map((tone) => ({
+          props: { color: tone },
+          style: {
+            backgroundColor: alpha(base.palette[tone].main, 0.16),
+            color: base.palette[tone].main,
+            '&.MuiChip-clickable:hover': { backgroundColor: alpha(base.palette[tone].main, 0.24) },
+          },
+        })),
+      ],
+    },
+    // Segmented buttons: one neutral track, the selected segment tinted.
+    MuiToggleButtonGroup: {
+      styleOverrides: {
+        root: { backgroundColor: surfaces.highest, borderRadius: RADIUS, padding: 2, gap: 2 },
+        grouped: { border: 0, borderRadius: `${RADIUS - 2}px !important`, margin: 0 },
+      },
+    },
     MuiToggleButton: {
       styleOverrides: {
         root: {
+          border: 0,
+          color: base.palette.text.secondary,
           '&.Mui-selected, &.Mui-selected:hover': { backgroundColor: selectedTint, color: primary },
         },
       },

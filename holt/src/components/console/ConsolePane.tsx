@@ -95,7 +95,7 @@ export default function ConsolePane({ container, sessions, onSessionsChanged, on
       <Typography variant="h6" component="h2" sx={{ fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {name}
       </Typography>
-      <Chip label={stateLabel(state)} color={stateColor(state)} variant="outlined" size="small" />
+      <Chip label={stateLabel(state)} color={stateColor(state)} size="small" />
       <Box sx={{ flexGrow: 1 }} />
       <Button component={Link} to={`/container/${encodeURIComponent(name)}`} startIcon={<OpenInNewOutlinedIcon />}>
         Details

@@ -216,7 +216,6 @@ export default function Registry({ search }: RegistryProps) {
                 key={item.id}
                 label={`${item.label} ${count}`}
                 color={selected ? 'primary' : 'default'}
-                variant={selected ? 'filled' : 'outlined'}
                 onClick={() => setFilter(item.id)}
               />
             );
@@ -305,7 +304,6 @@ export default function Registry({ search }: RegistryProps) {
                   <span>
                     <Button
                       size="small"
-                      variant="outlined"
                       startIcon={isBusy && busy?.action === 'pull' ? <CircularProgress size={14} /> : sync.icon}
                       disabled={sync.disabled || isBusy}
                       onClick={() => void run(entry.name, 'pull', ['registry', 'pull', entry.name])}
@@ -315,7 +313,7 @@ export default function Registry({ search }: RegistryProps) {
                   </span>
                 </Tooltip>
                 <Box sx={{ flexGrow: 1 }} />
-                <Chip label={statusLabel} color={statusColor} variant="outlined" size="small" sx={{ flexShrink: 0 }} />
+                <Chip label={statusLabel} color={statusColor} size="small" sx={{ flexShrink: 0 }} />
                 <Tooltip title={removeTooltip}>
                   <span>
                     <IconButton

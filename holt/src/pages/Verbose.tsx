@@ -81,7 +81,6 @@ export default function Verbose() {
         subtitle="Every otter command Holt ran, with its output"
         actions={
           <Button
-            variant="outlined"
             startIcon={<DeleteSweepOutlinedIcon />}
             disabled={entries.length === 0}
             onClick={() => void clear()}

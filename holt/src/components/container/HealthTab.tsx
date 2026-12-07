@@ -74,7 +74,7 @@ export default function HealthTab({ name }: HealthTabProps) {
               <ListItem key={check.id}>
                 <ListItemIcon>{icons[check.status]}</ListItemIcon>
                 <ListItemText primary={check.id} secondary={check.message} />
-                {check.informational && <Chip size="small" variant="outlined" label="info" />}
+                {check.informational && <Chip size="small" label="info" />}
               </ListItem>
             ))}
           </List>

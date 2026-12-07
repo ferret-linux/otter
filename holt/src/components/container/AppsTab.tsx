@@ -157,7 +157,7 @@ export default function AppsTab({ name }: AppsTabProps) {
                         </Tooltip>
                       )}
                       <Button
-                        variant={app.exported ? 'outlined' : 'contained'}
+                        variant={app.exported ? 'tonal' : 'contained'}
                         color={app.exported ? 'inherit' : 'primary'}
                         disabled={busy !== null}
                         onClick={() =>
@@ -224,7 +224,6 @@ export default function AppsTab({ name }: AppsTabProps) {
                 key={record.path}
                 secondaryAction={
                   <Button
-                    variant="outlined"
                     color="inherit"
                     disabled={busy !== null}
                     onClick={() => void act(`bin:${record.path}`, `Unexported ${record.path}`, ['index', 'delete', record.path])}

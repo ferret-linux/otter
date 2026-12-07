@@ -64,7 +64,7 @@ export default function Cleanup() {
               label="Also delete otter images no container uses"
             />
             <Stack sx={{ flexDirection: 'row', gap: 1 }}>
-              <Button variant="outlined" onClick={() => void run(false)} disabled={busy}>
+              <Button onClick={() => void run(false)} disabled={busy}>
                 Scan
               </Button>
               <Button
@@ -102,7 +102,7 @@ export default function Cleanup() {
                     <List dense>
                       {report.items.map((item, index) => (
                         <ListItem key={`${item.path ?? item.category}-${index}`}>
-                          <Chip size="small" variant="outlined" label={item.category} sx={{ mr: 1.5 }} />
+                          <Chip size="small" label={item.category} sx={{ mr: 1.5 }} />
                           <ListItemText primary={item.path || item.category} secondary={item.reason} />
                         </ListItem>
                       ))}
