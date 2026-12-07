@@ -222,11 +222,11 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 		}
 	}
 
-	displayImage := opts.ContainerImage
-	if displayImage == "" {
-		displayImage = c.cfg.DefaultContainerImage
+	if opts.ContainerClone != "" {
+		c.progress.Next("creating '%s' as a clone of '%s'", containerName, opts.ContainerClone)
+	} else {
+		c.progress.Next("creating '%s' using image '%s'", containerName, cmp.Or(opts.ContainerImage, c.cfg.DefaultContainerImage))
 	}
-	c.progress.Next("creating '%s' using image '%s'", containerName, displayImage)
 
 	if opts.ContainerClone != "" {
 		if err := c.containerManager.Commit(ctx, cloneSourceID, containerImage); err != nil {
@@ -271,6 +271,12 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 
 	if err != nil {
 		c.progress.Fail()
+		if opts.ContainerClone != "" {
+			// Nothing uses the clone's commit tag once create failed.
+			if untagErr := c.containerManager.UntagImage(ctx, containerImage); untagErr != nil {
+				ui.DefaultLogger.Warn("could not remove the clone's image tag", "image", containerImage, "error", untagErr)
+			}
+		}
 		return nil, fmt.Errorf("failed to create container: %w", err)
 	}
 

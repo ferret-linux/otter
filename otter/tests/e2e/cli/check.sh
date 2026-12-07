@@ -76,7 +76,19 @@ case "${1:-}" in
                 ;;
         esac
         ;;
-    start|stop|pause|pull|rmi|create)
+    start|stop|pause|pull|rmi|untag)
+        ;;
+    container)
+        if [[ "${2:-}" != commit ]]; then
+            printf 'unexpected fake podman container call: %s\n' "$*" >&2
+            exit 1
+        fi
+        ;;
+    create)
+        if [[ -n "${OTTER_FAKE_CREATE_FAIL:-}" ]]; then
+            printf 'engine refused to create the container\n' >&2
+            exit 1
+        fi
         ;;
     cp)
         if [[ -n "${OTTER_FAKE_LOCK_PROBE_FAIL:-}" ]]; then
@@ -1364,9 +1376,18 @@ mkdir -p "$SCRATCH/empty-image-config/otter"
 printf '[images]\ndefault = ""\n' > "$SCRATCH/empty-image-config/otter/otter.conf"
 XDG_CONFIG_HOME="$SCRATCH/empty-image-config" expect_fail 'create without any image' \
     'no image: pass --image' "$OTTER" --container-manager=podman create --no-entry phase5-no-image
-if grep -Eq '^(create|commit|pull) ' "$OTTER_FAKE_MANAGER_LOG"; then
+if grep -Eq '^(create|container commit|pull) ' "$OTTER_FAKE_MANAGER_LOG"; then
     fail 'create changed the engine for a missing or invalid container name'
 fi
+: > "$OTTER_FAKE_MANAGER_LOG"
+OTTER_FAKE_STOPPED=1 OTTER_FAKE_CREATE_FAIL=1 expect_fail 'failed clone create' 'failed to create container' \
+    "$OTTER" --container-manager=podman create --clone otter-smoke --no-entry phase5-clone-fail
+grep -Eq '^container commit cid otter-smoke:[0-9T.]+$' "$OTTER_FAKE_MANAGER_LOG" ||
+    fail 'failed clone create did not commit the source first'
+grep -Eq '^untag (otter-smoke:[0-9T.]+) \1$' "$OTTER_FAKE_MANAGER_LOG" ||
+    fail 'failed clone create left its commit tag behind'
+grep -Fq "creating 'phase5-clone-fail' as a clone of 'otter-smoke'" "$ERR" ||
+    fail 'clone progress named an image instead of the clone source'
 
 # A hand-edited relative scripts-dir must not scatter scripts into the
 # working directory or reach the engine as a bind mount source.
