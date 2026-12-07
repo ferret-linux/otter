@@ -94,7 +94,7 @@ while Go's own version is reported at runtime.
 ## Continuous integration
 
 [`ci-tests.yml`](../../.github/workflows/ci-tests.yml) runs on pushes and pull
-requests. It builds the Go application for amd64 and arm64, runs lint and
-security checks, and calls the end-to-end workflows. The end-to-end matrix
-covers Podman and Docker in rootless and rootful modes, plus nerdctl in
-rootful mode.
+requests. It builds the Go application for amd64 and arm64, runs the
+`make tests` suite and a security scan, and calls the end-to-end workflows.
+The end-to-end matrix includes rootful and rootless jobs for Podman and
+Docker, and rootful jobs for nerdctl.

@@ -10,8 +10,8 @@ on:
   workflow_call:
 
 jobs:
-  golangci-lint:
-    name: Go Lint
+  local-tests:
+    name: Local test suite
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -21,34 +21,15 @@ jobs:
         uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
         with:
           go-version-file: otter/go.mod
+          cache-dependency-path: otter/go.sum
 
       - name: Install golangci-lint
-        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+        run: >-
+          go install
+          github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
 
-      - name: Run golangci-lint
+      - name: Run local tests
         working-directory: otter
-        run: golangci-lint run --verbose
-
-      - name: Run go vet
-        working-directory: otter
-        run: make vet
-
-      - name: Run Go tests
-        working-directory: otter
-        run: make test
-
-  shellcheck:
-    name: Shell Lint
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Run shellcheck
         run: |
-          shellcheck \
-            images/scripts/*.sh \
-            otter/internal/insidecontainer/assets/otter-init \
-            otter/internal/insidecontainer/assets/initialization-scripts/*.sh \
-            otter/internal/insidecontainer/assets/initialization-scripts/helpers/*.sh \
-            otter/internal/insidecontainer/assets/initialization-scripts/configs/*.sh
+          command -v shellcheck
+          make tests
