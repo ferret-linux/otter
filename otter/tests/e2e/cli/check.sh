@@ -1245,6 +1245,25 @@ for spec in 'phase5-tmp-shared:no:' 'phase5-tmp-flag:yes:--unshare-tmpfs' 'phase
     tmp_expect_create_argv "$name" "$private"
 done
 
+mkdir -p "$SCRATCH/init-config/otter"
+printf '[settings]\ninit-system = true\n' > "$SCRATCH/init-config/otter/otter.conf"
+for spec in 'phase5-tmp-config:yes:' 'phase5-tmp-config-off:no:--initsystem=false'; do
+    IFS=: read -r name private flag <<< "$spec"
+    : > "$OTTER_FAKE_MANAGER_LOG"
+    # shellcheck disable=SC2086 # flag is empty or a single word
+    XDG_CONFIG_HOME="$SCRATCH/init-config" expect_ok "create $name" 'successfully created' \
+        "$OTTER" --container-manager=podman create $flag --image=alpine --no-entry "$name"
+    tmp_expect_create_argv "$name" "$private"
+    enabled=0
+    if [[ "$private" == yes ]]; then
+        enabled=1
+    fi
+    for label in init unshare_groups unshare_process; do
+        grep -Fq -- "--label otter.$label=$enabled " "$OTTER_FAKE_MANAGER_LOG" ||
+            fail "wrong $label setting for $name"
+    done
+done
+
 PHASE5_MANIFEST="$SCRATCH/phase5-manifest.toml"
 cat > "$PHASE5_MANIFEST" <<'TOML'
 [[container]]

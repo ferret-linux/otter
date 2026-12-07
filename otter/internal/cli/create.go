@@ -81,6 +81,7 @@ func newCreateCommand(cfg *config.Values) *cli.Command {
 				Name:    "initsystem",
 				Aliases: []string{"is"},
 				Usage:   "Setup & start an initsystem during container setup",
+				Value:   cfg.DefaultInitSystem,
 			},
 			&cli.StringFlag{
 				Name:    "memory",
@@ -178,6 +179,7 @@ func createAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) err
 	if len(args) > 1 {
 		return errors.New("too many arguments; expected one container name")
 	}
+	initSystem := cmd.Bool("initsystem")
 	opts := commands.CreateOptions{
 		ContainerImage:          cmd.String("image"),
 		ContainerName:           firstName(args),
@@ -185,17 +187,17 @@ func createAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) err
 		ContainerClone:          cmd.String("clone"),
 		UnshareNetNs:            cmd.Bool("unshare-netns") || cmd.Bool("unshare-all"),
 		UnshareDevsys:           cmd.Bool("unshare-devsys") || cmd.Bool("unshare-all"),
-		UnshareGroups:           cmd.Bool("unshare-groups") || cmd.Bool("unshare-all") || cmd.Bool("initsystem"),
+		UnshareGroups:           cmd.Bool("unshare-groups") || cmd.Bool("unshare-all") || initSystem,
 		UnshareIpc:              cmd.Bool("unshare-ipc") || cmd.Bool("unshare-all"),
-		UnshareProcess:          cmd.Bool("unshare-process") || cmd.Bool("unshare-all") || cmd.Bool("initsystem"),
+		UnshareProcess:          cmd.Bool("unshare-process") || cmd.Bool("unshare-all") || initSystem,
 		UnshareHostFs:           cmd.Bool("unshare-host-fs") || cmd.Bool("unshare-all"),
-		UnshareTmpfs:            cmd.Bool("unshare-tmpfs") || cmd.Bool("unshare-all") || cmd.Bool("initsystem"),
+		UnshareTmpfs:            cmd.Bool("unshare-tmpfs") || cmd.Bool("unshare-all") || initSystem,
 		AdditionalFlags:         cmd.StringSlice("additional-flags"),
 		AdditionalVolumes:       cmd.StringSlice("volume"),
 		AdditionalPackages:      cmd.StringSlice("additional-packages"),
 		Nopasswd:                cmd.Bool("disable-root-password-i-fully-understand-the-risks-and-accept-the-responsibilities"),
 		ContainerUserCustomHome: cmd.String("home"),
-		Init:                    cmd.Bool("initsystem") || cfg.DefaultInitSystem,
+		Init:                    initSystem,
 		GPU:                     cmd.String("gpu"),
 		NoUsernsLimit:           cmd.Bool("no-userns-limit") || cfg.DefaultUsernsNoLimit,
 		Memory:                  cmd.String("memory"),
