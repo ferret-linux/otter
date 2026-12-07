@@ -1542,6 +1542,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 type ocbProbeMember struct {
@@ -2147,7 +2148,7 @@ func TestOCBPaxSparseProbe(t *testing.T) {
 	}
 }
 
-func ocbProbeHomeTar(t *testing.T, dirMode int64) []byte {
+func ocbProbeHomeTar(t *testing.T, dirMode int64, modTime time.Time) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	gz, err := newGzipWriter(&buf)
@@ -2158,6 +2159,7 @@ func ocbProbeHomeTar(t *testing.T, dirMode int64) []byte {
 	if err := tw.WriteHeader(&tar.Header{
 		Name:     "readonly/",
 		Mode:     dirMode,
+		ModTime:  modTime,
 		Typeflag: tar.TypeDir,
 		Format:   tar.FormatPAX,
 	}); err != nil {
@@ -2167,6 +2169,7 @@ func ocbProbeHomeTar(t *testing.T, dirMode int64) []byte {
 	if err := tw.WriteHeader(&tar.Header{
 		Name:     "readonly/file",
 		Mode:     0o644,
+		ModTime:  modTime,
 		Size:     int64(len(payload)),
 		Typeflag: tar.TypeReg,
 		Format:   tar.FormatPAX,
@@ -2188,10 +2191,11 @@ func ocbProbeHomeTar(t *testing.T, dirMode int64) []byte {
 func TestOCBReadOnlyHomeDirProbe(t *testing.T) {
 	for _, mode := range []int64{0o500, 0o555} {
 		t.Run(fmt.Sprintf("%04o", mode), func(t *testing.T) {
+			modTime := time.Unix(1_300_000_000, 123456789)
 			members := ocbProbeMembers(
 				ocbProbeManifestJSON(t, "custom-home", true, "/home/tester"),
 				ocbProbeGzip(t, ocbProbePlainTar(t, []ocbProbeMember{{name: "image-marker", data: []byte("image")}})),
-				ocbProbeHomeTar(t, mode),
+				ocbProbeHomeTar(t, mode, modTime),
 				nil,
 			)
 			archive := ocbProbeRead(t, ocbProbeBuild(t, members))
@@ -2210,6 +2214,16 @@ func TestOCBReadOnlyHomeDirProbe(t *testing.T) {
 			}
 			if got := info.Mode().Perm(); got != os.FileMode(mode) {
 				t.Errorf("directory mode = %04o, want %04o", got, mode)
+			}
+			if !info.ModTime().Equal(modTime) {
+				t.Errorf("directory mtime = %v, want %v", info.ModTime(), modTime)
+			}
+			fileInfo, err := os.Stat(filepath.Join(dir, "file"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !fileInfo.ModTime().Equal(modTime) {
+				t.Errorf("file mtime = %v, want %v", fileInfo.ModTime(), modTime)
 			}
 			data, err := os.ReadFile(filepath.Join(dir, "file"))
 			if err != nil {

@@ -17,7 +17,10 @@ import (
 	"sort"
 	"strings"
 	"syscall"
+	"time"
 	"unicode/utf8"
+
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -946,9 +949,14 @@ func extractImagePayload(profile string, reader io.Reader, size int64, destinati
 	}
 }
 
-//nolint:gocognit // quarantined home extraction keeps every path and mode check explicit
+type homeDirMetadata struct {
+	mode    os.FileMode
+	modTime time.Time
+}
+
+//nolint:gocognit // quarantined home extraction keeps every path and metadata check explicit
 func extractHomePayload(profile string, reader io.Reader, size int64, root string, state *scanState) error {
-	dirModes := make(map[string]os.FileMode)
+	dirs := make(map[string]homeDirMetadata)
 	err := readInnerPayload(profile, reader, size, func(tarReader *tar.Reader) error {
 		seen := make(map[string]bool)
 		for {
@@ -990,7 +998,7 @@ func extractHomePayload(profile string, reader io.Reader, size int64, root strin
 				if err := os.Chmod(dirPath, 0o700); err != nil {
 					return fmt.Errorf("failed to prepare home directory mode: %w", err)
 				}
-				dirModes[dirPath] = safeMode(header.Mode, true)
+				dirs[dirPath] = homeDirMetadata{mode: safeMode(header.Mode, true), modTime: header.ModTime}
 				continue
 			}
 
@@ -1018,17 +1026,35 @@ func extractHomePayload(profile string, reader io.Reader, size int64, root strin
 				_ = os.Remove(target)
 				return fmt.Errorf("failed to close home entry: %w", closeErr)
 			}
+			if err := applyHomeModTime(target, header.ModTime); err != nil {
+				return err
+			}
 		}
 	})
 	if err != nil {
 		return err
 	}
-	return applyHomeDirModes(dirModes)
+	return applyHomeDirMetadata(dirs)
 }
 
-func applyHomeDirModes(dirModes map[string]os.FileMode) error {
-	paths := make([]string, 0, len(dirModes))
-	for dirPath := range dirModes {
+func applyHomeModTime(path string, modTime time.Time) error {
+	if modTime.IsZero() {
+		return nil
+	}
+	mtime, err := unix.TimeToTimespec(modTime)
+	if err != nil {
+		return fmt.Errorf("invalid home entry modification time %s: %w", path, err)
+	}
+	times := []unix.Timespec{{Nsec: unix.UTIME_OMIT}, mtime}
+	if err := unix.UtimesNanoAt(unix.AT_FDCWD, path, times, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		return fmt.Errorf("failed to set home entry modification time %s: %w", path, err)
+	}
+	return nil
+}
+
+func applyHomeDirMetadata(dirs map[string]homeDirMetadata) error {
+	paths := make([]string, 0, len(dirs))
+	for dirPath := range dirs {
 		paths = append(paths, dirPath)
 	}
 	sort.Slice(paths, func(i, j int) bool {
@@ -1047,7 +1073,10 @@ func applyHomeDirModes(dirModes map[string]os.FileMode) error {
 		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
 			return fmt.Errorf("home path component is not a real directory: %s", dirPath)
 		}
-		if err := os.Chmod(dirPath, dirModes[dirPath]); err != nil {
+		if err := applyHomeModTime(dirPath, dirs[dirPath].modTime); err != nil {
+			return err
+		}
+		if err := os.Chmod(dirPath, dirs[dirPath].mode); err != nil {
 			return fmt.Errorf("failed to set home directory mode: %w", err)
 		}
 	}
