@@ -234,6 +234,20 @@ export interface SettingsEntry {
   numeric?: boolean;
 }
 
+/** The Console's container list arrangement, saved by Holt (never by otter). */
+export interface ConsoleGroup {
+  id: string;
+  name: string;
+  collapsed: boolean;
+  members: string[];
+}
+
+export interface ConsoleLayout {
+  groups: ConsoleGroup[];
+  ungrouped: string[];
+  sort: 'manual' | 'name' | 'state';
+}
+
 export interface OtterApi {
   run: (command: string, args: string[], input?: string) => Promise<RunResult>;
   runStream: (command: string, args: string[], input?: string) => Promise<RunResult>;
@@ -261,6 +275,11 @@ export interface OtterApi {
     onExit: (callback: (id: number, code: number) => void) => () => void;
   };
   pickFile: (options: PickFileOptions) => Promise<string | null>;
+  layout: {
+    /** The saved Console layout; an empty one if none is saved or the file is unreadable. */
+    get: () => Promise<ConsoleLayout>;
+    set: (layout: ConsoleLayout) => Promise<void>;
+  };
 }
 
 declare global {

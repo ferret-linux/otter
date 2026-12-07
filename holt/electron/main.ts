@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron';
 import type { WebContents } from 'electron';
+import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawn } from 'child_process';
@@ -364,7 +365,10 @@ ipcMain.handle('term:spawn', (event, name: string, cols: number, rows: number) =
   if (typeof name !== 'string' || !CONTAINER_NAME.test(name)) {
     throw new Error(`invalid container name: ${String(name)}`);
   }
-  const args = enforceRootlessArgs(['enter', name]);
+  // --wait: a container still running its first-time setup is waited for
+  // (with otter's own progress lines) instead of refused. The pty only ever
+  // runs otter enter, never a host shell.
+  const args = enforceRootlessArgs(['enter', '--wait', name]);
   const proc = pty.spawn('otter', args, {
     name: 'xterm-256color',
     cols: Math.max(2, Math.floor(cols) || 80),
@@ -415,6 +419,68 @@ ipcMain.handle('term:kill-for', (_event, name: string) => {
 ipcMain.handle('term:list', () =>
   [...terminals.values()].map(({ id, name, exited }) => ({ id, name, exited })),
 );
+
+// ---- Console layout: groups and order of the Console's container list ----
+
+// Mirrors ConsoleLayout in src/types.ts (the Electron build cannot import it).
+interface ConsoleLayout {
+  groups: { id: string; name: string; collapsed: boolean; members: string[] }[];
+  ungrouped: string[];
+  sort: 'manual' | 'name' | 'state';
+}
+
+const LAYOUT_SORTS = new Set(['manual', 'name', 'state']);
+const emptyLayout = (): ConsoleLayout => ({ groups: [], ungrouped: [], sort: 'manual' });
+const layoutPath = (): string => path.join(app.getPath('userData'), 'consoleLayout.json');
+
+const isStringArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+/** The layout with only its known fields, or null if its shape is wrong. */
+const parseLayout = (value: unknown): ConsoleLayout | null => {
+  if (typeof value !== 'object' || value === null) return null;
+  const { groups, ungrouped, sort } = value as Record<string, unknown>;
+  if (!Array.isArray(groups) || !isStringArray(ungrouped) || typeof sort !== 'string' || !LAYOUT_SORTS.has(sort)) {
+    return null;
+  }
+  const parsed: ConsoleLayout['groups'] = [];
+  for (const group of groups as unknown[]) {
+    if (typeof group !== 'object' || group === null) return null;
+    const { id, name, collapsed, members } = group as Record<string, unknown>;
+    if (typeof id !== 'string' || typeof name !== 'string' || typeof collapsed !== 'boolean' || !isStringArray(members)) {
+      return null;
+    }
+    parsed.push({ id, name, collapsed, members });
+  }
+  return { groups: parsed, ungrouped, sort: sort as ConsoleLayout['sort'] };
+};
+
+ipcMain.handle('holt:layout:get', async (): Promise<ConsoleLayout> => {
+  try {
+    return parseLayout(JSON.parse(await fs.promises.readFile(layoutPath(), 'utf8'))) ?? emptyLayout();
+  } catch {
+    return emptyLayout();
+  }
+});
+
+// Writes go one at a time, each to a temp file renamed over the old one, so
+// the file is always a complete layout.
+let layoutWrites: Promise<void> = Promise.resolve();
+
+ipcMain.handle('holt:layout:set', (_event, value: unknown): Promise<void> => {
+  const layout = parseLayout(value);
+  if (!layout) return Promise.reject(new Error('invalid console layout'));
+  const write = async () => {
+    const target = layoutPath();
+    const temp = `${target}.tmp`;
+    await fs.promises.mkdir(path.dirname(target), { recursive: true });
+    await fs.promises.writeFile(temp, `${JSON.stringify(layout, null, 2)}\n`, { mode: 0o600 });
+    await fs.promises.rename(temp, target);
+  };
+  const done = layoutWrites.then(write);
+  layoutWrites = done.catch(() => undefined);
+  return done;
+});
 
 // ---- Native file dialogs for backup, restore and manifests ----
 

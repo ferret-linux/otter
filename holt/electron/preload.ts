@@ -33,6 +33,10 @@ const api = {
     defaultPath?: string;
     filters?: { name: string; extensions: string[] }[];
   }) => ipcRenderer.invoke('holt:pick-file', options),
+  layout: {
+    get: () => ipcRenderer.invoke('holt:layout:get'),
+    set: (layout: unknown) => ipcRenderer.invoke('holt:layout:set', layout),
+  },
   run: (command: string, args: string[], input?: string) =>
     ipcRenderer.invoke('otter:run', command, args, input),
   runStream: (command: string, args: string[], input?: string) =>
