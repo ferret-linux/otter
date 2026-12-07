@@ -1,14 +1,36 @@
 # Holt
 
 Holt is the Electron desktop interface that lives alongside the Otter CLI.
-It provides screens for listing and controlling containers, creating a
-container, browsing the image registry, changing app settings, and viewing
-the CLI command log. Holt invokes the `otter` executable installed or built
-on the same machine; it is a graphical frontend to the CLI rather than a
-separate container manager.
+It is a graphical front end to `otter`, not a separate container manager:
+every action runs an `otter` command and reads its JSON output. When Holt
+needs something the CLI cannot express, the feature is added to `otter`
+itself (for example `otter doctor --json` or
+`otter export --available --json`), so scripts get it too.
+
+Holt manages **rootless** containers only. It adds `--root=false` to
+every command that accepts `--root`, and refuses manifests that would
+create rootful containers.
 
 Holt is currently an in-repository development app. Its package is marked
 private and the repository does not define a release installer for it.
+
+## What it does
+
+| Screen | What you can do |
+| --- | --- |
+| Home | List containers with their state; start, stop, restart, pause. |
+| Container page | Inspect a container; start/stop/restart/pause, upgrade, lock/unlock, pin/unpin its app-menu entry, clone, back up, remove. |
+| Container › Terminal | Built-in shells (`otter enter`) on a real terminal; several per container, kept while Holt runs. |
+| Container › Apps & binaries | Export or unexport the container's apps, refresh exported ones, and export binaries by name. |
+| Container › Logs | `otter journal`, with live follow. |
+| Container › Health | `otter doctor` results for the container. |
+| Create | Create a container with every `otter create` option. |
+| Registry | Browse, pull, and remove registry images. |
+| Assemble | Preview and apply a manifest (`otter assemble`). |
+| Restore | Preview and restore an `otter backup` archive. |
+| Cleanup | Scan for and remove otter leftovers (`otter cleanup`). |
+| Settings | Edit `otter.conf` through `otter settings`. |
+| Verbose | The log of every `otter` command Holt ran. |
 
 ## Requirements
 
@@ -28,6 +50,10 @@ make build
 cd ../holt
 npm ci
 ```
+
+`npm ci` also rebuilds the `node-pty` terminal module for Electron
+(`postinstall` runs `electron-rebuild`), so a C++ toolchain (`make`, `g++`)
+and Python are needed the first time.
 
 Then start the development app:
 
