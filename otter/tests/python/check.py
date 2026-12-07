@@ -254,6 +254,14 @@ def check_host_spawn_pins() -> None:
     for arch, digest in digests.items():
         if not re.fullmatch(r"[0-9a-f]{64}", digest):
             raise SystemExit(f"otter-host-exec: malformed host-spawn digest for {arch}")
+    installer = ROOT.parent / "images" / "scripts" / "install-host-spawn.sh"
+    installer_digests = dict(re.findall(
+        r'^\s*([a-z0-9_]+)\) sha256="([0-9a-f]{64})"',
+        installer.read_text(encoding="utf-8"),
+        re.M,
+    ))
+    if installer_digests != digests:
+        raise SystemExit("host-spawn digests disagree between the image installer and otter-host-exec")
 
 
 def check_host_exec_working_directory() -> None:
