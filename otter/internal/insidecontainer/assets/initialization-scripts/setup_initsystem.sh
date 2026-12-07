@@ -114,6 +114,7 @@ setup_initsystem()
 	fi
 
 	host_dev_read_only
+	logind_keep_off_host
 
 	# Now we can launch init
 	printf "otter: Firing up init system...\n"
@@ -237,6 +238,73 @@ host_dev_read_only()
 	if ! mount -o "${remount_options}" /dev; then
 		printf "Warning: the host's /dev stays writable in this container.\n" >&2
 	fi
+}
+
+# elogind_installed tells whether the image ships elogind, logind outside
+# systemd.
+# Arguments:
+#   None
+# Expected global variables:
+#   None
+# Expected env variables:
+#   None
+# Outputs:
+#   None
+elogind_installed()
+{
+	[ -e /usr/libexec/elogind ] || [ -e /usr/lib/elogind/elogind ] || [ -e /lib/elogind/elogind ] ||
+		[ -e /lib64/elogind/elogind ]
+}
+
+# logind_keep_off_host keeps the container's logind, systemd-logind or
+# elogind, off what the host's logind owns:
+#   - RemoveIPC: when the user's last session in the container ends, logind
+#     deletes every POSIX shared memory object the user owns in /dev/shm,
+#     which is the host's: podman's rootless lock, PipeWire's, a browser's.
+#   - The power, suspend and hibernate keys and the lid switch: the
+#     container's logind reads the host's input devices and would act on
+#     them as well, ignoring the host's settings and inhibitors.
+#   - Sleep: suspending or hibernating is the host's to decide.
+# Arguments:
+#   None
+# Expected global variables:
+#   None
+# Expected env variables:
+#   None
+# Outputs:
+#   None
+logind_keep_off_host()
+{
+	logind_configs=""
+	if [ -e /usr/lib/systemd/systemd-logind ] || [ -e /lib/systemd/systemd-logind ]; then
+		logind_configs=/etc/systemd
+	fi
+	if elogind_installed; then
+		logind_configs="${logind_configs} /etc/elogind"
+	fi
+	for logind_config in ${logind_configs}; do
+		mkdir -p "${logind_config}/logind.conf.d" "${logind_config}/sleep.conf.d"
+		cat << EOF > "${logind_config}/logind.conf.d/otter.conf"
+# Written by otter at every start: the host's logind owns /dev/shm, the
+# power keys and the lid.
+[Login]
+RemoveIPC=no
+HandlePowerKey=ignore
+HandleSuspendKey=ignore
+HandleHibernateKey=ignore
+HandleLidSwitch=ignore
+HandleLidSwitchExternalPower=ignore
+HandleLidSwitchDocked=ignore
+EOF
+		cat << EOF > "${logind_config}/sleep.conf.d/otter.conf"
+# Written by otter at every start: sleep is the host's to decide.
+[Sleep]
+AllowSuspend=no
+AllowHibernation=no
+AllowSuspendThenHibernate=no
+AllowHybridSleep=no
+EOF
+	done
 }
 
 # use_host_avahi points the container's avahi clients (nss-mdns for .local
@@ -364,8 +432,7 @@ exec su -s /bin/sh - "${container_user_name}" -c '
 '
 EOF
 
-	if [ -e /usr/libexec/elogind ] || [ -e /usr/lib/elogind/elogind ] || [ -e /lib/elogind/elogind ] ||
-		[ -e /lib64/elogind/elogind ]; then
+	if elogind_installed; then
 		mkdir -p /var/lib/elogind/linger
 		touch "/var/lib/elogind/linger/${container_user_name}"
 	fi

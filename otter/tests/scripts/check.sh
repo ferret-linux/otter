@@ -1139,7 +1139,7 @@ fi
 rm -rf "$init_root"
 mkdir -p "$init_root/usr/local/bin" "$init_root/usr/libexec"
 : > "$init_root/usr/libexec/elogind"
-resync_fn="$(extract_fn write_resync_loop_script)"
+resync_fn="$(extract_fn elogind_installed; extract_fn write_resync_loop_script)"
 [ -n "$resync_fn" ] || fail 'missing write_resync_loop_script'
 container_user_name=alice container_user_uid=1001 container_user_gid=1002 sh -c "
 runtime_dir_command() { echo 'mkdir -p /run/user/1001'; }
@@ -1178,6 +1178,38 @@ for want in '# Should-Start:      elogind' '# Default-Stop:      0 1 6' 'start-s
 	grep -Fq -- "$want" "$initsystem" || fail "LSB integration script lost: $want"
 done
 pass 'LSB integration script is stoppable and ordered after elogind'
+
+# logind, systemd's or elogind, leaves the host's /dev/shm, power keys, lid
+# and sleep alone, and only where it is installed.
+logind_fn="$(extract_fn elogind_installed; extract_fn logind_keep_off_host)"
+printf '%s\n' "$logind_fn" | grep -q '^logind_keep_off_host()$' || fail 'missing logind_keep_off_host'
+for case in 'usr/lib/systemd/systemd-logind:systemd' 'lib/systemd/systemd-logind:systemd' \
+	'usr/lib/elogind/elogind:elogind' 'usr/libexec/elogind:elogind' 'usr/bin/true:'; do
+	rm -rf "$init_root"
+	mkdir -p "$init_root/${case%%:*}" && rmdir "$init_root/${case%%:*}" && : > "$init_root/${case%%:*}"
+	sh -c "$logind_fn
+logind_keep_off_host; logind_keep_off_host" || fail "logind_keep_off_host failed with ${case%%:*}"
+	want="${case#*:}"
+	written="$(cd "$init_root/etc" 2> /dev/null && find . -type f | sort | tr '\n' ' ' || :)"
+	if [ -z "$want" ]; then
+		[ -z "$written" ] || fail "logind drop-ins written without a logind: $written"
+		continue
+	fi
+	[ "$written" = "./$want/logind.conf.d/otter.conf ./$want/sleep.conf.d/otter.conf " ] ||
+		fail "logind drop-ins for ${case%%:*}: $written"
+	for setting in '[Login]' RemoveIPC=no HandlePowerKey=ignore HandleSuspendKey=ignore HandleHibernateKey=ignore \
+		HandleLidSwitch=ignore HandleLidSwitchExternalPower=ignore HandleLidSwitchDocked=ignore; do
+		[ "$(grep -Fxc -- "$setting" "$init_root/etc/$want/logind.conf.d/otter.conf")" = 1 ] ||
+			fail "$want logind drop-in lacks $setting once"
+	done
+	for setting in '[Sleep]' AllowSuspend=no AllowHibernation=no AllowSuspendThenHibernate=no AllowHybridSleep=no; do
+		[ "$(grep -Fxc -- "$setting" "$init_root/etc/$want/sleep.conf.d/otter.conf")" = 1 ] ||
+			fail "$want sleep drop-in lacks $setting once"
+	done
+done
+grep -q '^	logind_keep_off_host$' "$initsystem" || fail 'logind_keep_off_host is not called before init starts'
+pass "logind leaves the host's /dev/shm, power keys, lid and sleep alone"
+
 
 # otter stop: each init gets its own shutdown command.
 shutdown_fn="$(awk '/^shutdown_initsystem\(\)$/ { c = 1 } c { print } c && /^}$/ { exit }' "$initsystem")"
