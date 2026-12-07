@@ -18,7 +18,9 @@
 # You should have received a copy of the GNU General Public License
 # along with otter; if not, see <http://www.gnu.org/licenses/>.
 
+import glob
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -94,6 +96,22 @@ def _exec(argv):
         sys.exit(127)
 
 
+def _run(argv):
+    """Run a preparatory command; stop with its exit code if it fails."""
+    try:
+        rc = subprocess.run(argv, check=False).returncode
+    except FileNotFoundError as exc:
+        print(f"otter-service: {exc.filename}: No such file or directory", file=sys.stderr)
+        sys.exit(127)
+    if rc != 0:
+        sys.exit(rc)
+
+
+def _lsb_has_links(name):
+    """Whether a service has runlevel links, enabled or disabled."""
+    return bool(glob.glob(f"/etc/rc[0-6S].d/[SK][0-9][0-9]{glob.escape(name)}"))
+
+
 def _fs_op(action, ok_message, fail_message, func):
     try:
         func()
@@ -119,6 +137,12 @@ def dispatch(initsystem, action, name):
             _exec(["rc-service", name, action])
     elif initsystem == "sysvinit-lsb":
         if action in ("enable", "disable"):
+            # update-rc.d enable/disable only flip existing links, and a
+            # service never enabled has none: install them first, as
+            # Debian's own helpers do. Only then: on a disabled service,
+            # insserv warns that its links override the LSB defaults.
+            if not _lsb_has_links(name):
+                _run(["update-rc.d", name, "defaults" if action == "enable" else "defaults-disabled"])
             _exec(["update-rc.d", name, action])
         else:
             _exec([f"/etc/init.d/{name}", action])

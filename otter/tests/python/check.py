@@ -440,6 +440,63 @@ def check_export_sudo_selection() -> None:
             raise SystemExit(f"otter-export --sudo with {label}: expected {expected}, got {actual}")
 
 
+def check_service_lsb_enable() -> None:
+    """Enabling a never-enabled sysvinit-lsb service installs its links first.
+
+    update-rc.d enable/disable only flip existing links and fail on a service
+    that has none, which is every service a user just installed. Links are
+    installed only then: insserv warns about every disabled service it sees.
+    """
+    source = (CONTAINER_ASSETS / "otter-service").read_text(encoding="utf-8")
+    with tempfile.TemporaryDirectory(prefix="otter-service-") as scratch:
+        tmp = pathlib.Path(scratch)
+        markers = tmp / "markers"
+        markers.mkdir()
+        (markers / "container.initsystem").write_text("sysvinit-lsb\n", encoding="utf-8")
+        script = tmp / "otter-service"
+        script.write_text(source.replace('MARKERS_DIR = "/usr/lib/otter"', f'MARKERS_DIR = "{markers}"')
+                          .replace('"/etc/rc[0-6S].d/', f'"{tmp}/rc[0-6S].d/'), encoding="utf-8")
+        (tmp / "rc2.d").mkdir()
+        bin_dir = tmp / "bin"
+        bin_dir.mkdir()
+        calls = tmp / "calls"
+        # Like update-rc.d: enable/disable flip links, defaults* add them once.
+        (bin_dir / "update-rc.d").write_text(
+            "#!/bin/sh\n"
+            f'echo "$*" >> "{calls}"\n'
+            f'cd "{tmp}/rc2.d" || exit 1\n'
+            'link="$(ls | grep -x "[SK]01$1")"\n'
+            'case "$2" in\n'
+            '\tdefaults) [ -n "$link" ] || : > "S01$1" ;;\n'
+            '\tdefaults-disabled) [ -n "$link" ] || : > "K01$1" ;;\n'
+            '\tenable|disable)\n'
+            '\t\t[ -n "$link" ] || { echo "no runlevel symlinks to modify" >&2; exit 1; }\n'
+            '\t\tstate=S; [ "$2" = enable ] || state=K\n'
+            '\t\t[ "$link" = "${state}01$1" ] || mv "$link" "${state}01$1" ;;\n'
+            "esac\n",
+            encoding="utf-8",
+        )
+        (bin_dir / "update-rc.d").chmod(0o755)
+        env = {"PATH": f"{bin_dir}:{os.environ.get('PATH', '')}", "NO_COLOR": "1"}
+
+        def service(*args: str) -> subprocess.CompletedProcess:
+            return subprocess.run([sys.executable, "-I", str(script), *args],
+                                  capture_output=True, text=True, env=env, check=False)
+
+        def links() -> str:
+            return " ".join(sorted(entry.name for entry in (tmp / "rc2.d").iterdir()))
+
+        for action, name, state in (("enable", "probe", "S01probe"), ("disable", "probe", "K01probe"),
+                                    ("enable", "probe", "S01probe"), ("disable", "fresh", "K01fresh S01probe")):
+            result = service(action, name)
+            if result.returncode != 0 or links() != state:
+                raise SystemExit(f"otter service {action} {name} on sysvinit-lsb: rc={result.returncode} "
+                                 f"links={links()!r} stderr={result.stderr.strip()!r}")
+        expected = ["probe defaults", "probe enable", "probe disable", "probe enable",
+                    "fresh defaults-disabled", "fresh disable"]
+        if calls.read_text(encoding="utf-8").splitlines() != expected:
+            raise SystemExit(f"otter service update-rc.d calls: {calls.read_text(encoding='utf-8').splitlines()}")
+
 def main() -> int:
     help_files = sorted(HELP_DIR.glob("*.help"))
     if len(help_files) != EXPECTED_HELP_FILES:
@@ -518,6 +575,8 @@ def main() -> int:
     print("ok   otter-doctor checks the mounted custom home")
     check_export_sudo_selection()
     print("ok   otter-export --sudo picks an elevating tool without prompting")
+    check_service_lsb_enable()
+    print("ok   otter service enables a never-enabled sysvinit-lsb service")
     check_container_python_syntax()
     print(f"ok   in-container Python parses as Python {MIN_CONTAINER_PYTHON[0]}.{MIN_CONTAINER_PYTHON[1]}")
     return 0
