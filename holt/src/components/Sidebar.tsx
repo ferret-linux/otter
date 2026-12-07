@@ -104,7 +104,8 @@ export default function Sidebar({ collapsed }: { collapsed: boolean }) {
           transition,
           '& .MuiDrawer-paper': { width, boxSizing: 'border-box', mt: '64px', borderRight: 0, overflowX: 'hidden', transition },
           // Navigation items are inset, rounded pills (Material You drawer).
-          '& .MuiListItemButton-root': { mx: 1.5, my: 0.25, px: 1.5 },
+          // A fixed height, so rows keep their place without their labels.
+          '& .MuiListItemButton-root': { mx: 1.5, my: 0.25, px: 1.5, minHeight: 48 },
         };
       }}
     >
