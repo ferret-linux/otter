@@ -1906,6 +1906,31 @@ func TestOCBSymlinkProbe(t *testing.T) {
 	}
 }
 
+func TestOCBHomeSymlinkWriteProbe(t *testing.T) {
+	base := t.TempDir()
+	imagePath := filepath.Join(base, "image.tar")
+	imageTar := ocbProbePlainTar(t, []ocbProbeMember{{name: "image-marker", data: []byte("image")}})
+	if err := os.WriteFile(imagePath, imageTar, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	homeDir := filepath.Join(base, "home")
+	if err := os.MkdirAll(filepath.Join(homeDir, "dir"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../target", filepath.Join(homeDir, "dir", "link")); err != nil {
+		t.Fatal(err)
+	}
+	err := Write(io.Discard, WriteSpec{
+		Manifest:     ocbProbeManifest("custom-home", true, homeDir),
+		ImageTarPath: imagePath,
+		HomeDir:      homeDir,
+	})
+	if err == nil || !strings.Contains(err.Error(), "dir/link is a symlink") ||
+		!strings.Contains(err.Error(), "only regular files and directories") {
+		t.Fatalf("home symlink was not reported clearly: %v", err)
+	}
+}
+
 func TestOCBProbeDoesNotDecompressInnerPayloadProbe(t *testing.T) {
 	sentinel := []byte("not-a-gzip-stream")
 	data := ocbProbeBuild(t, ocbProbeMembers(ocbProbeManifestJSON(t, "none", false, ""), sentinel, nil, nil))
@@ -2253,7 +2278,7 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'ocb archive probes' go test -overlay="$tmp/ocb-overlay.json" ./pkg/backupfmt \
-    -run 'TestOCBRoundTripProbe|TestOCBOuterDuplicate|TestOCBDuplicateJSONKeyProbe|TestOCBUnknownJSONFieldProbe|TestOCBChecksumCorruptionProbe|TestOCBNonCanonicalTarPathProbe|TestOCBSymlinkProbe|TestOCBProbeDoesNotDecompressInnerPayloadProbe|TestOCBAggregateEntryCapProbe|TestOCBPinnedMemberOrderProbe|TestOCBStrictOuterRejectionProbe|TestOCBPaxGlobalHeaderProbe|TestOCBChecksumGrammarProbe|TestOCBTruncatedLayerProbe|TestOCBPaxSparseProbe|TestOCBReadOnlyHomeDirProbe' -count=1
+    -run 'TestOCBRoundTripProbe|TestOCBOuterDuplicate|TestOCBDuplicateJSONKeyProbe|TestOCBUnknownJSONFieldProbe|TestOCBChecksumCorruptionProbe|TestOCBNonCanonicalTarPathProbe|TestOCBSymlinkProbe|TestOCBHomeSymlinkWriteProbe|TestOCBProbeDoesNotDecompressInnerPayloadProbe|TestOCBAggregateEntryCapProbe|TestOCBPinnedMemberOrderProbe|TestOCBStrictOuterRejectionProbe|TestOCBPaxGlobalHeaderProbe|TestOCBChecksumGrammarProbe|TestOCBTruncatedLayerProbe|TestOCBPaxSparseProbe|TestOCBReadOnlyHomeDirProbe' -count=1
 
 cat > "$tmp/zz_profile_probe_test.go" <<'EOF'
 package backupfmt

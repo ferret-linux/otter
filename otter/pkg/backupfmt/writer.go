@@ -448,7 +448,14 @@ func compressHomeDir(profile, homeDir, tempDir string, stats *payloadStats) (pat
 		case mode.IsRegular():
 		case mode.IsDir():
 		default:
-			return fmt.Errorf("unsupported home entry type: %s", name)
+			kind := "special file"
+			if mode&os.ModeSymlink != 0 {
+				kind = "symlink"
+			}
+			return fmt.Errorf(
+				"unsupported home entry type: %s is a %s; the home payload holds only regular files and directories",
+				name, kind,
+			)
 		}
 
 		stats.entries++
