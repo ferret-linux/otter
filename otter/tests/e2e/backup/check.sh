@@ -166,11 +166,23 @@ case "${1:-}" in
         forget_container "$OTTER_FAKE_STARTED" "${!#}"
         ;;
     exec)
+        if [[ "${3:-} ${4:-}" == "sh -c" && "${7:-}" == /usr/lib/otter/container.lock ]]; then
+            printf 'Error: can only create exec sessions on running containers: container state improper\n' >&2
+            exit 1
+        fi
         # Readiness polls stat the setup marker (GNU stat -c, BSD stat -f,
         # through sh -c); report it written now.
         if [[ "${3:-} ${4:-}" == "sh -c" && "${5:-}" == *"stat -c %Y"* && "${5:-}" == *"stat -f %m"* ]]; then
             date +%s
         fi
+        ;;
+    cp)
+        if [[ "${2:-}" == -- && "${3:-}" == *:/usr/lib/otter/container.lock && "${4:-}" == - ]]; then
+            printf 'Error: "/usr/lib/otter/container.lock" could not be found on container %s: no such file or directory\n' "${3%%:*}" >&2
+            exit 1
+        fi
+        printf 'unexpected fake podman copy: %s\n' "$*" >&2
+        exit 1
         ;;
     rmi | untag | logs) ;;
     *)
