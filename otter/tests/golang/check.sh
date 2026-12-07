@@ -5431,3 +5431,33 @@ func TestResolveStateProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'state resolver probe' pkg/commands zz_resolve_state_probe_test.go TestResolveStateProbe
+
+cat > "$tmp/zz_broken_error_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+func TestBrokenErrorProbe(t *testing.T) {
+	want := "container 'box' is broken: its first-time setup failed; remove and recreate it (see 'otter journal box')"
+	if got := BrokenError("box").Error(); got != want {
+		t.Fatalf("got %q", got)
+	}
+	stopped := &containermanager.InspectResult{ContainerStatus: "exited", ContainerExitCode: 70}
+	if !brokenByExit(stopped) {
+		t.Fatal("exit 70 not broken")
+	}
+	stopped.ContainerExitCode = 143
+	if brokenByExit(stopped) {
+		t.Fatal("exit 143 reported broken")
+	}
+	running := &containermanager.InspectResult{ContainerStatus: "running", ContainerExitCode: 70}
+	if brokenByExit(running) {
+		t.Fatal("a running container is never broken by its last exit code")
+	}
+}
+EOF
+overlay_probe 'broken error probe' pkg/commands zz_broken_error_probe_test.go TestBrokenErrorProbe

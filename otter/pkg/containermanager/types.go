@@ -37,8 +37,11 @@ type ImageSummary struct {
 }
 
 type InspectResult struct {
-	ContainerID               string
-	ContainerStatus           string
+	ContainerID     string
+	ContainerStatus string
+	// ContainerExitCode is the engine's last exit code for the container
+	// (State.ExitCode); BrokenExitCode marks a broken container.
+	ContainerExitCode         int
 	ContainerHome             string
 	ContainerCustomHomeSource string
 	ContainerPath             string

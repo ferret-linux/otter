@@ -517,6 +517,29 @@ def check_init_custom_home_marker() -> None:
                 raise SystemExit(f"otter-init marker with OTTER_CUSTOM_HOME={value!r}: exists={marker.exists()}")
 
 
+def check_init_broken_exit_code() -> None:
+    """otter-init exits 70 (otter's reserved "broken" code) when setup fails or the container is already broken."""
+    source = (CONTAINER_ASSETS / "otter-init").read_text(encoding="utf-8")
+    borked = re.search(r'^if \[ -f /usr/lib/otter/container\.borked \]; then\n.*?^fi$', source, re.MULTILINE | re.DOTALL)
+    trap = re.search(r"^trap 'if \[ \"\$\?\" -ne 0 \]; then.*' EXIT$", source, re.MULTILINE)
+    if not borked or not trap:
+        raise SystemExit("otter-init has no borked check or EXIT trap")
+    with tempfile.TemporaryDirectory(prefix="otter-init-broken-") as scratch:
+        env = {"PATH": os.environ.get("PATH", "")}
+        marker = pathlib.Path(scratch) / "container.borked"
+
+        def run(script: str) -> int:
+            return subprocess.run(["sh", "-c", script.replace("/usr/lib/otter", scratch)], env=env, check=False,
+                                  stdout=subprocess.DEVNULL).returncode
+
+        if (code := run(trap.group(0) + "\ntrue")) != 0 or marker.exists():
+            raise SystemExit(f"successful setup: exit {code}, borked marker {marker.exists()}")
+        if (code := run(trap.group(0) + "\nfalse")) != 70 or not marker.exists():
+            raise SystemExit(f"failed setup: exit {code} (want 70), borked marker {marker.exists()}")
+        if (code := run(borked.group(0))) != 70:
+            raise SystemExit(f"start of an already broken container: exit {code} (want 70)")
+
+
 def check_export_sudo_selection() -> None:
     """--sudo picks a tool that can elevate, without a hidden password prompt."""
     import ast
@@ -816,6 +839,8 @@ def main() -> int:
     check_export_available()
     print("ok   otter-export --available lists only container apps")
     check_init_custom_home_marker()
+    check_init_broken_exit_code()
+    print("ok   otter-init exits 70 when setup fails or the container is broken")
     print("ok   otter-init records container.custom-home from OTTER_CUSTOM_HOME")
     check_redirect_install()
     print("ok   otter-redirect installs wrappers into root-owned directories")

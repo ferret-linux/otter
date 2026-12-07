@@ -59,12 +59,15 @@ func (c *EnterCommand) Execute(ctx context.Context, opts EnterOptions) (*EnterRe
 	if err != nil {
 		return nil, fmt.Errorf("container '%s' not found", opts.ContainerName)
 	}
+	if isBroken(ctx, c.containerManager, opts.ContainerName, inspectResult) {
+		return nil, BrokenError(opts.ContainerName)
+	}
 	if inspectResult.ContainerStatus != containermanager.RunningStatus {
 		if !opts.JSON {
 			ui.DefaultLogger.Info("starting...", containerValue, opts.ContainerName)
 		}
-		if err := c.containerManager.Start(ctx, opts.ContainerName); err != nil {
-			return nil, fmt.Errorf("failed to start container '%s': %w", opts.ContainerName, err)
+		if err := startContainer(ctx, c.containerManager, opts.ContainerName); err != nil {
+			return nil, err
 		}
 		inspectResult.ContainerStatus = containermanager.RunningStatus
 	}

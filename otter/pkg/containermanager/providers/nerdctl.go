@@ -612,6 +612,7 @@ func (n *Nerdctl) InspectContainer(ctx context.Context, containerName string) (*
 	}
 	config.ContainerID = inspect.ID
 	config.ContainerStatus = inspect.State.Status
+	config.ContainerExitCode = inspect.State.ExitCode
 	config.ContainerCreated = inspect.Created
 	config.ContainerImage = inspect.Config.Image
 	config.ContainerHostname = inspect.Config.Hostname

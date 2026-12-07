@@ -843,6 +843,7 @@ func (p *Podman) InspectContainer(ctx context.Context, containerName string) (*c
 	inspect := inspects[0]
 	config.ContainerID = inspect.ID
 	config.ContainerStatus = inspect.State.Status
+	config.ContainerExitCode = inspect.State.ExitCode
 	config.ContainerCreated = inspect.Created
 	config.ContainerImage = inspect.Config.Image
 	config.ContainerHostname = inspect.Config.Hostname

@@ -2,7 +2,6 @@ package commands
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/ui"
@@ -59,8 +58,5 @@ func (c *StartCommand) Execute(ctx context.Context, opts *StartOptions) (*BatchR
 }
 
 func (c *StartCommand) startOne(ctx context.Context, containerName string) error {
-	if err := c.containerManager.Start(ctx, containerName); err != nil {
-		return fmt.Errorf("failed to start container '%s': %w", containerName, err)
-	}
-	return nil
+	return startContainer(ctx, c.containerManager, containerName)
 }
