@@ -209,10 +209,11 @@ func createAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) err
 		GenerateEntry:           !cmd.Bool("no-entry") && !cfg.DefaultNoEntry,
 		Rootful:                 cmd.Bool("root"),
 		ContainerAlwaysPull:     cmd.Bool("always-pull"),
+		JSON:                    cmd.Bool(flagJSON),
 	}
 
 	var progress *ui.Progress
-	if cmd.Bool(flagJSON) {
+	if opts.JSON {
 		progress = ui.NewJSONProgress()
 	}
 	createCmd := commands.NewCreateCommand(cfg, containerManager, progress)

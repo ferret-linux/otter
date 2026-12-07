@@ -1264,6 +1264,23 @@ for spec in 'phase5-tmp-config:yes:' 'phase5-tmp-config-off:no:--initsystem=fals
     done
 done
 
+for name in phase5-json-create otter-smoke; do
+    expect_ok "create --json for $name" '"message":' \
+        "$OTTER" --container-manager=podman create --json --image=alpine --no-entry "$name"
+    python3 - "$OUT" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as output:
+    messages = [json.loads(line).get("message") for line in output]
+if not messages or not all(isinstance(message, str) for message in messages):
+    sys.exit("create --json did not emit JSON progress messages")
+PY
+    if grep -Fq 'to enter, run:' "$ERR"; then
+        fail "create --json wrote interactive guidance for $name"
+    fi
+done
+
 PHASE5_MANIFEST="$SCRATCH/phase5-manifest.toml"
 cat > "$PHASE5_MANIFEST" <<'TOML'
 [[container]]

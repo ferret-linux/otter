@@ -38,18 +38,7 @@ const UNSHARE_FLAGS = [
 
 const isWholeNumber = (value: string): boolean => /^[1-9]\d*$/.test(value.trim());
 
-const isWholeMemory = (value: string): boolean => /^\d+[bkmgt]$/i.test(value.trim());
-
-// Mirrors otter's makeContainerName when no name is given:
-// a bare alias becomes "my-<alias>", an explicit ref is derived from its
-// last path segment with ":" collapsed to "-".
-function derivedName(image: string): string {
-  if (image.includes('/') || image.includes(':')) {
-    const base = image.split('/').pop() ?? image;
-    return base.replaceAll(':', '-');
-  }
-  return `my-${image.toLowerCase()}`;
-}
+const isWholeMemory = (value: string): boolean => /^\d+[mg]$/.test(value.trim());
 
 export default function Create() {
   const { notify } = useNotifications();
@@ -128,7 +117,7 @@ export default function Create() {
     for (const vol of vols) {
       if (vol) args.push('--volume', vol);
     }
-    if (init) args.push('--init');
+    if (init) args.push('--initsystem');
     if (alwaysPull) args.push('--always-pull');
     if (noEntry) args.push('--no-entry');
     if (noUsernsLimit) args.push('--no-userns-limit');
@@ -139,7 +128,7 @@ export default function Create() {
         if (unshare[f.key]) args.push(f.flag);
       }
     }
-    if (cih) args.push('--init-hooks', cih);
+    if (cih) args.push('--post-init-hooks', cih);
     if (cph) args.push('--pre-init-hooks', cph);
     if (cflags) args.push('--additional-flags', cflags);
     return args;
@@ -148,17 +137,17 @@ export default function Create() {
   const submit = async () => {
     setBusy(true);
     setStep(null);
+    let lastMessage: string | undefined;
     const unsubscribe = window.otter.onRunStep((message) => {
-      if (message !== null) setStep(message);
+      if (message !== null) {
+        lastMessage = message;
+        setStep(message);
+      }
     });
     try {
       const { stderr } = await window.otter.runStream('otter', await buildArgs());
-      if (stderr) {
-        notify('error', 'otter reported', stderr.trim());
-      } else {
-        const displayName = name.trim() || derivedName(image.trim());
-        notify('success', 'Container created', `Container "${displayName}" created.`);
-      }
+      if (stderr.trim()) notify('warning', 'otter reported', stderr.trim());
+      notify('info', 'Create finished', lastMessage);
     } catch (err) {
       const e = err as { message?: string; stderr?: string };
       notify('error', 'Failed to create container', e.stderr || e.message || 'Unknown error');
@@ -256,8 +245,10 @@ export default function Create() {
                 renderInput={(params) => (
                   <TextField {...params} label="Image" required placeholder="alpine, ubuntu-nonfree, fedora-negativo17…" />
                 )}
-                value={image}
-                onChange={(_e, value) => setImage(value ?? '')}
+                inputValue={image}
+                onInputChange={(_e, value, reason) => {
+                  if (reason !== 'blur' && reason !== 'reset') setImage(value);
+                }}
               />
               <FormControl fullWidth>
                 <InputLabel>Shell</InputLabel>
@@ -344,7 +335,7 @@ export default function Create() {
                     error={memory.length > 0 && !isWholeMemory(memory)}
                     helperText={
                       memory.length > 0 && !isWholeMemory(memory)
-                        ? 'Whole number with a unit (e.g. 512m, 2g)'
+                        ? 'Whole number followed by m or g (e.g. 512m, 2g)'
                         : ' '
                     }
                   />
