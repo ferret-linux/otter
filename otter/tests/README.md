@@ -79,7 +79,8 @@ bash otter/tests/e2e/ci/alpine.sh podman rootless
 
 Mutating runs use container names like `otter-test-alpine-<pid>` (override the
 suffix with `OTTER_E2E_ID`) and remove those names on exit. They refuse to
-start if any of the test container names are already in use.
+start if any of the test container names are already in use. Removing the
+test clone also removes the local image tag created for it.
 
 ## Other opt-in Makefile checks
 

@@ -14,6 +14,7 @@
 # shellcheck disable=SC2034,SC2317,SC2329
 
 E2E_OTTER=()
+E2E_ENGINE=()
 E2E_ROOT_FLAGS=()
 E2E_CONTAINER=''
 E2E_CLONE=''
@@ -37,12 +38,24 @@ is_truthy() {
     esac
 }
 
+remove_test_clone() {
+    local image
+    image="$("${E2E_ENGINE[@]}" inspect --format '{{.Config.Image}}' "$E2E_CLONE")" || return 1
+    local tag_pattern="^(localhost/|docker[.]io/library/)?${E2E_CONTAINER,,}:[0-9]{8}T[0-9]{6}[.][0-9]{9}$"
+    if [[ ! "$image" =~ $tag_pattern ]]; then
+        fail "unexpected image for test clone $E2E_CLONE: $image"
+        return 1
+    fi
+    "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force "$E2E_CLONE" || return 1
+    "${E2E_ENGINE[@]}" rmi "$image"
+}
+
 cleanup_containers() {
     if [[ -z "$E2E_CONTAINER" ]]; then
         return 0
     fi
     if [[ -n "$E2E_CLONE" ]]; then
-        "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force "$E2E_CLONE" >/dev/null 2>&1 || true
+        remove_test_clone >/dev/null 2>&1 || true
     fi
     if [[ -n "$E2E_RESTORE" ]]; then
         "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force "$E2E_RESTORE" >/dev/null 2>&1 || true
@@ -137,7 +150,7 @@ run_distro_e2e() {
     E2E_RESTORE="${E2E_CONTAINER}-restore"
     E2E_OTTER=(otter --container-manager="$runtime")
     E2E_ROOT_FLAGS=()
-    local -a engine=("$runtime")
+    E2E_ENGINE=("$runtime")
     if [[ "$mode" == "rootful" ]]; then
         local escalator=''
         local candidate
@@ -155,7 +168,7 @@ run_distro_e2e() {
         fi
         E2E_OTTER+=(--sudo-command="$escalator")
         E2E_ROOT_FLAGS=(--root)
-        engine=("$escalator" "$runtime")
+        E2E_ENGINE=("$escalator" "$runtime")
         case "$(basename "$escalator")" in
             sudo | sudo-rs)
                 if ! "$escalator" -n true >/dev/null 2>&1; then
@@ -204,7 +217,7 @@ run_distro_e2e() {
     fi
     if (( mutate )); then
         local existing name
-        if ! existing="$("${engine[@]}" ps -a --format '{{.Names}}')"; then
+        if ! existing="$("${E2E_ENGINE[@]}" ps -a --format '{{.Names}}')"; then
             die 'could not check for existing test container names'
         fi
         for name in "$E2E_CONTAINER" "$E2E_CLONE" "$E2E_RESTORE"; do
@@ -251,8 +264,7 @@ run_distro_e2e() {
         run_step 'stop' '' "${E2E_OTTER[@]}" stop "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER"
         run_step 'clone' "$E2E_CLONE" \
             "${E2E_OTTER[@]}" create "${E2E_ROOT_FLAGS[@]}" --clone "$E2E_CONTAINER" "$E2E_CLONE"
-        run_step 'remove clone' 'removed' \
-            "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force "$E2E_CLONE"
+        run_step 'remove clone and its image' 'removed' remove_test_clone
         run_step 'backup stopped container' "$E2E_CONTAINER" \
             "${E2E_OTTER[@]}" backup "${E2E_ROOT_FLAGS[@]}" --output "$E2E_BACKUP_ARCHIVE" "$E2E_CONTAINER"
         run_step 'restore plan' '"status": "would_change"' \

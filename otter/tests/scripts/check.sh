@@ -1354,6 +1354,21 @@ fi
 [[ ! -e "$tmp/e2e-calls" ]] || fail 'test-name collision called otter before aborting'
 pass 'mutating e2e suite preserves an existing test container'
 
+if output="$(bash -c '
+    source tests/e2e/ci/common.sh
+    E2E_CONTAINER=otter-test-alpine-fixture
+    E2E_CLONE="$E2E_CONTAINER-clone"
+    fake_engine() { printf "%s\n" "other.example/$E2E_CONTAINER:20261207T012345.123456789"; }
+    E2E_ENGINE=(fake_engine)
+    E2E_OTTER=(echo unexpected-remove)
+    remove_test_clone
+' 2>&1)"; then
+    fail 'test clone cleanup accepted an unrelated image'
+fi
+[[ "$output" == *'unexpected image for test clone'* && "$output" != *unexpected-remove* ]] ||
+    fail "unexpected clone cleanup result: $output"
+pass 'test clone cleanup refuses an unrelated image'
+
 cat > "$tmp/e2e-bin/docker" <<'SH'
 #!/bin/sh
 [ "$1" = info ] || exit 1
