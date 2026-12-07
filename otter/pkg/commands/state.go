@@ -103,3 +103,16 @@ func resolveInspectState(
 	op, held := oplock.Current(inspect.ContainerID)
 	return ResolveState(engineState, exitCode, op, held, func() (bool, bool) { return readyCheck(ctx, cm, name) })
 }
+
+// holdOperation marks op (restarting or removing) on the container with
+// this ID until the returned release runs, so list and inspect report it.
+// It waits while another otter process runs an operation on the same
+// container. Best effort: if the lock cannot be taken, the operation still
+// runs, only unmarked.
+func holdOperation(containerID, op string) func() {
+	release, err := oplock.Hold(containerID, op)
+	if err != nil {
+		return func() {}
+	}
+	return release
+}

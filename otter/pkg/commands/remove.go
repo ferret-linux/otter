@@ -234,6 +234,8 @@ func (c *RmCommand) execute(ctx context.Context, options RmOptions, reportOnly b
 			appendResult(name, ActionSkipped, StatusCodeLocked, detail)
 			return true, nil
 		}
+		release := holdOperation(container.ID, containermanager.StateRemoving)
+		defer release()
 		if err := c.removeContainer(ctx, container, options, userHome); err != nil {
 			if options.Prune {
 				if cleanupErr := CleanupContainerExports(

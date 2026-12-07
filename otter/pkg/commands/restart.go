@@ -36,6 +36,10 @@ func (c *RestartCommand) Execute(ctx context.Context, opts *RestartOptions) (*Ba
 
 	outcome := runBatchWithResults(ctx, containerNames, func(ctx context.Context, name string) (bool, ActionResult, error) {
 		result := batchActionResult(name, "restart", c.containerManager, opts.Rootful)
+		if inspect, err := c.containerManager.InspectContainer(ctx, name); err == nil {
+			release := holdOperation(inspect.ContainerID, containermanager.StateRestarting)
+			defer release()
+		}
 		if err := c.containerManager.Stop(ctx, []string{name}, opts.Force); err != nil {
 			err = fmt.Errorf("failed to restart (stop) '%s': %w", name, err)
 			result.Status = ActionFailed
@@ -46,7 +50,7 @@ func (c *RestartCommand) Execute(ctx context.Context, opts *RestartOptions) (*Ba
 			}
 			return false, result, err
 		}
-		if err := c.containerManager.Start(ctx, name); err != nil {
+		if err := startContainer(ctx, c.containerManager, name); err != nil {
 			err = fmt.Errorf("failed to restart (start) '%s': %w", name, err)
 			result.Status = ActionFailed
 			result.StatusCode = StatusCodeManagerError

@@ -45,6 +45,9 @@ XDG_DIR="$SCRATCH/config"
 mkdir -p "$HOME_DIR" "$XDG_DIR"
 export HOME="$HOME_DIR"
 export XDG_CONFIG_HOME="$XDG_DIR"
+# Operation locks (restarting/removing) live under the runtime dir.
+export XDG_RUNTIME_DIR="$SCRATCH/runtime"
+mkdir -p "$XDG_RUNTIME_DIR"
 export NO_COLOR=1
 export TERM=dumb
 
@@ -76,7 +79,11 @@ case "${1:-}" in
                 ;;
         esac
         ;;
-    start|stop|pause|pull|rmi|untag)
+    stop|rm)
+        # A slow engine lets the checks observe otter's operation states.
+        sleep "${OTTER_FAKE_SLOW:-0}"
+        ;;
+    start|pause|pull|rmi|untag)
         ;;
     container)
         if [[ "${2:-}" != commit ]]; then
@@ -145,10 +152,10 @@ case "${1:-}" in
             exit 1
         fi
         if [[ -n "${OTTER_FAKE_STOPPED:-}" ]]; then
-            printf '%s\n' '[{"Id":"cid","Image":"imgid","State":{"Status":"exited"},"Config":{"Image":"alpine","Hostname":"otter-smoke"},"HostConfig":{}}]'
+            printf '%s\n' '[{"Id":"0123456789abcdef0123456789abcdef01234567","Image":"imgid","State":{"Status":"exited"},"Config":{"Image":"alpine","Hostname":"otter-smoke"},"HostConfig":{}}]'
             exit 0
         fi
-        printf '%s\n' '[{"Id":"cid","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"running"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{}}]'
+        printf '%s\n' '[{"Id":"0123456789abcdef0123456789abcdef01234567","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"running"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{}}]'
         ;;
     *)
         printf 'unexpected fake podman call: %s\n' "$*" >&2
@@ -931,6 +938,53 @@ PY
     pass "$batch_cmd --json apply emits the envelope"
 done
 
+# watch_states PID: poll otter-smoke's list state every 0.2 s (at most 20 s)
+# while PID runs; print each distinct state seen.
+watch_states() {
+    local pid="$1" i state seen=""
+    for ((i = 0; i < 100; i++)); do
+        state="$("$OTTER" --container-manager=podman list --json |
+            python3 -c 'import json,sys; print(next(r["state"] for r in json.load(sys.stdin) if r["name"]=="otter-smoke"))')"
+        [[ " $seen " == *" $state "* ]] || seen="$seen $state"
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.2
+    done
+    printf '%s\n' "$seen"
+}
+list_state() {
+    "$OTTER" --container-manager=podman list --json |
+        python3 -c 'import json,sys; print(next(r["state"] for r in json.load(sys.stdin) if r["name"]=="otter-smoke"))'
+}
+
+OTTER_FAKE_SLOW=2 "$OTTER" --container-manager=podman restart otter-smoke >/dev/null 2>&1 &
+op_pid=$!
+seen="$(watch_states "$op_pid")"
+wait "$op_pid" || fail 'restart against the slow fake engine failed'
+[[ " $seen " == *" restarting "* ]] || fail "restart never showed restarting (saw:$seen)"
+[[ " $seen " != *" stopping "* && " $seen " != *" starting "* ]] ||
+    fail "restart showed stopping/starting instead of restarting (saw:$seen)"
+[[ "$(list_state)" == running ]] || fail 'state after restart is not running'
+pass 'list reports restarting for the whole restart'
+
+OTTER_FAKE_SLOW=2 "$OTTER" --container-manager=podman remove --force --bypass-lock otter-smoke >/dev/null 2>&1 &
+op_pid=$!
+seen="$(watch_states "$op_pid")"
+wait "$op_pid" || fail 'remove against the slow fake engine failed'
+[[ " $seen " == *" removing "* ]] || fail "remove never showed removing (saw:$seen)"
+pass 'list reports removing while remove runs'
+
+OTTER_FAKE_SLOW=5 "$OTTER" --container-manager=podman remove --force --bypass-lock otter-smoke >/dev/null 2>&1 &
+op_pid=$!
+for ((i = 0; i < 50; i++)); do
+    [[ "$(list_state)" == removing ]] && break
+    sleep 0.1
+done
+[[ "$(list_state)" == removing ]] || fail 'remove never showed removing before the kill'
+kill -9 "$op_pid"
+wait "$op_pid" 2>/dev/null || :
+[[ "$(list_state)" != removing ]] || fail 'a killed remove left the container in removing'
+pass 'a killed remove leaves no stale removing state'
+
 expect_apply_json 'start --all --json zero targets' env OTTER_FAKE_DOCKER_EMPTY=1 "$OTTER" --container-manager=docker start --all --json
 python3 - "$OUT" <<'PY'
 import json
@@ -1393,7 +1447,7 @@ fi
 : > "$OTTER_FAKE_MANAGER_LOG"
 OTTER_FAKE_STOPPED=1 OTTER_FAKE_CREATE_FAIL=1 expect_fail 'failed clone create' 'failed to create container' \
     "$OTTER" --container-manager=podman create --clone otter-smoke --no-entry phase5-clone-fail
-grep -Eq '^container commit cid otter-smoke:[0-9T.]+$' "$OTTER_FAKE_MANAGER_LOG" ||
+grep -Eq '^container commit 0123456789abcdef0123456789abcdef01234567 otter-smoke:[0-9T.]+$' "$OTTER_FAKE_MANAGER_LOG" ||
     fail 'failed clone create did not commit the source first'
 grep -Eq '^untag (otter-smoke:[0-9T.]+) \1$' "$OTTER_FAKE_MANAGER_LOG" ||
     fail 'failed clone create left its commit tag behind'
