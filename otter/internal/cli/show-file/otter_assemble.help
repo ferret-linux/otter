@@ -9,7 +9,7 @@
 {2}│{R} {3}▸ Examples:{R}                                            {2}│{R}
 {2}│{R} {5}otter am rm my-box -f /path/to/file.toml{R}               {2}│{R}
 {2}│{R} {5}otter dmk rm my-box -f /path/to/file.toml{R}              {2}│{R}
-{2}│{R} {5}otter assemble create --root --file /path/file.toml{R}    {2}│{R}
+{2}│{R} {5}otter assemble create --replace --file /path/file.toml{R} {2}│{R}
 {2}├────────────────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ Commands:{R}                                            {2}│{R}
 {2}│{R} {0}create{R} {2}╷{R} {0}bld{R} {2}╷{R} {0}mk{R}  {5}Create boxes from manifest{R}          {2}│{R}
