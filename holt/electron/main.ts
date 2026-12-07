@@ -1,7 +1,10 @@
-import { app, BrowserWindow, ipcMain, Menu } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron';
+import type { WebContents } from 'electron';
 import * as os from 'os';
 import * as path from 'path';
 import { spawn } from 'child_process';
+import type { ChildProcessWithoutNullStreams } from 'child_process';
+import * as pty from 'node-pty';
 
 function createWindow(): void {
   Menu.setApplicationMenu(null);
@@ -27,6 +30,12 @@ function createWindow(): void {
   // on the page selected by the main process.
   win.webContents.on('will-navigate', (event) => event.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // Terminal sessions and log streams outlive page navigation, not the window.
+  const contents = win.webContents;
+  win.on('closed', () => {
+    killTerminals((session) => session.owner === contents);
+    killStreams((stream) => stream.owner === contents);
+  });
 }
 
 app.whenReady().then(() => {
@@ -99,6 +108,9 @@ interface RunOptions {
   args: string[];
   input?: string;
   onStdoutLine?: (line: string) => void;
+  // Resolve with the exit code instead of rejecting when otter fails, so
+  // callers keep the JSON otter printed alongside the failure.
+  resolveOnError?: boolean;
 }
 
 // Holt always invokes otter's canonical command names, never their aliases.
@@ -107,28 +119,38 @@ const ROOTLESS_COMMANDS = new Set([
   'upgrade', 'lock', 'unlock', 'inspect', 'journal', 'entry', 'cleanup',
   'backup', 'restore',
 ]);
-const ROOTLESS_REG_SUBCOMMANDS = new Set(['list', 'pull', 'remove']);
+// Commands whose --root flag belongs after a subcommand.
+const ROOTLESS_SUBCOMMANDS: Record<string, Set<string>> = {
+  registry: new Set(['list', 'pull', 'remove']),
+  assemble: new Set(['create', 'remove']),
+};
+
+const isRootFlag = (arg: string): boolean =>
+  arg === '--root' || arg.startsWith('--root=') || arg === '-r' || arg.startsWith('-r=');
 
 const enforceRootlessArgs = (args: string[]): string[] => {
   if (args.length === 0) return args;
-  const hasRootFlag = args.some(
-    (arg) => arg === '--root' || arg.startsWith('--root=') || arg === '-r' || arg.startsWith('-r='),
-  );
-  if (hasRootFlag) return args;
-  const [sub, maybeRegSub] = args;
+  // Arguments after "--" belong to the command run inside the container.
+  const separator = args.indexOf('--');
+  const otterArgs = separator === -1 ? args : args.slice(0, separator);
+  if (otterArgs.some(isRootFlag)) return args;
+  const [sub, maybeSub] = args;
   if (ROOTLESS_COMMANDS.has(sub)) return [sub, '--root=false', ...args.slice(1)];
-  if (
-    sub === 'registry' &&
-    maybeRegSub !== undefined &&
-    ROOTLESS_REG_SUBCOMMANDS.has(maybeRegSub)
-  ) {
-    return [sub, maybeRegSub, '--root=false', ...args.slice(2)];
+  const subcommands = ROOTLESS_SUBCOMMANDS[sub];
+  if (subcommands && maybeSub !== undefined && subcommands.has(maybeSub)) {
+    return [sub, maybeSub, '--root=false', ...args.slice(2)];
   }
   return args;
 };
 
-const runCommand = (options: RunOptions): Promise<{ stdout: string; stderr: string }> => {
-  const { event, command, args, input, onStdoutLine } = options;
+interface RunOutcome {
+  stdout: string;
+  stderr: string;
+  exitCode: number | null;
+}
+
+const runCommand = (options: RunOptions): Promise<RunOutcome> => {
+  const { event, command, args, input, onStdoutLine, resolveOnError } = options;
   if (command !== 'otter') return Promise.reject(new Error('Holt only runs the otter CLI'));
   const effectiveArgs = enforceRootlessArgs(args);
   const win = event ? BrowserWindow.fromWebContents(event.sender) : undefined;
@@ -184,6 +206,10 @@ const runCommand = (options: RunOptions): Promise<{ stdout: string; stderr: stri
       settled = true;
       sendStep(null);
       finish('error', undefined, '', err.message);
+      if (resolveOnError) {
+        resolve({ stdout: '', stderr: err.message, exitCode: null });
+        return;
+      }
       reject(new Error(err.message));
     });
 
@@ -196,11 +222,15 @@ const runCommand = (options: RunOptions): Promise<{ stdout: string; stderr: stri
       }
       if (code !== 0 || signal) {
         finish('error', code ?? undefined, stdout, stderr);
+        if (resolveOnError) {
+          resolve({ stdout: entry.stdout ?? '', stderr: entry.stderr ?? '', exitCode: code });
+          return;
+        }
         reject(new Error(entry.stderr?.trim() || `command exited with code ${String(code)}`));
         return;
       }
       finish('ok', 0, stdout, stderr);
-      resolve({ stdout: entry.stdout ?? '', stderr: entry.stderr ?? '' });
+      resolve({ stdout: entry.stdout ?? '', stderr: entry.stderr ?? '', exitCode: 0 });
     });
 
     child.stdin.on('error', () => {});
@@ -233,3 +263,184 @@ ipcMain.handle('otter:run-stream', (event, command: string, args: string[], inpu
     },
   }),
 );
+
+ipcMain.handle('otter:exec', (_event, args: string[], input?: string) =>
+  runCommand({ command: 'otter', args, input, resolveOnError: true }),
+);
+
+// ---- Long-running output streams (journal --follow) ----
+
+interface StreamSession {
+  child: ChildProcessWithoutNullStreams;
+  owner: WebContents;
+}
+
+let streamId = 0;
+const streams = new Map<number, StreamSession>();
+
+const killStreams = (match: (stream: StreamSession) => boolean): void => {
+  for (const [id, stream] of streams) {
+    if (!match(stream)) continue;
+    streams.delete(id);
+    stream.child.kill();
+  }
+};
+
+const sendTo = (owner: WebContents, channel: string, ...payload: unknown[]): void => {
+  if (!owner.isDestroyed()) owner.send(channel, ...payload);
+};
+
+ipcMain.handle('otter:stream', (event, args: string[]) => {
+  const id = ++streamId;
+  const effectiveArgs = enforceRootlessArgs(args);
+  const owner = event.sender;
+  const entry: LogEntry = { id: logId++, ts: Date.now(), command: 'otter', args: effectiveArgs, status: 'running' };
+  broadcastLog(entry);
+  const child = spawn('otter', effectiveArgs);
+  streams.set(id, { child, owner });
+  const forward = (source: NodeJS.ReadableStream) => {
+    let pending = '';
+    source.on('data', (chunk: Buffer) => {
+      pending += chunk.toString();
+      const lines = pending.split('\n');
+      pending = lines.pop() ?? '';
+      for (const line of lines) sendTo(owner, 'otter:stream-line', id, stripAnsi(line));
+    });
+    source.on('end', () => {
+      if (pending) sendTo(owner, 'otter:stream-line', id, stripAnsi(pending));
+      pending = '';
+    });
+  };
+  forward(child.stdout);
+  forward(child.stderr);
+  child.on('error', (err) => {
+    sendTo(owner, 'otter:stream-line', id, err.message);
+  });
+  child.on('close', (code) => {
+    streams.delete(id);
+    entry.status = code === 0 || code === null ? 'ok' : 'error';
+    entry.exitCode = code ?? undefined;
+    entry.durationMs = Date.now() - entry.ts;
+    appendLog(entry);
+    sendTo(owner, 'otter:stream-end', id, code);
+  });
+  child.stdin.end();
+  return id;
+});
+
+ipcMain.handle('otter:stream-stop', (_event, id: number) => {
+  const stream = streams.get(id);
+  if (!stream) return;
+  streams.delete(id);
+  stream.child.kill();
+});
+
+// ---- Built-in terminal: `otter enter <name>` on a pty ----
+
+interface TerminalSession {
+  id: number;
+  name: string;
+  proc: pty.IPty;
+  buffer: string;
+  exited: boolean;
+  owner: WebContents;
+}
+
+const TERMINAL_BUFFER_MAX = 256 * 1024;
+const CONTAINER_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,254}$/;
+let terminalId = 0;
+const terminals = new Map<number, TerminalSession>();
+
+const killTerminals = (match: (session: TerminalSession) => boolean): void => {
+  for (const [id, session] of terminals) {
+    if (!match(session)) continue;
+    terminals.delete(id);
+    if (!session.exited) session.proc.kill();
+  }
+};
+
+ipcMain.handle('term:spawn', (event, name: string, cols: number, rows: number) => {
+  if (typeof name !== 'string' || !CONTAINER_NAME.test(name)) {
+    throw new Error(`invalid container name: ${String(name)}`);
+  }
+  const args = enforceRootlessArgs(['enter', name]);
+  const proc = pty.spawn('otter', args, {
+    name: 'xterm-256color',
+    cols: Math.max(2, Math.floor(cols) || 80),
+    rows: Math.max(2, Math.floor(rows) || 24),
+    cwd: os.homedir(),
+    env: { ...process.env, TERM: 'xterm-256color' } as Record<string, string>,
+  });
+  const session: TerminalSession = { id: ++terminalId, name, proc, buffer: '', exited: false, owner: event.sender };
+  terminals.set(session.id, session);
+  const entry: LogEntry = { id: logId++, ts: Date.now(), command: 'otter', args, status: 'running' };
+  broadcastLog(entry);
+  proc.onData((data) => {
+    session.buffer = (session.buffer + data).slice(-TERMINAL_BUFFER_MAX);
+    sendTo(session.owner, 'term:data', session.id, data);
+  });
+  proc.onExit(({ exitCode }) => {
+    session.exited = true;
+    entry.status = exitCode === 0 ? 'ok' : 'error';
+    entry.exitCode = exitCode;
+    entry.durationMs = Date.now() - entry.ts;
+    appendLog(entry);
+    sendTo(session.owner, 'term:exit', session.id, exitCode);
+  });
+  return session.id;
+});
+
+ipcMain.handle('term:attach', (_event, id: number) => terminals.get(id)?.buffer ?? '');
+
+ipcMain.handle('term:write', (_event, id: number, data: string) => {
+  const session = terminals.get(id);
+  if (session && !session.exited) session.proc.write(data);
+});
+
+ipcMain.handle('term:resize', (_event, id: number, cols: number, rows: number) => {
+  const session = terminals.get(id);
+  if (!session || session.exited) return;
+  session.proc.resize(Math.max(2, Math.floor(cols)), Math.max(2, Math.floor(rows)));
+});
+
+ipcMain.handle('term:kill', (_event, id: number) => {
+  killTerminals((session) => session.id === id);
+});
+
+ipcMain.handle('term:kill-for', (_event, name: string) => {
+  killTerminals((session) => session.name === name);
+});
+
+ipcMain.handle('term:list', () =>
+  [...terminals.values()].map(({ id, name, exited }) => ({ id, name, exited })),
+);
+
+// ---- Native file dialogs for backup, restore and manifests ----
+
+interface PickFileOptions {
+  title: string;
+  save?: boolean;
+  defaultPath?: string;
+  filters?: { name: string; extensions: string[] }[];
+}
+
+ipcMain.handle('holt:pick-file', async (event, options: PickFileOptions) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const defaultPath = options.defaultPath
+    ? path.resolve(os.homedir(), expandValue(options.defaultPath))
+    : os.homedir();
+  if (options.save) {
+    const result = win
+      ? await dialog.showSaveDialog(win, { title: options.title, defaultPath, filters: options.filters })
+      : await dialog.showSaveDialog({ title: options.title, defaultPath, filters: options.filters });
+    return result.canceled || !result.filePath ? null : result.filePath;
+  }
+  const openOptions = {
+    title: options.title,
+    defaultPath,
+    filters: options.filters,
+    properties: ['openFile' as const],
+  };
+  const result = win ? await dialog.showOpenDialog(win, openOptions) : await dialog.showOpenDialog(openOptions);
+  return result.canceled ? null : (result.filePaths[0] ?? null);
+});

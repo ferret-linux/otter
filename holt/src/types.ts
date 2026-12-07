@@ -80,11 +80,139 @@ export function normalizeRegistryEntries(value: unknown): RegistryEntry[] {
   return Array.isArray(value) ? value.map(normalizeRegistryEntry) : [];
 }
 
+export type ContainerState = 'running' | 'paused' | 'stopped' | 'created' | 'other';
+
 export interface DataContainer {
   id: string;
   name: string;
   status: string;
+  state: ContainerState;
   image: string;
+}
+
+/** `otter inspect --json` */
+export interface InspectInfo {
+  id: string;
+  name: string;
+  created: string;
+  status: string;
+  image: string;
+  platform: string;
+  hostname: string;
+  shell: string;
+  home: string;
+  custom_home: boolean;
+  locked: boolean;
+  entry: boolean;
+  rootful: boolean;
+  manager: string;
+  memory: string;
+  cpu_threads: number;
+  init: boolean;
+  gpu: string;
+  unshare_ipc: boolean;
+  unshare_netns: boolean;
+  unshare_process: boolean;
+  unshare_devsys: boolean;
+  unshare_groups: boolean;
+  unshare_host_fs: boolean;
+  unshare_tmpfs: boolean;
+  userns_nolimit: boolean;
+}
+
+/** One check from `otter doctor --json` */
+export interface DoctorCheck {
+  id: string;
+  status: 'ok' | 'warn' | 'fail';
+  message: string;
+  informational: boolean;
+}
+
+export interface DoctorReport {
+  ok: boolean;
+  checks: DoctorCheck[];
+}
+
+/** One item from `otter export --available --json` */
+export interface AvailableApp {
+  id: string;
+  name: string;
+  exec: string;
+  icon: string;
+  path: string;
+  exported: boolean;
+}
+
+/** One record from `otter index list --json` */
+export interface ExportRecord {
+  version: number;
+  kind: 'app' | 'binary';
+  owner: { container: string; manager: string; rootful: boolean };
+  path: string;
+  icon?: string;
+  source?: string;
+  requested?: string;
+  original_name?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+/** Per-item result in otter's `--json` action envelope */
+export interface ActionResult {
+  name: string;
+  manager: string;
+  rootful: boolean;
+  status: string;
+  status_code?: string;
+  detail?: string;
+  action: string;
+  home?: string;
+  image?: string;
+}
+
+export interface ActionSummary {
+  targets: number;
+  would_change: number;
+  changed: number;
+  unchanged: number;
+  skipped: number;
+  failed: number;
+}
+
+export interface ActionError {
+  manager?: string;
+  rootful?: boolean;
+  status_code: string;
+  detail: string;
+}
+
+/** otter's shared `--json` action envelope */
+export interface ActionEnvelope {
+  ok: boolean;
+  dry_run: boolean;
+  command: string;
+  summary: ActionSummary;
+  results: ActionResult[];
+  errors: ActionError[];
+}
+
+export interface ExecResult {
+  stdout: string;
+  stderr: string;
+  exitCode: number | null;
+}
+
+export interface TerminalInfo {
+  id: number;
+  name: string;
+  exited: boolean;
+}
+
+export interface PickFileOptions {
+  title: string;
+  save?: boolean;
+  defaultPath?: string;
+  filters?: { name: string; extensions: string[] }[];
 }
 
 export interface SettingsEntry {
@@ -106,6 +234,24 @@ export interface OtterApi {
   clearLog: () => Promise<void>;
   onLog: (callback: (entry: LogEntry) => void) => () => void;
   expandEnv: (value: string) => Promise<string>;
+  /** Run otter and resolve with its exit code, even when it fails. */
+  exec: (args: string[], input?: string) => Promise<ExecResult>;
+  stream: (args: string[]) => Promise<number>;
+  stopStream: (id: number) => Promise<void>;
+  onStreamLine: (callback: (id: number, line: string) => void) => () => void;
+  onStreamEnd: (callback: (id: number, code: number | null) => void) => () => void;
+  term: {
+    spawn: (name: string, cols: number, rows: number) => Promise<number>;
+    attach: (id: number) => Promise<string>;
+    write: (id: number, data: string) => Promise<void>;
+    resize: (id: number, cols: number, rows: number) => Promise<void>;
+    kill: (id: number) => Promise<void>;
+    killFor: (name: string) => Promise<void>;
+    list: () => Promise<TerminalInfo[]>;
+    onData: (callback: (id: number, data: string) => void) => () => void;
+    onExit: (callback: (id: number, code: number) => void) => () => void;
+  };
+  pickFile: (options: PickFileOptions) => Promise<string | null>;
 }
 
 declare global {
