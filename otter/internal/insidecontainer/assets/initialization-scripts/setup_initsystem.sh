@@ -460,6 +460,20 @@ setup_init_systemd()
 	rm -f /run/systemd/notify
 	rm -f /run/systemd/private
 
+	# systemd arms the hardware watchdog before rebooting, so that a hung
+	# reboot still happens (RebootWatchdogSec defaults to 10 minutes). The
+	# watchdog is the host's: rootful, the container's reboot would arm it,
+	# end only the container, and leave the host to be reset when it runs
+	# out. A container never drives it.
+	mkdir -p /etc/systemd/system.conf.d
+	cat << EOF > /etc/systemd/system.conf.d/otter.conf
+# Written by otter at every start: the hardware watchdog is the host's.
+[Manager]
+RuntimeWatchdogSec=0
+RebootWatchdogSec=0
+KExecWatchdogSec=0
+EOF
+
 	if command -v systemctl 2> /dev/null; then
 		# Cleanup Systemd to not interfere with the host. systemd already
 		# skips units marked ConditionVirtualization=!container; these are

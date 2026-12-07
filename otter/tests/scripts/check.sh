@@ -1173,6 +1173,16 @@ for unit in systemd-sysctl.service systemd-modules-load.service kmod-static-node
 done
 pass 'systemd host-owned units are masked'
 
+# systemd never arms the host's hardware watchdog: a container's reboot would
+# leave it running, and the host would be reset.
+systemd_fn="$(awk '/^setup_init_systemd\(\)$/ { c = 1 } c { print } c && /^}$/ { exit }' "$initsystem")"
+watchdog_conf="$(printf '%s\n' "$systemd_fn" |
+	sed -n '/cat << EOF > \/etc\/systemd\/system.conf.d\/otter.conf$/,/^EOF$/p')"
+for setting in '[Manager]' RuntimeWatchdogSec=0 RebootWatchdogSec=0 KExecWatchdogSec=0; do
+	printf '%s\n' "$watchdog_conf" | grep -Fxq -- "$setting" || fail "systemd watchdog drop-in lacks $setting"
+done
+pass "systemd leaves the host's hardware watchdog alone"
+
 # LSB integration script stops its loop and starts after elogind.
 for want in '# Should-Start:      elogind' '# Default-Stop:      0 1 6' 'start-stop-daemon --stop'; do
 	grep -Fq -- "$want" "$initsystem" || fail "LSB integration script lost: $want"
