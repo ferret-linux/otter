@@ -22,10 +22,6 @@ func defaults() FileConfig {
 	}
 }
 
-func DefaultValues() *Values {
-	return toValues(defaults())
-}
-
 func toValues(cfg FileConfig) *Values {
 	return &Values{
 		ContainerManagerType:       cfg.Preferences.ContainerManager,

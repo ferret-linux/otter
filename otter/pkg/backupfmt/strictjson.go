@@ -478,13 +478,9 @@ func validExportHostPath(field, value string) error {
 	} else if !path.IsAbs(value) {
 		return fmt.Errorf("invalid %s %q", field, value)
 	}
+	// A clean absolute path cannot contain a ".." element.
 	if path.Clean(body) != body || strings.Contains(body, `\`) || strings.ContainsRune(body, 0) {
 		return fmt.Errorf("invalid %s %q", field, value)
-	}
-	for _, part := range strings.Split(body, "/") {
-		if part == ".." {
-			return fmt.Errorf("invalid %s %q", field, value)
-		}
 	}
 	return nil
 }
@@ -495,11 +491,6 @@ func validHomePath(field, value string) error {
 	}
 	if strings.Contains(value, `\`) || strings.Contains(value, "\x00") {
 		return fmt.Errorf("invalid %s %q", field, value)
-	}
-	for _, part := range strings.Split(value, "/") {
-		if part == ".." {
-			return fmt.Errorf("invalid %s %q", field, value)
-		}
 	}
 	return nil
 }

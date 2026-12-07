@@ -797,10 +797,6 @@ func (n *Nerdctl) InspectContainer(ctx context.Context, containerName string) (*
 	return &config, nil
 }
 
-func (n *Nerdctl) ListContainersByName(ctx context.Context) ([]containermanager.Container, error) {
-	return n.ListContainers(ctx)
-}
-
 func (n *Nerdctl) Enter(
 	ctx context.Context,
 	options containermanager.EnterOptions,
