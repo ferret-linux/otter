@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/ferret-linux/otter/internal/insidecontainer"
 	"github.com/ferret-linux/otter/internal/userenv"
@@ -1014,104 +1013,4 @@ func (p *Podman) generateEnterCommand(
 
 func (p *Podman) Start(ctx context.Context, containerName string) error {
 	return startContainer(ctx, p, containerName)
-}
-
-//nolint:gocognit // setup watcher: explicit per-line branches with marker fast path
-func (p *Podman) waitForSetup(
-	ctx context.Context,
-	containerName string,
-	bootStart time.Time,
-	since string,
-	progress *ui.Progress,
-) error {
-	seen := make(map[string]struct{})
-	logRetryDelay := logsRetryInterval
-
-	// Otter-managed containers always write container.ready before their
-	// setup is complete. The log cursor deliberately overlaps by a couple of
-	// seconds, so a restart can re-read the previous boot's
-	// "container_setup_done" line. Only use that line as a completion signal
-	// for images that do not carry the otter marker directory.
-	otterManaged := hasOtterManagedMarker(ctx, p.run, containerName)
-
-	for {
-		if err := ctx.Err(); err != nil {
-			return fmt.Errorf("podman: %w", err)
-		}
-
-		// Status-only inspect: one runtime call instead of InspectContainer's
-		// container-inspect + image-inspect pair.
-		status, err := p.containerStatus(ctx, containerName)
-		if err != nil {
-			return fmt.Errorf("container stopped during setup: %w", err)
-		}
-		if status != containermanager.RunningStatus {
-			return fmt.Errorf("container stopped during setup: status=%s", status)
-		}
-
-		// A container.ready marker written during this boot is the
-		// authoritative setup-complete signal. The log-line check below
-		// remains as a fallback for images that do not write the marker.
-		if readyMarkerWrittenSince(ctx, p.run, containerName, bootStart) {
-			return nil
-		}
-
-		// Advance the cursor with a small overlap: compute the next cursor
-		// before fetching so a line emitted mid-fetch is still picked up by
-		// the following poll. The seen set prevents processing it twice.
-		nextSince := time.Now().UTC().Add(-logCursorOverlap).Format(time.RFC3339Nano)
-		output, err := p.run(ctx, []string{"logs", "--since", since, containerName}, runOptions{})
-		if err != nil {
-			if err := sleepContext(ctx, logRetryDelay); err != nil {
-				return fmt.Errorf("podman: %w", err)
-			}
-			logRetryDelay *= 2
-			if logRetryDelay > setupRetryBackoffMax {
-				logRetryDelay = setupRetryBackoffMax
-			}
-			continue
-		}
-		logRetryDelay = logsRetryInterval
-		since = nextSince
-
-		for line := range strings.SplitSeq(output, "\n") {
-			line = strings.TrimSpace(line)
-			if _, ok := seen[line]; ok {
-				continue
-			}
-			seen[line] = struct{}{}
-
-			switch {
-			case strings.HasPrefix(line, "+"):
-				// Ignore logging commands
-				continue
-
-			case isFatalSetupError(line):
-				progress.Fail()
-				return fmt.Errorf("container setup error: %s", line)
-
-			case strings.HasPrefix(line, "Error:"):
-				ui.DefaultLogger.Warn("ignoring non-fatal setup log line", "line", line)
-
-			case strings.HasPrefix(line, "Warning:"):
-				ui.DefaultLogger.Warn(line)
-
-			case strings.HasPrefix(line, "otter:"):
-				parts := strings.SplitN(line, " ", 2)
-				if len(parts) > 1 {
-					progress.Done()
-					progress.Next("%s", parts[1])
-				}
-
-			case strings.HasPrefix(line, "container_setup_done"):
-				if !otterManaged {
-					return nil
-				}
-			}
-		}
-
-		if err := sleepContext(ctx, setupPollInterval); err != nil {
-			return fmt.Errorf("podman: %w", err)
-		}
-	}
 }

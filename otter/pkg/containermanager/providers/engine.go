@@ -32,7 +32,8 @@ type provider interface {
 	run(ctx context.Context, args []string, opts runOptions) (string, error)
 	InspectContainer(ctx context.Context, containerName string) (*containermanager.InspectResult, error)
 	Unpause(ctx context.Context, containerName string) error
-	waitForSetup(ctx context.Context, containerName string, bootStart time.Time, since string, progress *ui.Progress) error
+	Name() string
+	containerStatus(ctx context.Context, containerName string) (string, error)
 	generateEnterCommand(
 		ctx context.Context,
 		containerName string,
@@ -267,7 +268,7 @@ func startContainer(ctx context.Context, m provider, containerName string) error
 
 	progress.Next("starting container...")
 
-	if err := m.waitForSetup(ctx, containerName, bootStart, logTimestamp, progress); err != nil {
+	if err := waitForSetup(ctx, m, containerName, bootStart, logTimestamp, progress); err != nil {
 		return err
 	}
 
@@ -363,4 +364,123 @@ func enterContainer(ctx context.Context, m provider, options containermanager.En
 	}
 	_, err = m.run(ctx, append(command, commandArgs...), runOpt)
 	return err
+}
+
+// waitForSetup follows a starting container until otter-init reports that
+// setup finished. It gives up once setup stops making progress, meaning no new
+// log line for setupIdleTimeout: a hung in-container helper (for example a
+// stalled network connect while installing host-spawn) then fails with a
+// clear message instead of holding `otter start` until an outer timeout kills
+// the CLI, while long but chatty steps such as package installs keep going.
+//
+//nolint:gocognit,funlen // setup watcher: explicit per-line branches with marker fast path
+func waitForSetup(
+	ctx context.Context,
+	m provider,
+	containerName string,
+	bootStart time.Time,
+	since string,
+	progress *ui.Progress,
+) error {
+	idleTimeout := setupIdleTimeout()
+	parentCtx := ctx
+	setupCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	idle := time.AfterFunc(idleTimeout, func() { cancel(errSetupStalled) })
+	defer idle.Stop()
+	ctx = setupCtx
+	waitError := func(err error) error {
+		return setupWaitError(parentCtx, setupCtx, err, idleTimeout, m.Name())
+	}
+
+	seen := make(map[string]struct{})
+	logRetryDelay := logsRetryInterval
+
+	// Otter-managed containers always write container.ready before their
+	// setup is complete. The log cursor deliberately overlaps by a couple of
+	// seconds, so a restart can re-read the previous boot's
+	// "container_setup_done" line. Only use that line as a completion signal
+	// for images that do not carry the otter marker directory.
+	otterManaged := hasOtterManagedMarker(ctx, m.run, containerName)
+
+	for {
+		if err := ctx.Err(); err != nil {
+			return waitError(err)
+		}
+
+		// Status-only inspect: one runtime call instead of InspectContainer's
+		// container-inspect + image-inspect pair.
+		status, err := m.containerStatus(ctx, containerName)
+		if err != nil {
+			if ctx.Err() != nil {
+				return waitError(err)
+			}
+			return fmt.Errorf("container stopped during setup: %w", err)
+		}
+		if status != containermanager.RunningStatus {
+			return fmt.Errorf("container stopped during setup: status=%s", status)
+		}
+
+		// A container.ready marker written during this boot is the
+		// authoritative setup-complete signal. The log-line check below
+		// remains as a fallback for images that do not write the marker.
+		if readyMarkerWrittenSince(ctx, m.run, containerName, bootStart) {
+			return nil
+		}
+
+		// Advance the cursor with a small overlap: compute the next cursor
+		// before fetching so a line emitted mid-fetch is still picked up by
+		// the following poll. The seen set prevents processing it twice.
+		nextSince := time.Now().UTC().Add(-logCursorOverlap).Format(time.RFC3339Nano)
+		output, err := m.run(ctx, []string{"logs", "--since", since, containerName}, runOptions{})
+		if err != nil {
+			if err := sleepContext(ctx, logRetryDelay); err != nil {
+				return waitError(err)
+			}
+			logRetryDelay = min(logRetryDelay*2, setupRetryBackoffMax)
+			continue
+		}
+		logRetryDelay = logsRetryInterval
+		since = nextSince
+
+		for line := range strings.SplitSeq(output, "\n") {
+			line = strings.TrimSpace(line)
+			if _, ok := seen[line]; ok {
+				continue
+			}
+			seen[line] = struct{}{}
+			idle.Reset(idleTimeout)
+
+			switch {
+			case strings.HasPrefix(line, "+"):
+				// Shell trace lines only show that setup is still moving.
+				continue
+
+			case isFatalSetupError(line):
+				progress.Fail()
+				return fmt.Errorf("container setup error: %s", line)
+
+			case strings.HasPrefix(line, "Error:"):
+				ui.DefaultLogger.Warn("ignoring non-fatal setup log line", "line", line)
+
+			case strings.HasPrefix(line, "Warning:"):
+				ui.DefaultLogger.Warn(line)
+
+			case strings.HasPrefix(line, "otter:"):
+				if _, message, ok := strings.Cut(line, " "); ok {
+					progress.Done()
+					progress.Next("%s", message)
+				}
+
+			case strings.HasPrefix(line, "container_setup_done"):
+				if !otterManaged {
+					return nil
+				}
+			}
+		}
+
+		if err := sleepContext(ctx, setupPollInterval); err != nil {
+			return waitError(err)
+		}
+	}
 }

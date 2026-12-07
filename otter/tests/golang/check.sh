@@ -171,6 +171,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -264,6 +265,69 @@ func TestPodmanStartSeesReadyMarkerWrittenBeforeFirstPoll(t *testing.T) {
 	defer cancel()
 	if err := readyStub(t, "0").Start(ctx, "box"); err != nil {
 		t.Fatalf("Start did not accept a marker written during this boot: %v", err)
+	}
+}
+
+// setupLogStub fakes a podman whose container never writes container.ready
+// and whose image lacks the otter marker directory, so the setup watcher can
+// only finish on a "container_setup_done" log line. Each logs call prints the
+// next of lines, one per call, then nothing.
+func setupLogStub(t *testing.T, lines []string) *Podman {
+	t.Helper()
+	base := t.TempDir()
+	state := filepath.Join(base, "state")
+	counter := filepath.Join(base, "counter")
+	if err := os.WriteFile(state, []byte("exited"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(counter, []byte("0"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := `#!/usr/bin/env bash
+state="` + state + `"
+counter="` + counter + `"
+lines=(` + strings.Join(lines, " ") + `)
+case "$1" in
+inspect)
+    if [[ "$5" == json ]]; then
+        printf '[{"Id":"id","State":{"Status":"%s"}}]\n' "$(cat "$state")"
+    else
+        cat "$state"
+    fi ;;
+start) echo running > "$state" ;;
+logs)
+    n="$(cat "$counter")"
+    echo $((n + 1)) > "$counter"
+    if (( n < ${#lines[@]} )); then printf '%s\n' "${lines[$n]}"; fi ;;
+*) exit 1 ;;
+esac
+`
+	stub := filepath.Join(base, "podman")
+	if err := os.WriteFile(stub, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return &Podman{command: "podman", engine: engine{binary: stub}}
+}
+
+func TestPodmanStartGivesUpWhenSetupStalls(t *testing.T) {
+	t.Setenv("OTTER_SETUP_TIMEOUT", "1s")
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	err := setupLogStub(t, []string{"'+ step one'"}).Start(ctx, "box")
+	if err == nil || !strings.Contains(err.Error(), "container setup made no progress for 1s") {
+		t.Fatalf("Start on a stalled setup returned %v, want the idle-timeout error", err)
+	}
+}
+
+func TestPodmanStartWaitsForSetupThatKeepsLogging(t *testing.T) {
+	t.Setenv("OTTER_SETUP_TIMEOUT", "1500ms")
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	// Seven half-second polls of new output: longer than the idle timeout in
+	// total, but never idle for that long.
+	lines := []string{"'+ a'", "'+ b'", "'+ c'", "'+ d'", "'+ e'", "'+ f'", "'+ g'", "container_setup_done"}
+	if err := setupLogStub(t, lines).Start(ctx, "box"); err != nil {
+		t.Fatalf("Start stopped a setup that was still logging: %v", err)
 	}
 }
 

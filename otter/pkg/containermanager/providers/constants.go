@@ -24,8 +24,8 @@ const (
 	// log line emitted while a fetch is in flight is still picked up by the
 	// following poll instead of falling into a permanent gap.
 	logCursorOverlap = 2 * time.Second
-	// defaultDockerSetupTimeout bounds the Docker setup watcher so a stalled
-	// in-container helper fails with a clear message instead of waiting until
-	// an outer CLI timeout cancels the context.
-	defaultDockerSetupTimeout = 5 * time.Minute
+	// defaultSetupIdleTimeout bounds how long the setup watcher waits for a
+	// new log line, so a stalled in-container helper fails with a clear
+	// message instead of waiting until an outer CLI timeout cancels it.
+	defaultSetupIdleTimeout = 5 * time.Minute
 )
