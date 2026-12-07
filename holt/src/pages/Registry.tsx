@@ -90,7 +90,7 @@ const FILTERS: { id: Filter; label: string; match: (entry: RegistryEntry) => boo
 
 // Every card is exactly this tall, whatever its name or chips, so the grid
 // stays even. The name gets two full-width lines of its own.
-const CARD_HEIGHT = 236;
+const CARD_HEIGHT = 208;
 
 interface SyncAction {
   label: string;
@@ -182,8 +182,7 @@ export default function Registry({ search }: RegistryProps) {
     [entries, q],
   );
 
-  // One flat grid, sorted by family so a family's images sit together; the
-  // family is shown on each card instead of as a heading that breaks rows.
+  // One flat grid, sorted by family so a family's images sit together.
   const visible = useMemo(() => {
     const match = FILTERS.find((item) => item.id === filter)?.match ?? (() => true);
     return searched
@@ -268,23 +267,6 @@ export default function Registry({ search }: RegistryProps) {
               sx={{ height: CARD_HEIGHT, display: 'flex', flexDirection: 'column' }}
             >
               <CardContent sx={{ flexGrow: 1, minWidth: 0, pb: 1 }}>
-                <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
-                  <Typography
-                    variant="overline"
-                    noWrap
-                    sx={{ color: 'text.secondary', lineHeight: 1.6, minWidth: 0 }}
-                  >
-                    {familyTitle(entry.family.trim() || 'other')}
-                  </Typography>
-                  <Chip
-                    label={statusLabel}
-                    color={statusColor}
-                    variant="outlined"
-                    size="small"
-                    sx={{ ml: 'auto', flexShrink: 0 }}
-                  />
-                </Stack>
-
                 <Typography
                   variant="h6"
                   component="h2"
@@ -295,7 +277,6 @@ export default function Registry({ search }: RegistryProps) {
                     // Two lines are always reserved, so a long name wraps
                     // instead of being cut, and every card keeps its height.
                     minHeight: '2.6em',
-                    mt: 0.25,
                     overflowWrap: 'anywhere',
                     display: '-webkit-box',
                     WebkitLineClamp: 2,
@@ -344,8 +325,10 @@ export default function Registry({ search }: RegistryProps) {
                     </Button>
                   </span>
                 </Tooltip>
+                <Box sx={{ flexGrow: 1 }} />
+                <Chip label={statusLabel} color={statusColor} variant="outlined" size="small" sx={{ flexShrink: 0 }} />
                 <Tooltip title={removeTooltip}>
-                  <span style={{ marginLeft: 'auto' }}>
+                  <span>
                     <IconButton
                       size="small"
                       color="error"
