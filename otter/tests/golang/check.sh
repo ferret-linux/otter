@@ -5314,3 +5314,48 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'manifest entry nil sentinel probe' go test -overlay="$tmp/manifest-entry-overlay.json" ./pkg/manifest -run TestManifestEntryNilSentinelProbe -count=1
+
+# inspect --json reports whether the container's pinned desktop entry
+# exists, under either the owner-qualified or the legacy file name.
+cat > "$tmp/zz_desktop_entry_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestDesktopEntryExistsProbe(t *testing.T) {
+	base := t.TempDir()
+	apps := filepath.Join(base, "applications")
+	if err := os.MkdirAll(apps, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if desktopEntryExists(base, "podman", "box", false) {
+		t.Fatal("empty applications dir reported an entry")
+	}
+	if err := os.WriteFile(filepath.Join(apps, "podman-box.desktop"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !desktopEntryExists(base, "podman", "box", false) {
+		t.Fatal("owner-qualified entry not found")
+	}
+	if desktopEntryExists(base, "podman", "box", true) {
+		t.Fatal("rootless entry reported for the rootful container")
+	}
+	if err := os.WriteFile(filepath.Join(apps, "legacy.desktop"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !desktopEntryExists(base, "podman", "legacy", false) {
+		t.Fatal("legacy entry not found")
+	}
+}
+EOF
+python3 - "$ROOT_DIR/pkg/commands/zz_desktop_entry_probe_test.go" "$tmp/zz_desktop_entry_probe_test.go" > "$tmp/desktop-entry-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'desktop entry exists probe' go test -overlay="$tmp/desktop-entry-overlay.json" ./pkg/commands -run TestDesktopEntryExistsProbe -count=1

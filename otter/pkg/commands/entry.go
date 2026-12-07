@@ -397,6 +397,27 @@ func (c *EntryCommand) getEntryFilePath(desktopEntryDir, manager, containerName 
 	return path, nil
 }
 
+// desktopEntryExists reports whether a container's pinned desktop entry is
+// present under desktopEntryBaseDir/applications, by its owner-qualified
+// name or by the pre-ownership legacy name.
+func desktopEntryExists(desktopEntryBaseDir, manager, containerName string, root bool) bool {
+	c := &EntryCommand{}
+	appsDir := filepath.Join(desktopEntryBaseDir, "applications")
+	for _, pathFor := range []func() (string, error){
+		func() (string, error) { return c.getEntryFilePath(appsDir, manager, containerName, root) },
+		func() (string, error) { return c.getLegacyEntryFilePath(appsDir, containerName, root) },
+	} {
+		path, err := pathFor()
+		if err != nil {
+			continue
+		}
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+			return true
+		}
+	}
+	return false
+}
+
 func validContainerName(name string) bool {
 	if name == "" || len(name) > 255 {
 		return false

@@ -1486,6 +1486,21 @@ data = json.load(open(sys.argv[1], encoding="utf-8"))
 if data.get("unshare_host_fs") is not True:
     sys.exit("unshare_host_fs was not true: " + repr(data))
 PY
+expect_ok 'inspect JSON reports no custom home or entry' '"entry": false' \
+    "$OTTER" --container-manager=podman inspect phase5-inspect --json
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+if data.get("custom_home") is not False or data.get("entry") is not False:
+    sys.exit("expected custom_home/entry false: " + repr(data))
+PY
+mkdir -p "$HOME/.local/share/applications"
+: >"$HOME/.local/share/applications/podman-phase5-inspect.desktop"
+expect_ok 'inspect JSON reports a pinned desktop entry' '"entry": true' \
+    "$OTTER" --container-manager=podman inspect phase5-inspect --json
+rm -f "$HOME/.local/share/applications/podman-phase5-inspect.desktop"
 expect_ok 'inspect table exposes host bridge state' 'Host Root Bridge' \
     "$OTTER" --container-manager=podman inspect phase5-inspect
 grep -F 'Host Root Bridge' "$OUT" | grep -Fq 'disabled' ||

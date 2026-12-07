@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ferret-linux/otter/internal/userenv"
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
@@ -17,6 +18,9 @@ type InspectOptions struct {
 	ContainerName string
 	Manager       string
 	JSON          bool
+	// DesktopEntryBaseDir is the XDG data dir holding applications/; empty
+	// resolves it from the target user's environment.
+	DesktopEntryBaseDir string
 }
 
 type InspectCommand struct {
@@ -53,7 +57,7 @@ func inspectHomeValue(result *containermanager.InspectResult) string {
 	return result.ContainerHome
 }
 
-func printInspectJSON(result *containermanager.InspectResult, locked bool, opts InspectOptions) error {
+func printInspectJSON(result *containermanager.InspectResult, locked, entry bool, opts InspectOptions) error {
 	out := struct {
 		ID             string `json:"id"`
 		Name           string `json:"name"`
@@ -64,7 +68,9 @@ func printInspectJSON(result *containermanager.InspectResult, locked bool, opts 
 		Hostname       string `json:"hostname"`
 		Shell          string `json:"shell"`
 		Home           string `json:"home"`
+		CustomHome     bool   `json:"custom_home"`
 		Locked         bool   `json:"locked"`
+		Entry          bool   `json:"entry"`
 		Rootful        bool   `json:"rootful"`
 		Manager        string `json:"manager"`
 		Memory         string `json:"memory"`
@@ -89,7 +95,9 @@ func printInspectJSON(result *containermanager.InspectResult, locked bool, opts 
 		Hostname:       result.ContainerHostname,
 		Shell:          result.ContainerShell,
 		Home:           inspectHomeValue(result),
+		CustomHome:     result.ContainerCustomHomeSource != "",
 		Locked:         locked,
+		Entry:          entry,
 		Rootful:        result.Rootful,
 		Manager:        opts.Manager,
 		Memory:         result.Memory,
@@ -112,6 +120,24 @@ func printInspectJSON(result *containermanager.InspectResult, locked bool, opts 
 		return fmt.Errorf("failed to encode inspect output as JSON: %w", err)
 	}
 	return nil
+}
+
+// inspectCreatedDisplay trims an RFC 3339 creation timestamp to
+// "YYYY-MM-DD HH:MM:SS" for the table.
+func inspectCreatedDisplay(created string) string {
+	if len(created) > 19 {
+		return created[:10] + " " + created[11:19]
+	}
+	return created
+}
+
+// inspectEntryPinned reports whether the container has a pinned desktop entry.
+func inspectEntryPinned(ctx context.Context, opts InspectOptions, rootful bool) bool {
+	baseDir := opts.DesktopEntryBaseDir
+	if baseDir == "" {
+		baseDir = userenv.LoadTargetUserEnvironment(ctx).DesktopEntryBaseDir
+	}
+	return desktopEntryExists(baseDir, opts.Manager, opts.ContainerName, rootful)
 }
 
 func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error {
@@ -137,15 +163,13 @@ func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error
 		return err
 	}
 
+	entry := inspectEntryPinned(ctx, opts, result.Rootful)
+
 	if opts.JSON {
-		return printInspectJSON(result, locked, opts)
+		return printInspectJSON(result, locked, entry, opts)
 	}
 
-	// Trim Created timestamp to readable format
-	created := result.ContainerCreated
-	if len(created) > 19 {
-		created = created[:10] + " " + created[11:19]
-	}
+	created := inspectCreatedDisplay(result.ContainerCreated)
 
 	memory := result.Memory
 	if memory == "" {
@@ -178,6 +202,7 @@ func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error
 		{"General", "Hostname", result.ContainerHostname},
 		{"General", "Shell", result.ContainerShell},
 		{"General", "Home", inspectHomeValue(result)},
+		{"General", "Custom Home", boolToEnabledStr(result.ContainerCustomHomeSource != "")},
 		{"General", "Locked", strconv.FormatBool(locked)},
 		{"General", "Rootful", strconv.FormatBool(result.Rootful)},
 		{"General", "Manager", opts.Manager},
@@ -185,6 +210,7 @@ func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error
 		{"Resources", "CPU", cpuThreads},
 		{"Features", "Init", boolToEnabledStr(result.Init)},
 		{"Features", "GPU", result.GPU},
+		{"Features", "Desktop Entry", boolToEnabledStr(entry)},
 		{"Isolation", "IPC", boolToSharedStr(result.UnshareIPC)},
 		{"Isolation", "Network", boolToSharedStr(result.UnshareNetNS)},
 		{"Isolation", "Process", boolToSharedStr(result.UnshareProcess)},
