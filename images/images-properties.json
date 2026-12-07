@@ -46,26 +46,6 @@
       "build_number": 620
     },
     {
-      "name": "devuan-unstable",
-      "official_image": "ghcr.io/ferret-linux/devuan-otr:unstable",
-      "family": "devuan",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-06T21:57:21Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 631862256,
-          "disk_size": 1714732453
-        }
-      },
-      "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
-      "build_number": 606
-    },
-    {
       "name": "guix",
       "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
       "family": "guix",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:unstable",
       "build_number": 627
+    },
+    {
+      "name": "devuan-unstable",
+      "official_image": "ghcr.io/ferret-linux/devuan-otr:unstable",
+      "family": "devuan",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-07T10:59:46Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 631866915,
+          "disk_size": 1714748835
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
+      "build_number": 607
     }
   ]
 }
