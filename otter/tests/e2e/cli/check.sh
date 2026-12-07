@@ -1136,6 +1136,7 @@ expect_pre_envelope_fail 'settings set empty numeric' 'must be a whole number' \
     "$OTTER" settings set staleness-warn-threshold ''
 expect_pre_envelope_fail 'settings set negative numeric' 'must be a whole number' \
     "$OTTER" settings set staleness-autopull-threshold -1
+# shellcheck disable=SC2088 # the literal "~" is the value under test
 expect_pre_envelope_fail 'settings set relative scripts-dir' '"scripts-dir" must be an absolute path' \
     "$OTTER" settings set scripts-dir '~/otter-scripts'
 
