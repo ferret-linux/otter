@@ -79,7 +79,9 @@ export default function App() {
           panel with a rounded corner, and scrolls inside it. */}
       <Box sx={{ display: 'flex', height: '100vh', overflow: 'hidden', bgcolor: 'background.paper' }}>
       <AppBar position="fixed" elevation={0} color="default">
-        <StyledToolbar sx={{ pl: 2, pr: 2, gap: 1 }}>
+        {/* No gutters: MUI's are 24px on wider windows, which would set the
+            menu icon off the line of the sidebar icons below it. */}
+        <StyledToolbar disableGutters sx={{ pl: 2, pr: 3, gap: 1 }}>
           <Tooltip title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
             <IconButton aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setCollapsed(!collapsed)}>
               {collapsed ? <MenuOutlinedIcon /> : <MenuOpenOutlinedIcon />}
