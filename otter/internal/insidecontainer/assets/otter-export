@@ -57,6 +57,7 @@ if not os.environ.get("SHELL"):
 
 MANAGER_MARKER = "/usr/lib/otter/container.manager"
 ROOTFUL_MARKER = "/usr/lib/otter/container.rootful"
+CUSTOM_HOME_MARKER = "/usr/lib/otter/container.custom-home"
 NO_HOST_FS_MARKER = "/usr/lib/otter/container.no-host-fs"
 
 
@@ -132,8 +133,10 @@ HELP_TEXT = """\
 {2}│{R} {4}--enter-flags{R}  {2}┆{R} {4}-nf{R}  {5}Flags to pass to otter-enter{R}              {2}│{R}
 {2}│{R} {4}--extra-flags{R}  {2}┆{R} {4}-ef{R}  {5}Extra flags to append to the command{R}      {2}│{R}
 {2}│{R}{3}▸ Management:{R}                                                    {2}│{R}
+{2}│{R} {4}--json{R}          {2}┆{R} {4}-j{R}   {5}Print --available as JSON{R}                {2}│{R}
 {2}│{R} {4}--delete{R}        {2}┆{R} {4}-dl{R}  {5}Delete an exported application or binary{R} {2}│{R}
 {2}│{R} {4}--refresh{R}       {2}┆{R} {4}-R{R}   {5}Regenerate an existing export in place{R}    {2}│{R}
+{2}│{R} {4}--available{R}     {2}┆{R} {4}-av{R}  {5}List apps that can be exported{R}           {2}│{R}
 {2}│{R} {4}--list-apps{R}     {2}┆{R} {4}-la{R}  {5}List apps exported from container{R}        {2}│{R}
 {2}│{R} {4}--list-binaries{R} {2}┆{R} {4}-lb{R}  {5}List binaries exported from container{R}    {2}│{R}
 {2}├─────────────────────────────────────────────────────────────────┤{R}
@@ -179,6 +182,8 @@ parser.add_argument("-dl", "--delete", action="store_true", dest="exported_delet
 parser.add_argument("-R", "--refresh", action="store_true", dest="exported_refresh")
 parser.add_argument("-la", "--list-apps", action="store_true")
 parser.add_argument("-lb", "--list-binaries", action="store_true")
+parser.add_argument("-av", "--available", action="store_true")
+parser.add_argument("-j", "--json", action="store_true")
 parser.add_argument("--skip-ask", action="store_true", dest="skip_ask")
 parser.add_argument("-el", "--export-label", dest="exported_app_label", default="")
 parser.add_argument("-ep", "--export-path", dest="dest_path", default="")
@@ -1481,6 +1486,84 @@ def refresh_application():
     return export_application(source)
 
 
+def available_app_dirs(custom_home):
+    """Desktop directories --available scans, in lookup order.
+
+    Without a custom home the container shares the host home, so anything
+    under it (~/.local/share/applications, ~/.local/share/flatpak/...) is
+    the host's own apps, not the container's.
+    """
+    dirs = desktop_data_dirs()
+    if custom_home:
+        return dirs
+    home = os.path.realpath(os.environ.get("HOME", "") or "/nonexistent")
+    kept = []
+    for directory in dirs:
+        real = os.path.realpath(directory)
+        if real == home or real.startswith(home.rstrip("/") + "/"):
+            continue
+        kept.append(directory)
+    return kept
+
+
+def list_available_apps(custom_home):
+    """Every app `--app` would accept, first directory winning per file name."""
+    try:
+        exported_sources = {record.get("source", "") for record in scan_apps(owner_tuple())}
+    except (OSError, ValueError):
+        exported_sources = set()
+    seen = set()
+    apps = []
+    for directory in available_app_dirs(custom_home):
+        try:
+            names = sorted(os.listdir(directory))
+        except OSError:
+            continue
+        for name in names:
+            if not name.endswith(".desktop") or name in seen:
+                continue
+            path = os.path.join(directory, name)
+            if not os.path.isfile(path):
+                continue
+            seen.add(name)
+            text = read_text(path)
+            if "X-Otter-Export=app" in text:
+                continue
+            entry = next(
+                (lines for section, lines in parse_desktop_sections(text) if section == "Desktop Entry"),
+                None,
+            )
+            if entry is None or field_value(entry, "Type") != "Application":
+                continue
+            if field_value(entry, "NoDisplay") == "true" or field_value(entry, "Hidden") == "true":
+                continue
+            apps.append({
+                "id": name,
+                "name": field_value(entry, "Name") or name[: -len(".desktop")],
+                "exec": field_value(entry, "Exec"),
+                "icon": field_value(entry, "Icon"),
+                "path": path,
+                "exported": path in exported_sources,
+            })
+    return sorted(apps, key=lambda app: (app["name"].lower(), app["id"]))
+
+
+def print_available_apps(as_json):
+    apps = list_available_apps(Path(CUSTOM_HOME_MARKER).is_file())
+    if as_json:
+        print(json.dumps(apps, indent=2))
+        return 0
+    if not apps:
+        print("No exportable applications found in this container.")
+        return 0
+    name_width = max(len(app["name"]) for app in apps)
+    id_width = max(len(app["id"]) for app in apps)
+    for app in apps:
+        mark = " (exported)" if app["exported"] else ""
+        print(f"{app['name']:<{name_width}} | {app['id']:<{id_width}} | {app['path']}{mark}")
+    return 0
+
+
 def list_applications():
     owner = owner_tuple()
     records = scan_apps(owner)
@@ -1495,7 +1578,9 @@ def list_applications():
 
 # Main dispatch
 export_action = ""
-if args.list_apps:
+if args.available:
+    export_action = "available"
+elif args.list_apps:
     export_action = "list-apps"
 elif args.list_binaries:
     export_action = "list-binaries"
@@ -1517,6 +1602,20 @@ if (
 if os.getuid() == 0:
     print(f"You must not run  {os.path.basename(sys.argv[0])} as root!", file=sys.stderr)
     sys.exit(1)
+
+if export_action == "available":
+    sys.exit(print_available_apps(args.json))
+
+# --bin also takes a program name, resolved on the container's PATH. A
+# delete keeps an unresolvable name as-is so a binary that is no longer
+# installed can still be unexported.
+if exported_bin and not os.path.isabs(exported_bin):
+    resolved_bin = shutil.which(exported_bin)
+    if resolved_bin:
+        exported_bin = os.path.abspath(resolved_bin)
+    elif not exported_delete:
+        print(f"Error: cannot find {exported_bin} in PATH.", file=sys.stderr)
+        sys.exit(127)
 
 if exported_app and exported_bin:
     print("Error: Invalid arguments, choose only one action below.", file=sys.stderr)

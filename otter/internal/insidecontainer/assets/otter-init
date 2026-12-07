@@ -188,6 +188,15 @@ else
 	rm -f /usr/lib/otter/container.rootful
 fi
 
+# Record whether this container has its own home. In-container tools such as
+# `otter export --available` must not treat the shared host home's
+# applications as the container's. Rewritten on every start.
+if [ -n "${OTTER_CUSTOM_HOME-}" ]; then
+	touch /usr/lib/otter/container.custom-home
+else
+	rm -f /usr/lib/otter/container.custom-home
+fi
+
 set -o errexit
 set -o nounset
 # pipefail is not POSIX until 2024 and some shells lack it (Void's dash

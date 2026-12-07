@@ -432,6 +432,91 @@ def check_doctor_json() -> None:
         raise SystemExit("doctor --json: human-readable or colored output leaked into stdout")
 
 
+def check_export_available() -> None:
+    """export --available lists exportable container apps, never host ones."""
+    import json
+
+    def desktop(path: pathlib.Path, body: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding="utf-8")
+
+    def run_export(script: pathlib.Path, home: pathlib.Path, data_dirs: str, *argv: str):
+        env = {
+            "PATH": os.environ.get("PATH", ""), "container": "podman", "CONTAINER_ID": "probe",
+            "HOME": str(home), "XDG_DATA_DIRS": data_dirs, "NO_COLOR": "1",
+        }
+        return subprocess.run(
+            [sys.executable, "-I", str(script), *argv],
+            capture_output=True, text=True, env=env, cwd=str(home), check=False,
+        )
+
+    with tempfile.TemporaryDirectory(prefix="otter-export-available-") as scratch:
+        tmp = pathlib.Path(scratch)
+        home = tmp / "home"
+        apps = tmp / "sys" / "applications"
+        desktop(apps / "good.desktop", "[Desktop Entry]\nType=Application\nName=Good\nExec=good %U\nIcon=good\n")
+        desktop(apps / "hidden.desktop", "[Desktop Entry]\nType=Application\nName=Hidden\nExec=h\nNoDisplay=true\n")
+        desktop(apps / "gone.desktop", "[Desktop Entry]\nType=Application\nName=Gone\nExec=g\nHidden=true\n")
+        desktop(apps / "link.desktop", "[Desktop Entry]\nType=Link\nName=Link\nURL=https://example.org\n")
+        desktop(apps / "broken.desktop", "Name=Broken\n")
+        desktop(apps / "ours.desktop", "[Desktop Entry]\nType=Application\nName=Ours\nExec=o\nX-Otter-Export=app\n")
+        desktop(home / ".local/share/applications/homeapp.desktop",
+                "[Desktop Entry]\nType=Application\nName=Home App\nExec=homeapp\n")
+        flatpak_share = home / ".local/share/flatpak/exports/share"
+        desktop(flatpak_share / "applications/flat.desktop",
+                "[Desktop Entry]\nType=Application\nName=Flat\nExec=flat\n")
+        data_dirs = f"{tmp / 'sys'}:{flatpak_share}"
+
+        shared = run_export(CONTAINER_ASSETS / "otter-export", home, data_dirs, "--available", "--json")
+        try:
+            items = json.loads(shared.stdout)
+        except json.JSONDecodeError as exc:
+            raise SystemExit(f"export --available --json: not JSON ({exc}): {shared.stdout!r} {shared.stderr!r}")
+        if [item.get("id") for item in items] != ["good.desktop"]:
+            raise SystemExit(f"export --available in a shared-home container: {items!r}")
+        expected_keys = {"id", "name", "exec", "icon", "path", "exported"}
+        if set(items[0]) != expected_keys or items[0]["exported"] is not False:
+            raise SystemExit(f"export --available item shape: {items[0]!r}")
+        if items[0]["path"] != str(apps / "good.desktop") or items[0]["name"] != "Good":
+            raise SystemExit(f"export --available item values: {items[0]!r}")
+
+        marker = tmp / "container.custom-home"
+        marker.touch()
+        script = tmp / "otter-export"
+        source = (CONTAINER_ASSETS / "otter-export").read_text(encoding="utf-8")
+        if "/usr/lib/otter/container.custom-home" not in source:
+            raise SystemExit("otter-export does not read /usr/lib/otter/container.custom-home")
+        script.write_text(source.replace("/usr/lib/otter/container.custom-home", str(marker)), encoding="utf-8")
+        custom = run_export(script, home, data_dirs, "--available", "--json")
+        ids = sorted(item.get("id") for item in json.loads(custom.stdout))
+        if ids != ["flat.desktop", "good.desktop", "homeapp.desktop"]:
+            raise SystemExit(f"export --available in a custom-home container: {ids!r}")
+
+        table = run_export(CONTAINER_ASSETS / "otter-export", home, data_dirs, "--available")
+        if table.returncode != 0 or "Good" not in table.stdout or "good.desktop" not in table.stdout:
+            raise SystemExit(f"export --available table: rc={table.returncode} {table.stdout!r} {table.stderr!r}")
+
+        missing = run_export(CONTAINER_ASSETS / "otter-export", home, data_dirs, "--bin", "no-such-binary-xyz")
+        if missing.returncode != 127 or "cannot find no-such-binary-xyz in PATH" not in missing.stderr:
+            raise SystemExit(f"export --bin by name: rc={missing.returncode} stderr={missing.stderr!r}")
+
+
+def check_init_custom_home_marker() -> None:
+    """otter-init writes container.custom-home exactly when OTTER_CUSTOM_HOME is set."""
+    source = (CONTAINER_ASSETS / "otter-init").read_text(encoding="utf-8")
+    match = re.search(r'^if \[ -n "\$\{OTTER_CUSTOM_HOME-\}" \]; then\n.*?^fi$', source, re.MULTILINE | re.DOTALL)
+    if not match or "container.custom-home" not in match.group(0):
+        raise SystemExit("otter-init has no container.custom-home marker block")
+    with tempfile.TemporaryDirectory(prefix="otter-init-marker-") as scratch:
+        block = match.group(0).replace("/usr/lib/otter", scratch)
+        marker = pathlib.Path(scratch) / "container.custom-home"
+        for value, expected in (("/srv/box-home", True), ("", False), ("/srv/box-home", True)):
+            env = {"PATH": os.environ.get("PATH", ""), "OTTER_CUSTOM_HOME": value}
+            subprocess.run(["sh", "-c", block], env=env, check=True)
+            if marker.exists() is not expected:
+                raise SystemExit(f"otter-init marker with OTTER_CUSTOM_HOME={value!r}: exists={marker.exists()}")
+
+
 def check_export_sudo_selection() -> None:
     """--sudo picks a tool that can elevate, without a hidden password prompt."""
     import ast
@@ -728,6 +813,10 @@ def main() -> int:
     print("ok   host-exec maps the container cwd to a host directory")
     check_export_relative_path()
     print("ok   otter-export rejects a relative --export-path cleanly")
+    check_export_available()
+    print("ok   otter-export --available lists only container apps")
+    check_init_custom_home_marker()
+    print("ok   otter-init records container.custom-home from OTTER_CUSTOM_HOME")
     check_redirect_install()
     print("ok   otter-redirect installs wrappers into root-owned directories")
     check_doctor_custom_home()
