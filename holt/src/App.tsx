@@ -26,6 +26,7 @@ import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { NotificationProvider, NotificationToggle } from './notifications';
 
 const Home = lazy(() => import('./pages/Home'));
+const Container = lazy(() => import('./pages/Container'));
 const Create = lazy(() => import('./pages/Create'));
 const Registry = lazy(() => import('./pages/Registry'));
 const Settings = lazy(() => import('./pages/Settings'));
@@ -202,6 +203,7 @@ export default function App() {
         >
           <Routes>
             <Route path="/" element={<Home search={query} />} />
+            <Route path="/container/:name" element={<Container />} />
             <Route path="/create" element={<Create />} />
             <Route path="/registry" element={<Registry search={query} />} />
             <Route path="/settings" element={<Settings />} />

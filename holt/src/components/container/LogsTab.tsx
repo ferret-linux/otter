@@ -1,0 +1,113 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import FormControlLabel from '@mui/material/FormControlLabel';
+import Stack from '@mui/material/Stack';
+import Switch from '@mui/material/Switch';
+import Typography from '@mui/material/Typography';
+import RefreshIcon from '@mui/icons-material/Refresh';
+import { useNotifications } from '../../notifications';
+import { errorMessage, runText } from '../../otterJson';
+
+interface LogsTabProps {
+  name: string;
+}
+
+const TAIL = 500;
+const MAX_LINES = 5000;
+
+export default function LogsTab({ name }: LogsTabProps) {
+  const { notify } = useNotifications();
+  const [lines, setLines] = useState<string[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [follow, setFollow] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const { stdout, stderr } = await runText(['journal', '--tail', String(TAIL), name]);
+      const text = [stdout, stderr].filter(Boolean).join('\n');
+      setLines(text.split('\n').filter((line, index, all) => line !== '' || index < all.length - 1));
+    } catch (err) {
+      notify('error', `Failed to read logs for ${name}`, errorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [name, notify]);
+
+  useEffect(() => {
+    if (!follow) void load();
+  }, [follow, load]);
+
+  useEffect(() => {
+    if (!follow) return undefined;
+    let streamId: number | null = null;
+    let stopped = false;
+    setLines([]);
+    const offLine = window.otter.onStreamLine((id, line) => {
+      if (id !== streamId) return;
+      setLines((current) => [...current, line].slice(-MAX_LINES));
+    });
+    const offEnd = window.otter.onStreamEnd((id) => {
+      if (id === streamId) setFollow(false);
+    });
+    void window.otter.stream(['journal', '--follow', '--tail', String(TAIL), name]).then((id) => {
+      streamId = id;
+      if (stopped) void window.otter.stopStream(id);
+    });
+    return () => {
+      stopped = true;
+      offLine();
+      offEnd();
+      if (streamId !== null) void window.otter.stopStream(streamId);
+    };
+  }, [follow, name]);
+
+  useEffect(() => {
+    const element = box.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, [lines]);
+
+  return (
+    <Box>
+      <Stack sx={{ flexDirection: 'row', alignItems: 'center', gap: 2, mb: 1 }}>
+        <FormControlLabel
+          control={<Switch checked={follow} onChange={(event) => setFollow(event.target.checked)} />}
+          label="Follow"
+        />
+        <Button startIcon={<RefreshIcon />} onClick={() => void load()} disabled={follow || loading}>
+          Reload
+        </Button>
+        <Typography color="text.secondary" variant="body2" sx={{ ml: 'auto' }}>
+          Last {TAIL} lines from <code>otter journal</code>
+        </Typography>
+      </Stack>
+      <Box
+        ref={box}
+        sx={{
+          height: 'calc(100vh - 300px)',
+          minHeight: 280,
+          overflow: 'auto',
+          bgcolor: '#121414',
+          borderRadius: 2,
+          border: 1,
+          borderColor: 'divider',
+          p: 1.5,
+          fontFamily: 'ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", monospace',
+          fontSize: 12.5,
+          whiteSpace: 'pre-wrap',
+          wordBreak: 'break-all',
+        }}
+      >
+        {lines.length === 0 ? (
+          <Typography color="text.secondary" variant="body2">
+            {loading ? 'Loading…' : 'No log output.'}
+          </Typography>
+        ) : (
+          lines.join('\n')
+        )}
+      </Box>
+    </Box>
+  );
+}

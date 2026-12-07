@@ -1,6 +1,9 @@
 import { useEffect } from 'react';
 
-const CHANGE_ACTIONS = new Set(['create', 'start', 'stop', 'restart', 'pause', 'remove', 'cleanup']);
+const CHANGE_ACTIONS = new Set([
+  'create', 'start', 'stop', 'restart', 'pause', 'remove', 'cleanup', 'upgrade', 'lock', 'unlock',
+  'entry', 'restore', 'assemble', 'backup',
+]);
 
 export default function useOtterEvents(onChange: () => void): void {
   useEffect(() => {

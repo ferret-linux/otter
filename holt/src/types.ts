@@ -96,6 +96,7 @@ export interface InspectInfo {
   name: string;
   created: string;
   status: string;
+  state: ContainerState;
   image: string;
   platform: string;
   hostname: string;

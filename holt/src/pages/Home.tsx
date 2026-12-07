@@ -19,6 +19,7 @@ import ReplayOutlinedIcon from '@mui/icons-material/ReplayOutlined';
 import PauseOutlinedIcon from '@mui/icons-material/PauseOutlined';
 import AddCircleOutlinedIcon from '@mui/icons-material/AddCircleOutlined';
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined';
+import OpenInNewOutlinedIcon from '@mui/icons-material/OpenInNewOutlined';
 import { Link } from 'react-router-dom';
 import type { DataContainer } from '../types';
 import PageHeader from '../components/PageHeader';
@@ -31,18 +32,11 @@ interface HomeProps {
   search?: string;
 }
 
-function containerState(status: string): 'running' | 'paused' | 'stopped' | 'other' {
-  const normalized = status.trim().toLowerCase();
-  if (normalized === 'paused' || normalized.includes('(paused)')) return 'paused';
-  if (/^(up|running)\b/.test(normalized)) return 'running';
-  if (/^(exited|stopped)\b/.test(normalized)) return 'stopped';
-  return 'other';
-}
-
 const statusColors = {
   running: 'success',
   paused: 'warning',
   stopped: 'error',
+  created: 'info',
   other: 'default',
 } as const;
 
@@ -102,7 +96,7 @@ export default function Home({ search = '' }: HomeProps) {
   );
 
   const actionsFor = (c: DataContainer): { action: Action; label: string; icon: ReactNode; disabled: boolean }[] => {
-    const state = containerState(c.status);
+    const state = c.state;
     const running = state === 'running';
     const paused = state === 'paused';
     return [
@@ -116,7 +110,7 @@ export default function Home({ search = '' }: HomeProps) {
   const renderRow = (c: DataContainer) => {
     const isExpanded = expanded === c.name;
     const actions = actionsFor(c);
-    const dotColor = statusColors[containerState(c.status)];
+    const dotColor = statusColors[c.state] ?? 'default';
     return (
       <Card key={c.name} variant="outlined" sx={{ mb: 1.5 }}>
         <CardContent
@@ -131,13 +125,7 @@ export default function Home({ search = '' }: HomeProps) {
                 borderRadius: '50%',
                 flexShrink: 0,
                 bgcolor:
-                  dotColor === 'success'
-                    ? 'success.main'
-                    : dotColor === 'warning'
-                      ? 'warning.main'
-                      : dotColor === 'error'
-                        ? 'error.main'
-                        : 'grey.500',
+                  dotColor === 'default' ? 'grey.500' : `${dotColor}.main`,
               }}
             />
             <Typography variant="h6" component="h2" sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -174,6 +162,15 @@ export default function Home({ search = '' }: HomeProps) {
                   </span>
                 </Tooltip>
               ))}
+              <Button
+                component={Link}
+                to={`/container/${encodeURIComponent(c.name)}`}
+                startIcon={<OpenInNewOutlinedIcon />}
+                sx={{ ml: 'auto' }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                Details
+              </Button>
             </Stack>
           </Box>
         </Collapse>
