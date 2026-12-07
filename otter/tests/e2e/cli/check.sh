@@ -79,6 +79,10 @@ case "${1:-}" in
     start|stop|pause|pull|rmi|create)
         ;;
     cp)
+        if [[ -n "${OTTER_FAKE_LOCK_PROBE_FAIL:-}" ]]; then
+            printf 'engine failed to read lock marker\n' >&2
+            exit 1
+        fi
         ;;
     exec)
         if [[ "${3:-}" == "mkdir" && "${4:-}" == "-p" ]]; then
@@ -93,7 +97,14 @@ case "${1:-}" in
         if [[ ( "${2:-}" == "otter-smoke" || "${2:-}" == "phase5-inspect" ) &&
               "${3:-}" == "sh" && "${4:-}" == "-c" && "${6:-}" == "sh" &&
               "${7:-}" == "/usr/lib/otter/container.lock" ]]; then
-            printf 'OTTER_FILE_ABSENT\n'
+            if [[ -n "${OTTER_FAKE_LOCK_PROBE_FAIL:-}" ]]; then
+                printf 'engine failed to read lock marker\n' >&2
+                exit 1
+            elif [[ "${2:-}" == "otter-smoke" ]]; then
+                printf 'OTTER_FILE_PRESENT\n'
+            else
+                printf 'OTTER_FILE_ABSENT\n'
+            fi
         else
             printf 'unexpected fake podman exec call: %s\n' "$*" >&2
             exit 1
@@ -655,6 +666,15 @@ if row["manager"] != "podman" or row["rootful"] is not False:
 PY
 pass 'remove --json apply emits the envelope'
 expect_failed_apply_json 'remove --json all locked' "$OTTER" --container-manager=podman remove --json otter-smoke
+
+: > "$OTTER_FAKE_MANAGER_LOG"
+OTTER_FAKE_LOCK_PROBE_FAIL=1 expect_failed_apply_json 'remove with unreadable lock state' \
+    "$OTTER" --container-manager=podman remove --json otter-smoke
+if grep -Eq '^(stop|rm) ' "$OTTER_FAKE_MANAGER_LOG"; then
+    fail 'remove changed a container with unreadable lock state'
+fi
+grep -Fq '"status_code": "lock_state_unknown"' "$OUT" ||
+    fail 'remove did not report the unreadable lock state'
 
 : > "$OTTER_FAKE_MANAGER_LOG"
 snapshot_tree > "$SCRATCH/fs.before"

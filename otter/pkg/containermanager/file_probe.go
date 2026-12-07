@@ -14,16 +14,19 @@ import (
 	"time"
 )
 
-func execRefusedStoppedContainer(output string) bool {
-	message := strings.TrimSpace(output)
-	return strings.HasPrefix(message, "Error: can only create exec sessions on running containers:") ||
-		(strings.HasPrefix(message, "Error response from daemon: container ") && strings.HasSuffix(message, " is not running")) ||
+func execRefusedInactiveContainer(output string) bool {
+	message := strings.ToLower(strings.TrimSpace(output))
+	return strings.HasPrefix(message, "error: can only create exec sessions on running containers:") ||
+		(strings.HasPrefix(message, "error response from daemon: container ") &&
+			(strings.HasSuffix(message, " is not running") ||
+				strings.HasSuffix(message, " is paused, unpause the container before exec"))) ||
 		strings.HasSuffix(message, `msg="cannot exec in a stopped state"`) ||
+		strings.HasSuffix(message, `msg="cannot exec in a paused state"`) ||
 		// nerdctl, for a container that was created but never started.
 		(strings.Contains(message, `msg="no running task found: task `) && strings.HasSuffix(message, ` not found"`))
 }
 
-func probeStoppedContainerFile(ctx context.Context, program string, prefix []string, containerName, path string) (bool, error) {
+func probeInactiveContainerFile(ctx context.Context, program string, prefix []string, containerName, path string) (bool, error) {
 	probeCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	args := slices.Concat(prefix, []string{"cp", "--", containerName + ":" + path, "-"})
@@ -33,10 +36,10 @@ func probeStoppedContainerFile(ctx context.Context, program string, prefix []str
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return false, fmt.Errorf("open stopped container file probe: %w", err)
+		return false, fmt.Errorf("open inactive container file probe: %w", err)
 	}
 	if err := cmd.Start(); err != nil {
-		return false, fmt.Errorf("start stopped container file probe: %w", err)
+		return false, fmt.Errorf("start inactive container file probe: %w", err)
 	}
 
 	const headerLimit = 1 << 20
@@ -49,7 +52,7 @@ func probeStoppedContainerFile(ctx context.Context, program string, prefix []str
 	waitErr := cmd.Wait()
 	if readErr == nil {
 		if header.Name != filepath.Base(path) || header.Typeflag != tar.TypeReg {
-			return false, errors.New("stopped container file probe did not return the requested regular file")
+			return false, errors.New("inactive container file probe did not return the requested regular file")
 		}
 		return true, nil
 	}
@@ -58,9 +61,9 @@ func probeStoppedContainerFile(ctx context.Context, program string, prefix []str
 		return false, nil
 	}
 	if waitErr != nil && errors.Is(readErr, io.EOF) {
-		return false, fmt.Errorf("stopped container file probe failed: %w; stderr: %q", waitErr, sanitizeProbeText(stderr.String()))
+		return false, fmt.Errorf("inactive container file probe failed: %w; stderr: %q", waitErr, sanitizeProbeText(stderr.String()))
 	}
-	return false, fmt.Errorf("read stopped container file header: %w", readErr)
+	return false, fmt.Errorf("read inactive container file header: %w", readErr)
 }
 
 func copyReportsMissingFile(output, containerName, path string) bool {

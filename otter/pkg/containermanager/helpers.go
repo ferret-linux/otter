@@ -112,8 +112,8 @@ func ProbeFileExistsInContainer(
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		if ctx.Err() == nil && execRefusedStoppedContainer(stderr.String()) {
-			return probeStoppedContainerFile(ctx, program, prefix, containerName, path)
+		if ctx.Err() == nil && execRefusedInactiveContainer(stderr.String()) {
+			return probeInactiveContainerFile(ctx, program, prefix, containerName, path)
 		}
 		return false, fmt.Errorf("container file probe failed: %w; stderr: %q", err, sanitizeProbeText(stderr.String()))
 	}
