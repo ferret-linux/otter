@@ -24,9 +24,7 @@ import (
 )
 
 type Docker struct {
-	binary      string
-	root        bool
-	sudoCommand string
+	engine
 }
 
 var _ containermanager.ContainerManager = &Docker{}
@@ -37,9 +35,7 @@ func NewDocker(root bool, sudoCommand string) *Docker {
 		binary = dockerBinary
 	}
 	return &Docker{
-		binary:      binary,
-		sudoCommand: sudoCommand,
-		root:        root,
+		engine: engine{binary: binary, root: root, sudoCommand: sudoCommand},
 	}
 }
 
@@ -101,14 +97,6 @@ func (d *Docker) ListContainers(ctx context.Context) ([]containermanager.Contain
 		return nil, err
 	}
 	return parseContainerList(out)
-}
-
-func (d *Docker) ListImages(ctx context.Context) ([]containermanager.ImageSummary, error) {
-	out, err := d.run(ctx, []string{"image", "ls", "--no-trunc", "--format", "json"}, runOptions{})
-	if err != nil {
-		return nil, err
-	}
-	return parseImageList(out)
 }
 
 func (d *Docker) Create(
@@ -592,86 +580,8 @@ func (d *Docker) Exists(ctx context.Context, containerName string) bool {
 	return err == nil
 }
 
-func (d *Docker) run(ctx context.Context, args []string, opts runOptions) (string, error) {
-	command := d.binary
-	if d.root {
-		args = append([]string{command}, args...)
-		command = d.sudoCommand
-	}
-
-	cmd := exec.CommandContext(ctx, command, args...)
-
-	if opts.Interactive {
-		cmd.Stdout = os.Stdout
-		cmd.Stdin = os.Stdin
-		cmd.Stderr = os.Stderr
-
-		err := cmd.Run()
-		if err != nil {
-			return "", fmt.Errorf("error running the interactive command :%w", err)
-		}
-		return "", nil
-	}
-
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-
-	err := cmd.Run()
-	if err != nil {
-		captured := strings.TrimSpace(stderr.String())
-		if captured != "" {
-			return "", fmt.Errorf("command execution failed: %s", captured)
-		}
-		return "", fmt.Errorf("command execution failed: %w", err)
-	}
-	return stdout.String(), nil
-}
-
-func (d *Docker) Enter(
-	ctx context.Context,
-	options containermanager.EnterOptions,
-) error {
-	userEnv := userenv.LoadUserEnvironment(ctx)
-	user := userEnv.User
-
-	inspectResult, err := resolveInspectResult(
-		ctx, options.ContainerName, options.InspectResult, d.InspectContainer,
-	)
-	if err != nil {
-		return err
-	}
-
-	command, err := d.generateEnterCommand(
-		ctx,
-		options.ContainerName,
-		inspectResult,
-		options.AdditionalFlags,
-		options.Background,
-		options.NoWorkDir,
-		options.CleanPath,
-		options.EmptyEnv,
-		options.AddEnv,
-	)
-	if err != nil {
-		return err
-	}
-
-	commandArgs := containermanager.BuildCommandArgs(options.CustomCommand, user, !options.Background && ttyutil.IsTTY(), inspectResult.UnshareGroups)
-
-	if inspectResult.ContainerStatus != containermanager.RunningStatus {
-		return fmt.Errorf("container '%s' is not running, use 'otter start' first", options.ContainerName)
-	}
-
-	runOpt := runOptions{Interactive: true}
-	if options.Background {
-		runOpt = runOptions{}
-	}
-	if _, err := d.run(ctx, append(command, commandArgs...), runOpt); err != nil {
-		return err
-	}
-
-	return nil
+func (d *Docker) Enter(ctx context.Context, options containermanager.EnterOptions) error {
+	return enterContainer(ctx, d, options)
 }
 
 // UntagImage removes the reference with rmi --force. Docker then drops only
@@ -680,94 +590,8 @@ func (d *Docker) UntagImage(ctx context.Context, imageRef string) error {
 	return d.RemoveImage(ctx, imageRef, true)
 }
 
-func (d *Docker) RemoveImage(ctx context.Context, imageName string, force bool) error {
-	args := []string{"rmi", imageName}
-	if force {
-		args = []string{"rmi", "--force", imageName}
-	}
-	_, err := d.run(ctx, args, runOptions{})
-	return err
-}
-
-func (d *Docker) Remove(
-	ctx context.Context,
-	containerName string,
-	options containermanager.RmOptions,
-) error {
-	args := []string{"rm"}
-	if options.Force {
-		args = append(args, "--force")
-	}
-
-	args = append(args, []string{"--volumes", containerName}...)
-
-	_, err := d.run(ctx, args, runOptions{})
-	if err != nil {
-		return fmt.Errorf("error removing the container: %w", err)
-	}
-
-	if options.RemoveHome {
-		err = os.RemoveAll(options.ContainerHome)
-		if err != nil {
-			return fmt.Errorf("error removing home directory %s: %w", options.ContainerHome, err)
-		}
-	}
-
-	return nil
-}
-
 func (d *Docker) Stop(ctx context.Context, containerNames []string, force bool) error {
-	var inits []string
-	for _, name := range containerNames {
-		inspectResult, err := d.InspectContainer(ctx, name)
-		if err != nil {
-			if errors.Is(err, containermanager.ErrContainerNotFound) {
-				return fmt.Errorf("container '%s' not found", name)
-			}
-			return fmt.Errorf("failed to inspect container '%s': %w", name, err)
-		}
-		if inspectResult.ContainerStatus == containermanager.PausedStatus {
-			if err := d.Unpause(ctx, name); err != nil {
-				return err
-			}
-		}
-		if !force && inspectResult.Init && (inspectResult.ContainerStatus == containermanager.RunningStatus ||
-			inspectResult.ContainerStatus == containermanager.PausedStatus) {
-			inits = append(inits, name)
-		}
-	}
-
-	if len(inits) > 0 {
-		containermanager.ShutdownInits(ctx, inits,
-			func(ctx context.Context, name string) error {
-				args := append([]string{"exec", "--user", "root", name}, containermanager.InitShutdownCommand...)
-				_, err := d.run(ctx, args, runOptions{})
-				return err
-			},
-			func(ctx context.Context, name string) bool {
-				result, err := d.InspectContainer(ctx, name)
-				return err == nil && result.ContainerStatus == containermanager.RunningStatus
-			},
-			containermanager.InitShutdownTimeout,
-		)
-	}
-
-	args := []string{"stop"}
-	if force {
-		args = append(args, "-t", "0")
-	}
-	args = append(args, containerNames...)
-
-	_, err := d.run(ctx, args, runOptions{})
-	if err != nil {
-		return fmt.Errorf("error stopping containers: %w", err)
-	}
-	return nil
-}
-
-func (d *Docker) Commit(ctx context.Context, containerID string, tag string) error {
-	_, err := d.run(ctx, []string{"container", "commit", containerID, tag}, runOptions{})
-	return err
+	return stopContainers(ctx, d, containerNames, force)
 }
 
 func (d *Docker) SaveImage(ctx context.Context, imageName string, archivePath string) error {
@@ -811,29 +635,6 @@ func (d *Docker) LoadImage(ctx context.Context, archivePath string, targetTag st
 		return fmt.Errorf("tag loaded image: %w", err)
 	}
 	return dropLoadedNames(ctx, id, targetTag, before, after, d.UntagImage)
-}
-
-func (d *Docker) CopyFromContainer(ctx context.Context, containerName string, srcPath string, destPath string) error {
-	_, err := d.run(ctx, []string{"cp", "--", containerName + ":" + srcPath, destPath}, runOptions{})
-	return err
-}
-
-func (d *Docker) WriteToContainer(ctx context.Context, containerName string, srcPath string, destPath string) error {
-	idx := strings.LastIndex(destPath, "/")
-	if idx == -1 {
-		return fmt.Errorf("invalid destPath %q: must be an absolute path", destPath)
-	}
-	dir := destPath[:idx]
-	if _, err := d.run(ctx, []string{"exec", containerName, "mkdir", "-p", dir}, runOptions{}); err != nil {
-		return fmt.Errorf("failed to create directory %s: %w", dir, err)
-	}
-	_, err := d.run(ctx, []string{"cp", "--", srcPath, containerName + ":" + destPath}, runOptions{})
-	return err
-}
-
-func (d *Docker) DeleteFromContainer(ctx context.Context, containerName string, filePath string) error {
-	_, err := d.run(ctx, []string{"exec", containerName, "rm", "-rf", "--", filePath}, runOptions{})
-	return err
 }
 
 func parseContainerList(output string) ([]containermanager.Container, error) {
@@ -1192,27 +993,6 @@ func (d *Docker) ContainerImageID(ctx context.Context, containerName string) (st
 	return inspects[0].Image, true
 }
 
-func (d *Docker) PullImage(ctx context.Context, imageName string, platform string, interactive bool) (*exec.Cmd, error) {
-	var args []string
-	if platform != "" {
-		args = []string{"pull", "--platform", platform, imageName}
-	} else {
-		args = []string{"pull", imageName}
-	}
-
-	if !interactive {
-		_, err := d.run(ctx, args, runOptions{})
-		return nil, err
-	}
-
-	command := d.binary
-	if d.root {
-		args = append([]string{command}, args...)
-		command = d.sudoCommand
-	}
-	return exec.CommandContext(ctx, command, args...), nil
-}
-
 // containerStatus inspects only the container's state, avoiding the extra
 // image inspect performed by InspectContainer during setup polling.
 func (d *Docker) containerStatus(ctx context.Context, containerName string) (string, error) {
@@ -1337,64 +1117,8 @@ func (d *Docker) generateEnterCommand(
 	return cmd, nil
 }
 
-func (d *Docker) Pause(ctx context.Context, containerName string) error {
-	_, err := d.run(ctx, []string{"pause", containerName}, runOptions{})
-	if err != nil {
-		return fmt.Errorf("error pausing container '%s': %w", containerName, err)
-	}
-	return nil
-}
-
-func (d *Docker) Unpause(ctx context.Context, containerName string) error {
-	_, err := d.run(ctx, []string{"unpause", containerName}, runOptions{})
-	if err != nil {
-		return fmt.Errorf("error unpausing container '%s': %w", containerName, err)
-	}
-	return nil
-}
-
 func (d *Docker) Start(ctx context.Context, containerName string) error {
-	inspectResult, err := d.InspectContainer(ctx, containerName)
-	if err != nil {
-		if errors.Is(err, containermanager.ErrContainerNotFound) {
-			return fmt.Errorf("container '%s' not found", containerName)
-		}
-		return fmt.Errorf("failed to inspect container '%s': %w", containerName, err)
-	}
-	if inspectResult.ContainerStatus == containermanager.RunningStatus {
-		ui.DefaultLogger.Info("container is already running", "container", containerName)
-		return nil
-	}
-	if inspectResult.ContainerStatus == containermanager.PausedStatus {
-		return d.Unpause(ctx, containerName)
-	}
-
-	progress := ui.NewProgress(os.Stderr)
-	bootStart := time.Now()
-	logTimestamp := bootStart.UTC().Format(time.RFC3339Nano)
-
-	_, err = d.run(ctx, []string{"start", containerName}, runOptions{})
-	if err != nil {
-		return err
-	}
-
-	inspectResult, err = d.InspectContainer(ctx, containerName)
-	if err != nil || inspectResult.ContainerStatus != containermanager.RunningStatus {
-		logs, err := d.run(ctx, []string{"logs", containerName}, runOptions{})
-		if err != nil {
-			return fmt.Errorf("could not inspect container logs: %w", err)
-		}
-		return fmt.Errorf("could not start entrypoint.\n%s", logs)
-	}
-
-	progress.Next("starting container...")
-
-	if err := d.waitForSetup(ctx, containerName, bootStart, logTimestamp, progress); err != nil {
-		return err
-	}
-
-	progress.Finalize("container setup complete!")
-	return nil
+	return startContainer(ctx, d, containerName)
 }
 
 //nolint:funlen,gocognit // setup watcher: explicit per-line branches with marker fast path
@@ -1504,42 +1228,4 @@ func (d *Docker) waitForSetup(
 			return setupWaitError(parentCtx, ctx, err, setupTimeout)
 		}
 	}
-}
-
-func (d *Docker) FileExistsInContainer(ctx context.Context, containerName string, path string) (bool, error) {
-	exists, err := containermanager.ProbeFileExistsInContainer(ctx, d.binary, d.root, d.sudoCommand, containerName, path)
-	if err != nil {
-		return false, fmt.Errorf("docker file probe: %w", err)
-	}
-	return exists, nil
-}
-
-func (d *Docker) IsSetupDone(ctx context.Context, containerName string) bool {
-	// A borked container must never be reported as ready, even if a stale
-	// ready marker survived a failed marker removal during init.
-	_, err := d.run(ctx, []string{"exec", containerName, "sh", "-c",
-		"test -f /usr/lib/otter/container.ready && [ ! -f /usr/lib/otter/container.borked ]"}, runOptions{})
-	return err == nil
-}
-
-func (d *Docker) Journal(ctx context.Context, containerName string, opts containermanager.JournalOptions) error {
-	args := []string{"logs"}
-	if opts.Follow {
-		args = append(args, "--follow")
-	}
-	if opts.Since != "" {
-		args = append(args, "--since", opts.Since)
-	}
-	if opts.Until != "" {
-		args = append(args, "--until", opts.Until)
-	}
-	if opts.Timestamps {
-		args = append(args, "--timestamps")
-	}
-	if opts.Tail >= 0 {
-		args = append(args, "--tail", strconv.Itoa(opts.Tail))
-	}
-	args = append(args, containerName)
-	_, err := d.run(ctx, args, runOptions{Interactive: true})
-	return err
 }

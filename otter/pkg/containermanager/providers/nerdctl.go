@@ -23,9 +23,7 @@ import (
 )
 
 type Nerdctl struct {
-	binary      string
-	root        bool
-	sudoCommand string
+	engine
 }
 
 var _ containermanager.ContainerManager = &Nerdctl{}
@@ -36,9 +34,7 @@ func NewNerdctl(root bool, sudoCommand string) *Nerdctl {
 		binary = nerdctlBinary
 	}
 	return &Nerdctl{
-		binary:      binary,
-		sudoCommand: sudoCommand,
-		root:        root,
+		engine: engine{binary: binary, root: root, sudoCommand: sudoCommand},
 	}
 }
 
@@ -59,14 +55,6 @@ func (n *Nerdctl) ListContainers(ctx context.Context) ([]containermanager.Contai
 		return nil, err
 	}
 	return parseContainerList(out)
-}
-
-func (n *Nerdctl) ListImages(ctx context.Context) ([]containermanager.ImageSummary, error) {
-	out, err := n.run(ctx, []string{"image", "ls", "--no-trunc", "--format", "json"}, runOptions{})
-	if err != nil {
-		return nil, err
-	}
-	return parseImageList(out)
 }
 
 func (n *Nerdctl) Create(
@@ -543,121 +531,14 @@ func (n *Nerdctl) ContainerImageID(ctx context.Context, containerName string) (s
 	return inspect.Image, true
 }
 
-func (n *Nerdctl) PullImage(ctx context.Context, imageName string, platform string, interactive bool) (*exec.Cmd, error) {
-	var args []string
-	if platform != "" {
-		args = []string{"pull", "--platform", platform, imageName}
-	} else {
-		args = []string{"pull", imageName}
-	}
-
-	if !interactive {
-		_, err := n.run(ctx, args, runOptions{})
-		return nil, err
-	}
-
-	command := n.binary
-	if n.root {
-		args = append([]string{command}, args...)
-		command = n.sudoCommand
-	}
-	return exec.CommandContext(ctx, command, args...), nil
-}
-
 // UntagImage removes the reference with rmi --force. Nerdctl then drops only
 // that name, or the image record, and leaves every container in place.
 func (n *Nerdctl) UntagImage(ctx context.Context, imageRef string) error {
 	return n.RemoveImage(ctx, imageRef, true)
 }
 
-func (n *Nerdctl) RemoveImage(ctx context.Context, imageName string, force bool) error {
-	args := []string{"rmi", imageName}
-	if force {
-		args = []string{"rmi", "--force", imageName}
-	}
-	_, err := n.run(ctx, args, runOptions{})
-	return err
-}
-
-func (n *Nerdctl) Remove(
-	ctx context.Context,
-	containerName string,
-	options containermanager.RmOptions,
-) error {
-	args := []string{"rm"}
-	if options.Force {
-		args = append(args, "--force")
-	}
-
-	args = append(args, []string{"--volumes", containerName}...)
-
-	_, err := n.run(ctx, args, runOptions{})
-	if err != nil {
-		return fmt.Errorf("error removing the container: %w", err)
-	}
-
-	if options.RemoveHome {
-		err = os.RemoveAll(options.ContainerHome)
-		if err != nil {
-			return fmt.Errorf("error removing home directory %s: %w", options.ContainerHome, err)
-		}
-	}
-
-	return nil
-}
-
 func (n *Nerdctl) Stop(ctx context.Context, containerNames []string, force bool) error {
-	var inits []string
-	for _, name := range containerNames {
-		inspectResult, err := n.InspectContainer(ctx, name)
-		if err != nil {
-			if errors.Is(err, containermanager.ErrContainerNotFound) {
-				return fmt.Errorf("container '%s' not found", name)
-			}
-			return fmt.Errorf("failed to inspect container '%s': %w", name, err)
-		}
-		if inspectResult.ContainerStatus == containermanager.PausedStatus {
-			if err := n.Unpause(ctx, name); err != nil {
-				return err
-			}
-		}
-		if !force && inspectResult.Init && (inspectResult.ContainerStatus == containermanager.RunningStatus ||
-			inspectResult.ContainerStatus == containermanager.PausedStatus) {
-			inits = append(inits, name)
-		}
-	}
-
-	if len(inits) > 0 {
-		containermanager.ShutdownInits(ctx, inits,
-			func(ctx context.Context, name string) error {
-				args := append([]string{"exec", "--user", "root", name}, containermanager.InitShutdownCommand...)
-				_, err := n.run(ctx, args, runOptions{})
-				return err
-			},
-			func(ctx context.Context, name string) bool {
-				result, err := n.InspectContainer(ctx, name)
-				return err == nil && result.ContainerStatus == containermanager.RunningStatus
-			},
-			containermanager.InitShutdownTimeout,
-		)
-	}
-
-	args := []string{"stop"}
-	if force {
-		args = append(args, "-t", "0")
-	}
-	args = append(args, containerNames...)
-
-	_, err := n.run(ctx, args, runOptions{})
-	if err != nil {
-		return fmt.Errorf("error stopping containers: %w", err)
-	}
-	return nil
-}
-
-func (n *Nerdctl) Commit(ctx context.Context, containerID string, tag string) error {
-	_, err := n.run(ctx, []string{"container", "commit", containerID, tag}, runOptions{})
-	return err
+	return stopContainers(ctx, n, containerNames, force)
 }
 
 func (n *Nerdctl) SaveImage(ctx context.Context, imageName string, archivePath string) error {
@@ -707,29 +588,6 @@ func (n *Nerdctl) LoadImage(ctx context.Context, archivePath string, targetTag s
 		}
 	}
 	return errors.New("loaded image has no local tag")
-}
-
-func (n *Nerdctl) CopyFromContainer(ctx context.Context, containerName string, srcPath string, destPath string) error {
-	_, err := n.run(ctx, []string{"cp", "--", containerName + ":" + srcPath, destPath}, runOptions{})
-	return err
-}
-
-func (n *Nerdctl) WriteToContainer(ctx context.Context, containerName string, srcPath string, destPath string) error {
-	idx := strings.LastIndex(destPath, "/")
-	if idx == -1 {
-		return fmt.Errorf("invalid destPath %q: must be an absolute path", destPath)
-	}
-	dir := destPath[:idx]
-	if _, err := n.run(ctx, []string{"exec", containerName, "mkdir", "-p", dir}, runOptions{}); err != nil {
-		return fmt.Errorf("failed to create directory %s: %w", dir, err)
-	}
-	_, err := n.run(ctx, []string{"cp", "--", srcPath, containerName + ":" + destPath}, runOptions{})
-	return err
-}
-
-func (n *Nerdctl) DeleteFromContainer(ctx context.Context, containerName string, filePath string) error {
-	_, err := n.run(ctx, []string{"exec", containerName, "rm", "-rf", "--", filePath}, runOptions{})
-	return err
 }
 
 func (n *Nerdctl) InspectContainer(ctx context.Context, containerName string) (*containermanager.InspectResult, error) {
@@ -797,86 +655,8 @@ func (n *Nerdctl) InspectContainer(ctx context.Context, containerName string) (*
 	return &config, nil
 }
 
-func (n *Nerdctl) Enter(
-	ctx context.Context,
-	options containermanager.EnterOptions,
-) error {
-	userEnv := userenv.LoadUserEnvironment(ctx)
-	user := userEnv.User
-
-	inspectResult, err := resolveInspectResult(
-		ctx, options.ContainerName, options.InspectResult, n.InspectContainer,
-	)
-	if err != nil {
-		return err
-	}
-
-	command, err := n.generateEnterCommand(
-		ctx,
-		options.ContainerName,
-		inspectResult,
-		options.AdditionalFlags,
-		options.Background,
-		options.NoWorkDir,
-		options.CleanPath,
-		options.EmptyEnv,
-		options.AddEnv,
-	)
-	if err != nil {
-		return err
-	}
-
-	commandArgs := containermanager.BuildCommandArgs(options.CustomCommand, user, !options.Background && ttyutil.IsTTY(), inspectResult.UnshareGroups)
-
-	if inspectResult.ContainerStatus != containermanager.RunningStatus {
-		return fmt.Errorf("container '%s' is not running, use 'otter start' first", options.ContainerName)
-	}
-
-	runOpt := runOptions{Interactive: true}
-	if options.Background {
-		runOpt = runOptions{}
-	}
-	if _, err := n.run(ctx, append(command, commandArgs...), runOpt); err != nil {
-		return err
-	}
-
-	return nil
-}
-
-func (n *Nerdctl) run(ctx context.Context, args []string, opts runOptions) (string, error) {
-	command := n.binary
-	if n.root {
-		args = append([]string{command}, args...)
-		command = n.sudoCommand
-	}
-
-	cmd := exec.CommandContext(ctx, command, args...)
-
-	if opts.Interactive {
-		cmd.Stdout = os.Stdout
-		cmd.Stdin = os.Stdin
-		cmd.Stderr = os.Stderr
-
-		err := cmd.Run()
-		if err != nil {
-			return "", fmt.Errorf("error running the interactive command :%w", err)
-		}
-		return "", nil
-	}
-
-	var stdout, stderr strings.Builder
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-
-	err := cmd.Run()
-	if err != nil {
-		captured := strings.TrimSpace(stderr.String())
-		if captured != "" {
-			return "", fmt.Errorf("command execution failed: %s", captured)
-		}
-		return "", fmt.Errorf("command execution failed: %w", err)
-	}
-	return stdout.String(), nil
+func (n *Nerdctl) Enter(ctx context.Context, options containermanager.EnterOptions) error {
+	return enterContainer(ctx, n, options)
 }
 
 // containerStatus inspects only the container's state, avoiding the extra
@@ -994,64 +774,8 @@ func (n *Nerdctl) generateEnterCommand(
 	return cmd, nil
 }
 
-func (n *Nerdctl) Pause(ctx context.Context, containerName string) error {
-	_, err := n.run(ctx, []string{"pause", containerName}, runOptions{})
-	if err != nil {
-		return fmt.Errorf("error pausing container '%s': %w", containerName, err)
-	}
-	return nil
-}
-
-func (n *Nerdctl) Unpause(ctx context.Context, containerName string) error {
-	_, err := n.run(ctx, []string{"unpause", containerName}, runOptions{})
-	if err != nil {
-		return fmt.Errorf("error unpausing container '%s': %w", containerName, err)
-	}
-	return nil
-}
-
 func (n *Nerdctl) Start(ctx context.Context, containerName string) error {
-	inspectResult, err := n.InspectContainer(ctx, containerName)
-	if err != nil {
-		if errors.Is(err, containermanager.ErrContainerNotFound) {
-			return fmt.Errorf("container '%s' not found", containerName)
-		}
-		return fmt.Errorf("failed to inspect container '%s': %w", containerName, err)
-	}
-	if inspectResult.ContainerStatus == containermanager.RunningStatus {
-		ui.DefaultLogger.Info("container is already running", "container", containerName)
-		return nil
-	}
-	if inspectResult.ContainerStatus == containermanager.PausedStatus {
-		return n.Unpause(ctx, containerName)
-	}
-
-	progress := ui.NewProgress(os.Stderr)
-	bootStart := time.Now()
-	logTimestamp := bootStart.UTC().Format(time.RFC3339Nano)
-
-	_, err = n.run(ctx, []string{"start", containerName}, runOptions{})
-	if err != nil {
-		return err
-	}
-
-	inspectResult, err = n.InspectContainer(ctx, containerName)
-	if err != nil || inspectResult.ContainerStatus != containermanager.RunningStatus {
-		logs, err := n.run(ctx, []string{"logs", containerName}, runOptions{})
-		if err != nil {
-			return fmt.Errorf("could not inspect container logs: %w", err)
-		}
-		return fmt.Errorf("could not start entrypoint.\n%s", logs)
-	}
-
-	progress.Next("starting container...")
-
-	if err := n.waitForSetup(ctx, containerName, bootStart, logTimestamp, progress); err != nil {
-		return err
-	}
-
-	progress.Finalize("container setup complete!")
-	return nil
+	return startContainer(ctx, n, containerName)
 }
 
 //nolint:gocognit // setup watcher: explicit per-line branches with marker fast path
@@ -1151,42 +875,4 @@ func (n *Nerdctl) waitForSetup(
 			return fmt.Errorf("nerdctl: %w", err)
 		}
 	}
-}
-
-func (n *Nerdctl) FileExistsInContainer(ctx context.Context, containerName string, path string) (bool, error) {
-	exists, err := containermanager.ProbeFileExistsInContainer(ctx, n.binary, n.root, n.sudoCommand, containerName, path)
-	if err != nil {
-		return false, fmt.Errorf("nerdctl file probe: %w", err)
-	}
-	return exists, nil
-}
-
-func (n *Nerdctl) IsSetupDone(ctx context.Context, containerName string) bool {
-	// A borked container must never be reported as ready, even if a stale
-	// ready marker survived a failed marker removal during init.
-	_, err := n.run(ctx, []string{"exec", containerName, "sh", "-c",
-		"test -f /usr/lib/otter/container.ready && [ ! -f /usr/lib/otter/container.borked ]"}, runOptions{})
-	return err == nil
-}
-
-func (n *Nerdctl) Journal(ctx context.Context, containerName string, opts containermanager.JournalOptions) error {
-	args := []string{"logs"}
-	if opts.Follow {
-		args = append(args, "--follow")
-	}
-	if opts.Since != "" {
-		args = append(args, "--since", opts.Since)
-	}
-	if opts.Until != "" {
-		args = append(args, "--until", opts.Until)
-	}
-	if opts.Timestamps {
-		args = append(args, "--timestamps")
-	}
-	if opts.Tail >= 0 {
-		args = append(args, "--tail", strconv.Itoa(opts.Tail))
-	}
-	args = append(args, containerName)
-	_, err := n.run(ctx, args, runOptions{Interactive: true})
-	return err
 }

@@ -208,7 +208,7 @@ func TestProviderMarkerUsesTargetHome(t *testing.T) {
 		field.SetString(targetHome)
 	}
 
-	manager := &Docker{binary: stub, sudoCommand: "", root: false}
+	manager := &Docker{engine: engine{binary: stub}}
 	if err := manager.Create(context.Background(), opts); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -256,7 +256,7 @@ esac
 	if err := os.WriteFile(stub, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return &Podman{command: "podman", binary: stub}
+	return &Podman{command: "podman", engine: engine{binary: stub}}
 }
 
 func TestPodmanStartSeesReadyMarkerWrittenBeforeFirstPoll(t *testing.T) {
@@ -1383,11 +1383,11 @@ func TestProviderHostFsCreateArgvProbe(t *testing.T) {
 		t.Setenv("PROBE_ENGINE_LOG", log)
 		switch cases[i].name {
 		case "podman":
-			cases[i].manager = &Podman{command: podmanCommand("podman"), binary: cases[i].binary}
+			cases[i].manager = &Podman{command: podmanCommand("podman"), engine: engine{binary: cases[i].binary}}
 		case "docker":
-			cases[i].manager = &Docker{binary: cases[i].binary}
+			cases[i].manager = &Docker{engine: engine{binary: cases[i].binary}}
 		case "nerdctl":
-			cases[i].manager = &Nerdctl{binary: cases[i].binary}
+			cases[i].manager = &Nerdctl{engine: engine{binary: cases[i].binary}}
 		}
 
 		opts := containermanager.CreateOptions{
@@ -4793,11 +4793,11 @@ func TestProviderInitTmpfsCreateArgvProbe(t *testing.T) {
 			var manager containermanager.ContainerManager
 			switch name {
 			case "podman":
-				manager = &Podman{command: podmanCommand("podman"), binary: binary}
+				manager = &Podman{command: podmanCommand("podman"), engine: engine{binary: binary}}
 			case "docker":
-				manager = &Docker{binary: binary}
+				manager = &Docker{engine: engine{binary: binary}}
 			case "nerdctl":
-				manager = &Nerdctl{binary: binary}
+				manager = &Nerdctl{engine: engine{binary: binary}}
 			}
 			opts := containermanager.CreateOptions{
 				ContainerName:  "box",
@@ -5027,11 +5027,11 @@ func TestProviderInitStopProbe(t *testing.T) {
 			var manager containermanager.ContainerManager
 			switch name {
 			case "podman":
-				manager = &Podman{command: podmanCommand("podman"), binary: binary}
+				manager = &Podman{command: podmanCommand("podman"), engine: engine{binary: binary}}
 			case "docker":
-				manager = &Docker{binary: binary}
+				manager = &Docker{engine: engine{binary: binary}}
 			case "nerdctl":
-				manager = &Nerdctl{binary: binary}
+				manager = &Nerdctl{engine: engine{binary: binary}}
 			}
 			if err := manager.Stop(context.Background(), []string{"box"}, false); err != nil {
 				t.Fatalf("%s Stop: %v", name, err)
@@ -5066,7 +5066,7 @@ func TestProviderInitForceStopProbe(t *testing.T) {
 	t.Setenv("PROBE_STOPPED", filepath.Join(base, "stopped"))
 	t.Setenv("PROBE_INIT", "1")
 	t.Setenv("PROBE_OBJECT", "0")
-	manager := &Podman{command: podmanCommand("podman"), binary: binary}
+	manager := &Podman{command: podmanCommand("podman"), engine: engine{binary: binary}}
 	if err := manager.Stop(context.Background(), []string{"box"}, true); err != nil {
 		t.Fatal(err)
 	}
