@@ -77,8 +77,7 @@ func restoreErr(code string, detailOrFormat any, args ...any) error {
 }
 
 func restoreCode(err error) string {
-	var failure *restoreError
-	if errors.As(err, &failure) {
+	if failure, ok := errors.AsType[*restoreError](err); ok {
 		return failure.code
 	}
 	return StatusCodeManagerError

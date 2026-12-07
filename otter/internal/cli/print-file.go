@@ -59,7 +59,7 @@ func renderColors(s string) string {
 
 func contentWidth(raw string) int {
 	width := 0
-	for _, line := range strings.Split(raw, "\n") {
+	for line := range strings.SplitSeq(raw, "\n") {
 		clean := line
 		for i := range colorSlots {
 			clean = strings.ReplaceAll(clean, fmt.Sprintf("{%d}", i), "")

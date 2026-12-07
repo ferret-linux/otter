@@ -11,7 +11,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -229,7 +229,7 @@ func exportKinds(records []ExportRecord) []string {
 		seen[record.Kind] = true
 		kinds = append(kinds, record.Kind)
 	}
-	sort.Strings(kinds)
+	slices.Sort(kinds)
 	return kinds
 }
 

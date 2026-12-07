@@ -90,8 +90,7 @@ func (c *EnterCommand) Execute(ctx context.Context, opts EnterOptions) (*EnterRe
 
 	err = c.containerManager.Enter(ctx, cmdOpts)
 	if err != nil {
-		var exitErr *exec.ExitError
-		if !opts.Background && errors.As(err, &exitErr) && exitErr.ExitCode() > 0 {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok && !opts.Background && exitErr.ExitCode() > 0 {
 			return nil, &EnterCommandExitError{Code: exitErr.ExitCode()}
 		}
 		return nil, fmt.Errorf("failed to enter the container: %w", err)

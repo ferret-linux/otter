@@ -70,13 +70,7 @@ func readPayloadHead(reader io.ReaderAt, payloadEnd int64) ([]byte, error) {
 	if payloadEnd < 2 {
 		return nil, fmt.Errorf("%w: payload is too short", ErrTruncated)
 	}
-	length := int64(zstdMaxFrameHeader)
-	if length < tarHeaderBlock {
-		length = tarHeaderBlock
-	}
-	if length > payloadEnd {
-		length = payloadEnd
-	}
+	length := min(max(int64(zstdMaxFrameHeader), tarHeaderBlock), payloadEnd)
 	head := make([]byte, length)
 	if _, err := reader.ReadAt(head, 0); err != nil {
 		return nil, fmt.Errorf("failed to read payload magic: %w", err)

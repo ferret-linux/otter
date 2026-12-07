@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/colorprofile"
@@ -204,8 +205,7 @@ func NewRootCommand(cfg *config.Values) *cli.Command {
 			if reported, ok := ctx.Value(errorReportedKey{}).(*bool); ok && reported != nil {
 				*reported = true
 			}
-			var exitStatus *ExitStatusError
-			if errors.As(err, &exitStatus) {
+			if _, ok := errors.AsType[*ExitStatusError](err); ok {
 				return
 			}
 			if errors.Is(err, registry.ErrUnreliableUnavailable) {
@@ -327,7 +327,7 @@ func splitNames(args []string) ([]string, error) {
 	}
 	var names []string
 	for _, arg := range args {
-		for _, n := range strings.Split(arg, ",") {
+		for n := range strings.SplitSeq(arg, ",") {
 			n = strings.TrimSpace(n)
 			if n != "" {
 				names = append(names, n)
@@ -582,10 +582,8 @@ func completingFlagValue(c *cli.Command, args []string) bool {
 		if _, isBool := flag.(*cli.BoolFlag); isBool {
 			continue
 		}
-		for _, flagName := range flag.Names() {
-			if flagName == name {
-				return true
-			}
+		if slices.Contains(flag.Names(), name) {
+			return true
 		}
 	}
 	return false

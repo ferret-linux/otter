@@ -583,34 +583,19 @@ func (m SettingsModel) commitEdit() (tea.Model, tea.Cmd) {
 func (m SettingsModel) setSize(width, height int) SettingsModel {
 	const statusAndHelpRows = 2
 
-	m.treeWidth = int(float64(width) * treePaneFraction)
-	if m.treeWidth < minTreeWidth {
-		m.treeWidth = minTreeWidth
-	}
-	treeRowWidth := m.treeWidth - docPaneFrameSize
-	if treeRowWidth < 0 {
-		treeRowWidth = 0
-	}
+	m.treeWidth = max(int(float64(width)*treePaneFraction), minTreeWidth)
+	treeRowWidth := max(m.treeWidth-docPaneFrameSize, 0)
 	m.tree.SetDelegate(settingsTreeDelegate{collapsed: m.collapsed, rowWidth: treeRowWidth})
 
-	contentWidth := width - m.treeWidth
-	if contentWidth < 0 {
-		contentWidth = 0
-	}
-	paneHeight := height - statusAndHelpRows
-	if paneHeight < 0 {
-		paneHeight = 0
-	}
+	contentWidth := max(width-m.treeWidth, 0)
+	paneHeight := max(height-statusAndHelpRows, 0)
 
 	m.tree.SetSize(treeRowWidth, paneHeight-docPaneFrameSize)
 
 	if m.isEditing {
 		detailWidth := contentWidth - docPaneFrameSize
 		const bracketDecorationWidth = 4 // accounts for "[ " and " ]"
-		editorWidth := detailWidth - bracketDecorationWidth
-		if editorWidth < 0 {
-			editorWidth = 0
-		}
+		editorWidth := max(detailWidth-bracketDecorationWidth, 0)
 		m.editor.SetWidth(editorWidth)
 	}
 
@@ -648,10 +633,7 @@ func (m SettingsModel) View() tea.View {
 	// natural width and stop short of the terminal edge. Pad the interior
 	// to the full allocated pane width (and let lipgloss word-wrap long
 	// descriptions to it) so the box always reaches 25%/75%-of-window.
-	detailWidth := m.width - m.treeWidth - docPaneFrameSize
-	if detailWidth < 0 {
-		detailWidth = 0
-	}
+	detailWidth := max(m.width-m.treeWidth-docPaneFrameSize, 0)
 	detailContent := lipgloss.NewStyle().Bold(true).Render(detailTitle) + "\n\n" +
 		lipgloss.NewStyle().Width(detailWidth).Render(detailBody)
 	contentPane := detailBorder.Render(detailContent)

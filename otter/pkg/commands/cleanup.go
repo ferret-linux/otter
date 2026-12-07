@@ -350,8 +350,8 @@ func (p *exportPaths) withCleanupLock(ctx context.Context, fn func() error) erro
 
 	uid, gid, haveIDs := targetUserIDs(ctx)
 	if os.Geteuid() == 0 && haveIDs {
-		for i := len(missing) - 1; i >= 0; i-- {
-			if err := chownDirNoFollow(missing[i], uid, gid); err != nil {
+		for _, m := range slices.Backward(missing) {
+			if err := chownDirNoFollow(m, uid, gid); err != nil {
 				return fmt.Errorf("failed to hand export directory to target user: %w", err)
 			}
 		}

@@ -403,7 +403,7 @@ func validHostname(field, value string) error {
 	if len(value) < 1 || len(value) > maxHostnameBytes {
 		return fmt.Errorf("invalid %s length", field)
 	}
-	for _, label := range strings.Split(value, ".") {
+	for label := range strings.SplitSeq(value, ".") {
 		if len(label) < 1 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
 			return fmt.Errorf("invalid %s %q", field, value)
 		}

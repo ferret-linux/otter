@@ -46,10 +46,7 @@ func scaledSize(x int, k, floor float64) int {
 // scaledDimensions returns the box's window-line count and total width for
 // a terminal of the given size, per scaledSize.
 func scaledDimensions(width, height int) (int, int) {
-	windowLines := scaledSize(height, heightK, heightFloor)
-	if windowLines < 1 {
-		windowLines = 1
-	}
+	windowLines := max(scaledSize(height, heightK, heightFloor), 1)
 	boxWidth := scaledSize(width, widthK, widthFloor)
 	return windowLines, boxWidth
 }

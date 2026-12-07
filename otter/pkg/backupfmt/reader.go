@@ -4,17 +4,19 @@ import (
 	"archive/tar"
 	"bufio"
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math"
 	"os"
 	"path"
 	"path/filepath"
 	"reflect"
-	"sort"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -767,7 +769,7 @@ func validateTarPath(name string, allowDirectories bool) error {
 	if path.Clean(trimmed) != trimmed {
 		return fmt.Errorf("non-canonical tar path %q", name)
 	}
-	for _, part := range strings.Split(trimmed, "/") {
+	for part := range strings.SplitSeq(trimmed, "/") {
 		if part == "" || part == "." || part == ".." {
 			return fmt.Errorf("non-canonical tar path %q", name)
 		}
@@ -831,7 +833,7 @@ func checkImageDestination(filePath string) error {
 	}
 	if _, err := os.Lstat(filePath); err == nil {
 		return fmt.Errorf("image destination already exists: %s", filePath)
-	} else if !os.IsNotExist(err) {
+	} else if !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("failed to inspect image destination: %w", err)
 	}
 	return nil
@@ -1057,13 +1059,13 @@ func applyHomeDirMetadata(dirs map[string]homeDirMetadata) error {
 	for dirPath := range dirs {
 		paths = append(paths, dirPath)
 	}
-	sort.Slice(paths, func(i, j int) bool {
-		left := strings.Count(paths[i], string(os.PathSeparator))
-		right := strings.Count(paths[j], string(os.PathSeparator))
+	slices.SortFunc(paths, func(a, b string) int {
+		left := strings.Count(a, string(os.PathSeparator))
+		right := strings.Count(b, string(os.PathSeparator))
 		if left != right {
-			return left > right
+			return cmp.Compare(right, left)
 		}
-		return paths[i] < paths[j]
+		return strings.Compare(a, b)
 	})
 	for _, dirPath := range paths {
 		info, err := os.Lstat(dirPath)
@@ -1088,10 +1090,10 @@ func safeMkdirAll(root, relative string) error {
 		return nil
 	}
 	current := root
-	for _, part := range strings.Split(relative, "/") {
+	for part := range strings.SplitSeq(relative, "/") {
 		current = filepath.Join(current, part)
 		info, err := os.Lstat(current)
-		if os.IsNotExist(err) {
+		if errors.Is(err, fs.ErrNotExist) {
 			if err := os.Mkdir(current, 0o700); err != nil {
 				return fmt.Errorf("failed to create home directory %s: %w", current, err)
 			}

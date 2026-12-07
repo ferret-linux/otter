@@ -959,7 +959,7 @@ func isMountReadOnly(ctx context.Context, path string) bool {
 		return false
 	}
 
-	for _, opt := range strings.Split(string(out), ",") {
+	for opt := range strings.SplitSeq(string(out), ",") {
 		if strings.TrimSpace(opt) == "ro" {
 			return true
 		}
@@ -1349,8 +1349,7 @@ func (p *Podman) waitForSetup(
 		logRetryDelay = logsRetryInterval
 		since = nextSince
 
-		lines := strings.Split(output, "\n")
-		for _, line := range lines {
+		for line := range strings.SplitSeq(output, "\n") {
 			line = strings.TrimSpace(line)
 			if _, ok := seen[line]; ok {
 				continue

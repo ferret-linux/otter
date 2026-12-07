@@ -501,8 +501,7 @@ func sortedEntries(images []registry.ImageEntry, all bool) []registry.ImageEntry
 // only the family and image columns, which are the useful choices here. It is
 // a diagnostic, so it belongs on stderr and must not pollute --json stdout.
 func reportUnknownImage(props *registry.ImagesProperties, err error) error {
-	var unknown *registry.UnknownShortNameError
-	if !errors.As(err, &unknown) || props == nil {
+	if _, ok := errors.AsType[*registry.UnknownShortNameError](err); !ok || props == nil {
 		return err
 	}
 	entries := sortedEntries(props.Images, true)

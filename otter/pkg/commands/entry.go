@@ -521,8 +521,7 @@ func (c *EntryCommand) readDistroID(ctx context.Context, containerName string) s
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
 		line := scanner.Text()
-		if strings.HasPrefix(line, "ID=") {
-			id := strings.TrimPrefix(line, "ID=")
+		if id, ok := strings.CutPrefix(line, "ID="); ok {
 			id = strings.Trim(id, "\"'")
 			return strings.ToLower(strings.TrimSpace(id))
 		}

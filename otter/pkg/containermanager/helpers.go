@@ -360,7 +360,7 @@ func FilterEnvVars() []string {
 		}
 
 		// Split into key and value; the Contains check above guarantees two parts.
-		key := strings.SplitN(env, "=", 2)[0]
+		key, _, _ := strings.Cut(env, "=")
 
 		// Check excluded prefixes
 		excluded := false

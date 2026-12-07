@@ -468,7 +468,7 @@ func decodeNerdctlImageInspect[T any](output string) (*T, error) {
 	if err := json.Unmarshal([]byte(trimmed), &single); err == nil {
 		return &single, nil
 	}
-	for _, line := range strings.Split(trimmed, "\n") {
+	for line := range strings.SplitSeq(trimmed, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || !strings.HasPrefix(line, "{") {
 			continue
@@ -1112,8 +1112,7 @@ func (n *Nerdctl) waitForSetup(
 		logRetryDelay = logsRetryInterval
 		since = nextSince
 
-		lines := strings.Split(output, "\n")
-		for _, line := range lines {
+		for line := range strings.SplitSeq(output, "\n") {
 			line = strings.TrimSpace(line)
 			if _, ok := seen[line]; ok {
 				continue

@@ -77,8 +77,7 @@ func enterAction(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	_, err := commands.NewEnterCommand(containerManager).Execute(ctx, options)
-	var enterExit *commands.EnterCommandExitError
-	if errors.As(err, &enterExit) {
+	if enterExit, ok := errors.AsType[*commands.EnterCommandExitError](err); ok {
 		// Exit like the command itself, as a local command would.
 		return &ExitStatusError{Code: enterExit.Code}
 	}

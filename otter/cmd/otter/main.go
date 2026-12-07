@@ -14,8 +14,7 @@ import (
 
 func main() {
 	if err := run(); err != nil {
-		var exitStatus *cli.ExitStatusError
-		if errors.As(err, &exitStatus) {
+		if exitStatus, ok := errors.AsType[*cli.ExitStatusError](err); ok {
 			os.Exit(exitStatus.Code)
 		}
 		os.Exit(1)

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -989,9 +990,7 @@ func mergeImageLabels(existing, incoming map[string]string) map[string]string {
 	if existing == nil {
 		existing = make(map[string]string, len(incoming))
 	}
-	for key, value := range incoming {
-		existing[key] = value
-	}
+	maps.Copy(existing, incoming)
 	return existing
 }
 
@@ -1465,8 +1464,7 @@ func (d *Docker) waitForSetup(
 		logRetryDelay = logsRetryInterval
 		since = nextSince
 
-		lines := strings.Split(output, "\n")
-		for _, line := range lines {
+		for line := range strings.SplitSeq(output, "\n") {
 			line = strings.TrimSpace(line)
 			if _, ok := seen[line]; ok {
 				continue

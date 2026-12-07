@@ -392,7 +392,7 @@ func validateMemory(memory string) error {
 		return fmt.Errorf("failed to read memory info: %w", err)
 	}
 	var totalKB uint64
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		if strings.HasPrefix(line, "MemTotal:") {
 			if _, err := fmt.Sscanf(line, "MemTotal: %d kB", &totalKB); err != nil {
 				return fmt.Errorf("failed to parse MemTotal: %w", err)

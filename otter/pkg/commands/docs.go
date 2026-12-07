@@ -639,14 +639,8 @@ func (m DocsModel) loadSelected() DocsModel {
 func (m DocsModel) setSize(width, height int) DocsModel {
 	const helpRows = 1
 
-	m.treeWidth = int(float64(width) * treePaneFraction)
-	if m.treeWidth < minTreeWidth {
-		m.treeWidth = minTreeWidth
-	}
-	treeRowWidth := m.treeWidth - docPaneFrameSize
-	if treeRowWidth < 0 {
-		treeRowWidth = 0
-	}
+	m.treeWidth = max(int(float64(width)*treePaneFraction), minTreeWidth)
+	treeRowWidth := max(m.treeWidth-docPaneFrameSize, 0)
 
 	// Rebuild the delegate with the current row width so Render keeps
 	// every row ellipsized inside the tree pane. list.Model has no getter
@@ -654,23 +648,14 @@ func (m DocsModel) setSize(width, height int) DocsModel {
 	// (the same shared map, so live toggles still show).
 	m.tree.SetDelegate(docTreeDelegate{collapsed: m.collapsed, rowWidth: treeRowWidth})
 
-	contentWidth := width - m.treeWidth
-	if contentWidth < 0 {
-		contentWidth = 0
-	}
-	paneHeight := height - helpRows
-	if paneHeight < 0 {
-		paneHeight = 0
-	}
+	contentWidth := max(width-m.treeWidth, 0)
+	paneHeight := max(height-helpRows, 0)
 
 	m.tree.SetSize(treeRowWidth, paneHeight-docPaneFrameSize)
 	m.content.SetWidth(contentWidth - docPaneFrameSize)
 	m.content.SetHeight(paneHeight - docPaneFrameSize)
 
-	renderWidth := contentWidth - docPaneFrameSize - glamourGutter
-	if renderWidth < 0 {
-		renderWidth = 0
-	}
+	renderWidth := max(contentWidth-docPaneFrameSize-glamourGutter, 0)
 	if renderer, err := glamour.NewTermRenderer(
 		glamour.WithStyles(styles.DarkStyleConfig),
 		glamour.WithWordWrap(renderWidth),
