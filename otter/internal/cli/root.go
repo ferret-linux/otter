@@ -193,7 +193,9 @@ func NewRootCommand(cfg *config.Values) *cli.Command {
 		Before: func(ctx context.Context, _ *cli.Command) (context.Context, error) {
 			ui.SetNoColor(ui.ShouldDisableColor(os.Stdout))
 			if ui.NoColor() {
-				ui.DefaultLogger.SetColorProfile(colorprofile.Ascii)
+				// NoTTY, not Ascii: Ascii drops colors but keeps bold and
+				// other attributes, so NO_COLOR output still had escapes.
+				ui.DefaultLogger.SetColorProfile(colorprofile.NoTTY)
 			}
 			return ctx, nil
 		},
