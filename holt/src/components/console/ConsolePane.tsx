@@ -108,7 +108,7 @@ export default function ConsolePane({ container, sessions, onSessionsChanged, on
     </Stack>
   );
 
-  const frame = { flexGrow: 1, minHeight: 0, borderRadius: 2, overflow: 'hidden', border: 1, borderColor: 'divider', bgcolor: TERMINAL_BACKGROUND };
+  const frame = { flexGrow: 1, minHeight: 0, borderRadius: 1, overflow: 'hidden', border: 1, borderColor: 'divider', bgcolor: TERMINAL_BACKGROUND };
 
   if (state === 'broken') {
     return (

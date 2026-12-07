@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
@@ -11,6 +12,8 @@ interface PageHeaderProps {
   subtitle: string;
   loading?: boolean;
   onRefresh?: () => void;
+  /** Page-level actions shown on the right, before Refresh. */
+  actions?: ReactNode;
 }
 
 export default function PageHeader({
@@ -18,6 +21,7 @@ export default function PageHeader({
   subtitle,
   loading = false,
   onRefresh,
+  actions,
 }: PageHeaderProps) {
   return (
     <Stack
@@ -25,6 +29,7 @@ export default function PageHeader({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
+        gap: 2,
         mb: 2,
       }}
     >
@@ -36,15 +41,18 @@ export default function PageHeader({
           {subtitle}
         </Typography>
       </Box>
-      {onRefresh && (
-        <Tooltip title="Refresh">
-          <span>
-            <IconButton onClick={onRefresh} disabled={loading} aria-label="Refresh list">
-              {loading ? <CircularProgress size={20} /> : <RefreshIcon />}
-            </IconButton>
-          </span>
-        </Tooltip>
-      )}
+      <Stack sx={{ flexDirection: 'row', alignItems: 'center', gap: 1 }}>
+        {actions}
+        {onRefresh && (
+          <Tooltip title="Refresh">
+            <span>
+              <IconButton onClick={onRefresh} disabled={loading} aria-label="Refresh list">
+                {loading ? <CircularProgress size={20} /> : <RefreshIcon />}
+              </IconButton>
+            </span>
+          </Tooltip>
+        )}
+      </Stack>
     </Stack>
   );
 }

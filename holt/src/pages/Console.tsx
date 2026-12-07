@@ -11,6 +11,7 @@ import type { ConsoleLayout, DataContainer, InspectInfo, TerminalInfo } from '..
 import ContainerList from '../components/console/ContainerList';
 import ConsolePane from '../components/console/ConsolePane';
 import RemoveDialog from '../components/container/RemoveDialog';
+import PageHeader from '../components/PageHeader';
 import { emptyLayout, reconcileLayout } from '../consoleLayout';
 import { isBusy } from '../containerState';
 import { useKeepAlive } from '../KeepAlive';
@@ -117,56 +118,59 @@ export default function Console() {
 
   // The page fills the window below the app bar (64px) and main's padding (2 × 24px).
   return (
-    <Box sx={{ display: 'flex', gap: 2, height: 'calc(100vh - 112px)', minHeight: 360 }}>
-      <Card variant="outlined" sx={{ width: 300, flexShrink: 0 }}>
-        {layout && containers ? (
-          <ContainerList
-            containers={containers}
-            layout={layout}
-            onChange={changeLayout}
-            selected={selected}
-            onSelect={setSelected}
-            liveSessions={liveSessions}
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 112px)', minHeight: 420 }}>
+      <PageHeader title="Console" subtitle="A shell inside your containers, never on the host" />
+      <Box sx={{ display: 'flex', gap: 2, flexGrow: 1, minHeight: 0 }}>
+        <Card sx={{ width: 300, flexShrink: 0 }}>
+          {layout && containers ? (
+            <ContainerList
+              containers={containers}
+              layout={layout}
+              onChange={changeLayout}
+              selected={selected}
+              onSelect={setSelected}
+              liveSessions={liveSessions}
+            />
+          ) : (
+            <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
+              {loadError ? <Alert severity="error" sx={{ mx: 1.5 }}>{loadError}</Alert> : <CircularProgress />}
+            </Box>
+          )}
+        </Card>
+        <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+          {current ? (
+            <ConsolePane
+              key={current.name}
+              container={current}
+              sessions={sessions.filter((s) => s.name === current.name)}
+              onSessionsChanged={loadSessions}
+              onEntered={refreshSoon}
+              onRemove={() => void openRemove(current.name)}
+            />
+          ) : (
+            <Stack sx={{ height: '100%', alignItems: 'center', justifyContent: 'center', gap: 1.5, color: 'text.secondary' }}>
+              <TerminalOutlinedIcon sx={{ fontSize: 48 }} />
+              <Typography>Pick a container to open a console inside it.</Typography>
+            </Stack>
+          )}
+        </Box>
+
+        {removeInfo && (
+          <RemoveDialog
+            info={removeInfo}
+            open
+            onClose={() => setRemoveInfo(null)}
+            onRemoved={() => {
+              notify('success', `Removed ${removeInfo.name}`);
+              dropPage(`/container/${encodeURIComponent(removeInfo.name)}`);
+              setRemoveInfo(null);
+              setSelected(null);
+              void load();
+              void loadSessions();
+            }}
           />
-        ) : (
-          <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
-            {loadError ? <Alert severity="error" sx={{ mx: 1.5 }}>{loadError}</Alert> : <CircularProgress />}
-          </Box>
-        )}
-      </Card>
-      <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-        {current ? (
-          <ConsolePane
-            key={current.name}
-            container={current}
-            sessions={sessions.filter((s) => s.name === current.name)}
-            onSessionsChanged={loadSessions}
-            onEntered={refreshSoon}
-            onRemove={() => void openRemove(current.name)}
-          />
-        ) : (
-          <Stack sx={{ height: '100%', alignItems: 'center', justifyContent: 'center', gap: 1.5, color: 'text.secondary' }}>
-            <TerminalOutlinedIcon sx={{ fontSize: 48 }} />
-            <Typography>Pick a container to open a console inside it.</Typography>
-          </Stack>
         )}
       </Box>
-
-      {removeInfo && (
-        <RemoveDialog
-          info={removeInfo}
-          open
-          onClose={() => setRemoveInfo(null)}
-          onRemoved={() => {
-            notify('success', `Removed ${removeInfo.name}`);
-            dropPage(`/container/${encodeURIComponent(removeInfo.name)}`);
-            setRemoveInfo(null);
-            setSelected(null);
-            void load();
-            void loadSessions();
-          }}
-        />
-      )}
     </Box>
   );
 }

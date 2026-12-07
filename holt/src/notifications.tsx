@@ -27,6 +27,7 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
 import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined';
 import ErrorOutlineOutlinedIcon from '@mui/icons-material/ErrorOutlineOutlined';
+import { selectedTint, surfaces } from './theme';
 
 export type NotifKind = 'info' | 'success' | 'warning' | 'error';
 
@@ -212,7 +213,8 @@ function Toast({
         p: 1.5,
         borderLeft: 4,
         borderLeftColor: kindColor(notif.kind),
-        borderRadius: 2,
+        borderRadius: 1,
+        bgcolor: surfaces.high,
         animation: `${growIn} 180ms ease`,
         opacity: closing ? 0 : 1,
         transition: `opacity ${FADE_MS}ms ease`,
@@ -258,10 +260,11 @@ export function NotificationToggle() {
         onClick={() => setPanelOpen(!panelOpen)}
         selected={panelOpen}
         sx={{
-          '&.Mui-selected': (theme) => ({
-            backgroundColor: theme.palette.primary.main + '22',
+          '&.Mui-selected, &.Mui-selected:hover': (theme) => ({
+            backgroundColor: selectedTint,
             color: theme.palette.primary.main,
           }),
+          '&.Mui-selected .MuiListItemIcon-root': { color: 'primary.main' },
         }}
       >
         <ListItemIcon>
@@ -290,8 +293,11 @@ function NotificationPanel() {
         height: 'min(480px, calc(100vh - 120px))',
         display: 'flex',
         flexDirection: 'column',
-        borderRadius: 2,
+        borderRadius: 1,
         overflow: 'hidden',
+        bgcolor: surfaces.high,
+        border: 1,
+        borderColor: 'divider',
       }}
     >
       <Stack direction="row" sx={{ alignItems: 'center', px: 2, py: 1.25, gap: 1 }}>

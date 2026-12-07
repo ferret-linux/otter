@@ -132,7 +132,7 @@ export default function ContainerList({ containers, layout, onChange, selected, 
                 }}
                 onDragOver={(event) => overItem(event, groupId, index, names.length)}
                 onDrop={drop}
-                sx={{ borderRadius: 1.5, mx: 0.5, py: 0.75, gap: 1.25, opacity: dragging === name ? 0.4 : 1 }}
+                sx={{ mx: 0.5, py: 0.75, gap: 1.25, opacity: dragging === name ? 0.4 : 1 }}
               >
                 <Box
                   sx={{ width: 9, height: 9, borderRadius: '50%', flexShrink: 0, bgcolor: color === 'default' ? 'grey.500' : `${color}.main` }}

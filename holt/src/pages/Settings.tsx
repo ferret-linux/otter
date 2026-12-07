@@ -15,6 +15,8 @@ import TextField from '@mui/material/TextField';
 import CircularProgress from '@mui/material/CircularProgress';
 import type { SettingsEntry } from '../types';
 import { useNotifications } from '../notifications';
+import PageHeader from '../components/PageHeader';
+import { FORM_WIDTH } from '../theme';
 
 const isInt = (value: string): boolean => /^-?\d+$/.test(value.trim());
 
@@ -190,10 +192,8 @@ export default function Settings() {
   }
 
   return (
-    <Box sx={{ maxWidth: 720 }}>
-      <Typography variant="h5" component="h1" sx={{ fontWeight: 700, mb: 2 }}>
-        Settings
-      </Typography>
+    <Box sx={{ maxWidth: FORM_WIDTH }}>
+      <PageHeader title="Settings" subtitle="otter's defaults, saved in otter.conf" />
 
       <Card variant="outlined">
         <CardContent>

@@ -26,6 +26,8 @@ import { normalizeRegistryEntries } from '../types';
 import type { RegistryEntry } from '../types';
 import { imageBase, prettyName } from '../distros';
 import { useNotifications } from '../notifications';
+import PageHeader from '../components/PageHeader';
+import { FORM_WIDTH } from '../theme';
 
 const UNSHARE_FLAGS = [
   { key: 'unshareIpc', flag: '--unshare-ipc', label: 'IPC namespace' },
@@ -164,13 +166,8 @@ export default function Create() {
   const removeVolume = (i: number) => setVolumes((v) => v.filter((_, idx) => idx !== i));
 
   return (
-    <Box sx={{ maxWidth: 860 }}>
-      <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
-        Create container
-      </Typography>
-      <Typography color="text.secondary" variant="body2" sx={{ mb: 2 }}>
-        Spin up a new otter container from a registry image
-      </Typography>
+    <Box sx={{ maxWidth: FORM_WIDTH }}>
+      <PageHeader title="Create container" subtitle="Spin up a new otter container from a registry image" />
 
       {busy ? (
         <Card variant="outlined" sx={{ py: 8, px: 3, textAlign: 'center' }}>
@@ -305,16 +302,7 @@ export default function Create() {
               />
             </Stack>
 
-            <Accordion
-              elevation={0}
-              sx={{
-                mt: 2,
-                border: 1,
-                borderColor: 'divider',
-                borderRadius: 2,
-                '&::before': { display: 'none' },
-              }}
-            >
+            <Accordion sx={{ mt: 2 }}>
               <AccordionSummary expandIcon={<ExpandMoreIcon />}>
                 Advanced options
               </AccordionSummary>

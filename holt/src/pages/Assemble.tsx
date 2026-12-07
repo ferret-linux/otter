@@ -17,6 +17,7 @@ import ResultList from '../components/ResultList';
 import type { ActionEnvelope } from '../types';
 import { useNotifications } from '../notifications';
 import { envelopeError, errorMessage, runAction } from '../otterJson';
+import { FORM_WIDTH } from '../theme';
 
 type Mode = 'create' | 'remove';
 
@@ -79,7 +80,7 @@ export default function Assemble() {
     envelope?.dry_run === true && envelopeError(envelope) === null && rootfulBoxes(envelope).length === 0;
 
   return (
-    <Box>
+    <Box sx={{ maxWidth: FORM_WIDTH }}>
       <PageHeader title="Assemble" subtitle="Create or remove the containers declared in a manifest" />
       <Card variant="outlined">
         <CardContent>

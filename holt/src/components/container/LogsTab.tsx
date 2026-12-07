@@ -8,6 +8,7 @@ import Typography from '@mui/material/Typography';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import { useNotifications } from '../../notifications';
 import { errorMessage, runText } from '../../otterJson';
+import { surfaces } from '../../theme';
 
 interface LogsTabProps {
   name: string;
@@ -89,8 +90,8 @@ export default function LogsTab({ name }: LogsTabProps) {
           height: 'calc(100vh - 300px)',
           minHeight: 280,
           overflow: 'auto',
-          bgcolor: '#121414',
-          borderRadius: 2,
+          bgcolor: surfaces.console,
+          borderRadius: 1,
           border: 1,
           borderColor: 'divider',
           p: 1.5,

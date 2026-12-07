@@ -16,6 +16,7 @@ import Typography from '@mui/material/Typography';
 import PageHeader from '../components/PageHeader';
 import { useNotifications } from '../notifications';
 import { errorMessage, runJson } from '../otterJson';
+import { FORM_WIDTH } from '../theme';
 
 /** `otter cleanup --json` */
 interface CleanupReport {
@@ -53,7 +54,7 @@ export default function Cleanup() {
   const isPlan = report?.mode === 'plan';
 
   return (
-    <Box>
+    <Box sx={{ maxWidth: FORM_WIDTH }}>
       <PageHeader title="Cleanup" subtitle="Remove leftovers otter no longer needs: stale exports, icons and images" />
       <Card variant="outlined">
         <CardContent>

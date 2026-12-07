@@ -1,5 +1,6 @@
 import { lazy, useState } from 'react';
 import { styled } from '@mui/material/styles';
+import { selectedTint } from './theme';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
 import AppBar from '@mui/material/AppBar';
@@ -67,9 +68,10 @@ const StyledNavLink = styled(NavLink)(({ theme }) => ({
   textDecoration: 'none',
   color: theme.palette.text.primary,
   '&.active .MuiListItemButton-root': {
-    backgroundColor: theme.palette.primary.main + '22',
+    backgroundColor: selectedTint,
     color: theme.palette.primary.main,
   },
+  '&.active .MuiListItemIcon-root': { color: theme.palette.primary.main },
 }));
 
 export default function App() {
@@ -194,12 +196,7 @@ export default function App() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search…"
-                sx={{
-                  width: 240,
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: 2,
-                  },
-                }}
+                sx={{ width: 240 }}
                 slotProps={{
                   input: {
                     startAdornment: (
@@ -238,6 +235,8 @@ export default function App() {
             mt: '64px',
             borderRight: 0,
           },
+          // Navigation items are inset, rounded pills (Material You drawer).
+          '& .MuiListItemButton-root': { mx: 1.5, my: 0.25, px: 1.5 },
         }}
       >
         <Box sx={{ display: 'flex', flexDirection: 'column', height: 'calc(100% - 64px)', overflow: 'auto' }}>

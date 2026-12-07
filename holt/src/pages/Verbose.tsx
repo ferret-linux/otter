@@ -6,6 +6,8 @@ import Typography from '@mui/material/Typography';
 import Button from '@mui/material/Button';
 import DeleteSweepOutlinedIcon from '@mui/icons-material/DeleteSweepOutlined';
 import type { LogEntry } from '../types';
+import PageHeader from '../components/PageHeader';
+import { surfaces } from '../theme';
 
 const MONO = 'Menlo, Consolas, "Liberation Mono", monospace';
 
@@ -73,33 +75,35 @@ export default function Verbose() {
   };
 
   return (
-    <Box sx={{ maxWidth: 960 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
-        <Typography variant="h5" component="h1" sx={{ fontWeight: 700, flexGrow: 1 }}>
-          Verbose
-        </Typography>
-        <Button
-          variant="outlined"
-          startIcon={<DeleteSweepOutlinedIcon />}
-          disabled={entries.length === 0}
-          onClick={() => void clear()}
-        >
-          Clear
-        </Button>
-      </Box>
+    <Box>
+      <PageHeader
+        title="Verbose"
+        subtitle="Every otter command Holt ran, with its output"
+        actions={
+          <Button
+            variant="outlined"
+            startIcon={<DeleteSweepOutlinedIcon />}
+            disabled={entries.length === 0}
+            onClick={() => void clear()}
+          >
+            Clear
+          </Button>
+        }
+      />
 
       <Card variant="outlined">
-        <CardContent sx={{ p: 0 }}>
+        <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
           <Box
             ref={scrollRef}
             sx={{
-              height: '60vh',
+              height: 'calc(100vh - 230px)',
+              minHeight: 280,
               overflow: 'auto',
               p: 2,
               fontFamily: MONO,
               fontSize: 13,
               lineHeight: 1.6,
-              bgcolor: '#141717',
+              bgcolor: surfaces.console,
             }}
           >
             {loaded && entries.length === 0 && (

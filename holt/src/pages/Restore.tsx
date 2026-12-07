@@ -17,6 +17,7 @@ import { ARCHIVE_FILTERS } from '../components/container/BackupDialog';
 import type { ActionEnvelope } from '../types';
 import { useNotifications } from '../notifications';
 import { envelopeError, errorMessage, runAction } from '../otterJson';
+import { FORM_WIDTH } from '../theme';
 
 export default function Restore() {
   const navigate = useNavigate();
@@ -84,7 +85,7 @@ export default function Restore() {
   const planOk = plan !== null && envelopeError(plan) === null;
 
   return (
-    <Box>
+    <Box sx={{ maxWidth: FORM_WIDTH }}>
       <PageHeader title="Restore" subtitle="Bring a container back from an otter backup archive" />
       <Card variant="outlined">
         <CardContent>

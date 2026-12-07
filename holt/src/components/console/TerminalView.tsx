@@ -3,8 +3,9 @@ import Box from '@mui/material/Box';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
+import { surfaces } from '../../theme';
 
-export const TERMINAL_BACKGROUND = '#121414';
+export const TERMINAL_BACKGROUND = surfaces.console;
 
 /** One xterm view bound to a pty session that lives in the main process. */
 export default function TerminalView({ id }: { id: number }) {
