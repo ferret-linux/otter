@@ -5257,3 +5257,60 @@ print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'container state probe' go test -overlay="$tmp/container-state-overlay.json" ./pkg/containermanager -run TestContainerStateProbe -count=1
 
+# A manifest's settings.entry must stay nil when unset, so assemble can fall
+# back to preferences.no-entry, while an explicit value (own or included)
+# overrides that preference.
+cat > "$tmp/zz_manifest_entry_probe_test.go" <<'EOF'
+package manifest
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestManifestEntryNilSentinelProbe(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "m.toml")
+	data := `
+[[container]]
+name  = "unset"
+image = "alpine"
+
+[[container]]
+name  = "on"
+image = "alpine"
+settings.entry = true
+
+[[container]]
+name    = "child"
+include = "on"
+`
+	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	items, err := Parse(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]Item{}
+	for _, item := range items {
+		byName[item.Name] = item
+	}
+	if byName["unset"].Settings.Entry != nil {
+		t.Fatal("unset settings.entry must stay nil so preferences.no-entry applies")
+	}
+	for _, name := range []string{"on", "child"} {
+		if e := byName[name].Settings.Entry; e == nil || !*e {
+			t.Fatalf("%s: explicit settings.entry = true was lost", name)
+		}
+	}
+}
+EOF
+python3 - "$ROOT_DIR/pkg/manifest/zz_manifest_entry_probe_test.go" "$tmp/zz_manifest_entry_probe_test.go" > "$tmp/manifest-entry-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'manifest entry nil sentinel probe' go test -overlay="$tmp/manifest-entry-overlay.json" ./pkg/manifest -run TestManifestEntryNilSentinelProbe -count=1

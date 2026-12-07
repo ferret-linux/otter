@@ -45,10 +45,11 @@ func Parse(ctx context.Context, filepath string) ([]Item, error) {
 // includes, so it defaults to false (new(bool) conveniently yields a
 // pointer to false) or, for GPU, to "mesa".
 //
-// Settings.Rootful and Settings.InitSystem are deliberately left nil: for
-// those two, nil is a meaningful "not specified" sentinel that lets assemble
-// fall back to the user's config defaults (settings.rootful /
-// settings.init-system), while a non-nil pointer records an explicit choice.
+// Settings.Rootful, Settings.InitSystem and Settings.Entry are deliberately
+// left nil: for those, nil is a meaningful "not specified" sentinel that lets
+// assemble fall back to the user's config defaults (settings.rootful,
+// settings.init-system, preferences.no-entry), while a non-nil pointer
+// records an explicit choice.
 func finalizeBoolDefaults(item *Item) {
 	if item.StartNow == nil {
 		item.StartNow = new(bool)
@@ -58,10 +59,6 @@ func finalizeBoolDefaults(item *Item) {
 	}
 	if item.Settings.Lock == nil {
 		item.Settings.Lock = new(bool)
-	}
-	if item.Settings.Entry == nil {
-		entryDefault := true
-		item.Settings.Entry = &entryDefault
 	}
 	if item.Hardware.GPU == nil {
 		gpuDefault := "mesa"

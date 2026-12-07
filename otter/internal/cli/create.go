@@ -152,6 +152,9 @@ func newCreateCommand(cfg *config.Values) *cli.Command {
 				Name:    "no-entry",
 				Aliases: []string{"e"},
 				Usage:   "Skip host container entry",
+				// preferences.no-entry is the default; an explicit
+				// --no-entry=false still generates the entry.
+				Value: cfg.DefaultNoEntry,
 			},
 			&cli.BoolFlag{
 				Name:    flagJSON,
@@ -206,7 +209,7 @@ func createAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) err
 		ContainerPreInitHook:    cmd.String("pre-init-hooks"),
 		ContainerShell:          cmd.String("shell"),
 		ContainerPlatform:       cmd.String("platform"),
-		GenerateEntry:           !cmd.Bool("no-entry") && !cfg.DefaultNoEntry,
+		GenerateEntry:           !cmd.Bool("no-entry"),
 		Rootful:                 cmd.Bool("root"),
 		ContainerAlwaysPull:     cmd.Bool("always-pull"),
 		JSON:                    cmd.Bool(flagJSON),

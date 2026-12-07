@@ -339,6 +339,10 @@ func (ac *AssembleCommand) replaceItem(ctx context.Context, item manifest.Item, 
 func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item, jsonOutput bool) error {
 	ac.progress.Next("creating %s...", item.Name)
 	rootful := assembleItemRootful(item, ac.cfg.DefaultRootful)
+	generateEntry := !ac.cfg.DefaultNoEntry
+	if item.Settings.Entry != nil {
+		generateEntry = *item.Settings.Entry
+	}
 	initSystem := ac.cfg.DefaultInitSystem
 	if item.Settings.InitSystem != nil {
 		initSystem = *item.Settings.InitSystem
@@ -376,7 +380,7 @@ func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item, j
 		NoUsernsLimit:           *item.Isolation.UsernsNoLimit || ac.cfg.DefaultUsernsNoLimit,
 		Memory:                  item.Hardware.Memory,
 		CPUThreads:              item.Hardware.CPU,
-		GenerateEntry:           *item.Settings.Entry && !ac.cfg.DefaultNoEntry,
+		GenerateEntry:           generateEntry,
 		Rootful:                 rootful,
 		ContainerAlwaysPull:     *item.ForcePull,
 		ContainerShell:          item.Settings.Shell,
