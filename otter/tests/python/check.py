@@ -18,6 +18,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 HELP_DIR = ROOT / "internal" / "cli" / "show-file"
@@ -497,6 +499,67 @@ def check_service_lsb_enable() -> None:
         if calls.read_text(encoding="utf-8").splitlines() != expected:
             raise SystemExit(f"otter service update-rc.d calls: {calls.read_text(encoding='utf-8').splitlines()}")
 
+def check_service_runit_waits_for_runsv() -> None:
+    """A runit service is under runsv before otter service acts on it.
+
+    runsvdir picks up a new /var/service link only on its next scan, every
+    five seconds: sv run before then fails, and runsv later starts the
+    service on its own, undoing a stop.
+    """
+    source = (CONTAINER_ASSETS / "otter-service").read_text(encoding="utf-8")
+    with tempfile.TemporaryDirectory(prefix="otter-service-") as scratch:
+        tmp = pathlib.Path(scratch)
+        markers = tmp / "markers"
+        markers.mkdir()
+        (markers / "container.initsystem").write_text("runit\n", encoding="utf-8")
+        sv_dir, service_dir = tmp / "sv", tmp / "service"
+        (sv_dir / "probe").mkdir(parents=True)
+        service_dir.mkdir()
+        script = tmp / "otter-service"
+        script.write_text(source.replace('MARKERS_DIR = "/usr/lib/otter"', f'MARKERS_DIR = "{markers}"')
+                          .replace('"/etc/sv/', f'"{sv_dir}/').replace('"/var/service/', f'"{service_dir}/'),
+                          encoding="utf-8")
+        bin_dir = tmp / "bin"
+        bin_dir.mkdir()
+        calls = tmp / "calls"
+        # Like sv: fails while no runsv has created the service's supervise/ok.
+        (bin_dir / "sv").write_text(
+            "#!/bin/sh\n"
+            '[ -p "$2/supervise/ok" ] || { echo "warning: $2: unable to open supervise/ok" >&2; exit 1; }\n'
+            f'echo "$1" >> "{calls}"\n',
+            encoding="utf-8",
+        )
+        (bin_dir / "sv").chmod(0o755)
+        env = {"PATH": f"{bin_dir}:{os.environ.get('PATH', '')}", "NO_COLOR": "1"}
+        readers = []
+
+        def runsvdir() -> None:
+            # Picks the link up a second after it appears, then reads the FIFO.
+            while not (service_dir / "probe").is_symlink():
+                time.sleep(0.02)
+            time.sleep(1.0)
+            ok = sv_dir / "probe" / "supervise" / "ok"
+            ok.parent.mkdir()
+            os.mkfifo(ok)
+            readers.append(os.open(ok, os.O_RDONLY | os.O_NONBLOCK))
+
+        scanner = threading.Thread(target=runsvdir, daemon=True)
+        scanner.start()
+        try:
+            for action in ("enable", "start", "stop"):
+                result = subprocess.run([sys.executable, "-I", str(script), action, "probe"],
+                                        capture_output=True, text=True, env=env, check=False)
+                if result.returncode != 0:
+                    raise SystemExit(f"otter service {action} on runit before runsvdir's scan: "
+                                     f"rc={result.returncode} stderr={result.stderr.strip()!r}")
+            if calls.read_text(encoding="utf-8").split() != ["start", "stop"]:
+                raise SystemExit(f"otter service sv calls: {calls.read_text(encoding='utf-8').split()}")
+        finally:
+            scanner.join(timeout=5)
+            for reader in readers:
+                os.close(reader)
+
+
 def main() -> int:
     help_files = sorted(HELP_DIR.glob("*.help"))
     if len(help_files) != EXPECTED_HELP_FILES:
@@ -577,6 +640,8 @@ def main() -> int:
     print("ok   otter-export --sudo picks an elevating tool without prompting")
     check_service_lsb_enable()
     print("ok   otter service enables a never-enabled sysvinit-lsb service")
+    check_service_runit_waits_for_runsv()
+    print("ok   otter service waits for runsv before acting on a new runit service")
     check_container_python_syntax()
     print(f"ok   in-container Python parses as Python {MIN_CONTAINER_PYTHON[0]}.{MIN_CONTAINER_PYTHON[1]}")
     return 0

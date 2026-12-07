@@ -22,6 +22,7 @@ import glob
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 VERSION = "0.1.0"
@@ -112,6 +113,27 @@ def _lsb_has_links(name):
     return bool(glob.glob(f"/etc/rc[0-6S].d/[SK][0-9][0-9]{glob.escape(name)}"))
 
 
+def _wait_for_runsv(service_link, timeout=7.0):
+    """Wait until runsv supervises a service, as runsvdir scans every 5s.
+
+    sv needs runsv reading supervise/ok; it opens that FIFO the same way.
+    """
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            os.close(os.open(os.path.join(service_link, "supervise", "ok"), os.O_WRONLY | os.O_NONBLOCK))
+            return
+        except OSError:
+            if time.monotonic() >= deadline:
+                return
+            time.sleep(0.1)
+
+
+def _runit_enable(name, service_link):
+    os.symlink(f"/etc/sv/{name}", service_link)
+    _wait_for_runsv(service_link)
+
+
 def _fs_op(action, ok_message, fail_message, func):
     try:
         func()
@@ -171,7 +193,7 @@ def dispatch(initsystem, action, name):
                 action,
                 f"'{name}' enabled.\nOK!",
                 f"cannot enable '{name}'",
-                lambda: os.symlink(f"/etc/sv/{name}", service_link),
+                lambda: _runit_enable(name, service_link),
             )
         elif action == "disable":
             _fs_op(
@@ -181,6 +203,11 @@ def dispatch(initsystem, action, name):
                 lambda: os.remove(service_link),
             )
         else:
+            # A service enabled moments ago has no runsv yet: sv would fail
+            # with "unable to open supervise/ok", and runsv would then start
+            # it on its own a few seconds later.
+            if os.path.islink(service_link):
+                _wait_for_runsv(service_link)
             _exec(["sv", action, service_link])
     elif initsystem == "dinit":
         _exec(["dinitctl", action, name])
