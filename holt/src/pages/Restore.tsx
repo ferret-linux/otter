@@ -57,6 +57,13 @@ export default function Restore() {
       }
       const restored = envelope.results[0]?.name || name.trim();
       notify('success', `Restored ${restored}`);
+      // The page stays alive; start fresh so the next visit doesn't offer to
+      // restore the same archive again.
+      setArchive('');
+      setName('');
+      setReplace(false);
+      setReplaceHome(false);
+      setPlan(null);
       navigate(restored ? `/container/${encodeURIComponent(restored)}` : '/');
     } catch (err) {
       setError(errorMessage(err));

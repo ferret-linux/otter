@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, useState } from 'react';
 import { styled } from '@mui/material/styles';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
@@ -25,7 +25,8 @@ import ClearIcon from '@mui/icons-material/Clear';
 import InputAdornment from '@mui/material/InputAdornment';
 import TextField from '@mui/material/TextField';
 import IconButton from '@mui/material/IconButton';
-import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import KeepAliveRoutes from './KeepAlive';
 import { NotificationProvider, NotificationToggle } from './notifications';
 
 const Home = lazy(() => import('./pages/Home'));
@@ -39,6 +40,19 @@ const Settings = lazy(() => import('./pages/Settings'));
 const Verbose = lazy(() => import('./pages/Verbose'));
 
 const DRAWER_WIDTH = 240;
+
+// Every page in the router below; each stays alive once visited (KeepAlive.tsx).
+const PAGE_PATTERNS = [
+  '/',
+  '/container/:name',
+  '/restore',
+  '/assemble',
+  '/cleanup',
+  '/create',
+  '/registry',
+  '/settings',
+  '/verbose',
+];
 
 const StyledToolbar = styled(Toolbar)(({ theme }) => ({
   fontWeight: 700,
@@ -59,8 +73,6 @@ export default function App() {
   const location = useLocation();
   const [query, setQuery] = useState('');
   const showTools = location.pathname === '/' || location.pathname === '/registry';
-
-  // known route check handled by Routes fallback
 
   const nav = (
     <List>
@@ -230,26 +242,27 @@ export default function App() {
           width: { sm: `calc(100% - ${DRAWER_WIDTH}px)` },
         }}
       >
-        <Suspense
+        <KeepAliveRoutes
+          patterns={PAGE_PATTERNS}
           fallback={
             <Box sx={{ display: 'flex', justifyContent: 'center', py: 12 }}>
               <CircularProgress />
             </Box>
           }
-        >
-          <Routes>
-            <Route path="/" element={<Home search={query} />} />
-            <Route path="/container/:name" element={<Container />} />
-            <Route path="/restore" element={<Restore />} />
-            <Route path="/assemble" element={<Assemble />} />
-            <Route path="/cleanup" element={<Cleanup />} />
-            <Route path="/create" element={<Create />} />
-            <Route path="/registry" element={<Registry search={query} />} />
-            <Route path="/settings" element={<Settings />} />
-            <Route path="/verbose" element={<Verbose />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </Suspense>
+          render={(page) => (
+            <Routes location={page}>
+              <Route path="/" element={<Home search={query} />} />
+              <Route path="/container/:name" element={<Container />} />
+              <Route path="/restore" element={<Restore />} />
+              <Route path="/assemble" element={<Assemble />} />
+              <Route path="/cleanup" element={<Cleanup />} />
+              <Route path="/create" element={<Create />} />
+              <Route path="/registry" element={<Registry search={query} />} />
+              <Route path="/settings" element={<Settings />} />
+              <Route path="/verbose" element={<Verbose />} />
+            </Routes>
+          )}
+        />
       </Box>
     </Box>
     </NotificationProvider>

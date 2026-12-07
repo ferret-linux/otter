@@ -30,6 +30,7 @@ import type { ContainerState, InspectInfo } from '../types';
 import { useNotifications } from '../notifications';
 import { envelopeError, errorMessage, runAction, runJson } from '../otterJson';
 import useOtterEvents from '../useOtterEvents';
+import { useKeepAlive } from '../KeepAlive';
 import OverviewTab from '../components/container/OverviewTab';
 import TerminalTab from '../components/container/TerminalTab';
 import LogsTab from '../components/container/LogsTab';
@@ -60,6 +61,7 @@ interface HeaderAction {
 export default function Container() {
   const { name = '' } = useParams();
   const navigate = useNavigate();
+  const { drop: dropPage } = useKeepAlive();
   const { notify } = useNotifications();
   const [info, setInfo] = useState<InspectInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -245,6 +247,8 @@ export default function Container() {
           onClose={() => setRemoving(false)}
           onRemoved={() => {
             notify('success', `Removed ${info.name}`);
+            // Its kept-alive page would otherwise linger, reporting a missing container.
+            dropPage(`/container/${encodeURIComponent(name)}`);
             navigate('/');
           }}
         />
