@@ -31,19 +31,20 @@ interface HomeProps {
   search?: string;
 }
 
-function statusDotColor(status: string): 'success' | 'warning' | 'error' | 'default' {
-  switch (status) {
-    case 'running':
-      return 'success';
-    case 'paused':
-      return 'warning';
-    case 'stopped':
-    case 'exited':
-      return 'error';
-    default:
-      return 'default';
-  }
+function containerState(status: string): 'running' | 'paused' | 'stopped' | 'other' {
+  const normalized = status.trim().toLowerCase();
+  if (normalized === 'paused' || normalized.includes('(paused)')) return 'paused';
+  if (/^(up|running)\b/.test(normalized)) return 'running';
+  if (/^(exited|stopped)\b/.test(normalized)) return 'stopped';
+  return 'other';
 }
+
+const statusColors = {
+  running: 'success',
+  paused: 'warning',
+  stopped: 'error',
+  other: 'default',
+} as const;
 
 export default function Home({ search = '' }: HomeProps) {
   const { notify } = useNotifications();
@@ -101,8 +102,9 @@ export default function Home({ search = '' }: HomeProps) {
   );
 
   const actionsFor = (c: DataContainer): { action: Action; label: string; icon: ReactNode; disabled: boolean }[] => {
-    const running = c.status === 'running';
-    const paused = c.status === 'paused';
+    const state = containerState(c.status);
+    const running = state === 'running';
+    const paused = state === 'paused';
     return [
       { action: 'start', label: 'Start', icon: <PlayArrowOutlinedIcon />, disabled: running || paused },
       { action: 'stop', label: 'Stop', icon: <StopOutlinedIcon />, disabled: !running && !paused },
@@ -114,7 +116,7 @@ export default function Home({ search = '' }: HomeProps) {
   const renderRow = (c: DataContainer) => {
     const isExpanded = expanded === c.name;
     const actions = actionsFor(c);
-    const dotColor = statusDotColor(c.status);
+    const dotColor = statusColors[containerState(c.status)];
     return (
       <Card key={c.name} variant="outlined" sx={{ mb: 1.5 }}>
         <CardContent
