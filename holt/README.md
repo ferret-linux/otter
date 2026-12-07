@@ -18,9 +18,9 @@ private and the repository does not define a release installer for it.
 
 | Screen | What you can do |
 | --- | --- |
-| Home | List containers with their state; start, stop, restart, pause. |
-| Container page | Inspect a container; start/stop/restart/pause, upgrade, lock/unlock, pin/unpin its app-menu entry, clone, back up, remove. |
-| Container › Terminal | Built-in shells (`otter enter`) on a real terminal; several per container, kept while Holt runs. |
+| Home | List containers with otter's state for each; start, stop, restart, pause. |
+| Console | Your containers in groups and an order you choose (sorted manually, by name or by state), next to a real terminal inside the selected one. A stopped container is started, a paused one resumed, and one still setting up waited for, with otter's own progress shown (`otter enter --wait`). Several sessions per container; when a session exits, Enter again opens a new one. It never opens a shell on the host. |
+| Container page | Inspect a container; start/stop/restart/pause, upgrade, lock/unlock, pin/unpin its app-menu entry, clone, back up, remove, open it in the Console. |
 | Container › Apps & binaries | Export or unexport the container's apps, refresh exported ones, and export binaries by name. |
 | Container › Logs | `otter journal`, with live follow. |
 | Container › Health | `otter doctor` results for the container. |
@@ -31,6 +31,13 @@ private and the repository does not define a release installer for it.
 | Cleanup | Scan for and remove otter leftovers (`otter cleanup`). |
 | Settings | Edit `otter.conf` through `otter settings`. |
 | Verbose | The log of every `otter` command Holt ran. |
+
+Holt shows the same nine states as `otter list` (`created`, `starting`,
+`running`, `restarting`, `stopping`, `paused`, `stopped`, `removing`,
+`broken`). A broken container, one whose first-time setup failed, can only
+be removed; its overview and logs stay viewable. The Console's groups and
+order are saved by Holt in `consoleLayout.json` in its user-data directory,
+not by otter.
 
 ## Requirements
 
