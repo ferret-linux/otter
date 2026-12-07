@@ -132,10 +132,10 @@ def check_hidden_flags() -> None:
                 raise SystemExit(f"removed settings bridge flag still present in {path}")
 
     settings_doc = (
-        ROOT / "pkg" / "commands" / "assets" / "docs" / "03.Commands" / "20.settings.md"
+        ROOT / "pkg" / "commands" / "assets" / "docs" / "03.Commands" / "26.settings.md"
     ).read_text(encoding="utf-8")
     if forbidden.search(settings_doc) or "former hidden GUI bridge flags have been removed" not in settings_doc:
-        raise SystemExit("20.settings.md still documents the removed settings bridge flags")
+        raise SystemExit("26.settings.md still documents the removed settings bridge flags")
 
     hidden_doc = (ROOT / "pkg" / "commands" / "assets" / "docs" / "09.Hidden APIs.md").read_text(encoding="utf-8")
     for flag in ("--sudo-command", "--container-manager"):
@@ -160,8 +160,8 @@ def check_reciprocal_links() -> None:
         raise SystemExit("backup and restore help files are not reciprocal")
 
     docs = ROOT / "pkg" / "commands" / "assets" / "docs" / "03.Commands"
-    backup_doc = (docs / "27.backup.md").read_text(encoding="utf-8")
-    restore_doc = (docs / "28.restore.md").read_text(encoding="utf-8")
+    backup_doc = (docs / "16.backup.md").read_text(encoding="utf-8")
+    restore_doc = (docs / "23.restore.md").read_text(encoding="utf-8")
     if "`otter backup`" not in restore_doc or "`otter restore`" not in backup_doc:
         raise SystemExit("backup and restore documentation pages are not reciprocal")
 
