@@ -853,13 +853,20 @@ setup_init_sysvinit_bsd()
 	write_user_integration_script
 	write_resync_loop_script
 
+	# rc.M runs with the console as its controlling terminal, as init gives
+	# it, and whatever it leaves in the background gets SIGHUP when it exits:
+	# the loop gets a session of its own, as Slackware's daemons do. It
+	# ignores SIGHUP from the start: rc.local is the last thing rc.M runs, so
+	# rc.M can exit before setsid has run. Rootless the console cannot become
+	# anyone's controlling terminal, which hid this.
 	# shellcheck disable=SC2154 # assigned by otter-init before sourcing this file
 	cat << EOF > /etc/rc.d/rc.otter-user-integration
 #!/bin/sh
 
 case "\$1" in
 	start)
-		/usr/local/bin/user-integration-resync < /dev/null > /dev/null 2>&1 &
+		trap '' HUP
+		setsid /usr/local/bin/user-integration-resync < /dev/null > /dev/null 2>&1 &
 		;;
 	stop | restart | status)
 		;;

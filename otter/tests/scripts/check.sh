@@ -1246,6 +1246,26 @@ done
 grep -q '^	logind_keep_off_host$' "$initsystem" || fail 'logind_keep_off_host is not called before init starts'
 pass "logind leaves the host's /dev/shm, power keys, lid and sleep alone"
 
+# Slackware: rc.M has the console as its controlling terminal, and what it
+# leaves in the background gets SIGHUP when it exits (rootful). The
+# user-integration loop rc.local starts runs in a session of its own, and
+# ignores SIGHUP from the start, as rc.M may exit before it has left.
+rc_hook="$(awk '/cat << EOF > \/etc\/rc.d\/rc.otter-user-integration$/ { c = 1 } c { print } c && /^EOF$/ { exit }' \
+	"$initsystem" | sed -e "s|/etc/rc.d/rc.otter-user-integration|$tmp/rc.hook|" \
+	-e "s|/usr/local/bin/user-integration-resync|$tmp/resync|")"
+[ -n "$rc_hook" ] || fail 'missing the Slackware user-integration hook'
+sh -c "$rc_hook"
+printf '#!/bin/sh\nawk '"'"'/^SigIgn:/ { print $2 }'"'"' /proc/$$/status > "%s"\nps -o sid= -p $$ > "%s"\n' \
+	"$tmp/resync.sigign" "$tmp/resync.sid" > "$tmp/resync"
+chmod +x "$tmp/resync" "$tmp/rc.hook"
+rc_sid="$(sh -c 'ps -o sid= -p $$; "$1" start' sh "$tmp/rc.hook" | tr -d ' ')"
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$tmp/resync.sid" ] && break; sleep 0.1; done
+loop_sid="$(tr -d ' ' < "$tmp/resync.sid" 2> /dev/null)"
+[ -n "$loop_sid" ] || fail 'the Slackware user-integration hook did not start the loop'
+[ "$loop_sid" != "$rc_sid" ] || fail "the Slackware user-integration loop shares rc.local's session ($rc_sid)"
+# SigIgn is a hex mask; SIGHUP is its lowest bit.
+[ $((0x$(cat "$tmp/resync.sigign") & 1)) = 1 ] || fail 'the Slackware user-integration loop does not ignore SIGHUP'
+pass "Slackware's user-integration loop outlives rc.M"
 
 # otter stop: each init gets its own shutdown command.
 shutdown_fn="$(awk '/^shutdown_initsystem\(\)$/ { c = 1 } c { print } c && /^}$/ { exit }' "$initsystem")"
