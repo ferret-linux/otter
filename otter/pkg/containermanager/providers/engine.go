@@ -3,6 +3,7 @@ package providers
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -34,17 +35,7 @@ type provider interface {
 	Unpause(ctx context.Context, containerName string) error
 	Name() string
 	containerStatus(ctx context.Context, containerName string) (string, error)
-	generateEnterCommand(
-		ctx context.Context,
-		containerName string,
-		containerConfig *containermanager.InspectResult,
-		additionalFlags []string,
-		background bool,
-		noWorkDir bool,
-		cleanPath bool,
-		emptyEnv bool,
-		addEnv []string,
-	) ([]string, error)
+	execDetachKeys() bool
 }
 
 func (e *engine) run(ctx context.Context, args []string, opts runOptions) (string, error) {
@@ -340,17 +331,7 @@ func enterContainer(ctx context.Context, m provider, options containermanager.En
 		return fmt.Errorf("container '%s' is not running, use 'otter start' first", options.ContainerName)
 	}
 
-	command, err := m.generateEnterCommand(
-		ctx,
-		options.ContainerName,
-		inspectResult,
-		options.AdditionalFlags,
-		options.Background,
-		options.NoWorkDir,
-		options.CleanPath,
-		options.EmptyEnv,
-		options.AddEnv,
-	)
+	command, err := enterCommand(ctx, inspectResult, options, m.execDetachKeys())
 	if err != nil {
 		return err
 	}
@@ -483,4 +464,100 @@ func waitForSetup(
 			return waitError(err)
 		}
 	}
+}
+
+// enterCommand builds the engine exec arguments that enter a container:
+// user, TTY, working directory and environment. detachKeys is false for
+// engines whose exec lacks --detach-keys.
+func enterCommand(
+	ctx context.Context,
+	containerConfig *containermanager.InspectResult,
+	opts containermanager.EnterOptions,
+	detachKeys bool,
+) ([]string, error) {
+	cmd := []string{"exec"}
+	switch {
+	case opts.Background:
+		cmd = append(cmd, "--detach")
+	case detachKeys:
+		// An empty value disables the engine's detach sequence, so ctrl-p
+		// in the shell is not swallowed.
+		cmd = append(cmd, "--interactive", "--detach-keys=")
+	default:
+		cmd = append(cmd, "--interactive")
+	}
+
+	user := "root"
+	if !containerConfig.UnshareGroups {
+		user = userenv.LoadUserEnvironment(ctx).User
+	}
+	cmd = append(cmd, "--user="+user)
+
+	// Allocate a TTY only when stdin and stdout are terminals.
+	if !opts.Background && ttyutil.IsTTY() {
+		cmd = append(cmd, "--tty")
+	}
+
+	hostHome := cmp.Or(containerConfig.ContainerCustomHomeSource, containerConfig.ContainerHome)
+	workdir, err := containermanager.GetWorkDir(hostHome, containerConfig.ContainerHome, opts.NoWorkDir, containerConfig.UnshareHostFs)
+	if err != nil {
+		return nil, fmt.Errorf("error getting the workdir: %w", err)
+	}
+
+	cmd = append(cmd, "--workdir="+workdir, "--env=PWD="+workdir)
+
+	executablePath, err := os.Executable()
+	if err != nil {
+		return nil, fmt.Errorf("error getting the executable path: %w", err)
+	}
+
+	cmd = append(cmd, "--env=CONTAINER_ID="+opts.ContainerName, "--env=OTTER_PATH="+executablePath)
+	hostEnv := userenv.LoadTargetUserEnvironment(ctx)
+	if hostEnv != nil && hostEnv.Home != "" {
+		cmd = append(cmd, fmt.Sprintf("--env=OTTER_HOST_HOME=%s", hostEnv.Home))
+	}
+	cmd = append(cmd, fmt.Sprintf("--env=OTTER_HOST_PATH=%s", os.Getenv("PATH")))
+
+	if !opts.EmptyEnv {
+		for _, env := range containermanager.FilterEnvVars() {
+			cmd = append(cmd, fmt.Sprintf("--env=%s", env))
+		}
+	}
+	// PATH is deliberately left unset here so the exec inherits the
+	// container's own native PATH (needed by BuildCommandArgs's
+	// getent/cut shell resolution below, which only exists under the
+	// image's own package-manager-specific paths on some images, e.g.
+	// Nix). The host's PATH is passed separately as HOST_PATH and merged
+	// in by posix_integration.sh/fish_integration.fish once an interactive shell
+	// actually starts, so host CLI tools stay reachable without
+	// clobbering the container's own PATH first. --clean-path means "no
+	// host paths added", so HOST_PATH is omitted entirely in that case.
+	if !opts.CleanPath {
+		cmd = append(cmd, fmt.Sprintf("--env=HOST_PATH=%s", os.Getenv("PATH")))
+	}
+
+	home := containerConfig.ContainerHome
+	cmd = append(cmd,
+		"--env=XDG_DATA_DIRS="+containermanager.BuildXDGPaths([]string{"/usr/local/share", "/usr/share"}),
+		"--env=XDG_CONFIG_DIRS="+containermanager.BuildXDGPaths([]string{"/etc/xdg"}),
+		"--env=XDG_CACHE_HOME="+home+"/.cache",
+		"--env=XDG_CONFIG_HOME="+home+"/.config",
+		"--env=XDG_DATA_HOME="+home+"/.local/share",
+		"--env=XDG_STATE_HOME="+home+"/.local/state",
+	)
+
+	// Explicit --add-env values are applied last so they take precedence
+	// over otter's own auto-computed PATH/XDG_* values above.
+	for _, env := range opts.AddEnv {
+		if strings.Contains(env, "=") {
+			cmd = append(cmd, fmt.Sprintf("--env=%s", env))
+		} else if val, ok := os.LookupEnv(env); ok {
+			cmd = append(cmd, fmt.Sprintf("--env=%s=%s", env, val))
+		} else {
+			ui.DefaultLogger.Warn("env-var not found on host, skipping", "env", env)
+		}
+	}
+
+	cmd = append(cmd, opts.AdditionalFlags...)
+	return append(cmd, opts.ContainerName), nil
 }

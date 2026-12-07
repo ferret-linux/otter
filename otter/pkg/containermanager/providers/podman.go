@@ -17,8 +17,6 @@ import (
 	"github.com/ferret-linux/otter/internal/userenv"
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/registry"
-	"github.com/ferret-linux/otter/pkg/ttyutil"
-	"github.com/ferret-linux/otter/pkg/ui"
 )
 
 type Podman struct {
@@ -55,6 +53,11 @@ func (p *Podman) CloneAsRoot() containermanager.ContainerManager {
 
 func (p *Podman) Name() string {
 	return string(p.command)
+}
+
+// execDetachKeys reports whether exec accepts --detach-keys.
+func (p *Podman) execDetachKeys() bool {
+	return true
 }
 
 // podmanContainer represents the JSON output from `podman ps --format json`.
@@ -893,122 +896,6 @@ func (p *Podman) containerStatus(ctx context.Context, containerName string) (str
 	return inspectStatus(ctx, p.run, []string{
 		"inspect", "--type", "container", "--format", "{{.State.Status}}", containerName,
 	}, containerName)
-}
-
-func (p *Podman) generateEnterCommand(
-	ctx context.Context,
-	containerName string,
-	containerConfig *containermanager.InspectResult,
-	additionalFlags []string,
-	background bool,
-	noWorkDir bool,
-	cleanPath bool,
-	emptyEnv bool,
-	addEnv []string,
-) ([]string, error) {
-	cmd := []string{}
-
-	cmd = append(cmd, "exec")
-	if background {
-		cmd = append(cmd, "--detach")
-	} else {
-		cmd = append(cmd, "--interactive")
-		cmd = append(cmd, "--detach-keys=")
-	}
-
-	// User selection
-	if containerConfig.UnshareGroups {
-		cmd = append(cmd, "--user=root")
-	} else {
-		userEnv := userenv.LoadUserEnvironment(ctx)
-		username := userEnv.User
-		cmd = append(cmd, fmt.Sprintf("--user=%s", username))
-	}
-
-	// TTY allocation — auto-detect headless mode like the shell version:
-	// if stdin or stdout is not a terminal, skip --tty.
-	if !background && ttyutil.IsTTY() {
-		cmd = append(cmd, "--tty")
-	}
-
-	// Working directory
-	hostHome := containerConfig.ContainerHome
-	if containerConfig.ContainerCustomHomeSource != "" {
-		hostHome = containerConfig.ContainerCustomHomeSource
-	}
-	workdir, err := containermanager.GetWorkDir(hostHome, containerConfig.ContainerHome, noWorkDir, containerConfig.UnshareHostFs)
-	if err != nil {
-		return nil, fmt.Errorf("error getting the workdir: %w", err)
-	}
-
-	cmd = append(cmd, fmt.Sprintf("--workdir=%s", workdir))
-	cmd = append(cmd, fmt.Sprintf("--env=PWD=%s", workdir))
-
-	executablePath, err := os.Executable()
-	if err != nil {
-		return nil, fmt.Errorf("error getting the executable path: %w", err)
-	}
-
-	// Environment variables
-	cmd = append(cmd, fmt.Sprintf("--env=CONTAINER_ID=%s", containerName))
-	cmd = append(cmd, fmt.Sprintf("--env=OTTER_PATH=%s", executablePath))
-	hostEnv := userenv.LoadTargetUserEnvironment(ctx)
-	if hostEnv != nil && hostEnv.Home != "" {
-		cmd = append(cmd, fmt.Sprintf("--env=OTTER_HOST_HOME=%s", hostEnv.Home))
-	}
-	cmd = append(cmd, fmt.Sprintf("--env=OTTER_HOST_PATH=%s", os.Getenv("PATH")))
-
-	if !emptyEnv {
-		for _, env := range containermanager.FilterEnvVars() {
-			cmd = append(cmd, fmt.Sprintf("--env=%s", env))
-		}
-	}
-	// PATH is deliberately left unset here so the exec inherits the
-	// container's own native PATH (needed by BuildCommandArgs's
-	// getent/cut shell resolution below, which only exists under the
-	// image's own package-manager-specific paths on some images, e.g.
-	// Nix). The host's PATH is passed separately as HOST_PATH and merged
-	// in by posix_integration.sh/fish_integration.fish once an interactive shell
-	// actually starts, so host CLI tools stay reachable without
-	// clobbering the container's own PATH first. --clean-path means "no
-	// host paths added", so HOST_PATH is omitted entirely in that case.
-	if !cleanPath {
-		cmd = append(cmd, fmt.Sprintf("--env=HOST_PATH=%s", os.Getenv("PATH")))
-	}
-
-	// XDG_DATA_DIRS
-	xdgDataDirs := containermanager.BuildXDGPaths([]string{"/usr/local/share", "/usr/share"})
-	cmd = append(cmd, fmt.Sprintf("--env=XDG_DATA_DIRS=%s", xdgDataDirs))
-
-	// XDG_CONFIG_DIRS
-	xdgConfigDirs := containermanager.BuildXDGPaths([]string{"/etc/xdg"})
-	cmd = append(cmd, fmt.Sprintf("--env=XDG_CONFIG_DIRS=%s", xdgConfigDirs))
-
-	// XDG home directories
-	cmd = append(cmd, fmt.Sprintf("--env=XDG_CACHE_HOME=%s/.cache", containerConfig.ContainerHome))
-	cmd = append(cmd, fmt.Sprintf("--env=XDG_CONFIG_HOME=%s/.config", containerConfig.ContainerHome))
-	cmd = append(cmd, fmt.Sprintf("--env=XDG_DATA_HOME=%s/.local/share", containerConfig.ContainerHome))
-	cmd = append(cmd, fmt.Sprintf("--env=XDG_STATE_HOME=%s/.local/state", containerConfig.ContainerHome))
-
-	// Explicit --add-env values are applied last so they take precedence
-	// over otter's own auto-computed PATH/XDG_* values above.
-	for _, env := range addEnv {
-		if strings.Contains(env, "=") {
-			cmd = append(cmd, fmt.Sprintf("--env=%s", env))
-		} else if val, ok := os.LookupEnv(env); ok {
-			cmd = append(cmd, fmt.Sprintf("--env=%s=%s", env, val))
-		} else {
-			ui.DefaultLogger.Warn("env-var not found on host, skipping", "env", env)
-		}
-	}
-
-	// Additional flags
-	cmd = append(cmd, additionalFlags...)
-
-	// Container name
-	cmd = append(cmd, containerName)
-
-	return cmd, nil
 }
 
 func (p *Podman) Start(ctx context.Context, containerName string) error {

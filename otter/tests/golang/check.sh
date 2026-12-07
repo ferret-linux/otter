@@ -331,6 +331,32 @@ func TestPodmanStartWaitsForSetupThatKeepsLogging(t *testing.T) {
 	}
 }
 
+func TestEnterDetachKeysPerEngine(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, tc := range []struct {
+		manager interface{ execDetachKeys() bool }
+		want    bool
+	}{
+		{&Podman{command: "podman"}, true},
+		{&Docker{}, true},
+		{&Nerdctl{}, false},
+	} {
+		args, err := enterCommand(context.Background(),
+			&containermanager.InspectResult{ContainerHome: "/home/u", UnshareGroups: true},
+			containermanager.EnterOptions{ContainerName: "box", NoWorkDir: true}, tc.manager.execDetachKeys())
+		if err != nil {
+			t.Fatal(err)
+		}
+		joined := strings.Join(args, " ")
+		if got := strings.Contains(joined, "--detach-keys="); got != tc.want {
+			t.Errorf("%T: --detach-keys= present = %v, want %v (%s)", tc.manager, got, tc.want, joined)
+		}
+		if !strings.HasPrefix(joined, "exec --interactive") || args[len(args)-1] != "box" {
+			t.Errorf("%T: unexpected exec arguments %q", tc.manager, joined)
+		}
+	}
+}
+
 func TestPodmanStartIgnoresReadyMarkerFromEarlierBoot(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -350,7 +376,7 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2], sys.argv[3]: sys.argv[4]}}))
 EOF
 run 'home root custom-home probe' go test -overlay="$tmp/go-overlay.json" ./pkg/containermanager -run TestHomeRootIsNotOtterManaged -count=1
-run 'provider target-home marker probe' go test -overlay="$tmp/go-overlay.json" ./pkg/containermanager/providers -run 'TestProviderMarkerUsesTargetHome|TestPodmanStart' -count=1
+run 'provider target-home marker probe' go test -overlay="$tmp/go-overlay.json" ./pkg/containermanager/providers -run 'TestProviderMarkerUsesTargetHome|TestPodmanStart|TestEnterDetachKeysPerEngine' -count=1
 
 cat > "$tmp/zz_dangling_probe_test.go" <<'EOF'
 package registry
