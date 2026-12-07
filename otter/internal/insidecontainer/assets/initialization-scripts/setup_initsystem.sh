@@ -1292,6 +1292,11 @@ setup_init_generic()
 # stop. The manager stops init containers with SIGRTMIN+3, which only systemd
 # understands: openrc-init, runit, sysvinit, BusyBox init and dinit ignore it
 # and were killed after the timeout, without running their shutdown.
+# Neither does otter-init, PID 1 until it execs the init: a stop in the first
+# seconds of a boot waits for the init (up to 15s), rather than have the setup
+# killed halfway, and for openrc-init's control FIFO (up to 10s), which it
+# opens only once it has booted: until then openrc-shutdown fails, yet exits 0.
+# Both waits fit in otter stop's 30s for the init's own shutdown.
 # Arguments:
 #   None
 # Expected global variables:
@@ -1300,11 +1305,24 @@ setup_init_generic()
 #   None
 # Outputs:
 #   Returns 3 when the manager's own stop is the right way (systemd) or PID 1
-#   is not a known init
+#   is not a known init, 1 when openrc-init never opened its control FIFO
 shutdown_initsystem()
 {
+	tries=150
+	while [ "$(cat /proc/1/comm 2> /dev/null)" = otter-init ] && [ "${tries}" -gt 0 ]; do
+		sleep 0.1
+		tries=$((tries - 1))
+	done
 	case "$(cat /proc/1/comm 2> /dev/null)" in
-		openrc-init) openrc-shutdown --poweroff now ;;
+		openrc-init)
+			tries=100
+			while [ ! -p /run/openrc/init.ctl ] && [ "${tries}" -gt 0 ]; do
+				sleep 0.1
+				tries=$((tries - 1))
+			done
+			[ -p /run/openrc/init.ctl ] || return 1
+			openrc-shutdown --poweroff now
+			;;
 		runit) runit-init 0 ;;
 		dinit) dinitctl shutdown ;;
 		init)

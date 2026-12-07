@@ -1259,13 +1259,42 @@ for tool in openrc-shutdown runit-init dinitctl telinit; do
 	printf '#!/bin/sh\necho %s "$@"\n' "$tool" > "$tmp/shutdown-bin/$tool"
 	chmod +x "$tmp/shutdown-bin/$tool"
 done
+mkfifo "$tmp/init.ctl"
 for case in 'openrc-init:openrc-shutdown --poweroff now' 'runit:runit-init 0' \
 	'dinit:dinitctl shutdown' 'init:telinit 0' 'systemd:rc=3'; do
 	comm="${case%%:*}" want="${case#*:}"
-	got="$(PATH="$tmp/shutdown-bin:$PATH" sh -c "$no_real_kill$(printf '%s\n' "$shutdown_fn" | sed "s|cat /proc/1/comm|echo $comm|")"'
+	got="$(PATH="$tmp/shutdown-bin:$PATH" sh -c "$no_real_kill$(printf '%s\n' "$shutdown_fn" |
+		sed -e "s|cat /proc/1/comm|echo $comm|" -e "s|/run/openrc/init.ctl|$tmp/init.ctl|g")"'
 shutdown_initsystem || echo "rc=$?"')"
 	[ "$got" = "$want" ] || fail "shutdown for $comm: got '$got', want '$want'"
 done
+# A stop in the first seconds of a boot: otter-init is still PID 1, and then
+# openrc-init has not opened its control FIFO yet. Each wait ends when the init
+# is there, and openrc-shutdown, which exits 0 even without the FIFO, does not
+# run without it.
+rm -f "$tmp/init.ctl"
+printf '#!/bin/sh
+[ -p "%s" ] && echo openrc-shutdown "$@" || echo openrc-shutdown without its FIFO
+' \
+	"$tmp/init.ctl" > "$tmp/shutdown-bin/openrc-shutdown"
+midboot_fn="$(printf '%s\n' "$shutdown_fn" | sed -e "s|cat /proc/1/comm|cat $tmp/comm|" \
+	-e "s|/run/openrc/init.ctl|$tmp/init.ctl|g" -e 's|sleep 0.1|sleep 0.01|')"
+echo otter-init > "$tmp/comm"
+(sleep 0.3 && echo runit > "$tmp/comm") &
+got="$(PATH="$tmp/shutdown-bin:$PATH" sh -c "$no_real_kill$midboot_fn"'
+shutdown_initsystem || echo "rc=$?"')"
+wait
+[ "$got" = 'runit-init 0' ] || fail "shutdown while otter-init is PID 1: got '$got', want 'runit-init 0'"
+echo openrc-init > "$tmp/comm"
+(sleep 0.3 && mkfifo "$tmp/init.ctl") &
+got="$(PATH="$tmp/shutdown-bin:$PATH" sh -c "$no_real_kill$midboot_fn"'
+shutdown_initsystem || echo "rc=$?"')"
+wait
+[ "$got" = 'openrc-shutdown --poweroff now' ] || fail "shutdown while OpenRC boots: got '$got'"
+rm -f "$tmp/init.ctl"
+got="$(PATH="$tmp/shutdown-bin:$PATH" sh -c "$no_real_kill$midboot_fn"'
+shutdown_initsystem || echo "rc=$?"')"
+[ "$got" = 'rc=1' ] || fail "shutdown without openrc-init's FIFO: got '$got', want 'rc=1'"
 # Without a control FIFO (rootless Slackware) telinit fails: Slackware's
 # runlevel 0 script runs with init's environment, so its halt powers off.
 mkdir -p "$tmp/slack-rc"
@@ -1282,6 +1311,6 @@ rm "$tmp/shutdown-bin/telinit"
 got="$(PATH="$tmp/shutdown-bin" /bin/sh -c "$no_real_kill$(printf '%s\n' "$shutdown_fn" | sed "s|cat /proc/1/comm|echo init|")"'
 shutdown_initsystem')"
 [ "$got" = 'kill -USR2 1' ] || fail "BusyBox init shutdown: $got"
-pass 'otter stop asks each init for its own shutdown'
+pass 'otter stop asks each init for its own shutdown, also during the boot'
 
 printf 'all script regression checks passed\n'
