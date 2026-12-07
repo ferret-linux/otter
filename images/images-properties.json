@@ -756,31 +756,6 @@
       "build_number": 622
     },
     {
-      "name": "void-musl",
-      "official_image": "ghcr.io/ferret-linux/void-otr:musl",
-      "family": "void",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-07T11:04:24Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 394236640,
-          "disk_size": 1130567813
-        },
-        "arm64": {
-          "compressed_size": 377901094,
-          "disk_size": 1102151812
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
-      "build_number": 608
-    },
-    {
       "name": "guix",
       "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
       "family": "guix",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/archlinux:latest",
       "build_number": 612
+    },
+    {
+      "name": "void-musl",
+      "official_image": "ghcr.io/ferret-linux/void-otr:musl",
+      "family": "void",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-07T21:33:26Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 394243672,
+          "disk_size": 1130571907
+        },
+        "arm64": {
+          "compressed_size": 377905041,
+          "disk_size": 1102157948
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
+      "build_number": 609
     }
   ]
 }
