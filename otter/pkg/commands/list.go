@@ -41,12 +41,13 @@ func (c *ListCommand) Run(ctx context.Context, jsonOutput bool) error {
 	if err != nil {
 		return fmt.Errorf("failed to execute list command: %w", err)
 	}
+	states := ResolveListStates(ctx, c.containerManager, result.Containers)
 	if jsonOutput {
-		if err := PrintListJSON(result); err != nil {
+		if err := PrintListJSON(result, states); err != nil {
 			return fmt.Errorf("failed to print list as JSON: %w", err)
 		}
 	} else {
-		PrintList(result)
+		PrintList(result, states)
 	}
 	return nil
 }
@@ -74,23 +75,23 @@ func (c *ListCommand) Execute(ctx context.Context, _ ListOptions) (*ListResult, 
 	return result, nil
 }
 
-func PrintListJSON(result *ListResult) error {
+// PrintListJSON prints the containers with their resolved states (see
+// ResolveListStates), keyed by container ID.
+func PrintListJSON(result *ListResult, states map[string]string) error {
 	type containerJSON struct {
-		ID     string `json:"id"`
-		Name   string `json:"name"`
-		Status string `json:"status"`
-		State  string `json:"state"`
-		Image  string `json:"image"`
+		ID    string `json:"id"`
+		Name  string `json:"name"`
+		State string `json:"state"`
+		Image string `json:"image"`
 	}
 
 	out := make([]containerJSON, 0, len(result.Containers))
 	for _, c := range result.Containers {
 		out = append(out, containerJSON{
-			ID:     c.ID,
-			Name:   c.Name,
-			Status: c.Status,
-			State:  engineStateOnly(c.Status),
-			Image:  c.Image,
+			ID:    c.ID,
+			Name:  c.Name,
+			State: states[c.ID],
+			Image: c.Image,
 		})
 	}
 
@@ -102,45 +103,47 @@ func PrintListJSON(result *ListResult) error {
 	return nil
 }
 
-func PrintList(result *ListResult) {
+// PrintList renders the containers with their resolved states.
+func PrintList(result *ListResult, states map[string]string) {
 	if len(result.Containers) == 0 {
 		ui.DefaultLogger.Warn("no containers found")
 		return
 	}
 
-	t := ui.NewTable(os.Stdout, "ID", "NAME", "STATUS", "IMAGE")
+	t := ui.NewTable(os.Stdout, "ID", "NAME", "STATE", "IMAGE")
 	for _, c := range result.Containers {
 		id := c.ID
 		if len(id) > containerIDDisplayLength {
 			id = id[:containerIDDisplayLength]
 		}
-		status, statusColor := formatListStatus(c.Status, c.IsRunning())
+		state, stateColor := formatState(states[c.ID])
 		t.AddRow(
-			[]string{id, c.Name, status, ui.TrimImageRef(c.Image)},
-			[]func(string) string{ui.Dim, ui.Teal, statusColor, ui.Dim},
+			[]string{id, c.Name, state, ui.TrimImageRef(c.Image)},
+			[]func(string) string{ui.Dim, ui.Teal, stateColor, ui.Dim},
 		)
 	}
 	t.Render()
 }
 
-func formatListStatus(status string, running bool) (string, func(string) string) {
-	display := "○ " + status
-	color := ui.Yellow
-	if running {
-		display = "● " + status
-		color = ui.Green
-	} else if strings.Contains(strings.ToLower(status), backupStoppedStatus) {
-		color = ui.Red
+// formatState renders a state with its marker and colour: green while
+// running, yellow while changing or paused, teal when never started, dim
+// when stopped, and red when broken.
+func formatState(state string) (string, func(string) string) {
+	switch state {
+	case containermanager.StateRunning:
+		return "● " + state, ui.Green
+	case containermanager.StateStarting, containermanager.StateRestarting,
+		containermanager.StateStopping, containermanager.StateRemoving:
+		return "◐ " + state, ui.Yellow
+	case containermanager.StatePaused:
+		return "◑ " + state, ui.Yellow
+	case containermanager.StateCreated:
+		return "○ " + state, ui.Teal
+	case containermanager.StateBroken:
+		return "✕ " + state, ui.Red
+	default:
+		return "○ " + state, ui.Dim
 	}
-	return display, color
-}
-
-func listStatusLooksRunning(status string) bool {
-	lower := strings.ToLower(status)
-	if strings.Contains(lower, containermanager.PausedStatus) {
-		return false
-	}
-	return strings.Contains(lower, "up") || strings.Contains(lower, containermanager.RunningStatus)
 }
 
 // ManagerFactory builds a concrete manager for one engine and scope. The CLI
@@ -182,7 +185,6 @@ type AllManagersListRow struct {
 	Name    string `json:"name"`
 	Manager string `json:"manager"`
 	Rootful bool   `json:"rootful"`
-	Status  string `json:"status"`
 	State   string `json:"state"`
 	Image   string `json:"image"`
 }
@@ -254,7 +256,7 @@ func ListAllManagers(
 			strings.Compare(a.Name, b.Name),
 			strings.Compare(a.ID, b.ID),
 			compareBool(a.Rootful, b.Rootful),
-			strings.Compare(a.Status, b.Status),
+			strings.Compare(a.State, b.State),
 			strings.Compare(a.Image, b.Image),
 		} {
 			if compare != 0 {
@@ -282,6 +284,7 @@ func listManagerScope(
 	if err != nil {
 		return nil, err
 	}
+	states := ResolveListStates(ctx, cm, result.Containers)
 	rows := make([]AllManagersListRow, 0, len(result.Containers))
 	for _, container := range result.Containers {
 		rows = append(rows, AllManagersListRow{
@@ -289,8 +292,7 @@ func listManagerScope(
 			Name:    container.Name,
 			Manager: managerType,
 			Rootful: rootful,
-			Status:  container.Status,
-			State:   engineStateOnly(container.Status),
+			State:   states[container.ID],
 			Image:   container.Image,
 		})
 	}
@@ -325,13 +327,13 @@ func PrintAllManagersList(envelope AllManagersListEnvelope) {
 		return
 	}
 
-	t := ui.NewTable(os.Stdout, "ID", "NAME", "STATUS", "IMAGE", "MANAGER")
+	t := ui.NewTable(os.Stdout, "ID", "NAME", "STATE", "IMAGE", "MANAGER")
 	for _, row := range envelope.Results {
 		id := row.ID
 		if len(id) > containerIDDisplayLength {
 			id = id[:containerIDDisplayLength]
 		}
-		status, statusColor := formatListStatus(row.Status, listStatusLooksRunning(row.Status))
+		status, statusColor := formatState(row.State)
 		t.AddRow(
 			[]string{id, row.Name, status, ui.TrimImageRef(row.Image), row.Manager},
 			[]func(string) string{ui.Dim, ui.Teal, statusColor, ui.Dim, ui.Dim},

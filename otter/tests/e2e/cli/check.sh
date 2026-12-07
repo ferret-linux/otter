@@ -97,6 +97,10 @@ case "${1:-}" in
         fi
         ;;
     exec)
+        # The state resolver's setup check on running containers: ready.
+        if [[ "${3:-}" == "sh" && "$*" == *'test -f /usr/lib/otter/container.ready && [ ! -f /usr/lib/otter/container.borked ]'* ]]; then
+            exit 0
+        fi
         if [[ -n "${OTTER_FAKE_ENTER_EXIT:-}" ]]; then
             if [[ "$*" == *'test -f /usr/lib/otter/container.ready'* ]]; then
                 exit 0
@@ -161,6 +165,9 @@ cat > "$FAKE_BIN/nerdctl" <<'STUB'
 #!/bin/bash
 # shellcheck shell=bash
 set -euo pipefail
+if [[ "${1:-}" == "exec" && "$*" == *'test -f /usr/lib/otter/container.ready'* ]]; then
+    exit 0
+fi
 if [[ "${1:-}" == "ps" ]]; then
     printf '%s\n' '{"ID":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","Image":"docker.io/library/ubuntu:latest","Names":"otter-smoke","Status":"Up 3 minutes","Labels":"otter.managed_container=1"}' '{"ID":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","Image":"docker.io/library/busybox:latest","Names":"foreign","Status":"Up 4 minutes","Labels":""}'
     exit 0
@@ -423,14 +430,17 @@ expect_ok 'fish completion' '__otter_perform_completion' "$OTTER" completion fis
 expect_ok 'zsh completion' '#compdef otter' "$OTTER" completion zsh
 
 expect_ok 'list --json' '"name": "otter-smoke"' "$OTTER" --container-manager=podman list --json
-expect_ok 'list alias --json' '"status": "Up 5 minutes"' "$OTTER" --container-manager=podman ls --json
+expect_ok 'list alias --json' '"state": "running"' "$OTTER" --container-manager=podman ls --json
+expect_ok 'list table shows the STATE column' 'STATE' "$OTTER" --container-manager=podman list
+"$OTTER" --container-manager=podman list > "$OUT" 2>&1
+! grep -q 'STATUS\|Up 5 minutes' "$OUT" || fail 'list table must not show engine status text'
+pass 'list table shows only otter states'
 
 cat > "$SCRATCH/default-list-expected.json" <<'JSON'
 [
   {
     "id": "0123456789abcdef0123456789abcdef01234567",
     "name": "otter-smoke",
-    "status": "Up 5 minutes",
     "state": "running",
     "image": "docker.io/library/alpine:latest"
   }
@@ -488,7 +498,6 @@ cat > "$SCRATCH/all-managers-expected.json" <<'JSON'
       "name": "db",
       "manager": "docker",
       "rootful": false,
-      "status": "Exited 1 hour ago",
       "state": "stopped",
       "image": "docker.io/library/postgres:latest"
     },
@@ -497,7 +506,6 @@ cat > "$SCRATCH/all-managers-expected.json" <<'JSON'
       "name": "otter-smoke",
       "manager": "nerdctl",
       "rootful": false,
-      "status": "Up 3 minutes",
       "state": "running",
       "image": "docker.io/library/ubuntu:latest"
     },
@@ -506,7 +514,6 @@ cat > "$SCRATCH/all-managers-expected.json" <<'JSON'
       "name": "otter-smoke",
       "manager": "podman",
       "rootful": false,
-      "status": "Up 5 minutes",
       "state": "running",
       "image": "docker.io/library/alpine:latest"
     }
@@ -516,7 +523,7 @@ cat > "$SCRATCH/all-managers-expected.json" <<'JSON'
 JSON
 "$OTTER" list --all-managers --json > "$OUT" 2> "$ERR"
 cmp -s "$OUT" "$SCRATCH/all-managers-expected.json" ||
-    fail 'list --all-managers --json changed'
+    { diff -u "$SCRATCH/all-managers-expected.json" "$OUT" >&2 || :; fail 'list --all-managers --json changed'; }
 [[ ! -s "$ERR" ]] || fail 'successful all-managers JSON wrote to stderr'
 pass 'list --all-managers --json has the frozen envelope shape'
 
@@ -1497,6 +1504,8 @@ if data.get("custom_home") is not False or data.get("entry") is not False:
     sys.exit("expected custom_home/entry false: " + repr(data))
 if data.get("state") != "running":
     sys.exit("expected normalized state running: " + repr(data))
+if "status" in data:
+    sys.exit("inspect --json must not expose engine status: " + repr(data))
 PY
 mkdir -p "$HOME/.local/share/applications"
 : >"$HOME/.local/share/applications/podman-phase5-inspect.desktop"

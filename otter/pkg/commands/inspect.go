@@ -57,12 +57,11 @@ func inspectHomeValue(result *containermanager.InspectResult) string {
 	return result.ContainerHome
 }
 
-func printInspectJSON(result *containermanager.InspectResult, locked, entry bool, opts InspectOptions) error {
+func printInspectJSON(result *containermanager.InspectResult, state string, locked, entry bool, opts InspectOptions) error {
 	out := struct {
 		ID             string `json:"id"`
 		Name           string `json:"name"`
 		Created        string `json:"created"`
-		Status         string `json:"status"`
 		State          string `json:"state"`
 		Image          string `json:"image"`
 		Platform       string `json:"platform"`
@@ -90,8 +89,7 @@ func printInspectJSON(result *containermanager.InspectResult, locked, entry bool
 		ID:             result.ContainerID,
 		Name:           opts.ContainerName,
 		Created:        result.ContainerCreated,
-		Status:         result.ContainerStatus,
-		State:          engineStateOnly(result.ContainerStatus),
+		State:          state,
 		Image:          result.ContainerImage,
 		Platform:       result.ContainerPlatform,
 		Hostname:       result.ContainerHostname,
@@ -166,9 +164,10 @@ func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error
 	}
 
 	entry := inspectEntryPinned(ctx, opts, result.Rootful)
+	state := resolveInspectState(ctx, c.containerManager, opts.ContainerName, result)
 
 	if opts.JSON {
-		return printInspectJSON(result, locked, entry, opts)
+		return printInspectJSON(result, state, locked, entry, opts)
 	}
 
 	created := inspectCreatedDisplay(result.ContainerCreated)
@@ -198,7 +197,7 @@ func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error
 		{"General", "Name", opts.ContainerName},
 		{"General", "ID", id},
 		{"General", "Created", created},
-		{"General", "Status", result.ContainerStatus},
+		{"General", "State", state},
 		{"General", "Image", ui.TrimImageRef(result.ContainerImage)},
 		{"General", "Platform", result.ContainerPlatform},
 		{"General", "Hostname", result.ContainerHostname},

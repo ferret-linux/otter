@@ -1146,6 +1146,10 @@ func (m *allManagersProbeManager) ListContainers(context.Context) ([]containerma
 	return m.containers, m.err
 }
 
+func (m *allManagersProbeManager) IsSetupDone(context.Context, string) bool {
+	return true
+}
+
 func TestListAllManagersProbe(t *testing.T) {
 	type call struct {
 		manager string
@@ -1205,13 +1209,13 @@ func TestListAllManagersProbe(t *testing.T) {
 		t.Fatalf("expected three otter rows, got %+v", envelope.Results)
 	}
 	wantRows := []string{
-		"nerdctl-id-r|alpha|nerdctl|false|Up 1 minute|ubuntu",
-		"nerdctl-id-w|alpha|nerdctl|true|Up 1 minute|ubuntu",
-		"podman-id|zeta|podman|false|Up 2 minutes|alpine",
+		"nerdctl-id-r|alpha|nerdctl|false|running|ubuntu",
+		"nerdctl-id-w|alpha|nerdctl|true|running|ubuntu",
+		"podman-id|zeta|podman|false|running|alpine",
 	}
 	for i, want := range wantRows {
 		row := envelope.Results[i]
-		got := strings.Join([]string{row.ID, row.Name, row.Manager, map[bool]string{false: "false", true: "true"}[row.Rootful], row.Status, row.Image}, "|")
+		got := strings.Join([]string{row.ID, row.Name, row.Manager, map[bool]string{false: "false", true: "true"}[row.Rootful], row.State, row.Image}, "|")
 		if got != want {
 			t.Fatalf("row %d mismatch:\ngot:  %s\nwant: %s", i, got, want)
 		}
@@ -5461,3 +5465,58 @@ func TestBrokenErrorProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'broken error probe' pkg/commands zz_broken_error_probe_test.go TestBrokenErrorProbe
+
+cat > "$tmp/zz_resolve_list_states_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"context"
+	"sync/atomic"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+type readyProbeManager struct {
+	containermanager.ContainerManager
+	readyCalls atomic.Int32
+	notReady   string
+}
+
+func (m *readyProbeManager) IsSetupDone(_ context.Context, name string) bool {
+	m.readyCalls.Add(1)
+	return name != m.notReady
+}
+
+func (m *readyProbeManager) FileExistsInContainer(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+
+func TestResolveListStatesProbe(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	cm := &readyProbeManager{notReady: "booting"}
+	containers := []containermanager.Container{
+		{ID: "a1", Name: "up", Status: "Up 1 hour"},
+		{ID: "b2", Name: "off", Status: "Exited (0) 2 hours ago"},
+		{ID: "c3", Name: "bad", Status: "Exited (70) 1 minute ago"},
+		{ID: "d4", Name: "booting", Status: "Up 2 seconds"},
+		{ID: "e5", Name: "new", Status: "Created"},
+	}
+	got := ResolveListStates(context.Background(), cm, containers)
+	want := map[string]string{"a1": "running", "b2": "stopped", "c3": "broken", "d4": "starting", "e5": "created"}
+	for id, state := range want {
+		if got[id] != state {
+			t.Errorf("%s: got %q want %q", id, got[id], state)
+		}
+	}
+	if calls := cm.readyCalls.Load(); calls != 2 {
+		t.Fatalf("ready checks: got %d want 2 (running containers only)", calls)
+	}
+	idle := &readyProbeManager{}
+	ResolveListStates(context.Background(), idle, containers[1:3])
+	if calls := idle.readyCalls.Load(); calls != 0 {
+		t.Fatalf("ready checks with nothing running: got %d want 0", calls)
+	}
+}
+EOF
+overlay_probe 'list state resolver probe' pkg/commands zz_resolve_list_states_probe_test.go TestResolveListStatesProbe
