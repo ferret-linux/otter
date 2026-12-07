@@ -890,7 +890,9 @@ pass 'no inittab getty survives, other entries untouched'
 rm -rf "$init_root"
 mkdir -p "$init_root/etc/init.d" "$init_root/usr/lib/otter"
 printf '#rc_sys=""\nrc_parallel="NO"\n' > "$init_root/etc/rc.conf"
-for service in sysctl hwclock agetty modules local avahi-daemon net.lo; do : > "$init_root/etc/init.d/$service"; done
+for service in sysctl hwclock agetty modules local avahi-daemon net.lo loopback network; do
+	: > "$init_root/etc/init.d/$service"
+done
 echo podman > "$init_root/usr/lib/otter/container.manager"
 openrc_fn="$(extract_fn openrc_keep_off_host)"
 [ -n "$openrc_fn" ] || fail 'missing openrc_keep_off_host'
@@ -904,8 +906,9 @@ for service in sysctl hwclock agetty modules; do
 		fail "$service is not skipped exactly once in containers"
 done
 [ ! -e "$init_root/etc/conf.d/local" ] || fail 'a container service was keyworded off'
-[ ! -e "$init_root/etc/conf.d/avahi-daemon" ] && [ ! -e "$init_root/etc/conf.d/net" ] ||
-	fail 'network services keyworded off on a private network'
+for service in avahi-daemon net loopback network; do
+	[ ! -e "$init_root/etc/conf.d/$service" ] || fail "$service keyworded off on a private network"
+done
 [ ! -e "$init_root/etc/conf.d/udev" ] || fail 'a conf.d file was made for a service the image lacks'
 # OpenRC sources conf.d, so the keyword must expand onto the existing one.
 # shellcheck source=/dev/null # written by the test above
@@ -922,6 +925,11 @@ grep -Fxq 'rc_sys="docker"' "$init_root/etc/rc.conf" || fail 'rc_sys not appende
 # netifrc's net.* instances read conf.d/net.
 [ "$(grep -c -- '-docker -podman' "$init_root/etc/conf.d/net" 2> /dev/null)" = 1 ] ||
 	fail "netifrc's interfaces left on with the host network"
+# loopback and ifupdown-ng's network would configure the host's interfaces.
+for service in loopback network; do
+	[ "$(grep -c -- '-docker -podman' "$init_root/etc/conf.d/$service" 2> /dev/null)" = 1 ] ||
+		fail "$service left on with the host network"
+done
 pass 'OpenRC skips host-owned services in containers'
 
 # OpenRC: the distro's /sbin/init runs, as the distro's poweroff, reboot and

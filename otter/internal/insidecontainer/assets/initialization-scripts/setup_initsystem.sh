@@ -806,8 +806,9 @@ EOF
 # containers) get it through conf.d's rc_keyword, OpenRC's own per-service
 # override; instances such as agetty.tty1 read the base conf.d/agetty. On a
 # shared host network the network configuration services (netifrc's net.*,
-# networking, DHCP clients, Wi-Fi daemons) and avahi (use_host_avahi) are
-# keyworded off too: they would reconfigure the host's interfaces.
+# networking, ifupdown-ng's network, loopback, DHCP clients, Wi-Fi daemons)
+# and avahi (use_host_avahi) are keyworded off too: they would reconfigure
+# the host's interfaces, loopback included.
 # Arguments:
 #   None
 # Expected global variables:
@@ -834,8 +835,8 @@ openrc_keep_off_host()
 		keymaps consolefont termencoding save-keymaps save-termencoding
 		agetty acpid alsasound cpupower rfkill watchdog rdate loadkmap klogd"
 	if shares_host_network; then
-		host_owned="${host_owned} net networking staticroute NetworkManager
-			dhcpcd iwd wpa_supplicant connman avahi-daemon avahi-dnsconfd"
+		host_owned="${host_owned} net networking network loopback staticroute
+			NetworkManager dhcpcd iwd wpa_supplicant connman avahi-daemon avahi-dnsconfd"
 	fi
 	for service in ${host_owned}; do
 		init_script="/etc/init.d/${service}"
