@@ -20,6 +20,7 @@
 
 import glob
 import os
+import re
 import subprocess
 import sys
 import time
@@ -113,6 +114,41 @@ def _lsb_has_links(name):
     return bool(glob.glob(f"/etc/rc[0-6S].d/[SK][0-9][0-9]{glob.escape(name)}"))
 
 
+def _slackware_enable(name, rc_script):
+    """Make a Slackware service start at boot, and stop at shutdown.
+
+    rc.M starts only the services it names, then rc.local; rc.6 runs
+    rc.local_shutdown. A service none of Slackware's own boot scripts
+    starts is hooked into those two, as Slackware asks of local services,
+    behind the same execute bit that enable and disable flip.
+    """
+    os.chmod(rc_script, 0o755)
+    rc_d = os.path.dirname(rc_script)
+    named = re.compile(re.escape(rc_script) + r"(?![\w.-])")
+    if any(named.search(_read(os.path.join(rc_d, script))) for script in ("rc.S", "rc.M", "rc.inet1", "rc.inet2")):
+        return
+    for hook, command in (("rc.local", "start"), ("rc.local_shutdown", "stop")):
+        hook_path = os.path.join(rc_d, hook)
+        existing = _read(hook_path)
+        if named.search(existing):
+            continue
+        with open(hook_path, "a", encoding="utf-8") as hook_file:
+            if not existing:
+                hook_file.write("#!/bin/sh\n")
+            elif not existing.endswith("\n"):
+                hook_file.write("\n")
+            hook_file.write(f"\n# otter service enable {name}\n[ -x {rc_script} ] && {rc_script} {command}\n")
+        os.chmod(hook_path, os.stat(hook_path).st_mode | 0o111)
+
+
+def _read(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as source:
+            return source.read()
+    except FileNotFoundError:
+        return ""
+
+
 def _wait_for_runsv(service_link, timeout=7.0):
     """Wait until runsv supervises a service, as runsvdir scans every 5s.
 
@@ -175,7 +211,7 @@ def dispatch(initsystem, action, name):
                 action,
                 f"'{name}' enabled.\nOK!",
                 f"cannot enable '{name}'",
-                lambda: os.chmod(rc_script, 0o755),
+                lambda: _slackware_enable(name, rc_script),
             )
         elif action == "disable":
             _fs_op(

@@ -499,6 +499,63 @@ def check_service_lsb_enable() -> None:
         if calls.read_text(encoding="utf-8").splitlines() != expected:
             raise SystemExit(f"otter service update-rc.d calls: {calls.read_text(encoding='utf-8').splitlines()}")
 
+def check_service_slackware_enable_boots() -> None:
+    """A Slackware service otter enables starts at boot and stops at shutdown.
+
+    rc.M starts only the services it names, then rc.local; a local service
+    is hooked into rc.local and rc.local_shutdown, once.
+    """
+    source = (CONTAINER_ASSETS / "otter-service").read_text(encoding="utf-8")
+    with tempfile.TemporaryDirectory(prefix="otter-service-") as scratch:
+        tmp = pathlib.Path(scratch)
+        markers = tmp / "markers"
+        markers.mkdir()
+        (markers / "container.initsystem").write_text("sysvinit-bsd\n", encoding="utf-8")
+        rc_d = tmp / "rc.d"
+        rc_d.mkdir()
+        script = tmp / "otter-service"
+        script.write_text(source.replace('MARKERS_DIR = "/usr/lib/otter"', f'MARKERS_DIR = "{markers}"')
+                          .replace('"/etc/rc.d/', f'"{rc_d}/'), encoding="utf-8")
+        (rc_d / "rc.M").write_text(f"if [ -x {rc_d}/rc.sshd ]; then\n  {rc_d}/rc.sshd start\nfi\n", encoding="utf-8")
+        (rc_d / "rc.local").write_text("#!/bin/sh\n# local services", encoding="utf-8")
+        for name in ("sshd", "probe", "probe-two"):
+            (rc_d / f"rc.{name}").write_text("#!/bin/sh\n", encoding="utf-8")
+            (rc_d / f"rc.{name}").chmod(0o644)
+
+        def service(action: str, name: str) -> None:
+            result = subprocess.run([sys.executable, "-I", str(script), action, name], capture_output=True,
+                                    text=True, env={"PATH": os.environ.get("PATH", ""), "NO_COLOR": "1"},
+                                    check=False)
+            if result.returncode != 0:
+                raise SystemExit(f"otter service {action} {name} on sysvinit-bsd: rc={result.returncode} "
+                                 f"stderr={result.stderr.strip()!r}")
+
+        for action, name in (("enable", "probe-two"), ("enable", "probe"), ("enable", "probe"),
+                             ("enable", "sshd"), ("disable", "probe")):
+            service(action, name)
+        local = (rc_d / "rc.local").read_text(encoding="utf-8")
+        shutdown_path = rc_d / "rc.local_shutdown"
+        shutdown = shutdown_path.read_text(encoding="utf-8") if shutdown_path.exists() else ""
+        for name in ("probe", "probe-two"):
+            for text, command in ((local, "start"), (shutdown, "stop")):
+                line = f"[ -x {rc_d}/rc.{name} ] && {rc_d}/rc.{name} {command}"
+                if text.splitlines().count(line) != 1:
+                    raise SystemExit(f"Slackware hook for {name} {command}: {text!r}")
+        if "rc.sshd" in local or "rc.sshd" in shutdown:
+            raise SystemExit(f"Slackware hook added for a service rc.M starts: {local!r} {shutdown!r}")
+        if not local.startswith("#!/bin/sh\n# local services\n") or not shutdown.startswith("#!/bin/sh\n"):
+            raise SystemExit(f"Slackware hooks broke rc.local or rc.local_shutdown: {local!r} {shutdown!r}")
+        if not os.access(rc_d / "rc.local_shutdown", os.X_OK):
+            raise SystemExit("rc.local_shutdown is not executable, so rc.6 would skip it")
+        modes = {name: (rc_d / f"rc.{name}").stat().st_mode & 0o777 for name in ("sshd", "probe", "probe-two")}
+        if modes != {"sshd": 0o755, "probe": 0o644, "probe-two": 0o755}:
+            raise SystemExit(f"Slackware enable/disable modes: {modes}")
+        # The hooks themselves run only what is enabled.
+        boot = subprocess.run(["sh", "-c", local.replace("#!/bin/sh", "") + "\n:"], capture_output=True,
+                              text=True, check=False)
+        if boot.returncode != 0:
+            raise SystemExit(f"rc.local with otter's hooks fails: {boot.stderr!r}")
+
 def check_service_runit_waits_for_runsv() -> None:
     """A runit service is under runsv before otter service acts on it.
 
@@ -640,6 +697,8 @@ def main() -> int:
     print("ok   otter-export --sudo picks an elevating tool without prompting")
     check_service_lsb_enable()
     print("ok   otter service enables a never-enabled sysvinit-lsb service")
+    check_service_slackware_enable_boots()
+    print("ok   otter service makes an enabled Slackware service start at boot")
     check_service_runit_waits_for_runsv()
     print("ok   otter service waits for runsv before acting on a new runit service")
     check_container_python_syntax()
