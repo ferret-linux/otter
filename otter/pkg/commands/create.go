@@ -150,6 +150,12 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 		effectiveImage = c.cfg.DefaultContainerImage
 	}
 	containerName := c.makeContainerName(&opts, effectiveImage)
+	if containerName == "" {
+		return nil, errors.New("no container name: pass a name, --image, or set container.name in otter.conf")
+	}
+	if !validContainerName(containerName) {
+		return nil, fmt.Errorf("invalid container name %q: use letters, digits, '_', '.' or '-', starting with a letter or digit", containerName)
+	}
 	opts.ContainerName = containerName
 
 	if c.containerManager.Exists(ctx, containerName) {
@@ -577,6 +583,8 @@ func (c *CreateCommand) checkImageStaleness(
 // "my-" prefix so multiple containers built from bare distro names remain
 // distinguishable from the default toolbx naming; images with an explicit
 // registry path or tag are derived directly from their last path segment.
+// A digest is not part of the name. An empty configured name derives the
+// name from the default image the same way.
 //
 // Examples:
 //
@@ -584,18 +592,18 @@ func (c *CreateCommand) checkImageStaleness(
 //	ubuntu:20.04 -> ubuntu-20.04
 //	registry.fedoraproject.org/fedora-toolbox:39 -> fedora-toolbox-39
 //	ghcr.io/void-linux/void-linux:latest-full-x86_64 -> void-linux-latest-full-x86_64
+//	docker.io/library/alpine@sha256:... -> alpine
 func (c *CreateCommand) makeContainerName(opts *CreateOptions, containerImage string) string {
 	containerName := opts.ContainerName
 	if containerName == "" && opts.ContainerImage == "" {
 		containerName = c.cfg.DefaultContainerName
 	}
-	if containerName == "" {
-		if !strings.ContainsAny(opts.ContainerImage, "/:") {
-			containerName = "my-" + strings.ToLower(opts.ContainerImage)
+	if containerName == "" && containerImage != "" {
+		ref, _, _ := strings.Cut(containerImage, "@")
+		if !strings.ContainsAny(ref, "/:") {
+			containerName = "my-" + strings.ToLower(ref)
 		} else {
-			base := path.Base(containerImage)
-			base = strings.ReplaceAll(base, ":", "-")
-			containerName = base
+			containerName = strings.ReplaceAll(path.Base(ref), ":", "-")
 		}
 	}
 

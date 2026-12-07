@@ -1302,6 +1302,29 @@ for spec in 'phase5-tmp-config:yes:' 'phase5-tmp-config-off:no:--initsystem=fals
     done
 done
 
+# Derived names drop an image digest, and an empty configured name derives
+# from the default image instead of producing a bare "my-".
+DIGEST="sha256:$(printf '0%.0s' {1..64})"
+: > "$OTTER_FAKE_MANAGER_LOG"
+expect_ok 'create derives a name without the image digest' "'phase5-digest' successfully created" \
+    "$OTTER" --container-manager=podman create --image="example.org/phase5-digest@$DIGEST" --no-entry
+grep -Fq -- '--name phase5-digest ' "$OTTER_FAKE_MANAGER_LOG" ||
+    fail 'create did not derive the container name without the digest'
+mkdir -p "$SCRATCH/empty-name-config/otter"
+printf '[container]\nname = ""\n[images]\ndefault = "example.org/phase5-default:1"\n' \
+    > "$SCRATCH/empty-name-config/otter/otter.conf"
+: > "$OTTER_FAKE_MANAGER_LOG"
+XDG_CONFIG_HOME="$SCRATCH/empty-name-config" expect_ok 'empty container.name derives from the default image' \
+    "'phase5-default-1' successfully created" "$OTTER" --container-manager=podman create --no-entry
+: > "$OTTER_FAKE_MANAGER_LOG"
+XDG_CONFIG_HOME="$SCRATCH/empty-name-config" expect_fail 'clone without any container name' \
+    'no container name' "$OTTER" --container-manager=podman create --clone otter-smoke --no-entry
+expect_fail 'create rejects an invalid container name' 'invalid container name' \
+    "$OTTER" --container-manager=podman create --image=alpine --no-entry 'phase5 bad/name'
+if grep -Eq '^(create|commit|pull) ' "$OTTER_FAKE_MANAGER_LOG"; then
+    fail 'create changed the engine for a missing or invalid container name'
+fi
+
 for name in phase5-json-create otter-smoke; do
     expect_ok "create --json for $name" '"message":' \
         "$OTTER" --container-manager=podman create --json --image=alpine --no-entry "$name"
