@@ -11,6 +11,7 @@ import (
 // handled once at the CLI boundary so the user sees a single clear message.
 //
 //nolint:revive,staticcheck // exact user-facing message is part of the CLI contract
+//lint:ignore ST1005 Keep the documented CLI message verbatim.
 var ErrUnreliableUnavailable = errors.New("image is currently unavailable and has no reliable fallback; please wait for the distro to return.")
 
 // UnknownShortNameError is returned when a bare image name is not in the live
