@@ -1353,6 +1353,10 @@ XDG_CONFIG_HOME="$SCRATCH/empty-name-config" expect_fail 'clone without any cont
     'no container name' "$OTTER" --container-manager=podman create --clone otter-smoke --no-entry
 expect_fail 'create rejects an invalid container name' 'invalid container name' \
     "$OTTER" --container-manager=podman create --image=alpine --no-entry 'phase5 bad/name'
+mkdir -p "$SCRATCH/empty-image-config/otter"
+printf '[images]\ndefault = ""\n' > "$SCRATCH/empty-image-config/otter/otter.conf"
+XDG_CONFIG_HOME="$SCRATCH/empty-image-config" expect_fail 'create without any image' \
+    'no image: pass --image' "$OTTER" --container-manager=podman create --no-entry phase5-no-image
 if grep -Eq '^(create|commit|pull) ' "$OTTER_FAKE_MANAGER_LOG"; then
     fail 'create changed the engine for a missing or invalid container name'
 fi

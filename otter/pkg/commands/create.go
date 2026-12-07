@@ -148,6 +148,9 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 	effectiveImage := opts.ContainerImage
 	if opts.ContainerClone == "" && !opts.NoFetch && effectiveImage == "" {
 		effectiveImage = c.cfg.DefaultContainerImage
+		if effectiveImage == "" {
+			return nil, errors.New("no image: pass --image or set images.default in otter.conf")
+		}
 	}
 	containerName := c.makeContainerName(&opts, effectiveImage)
 	if containerName == "" {
