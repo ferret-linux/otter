@@ -1333,4 +1333,25 @@ shutdown_initsystem')"
 [ "$got" = 'kill -USR2 1' ] || fail "BusyBox init shutdown: $got"
 pass 'otter stop asks each init for its own shutdown, also during the boot'
 
+mkdir -p "$tmp/e2e-bin"
+cat > "$tmp/e2e-bin/podman" <<'SH'
+#!/bin/sh
+[ "$1" = ps ] || exit 1
+printf '%s\n' otter-test-alpine-existing-restore
+SH
+cat > "$tmp/e2e-bin/otter" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$E2E_TEST_CALLS"
+exit 1
+SH
+chmod +x "$tmp/e2e-bin/"*
+if output="$(PATH="$tmp/e2e-bin:$PATH" E2E_TEST_CALLS="$tmp/e2e-calls" \
+    OTTER_E2E_MUTATE=1 OTTER_E2E_ID=existing bash tests/e2e/ci/alpine.sh podman rootless 2>&1)"; then
+    fail 'mutating e2e suite accepted an existing test container name'
+fi
+[[ "$output" == *"test container name otter-test-alpine-existing-restore is already in use"* ]] ||
+    fail "unexpected test-name collision result: $output"
+[[ ! -e "$tmp/e2e-calls" ]] || fail 'test-name collision called otter before aborting'
+pass 'mutating e2e suite preserves an existing test container'
+
 printf 'all script regression checks passed\n'

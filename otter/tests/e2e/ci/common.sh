@@ -137,6 +137,7 @@ run_distro_e2e() {
     E2E_RESTORE="${E2E_CONTAINER}-restore"
     E2E_OTTER=(otter --container-manager="$runtime")
     E2E_ROOT_FLAGS=()
+    local -a engine=("$runtime")
     if [[ "$mode" == "rootful" ]]; then
         local escalator=''
         local candidate
@@ -154,6 +155,7 @@ run_distro_e2e() {
         fi
         E2E_OTTER+=(--sudo-command="$escalator")
         E2E_ROOT_FLAGS=(--root)
+        engine=("$escalator" "$runtime")
         case "$(basename "$escalator")" in
             sudo | sudo-rs)
                 if ! "$escalator" -n true >/dev/null 2>&1; then
@@ -191,6 +193,15 @@ run_distro_e2e() {
         mutate=1
     fi
     if (( mutate )); then
+        local existing name
+        if ! existing="$("${engine[@]}" ps -a --format '{{.Names}}')"; then
+            die 'could not check for existing test container names'
+        fi
+        for name in "$E2E_CONTAINER" "$E2E_CLONE" "$E2E_RESTORE"; do
+            if grep -Fxq -- "$name" <<< "$existing"; then
+                die "test container name $name is already in use; choose a different OTTER_E2E_ID"
+            fi
+        done
         # backup appends the format suffix unless --output already ends with
         # it, so give the archive an explicit .ocb name in a private directory.
         E2E_BACKUP_DIR="$(mktemp -d)"
@@ -222,7 +233,8 @@ run_distro_e2e() {
         run_step 'journal' '' \
             "${E2E_OTTER[@]}" journal "${E2E_ROOT_FLAGS[@]}" --tail 20 --timestamps "$E2E_CONTAINER"
         run_step 'restart' 'restarted' "${E2E_OTTER[@]}" restart "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER"
-        run_step 'enter' '' "${E2E_OTTER[@]}" enter "${E2E_ROOT_FLAGS[@]}" --background "$E2E_CONTAINER" -- whoami
+        run_step 'enter' 'otter-e2e-entered' \
+            "${E2E_OTTER[@]}" enter "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER" -- printf 'otter-e2e-entered\n'
         run_step 'lock' 'locked' "${E2E_OTTER[@]}" lock "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER"
         run_step 'unlock' 'unlocked' "${E2E_OTTER[@]}" unlock "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER"
         run_step 'pause' 'paused' "${E2E_OTTER[@]}" pause "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER"
