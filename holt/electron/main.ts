@@ -23,6 +23,10 @@ function createWindow(): void {
   } else {
     win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   }
+  // Holt uses hash-based routing. Keep the renderer with the preload bridge
+  // on the page selected by the main process.
+  win.webContents.on('will-navigate', (event) => event.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 }
 
 app.whenReady().then(() => {
@@ -104,8 +108,8 @@ const ROOTLESS_COMMANDS = new Set([
 ]);
 const ROOTLESS_REG_SUBCOMMANDS = new Set(['list', 'ls', 'pull', 'remove', 'rm']);
 
-const enforceRootlessArgs = (command: string, args: string[]): string[] => {
-  if (command !== 'otter' || args.length === 0) return args;
+const enforceRootlessArgs = (args: string[]): string[] => {
+  if (args.length === 0) return args;
   const hasRootFlag = args.some(
     (arg) => arg === '--root' || arg.startsWith('--root=') || arg === '-r' || arg.startsWith('-r='),
   );
@@ -124,7 +128,8 @@ const enforceRootlessArgs = (command: string, args: string[]): string[] => {
 
 const runCommand = (options: RunOptions): Promise<{ stdout: string; stderr: string }> => {
   const { event, command, args, input, onStdoutLine } = options;
-  const effectiveArgs = enforceRootlessArgs(command, args);
+  if (command !== 'otter') return Promise.reject(new Error('Holt only runs the otter CLI'));
+  const effectiveArgs = enforceRootlessArgs(args);
   const win = event ? BrowserWindow.fromWebContents(event.sender) : undefined;
   return new Promise((resolve, reject) => {
     const entry: LogEntry = {
