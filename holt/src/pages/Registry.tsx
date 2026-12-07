@@ -88,9 +88,6 @@ const FILTERS: { id: Filter; label: string; match: (entry: RegistryEntry) => boo
   { id: 'not_pulled', label: 'Not pulled', match: (entry) => !entry.pulled },
 ];
 
-// Every card is exactly this tall, whatever its name or chips, so the grid
-// stays even. The name gets two full-width lines of its own.
-const CARD_HEIGHT = 208;
 
 interface SyncAction {
   label: string;
@@ -231,6 +228,10 @@ export default function Registry({ search }: RegistryProps) {
         sx={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+          // Every row is as tall as the tallest card, so all cards match
+          // without reserving space: a name only takes a second line when it
+          // actually wraps, and then every card grows with it.
+          gridAutoRows: '1fr',
           gap: 2,
         }}
       >
@@ -264,25 +265,13 @@ export default function Registry({ search }: RegistryProps) {
             <Card
               key={entry.name}
               variant="outlined"
-              sx={{ height: CARD_HEIGHT, display: 'flex', flexDirection: 'column' }}
+              sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}
             >
               <CardContent sx={{ flexGrow: 1, minWidth: 0, pb: 1 }}>
                 <Typography
                   variant="h6"
                   component="h2"
-                  title={pretty}
-                  sx={{
-                    fontWeight: 600,
-                    lineHeight: 1.3,
-                    // Two lines are always reserved, so a long name wraps
-                    // instead of being cut, and every card keeps its height.
-                    minHeight: '2.6em',
-                    overflowWrap: 'anywhere',
-                    display: '-webkit-box',
-                    WebkitLineClamp: 2,
-                    WebkitBoxOrient: 'vertical',
-                    overflow: 'hidden',
-                  }}
+                  sx={{ fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}
                 >
                   {pretty}
                 </Typography>
