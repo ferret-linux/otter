@@ -171,15 +171,19 @@ export default function Container() {
           {info.image}
         </Typography>
         <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center' }}>
-          <Button
-            component={Link}
-            to={`/console?c=${encodeURIComponent(name)}`}
-            startIcon={<TerminalOutlinedIcon />}
-            disabled={broken}
-            sx={{ mr: 1 }}
-          >
-            Open in Console
-          </Button>
+          <Tooltip title="Open in Console">
+            <span>
+              <IconButton
+                component={Link}
+                to={`/console?c=${encodeURIComponent(name)}`}
+                aria-label="Open in Console"
+                disabled={broken}
+              >
+                <TerminalOutlinedIcon />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
           {lifecycle.map(actionButton)}
           <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
           {manage.map(actionButton)}
