@@ -817,9 +817,9 @@ if unshare -rm true 2> /dev/null; then
     : > "$fake_host_tmp/host-file"
     : > "$fake_host_tmp/.X11-unix/X0"
     guard_out="$(unshare -rm sh -c '
+        . "$1"
         mount -t tmpfs tmpfs /run && mkdir -p /run/host/tmp &&
         mount --bind "$2" /run/host/tmp && mount --bind "$2" /tmp || exit 9
-        . "$1"
         private_tmp_for_init
         [ /tmp -ef /run/host/tmp ] && echo still-host-tmp
         [ -e /tmp/host-file ] && echo host-file-visible
@@ -835,9 +835,9 @@ if unshare -rm true 2> /dev/null; then
 
     # A container whose /tmp is already private is left alone.
     guard_out="$(unshare -rm sh -c '
+        . "$1"
         mount -t tmpfs tmpfs /run && mkdir -p /run/host/tmp && mount --bind "$2" /run/host/tmp &&
         mount -t tmpfs tmpfs /tmp && : > /tmp/mine || exit 9
-        . "$1"
         private_tmp_for_init
         [ -e /tmp/mine ] && echo kept
     ' sh "$initsystem" "$fake_host_tmp" 2>&1)"
