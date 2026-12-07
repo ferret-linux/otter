@@ -1495,6 +1495,8 @@ import sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 if data.get("custom_home") is not False or data.get("entry") is not False:
     sys.exit("expected custom_home/entry false: " + repr(data))
+if data.get("state") != "running":
+    sys.exit("expected normalized state running: " + repr(data))
 PY
 mkdir -p "$HOME/.local/share/applications"
 : >"$HOME/.local/share/applications/podman-phase5-inspect.desktop"

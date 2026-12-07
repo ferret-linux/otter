@@ -63,6 +63,7 @@ func printInspectJSON(result *containermanager.InspectResult, locked, entry bool
 		Name           string `json:"name"`
 		Created        string `json:"created"`
 		Status         string `json:"status"`
+		State          string `json:"state"`
 		Image          string `json:"image"`
 		Platform       string `json:"platform"`
 		Hostname       string `json:"hostname"`
@@ -90,6 +91,7 @@ func printInspectJSON(result *containermanager.InspectResult, locked, entry bool
 		Name:           opts.ContainerName,
 		Created:        result.ContainerCreated,
 		Status:         result.ContainerStatus,
+		State:          containermanager.Container{Status: result.ContainerStatus}.State(),
 		Image:          result.ContainerImage,
 		Platform:       result.ContainerPlatform,
 		Hostname:       result.ContainerHostname,
