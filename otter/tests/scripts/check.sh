@@ -1183,6 +1183,32 @@ for setting in '[Manager]' RuntimeWatchdogSec=0 RebootWatchdogSec=0 KExecWatchdo
 done
 pass "systemd leaves the host's hardware watchdog alone"
 
+# systemd: the user's audio stack stays the host's. User units are masked for
+# every user (--global); a plain mask only masks a system unit of that name.
+mask_block="$(printf '%s\n' "$systemd_fn" | sed -n '/^\t\tUNIT_TARGETS="$/,/^\t\tdone$/p' |
+	sed "s|/usr/lib/systemd/|$init_root/usr/lib/systemd/|g")"
+[ -n "$mask_block" ] || fail 'missing the systemd mask loop'
+rm -rf "$init_root"
+mkdir -p "$init_root/usr/lib/systemd/user" "$init_root/usr/lib/systemd/system" "$tmp/mask-bin"
+for unit in user/pipewire.service user/pipewire.socket user/pipewire-pulse.service user/wireplumber.service \
+	user/filter-chain.service user/pulseaudio.socket user/dbus.service system/systemd-sysctl.service; do
+	: > "$init_root/usr/lib/systemd/$unit"
+done
+printf '#!/bin/sh\necho "$*" >> "%s"\n' "$tmp/masked" > "$tmp/mask-bin/systemctl"
+chmod +x "$tmp/mask-bin/systemctl"
+: > "$tmp/masked"
+PATH="$tmp/mask-bin:$PATH" sh -c "shares_host_network() { false; }
+$mask_block"
+for want in '--global mask pipewire.service' '--global mask pipewire.socket' '--global mask pipewire-pulse.service' \
+	'--global mask wireplumber.service' '--global mask filter-chain.service' '--global mask pulseaudio.socket' \
+	'mask systemd-sysctl.service'; do
+	grep -Fxq -- "$want" "$tmp/masked" || fail "systemd setup did not run: systemctl $want ($(tr '\n' ';' < "$tmp/masked"))"
+done
+! grep -Fq dbus.service "$tmp/masked" || fail "systemd setup masked the user's D-Bus"
+! grep -Eq '^mask (pipewire|wireplumber|filter-chain|pulseaudio)' "$tmp/masked" ||
+	fail 'an audio user unit was masked as a system unit'
+pass "systemd leaves the user's audio stack to the host"
+
 # LSB integration script stops its loop and starts after elogind.
 for want in '# Should-Start:      elogind' '# Default-Stop:      0 1 6' 'start-stop-daemon --stop'; do
 	grep -Fq -- "$want" "$initsystem" || fail "LSB integration script lost: $want"

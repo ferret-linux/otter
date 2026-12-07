@@ -481,6 +481,10 @@ EOF
 		# modules, /dev nodes, consoles, backlight and rfkill state, EFI
 		# variables, the TPM, LVM, and the host's processes (oomd). Rootless
 		# they fail; rootful (privileged) they would succeed on the host.
+		# The user's audio stack is the host's too: the user's own systemd
+		# would start a second PipeWire, WirePlumber or PulseAudio, which
+		# open the host's sound cards and restore their mixer settings.
+		# Clients use the host's through the mirrored sockets instead.
 		UNIT_TARGETS="
 			/usr/lib/systemd/system/*.mount
 			/usr/lib/systemd/system/console-getty.service
@@ -492,7 +496,9 @@ EOF
 			/usr/lib/systemd/system/systemd-udev-trigger.service
 			/usr/lib/systemd/system/systemd-update-utmp*
 			/usr/lib/systemd/user/pipewire*
+			/usr/lib/systemd/user/pulseaudio*
 			/usr/lib/systemd/user/wireplumber*
+			/usr/lib/systemd/user/filter-chain.service
 			/usr/lib/systemd/system/suspend.target
 			/usr/lib/systemd/system/hibernate.target
 			/usr/lib/systemd/system/hybrid-sleep.target
@@ -532,9 +538,14 @@ EOF
 			"
 		fi
 
+		# User units are masked for every user (--global): a plain mask
+		# would mask a system unit of the same name.
 		# shellcheck disable=SC2086,SC2044
 		for unit in $(find ${UNIT_TARGETS} 2> /dev/null); do
-			systemctl mask "$(basename "${unit}")" || :
+			case "${unit}" in
+				*/systemd/user/*) systemctl --global mask "$(basename "${unit}")" || : ;;
+				*) systemctl mask "$(basename "${unit}")" || : ;;
+			esac
 		done
 
 		# logind is masked by default in some images, but user@.service's PAM
