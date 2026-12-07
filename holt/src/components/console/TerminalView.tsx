@@ -56,5 +56,12 @@ export default function TerminalView({ id }: { id: number }) {
     };
   }, [id]);
 
-  return <Box ref={host} sx={{ height: '100%', width: '100%', p: 1, bgcolor: TERMINAL_BACKGROUND }} />;
+  // The padding goes on a wrapper: xterm's fit addon sizes the terminal from
+  // its container's height, which under border-box would include padding
+  // and push the last row out of view.
+  return (
+    <Box sx={{ height: '100%', width: '100%', p: 1, bgcolor: TERMINAL_BACKGROUND }}>
+      <Box ref={host} sx={{ height: '100%', width: '100%' }} />
+    </Box>
+  );
 }
