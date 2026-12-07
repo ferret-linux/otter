@@ -89,6 +89,7 @@ RUN apk update && \
         vpl-gpu-rt \
         wireplumber \
         pipewire-jack \
+        util-linux-su \
         vulkan-loader \
         xdg-user-dirs \
         openssh-client \
