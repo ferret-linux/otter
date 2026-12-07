@@ -525,51 +525,17 @@ func backupUnshare(inspect *containermanager.InspectResult) backupfmt.Unshare {
 	}
 }
 
+// backupHostname records the container's hostname, falling back to the
+// configured default and then to one derived from the container name when the
+// engine reports a value the backup format would reject.
 func backupHostname(value, fallback string, cfg *config.Values) string {
-	if backupValidHostname(value) {
+	if config.ValidHostname(value) {
 		return value
 	}
-	if cfg != nil && backupValidHostname(cfg.DefaultHostname) {
+	if cfg != nil && config.ValidHostname(cfg.DefaultHostname) {
 		return cfg.DefaultHostname
 	}
-	return backupHostnameFallback(fallback)
-}
-
-func backupValidHostname(value string) bool {
-	if value == "" || len(value) > 64 {
-		return false
-	}
-	for label := range strings.SplitSeq(value, ".") {
-		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
-			return false
-		}
-		for i := range len(label) {
-			ch := label[i]
-			if ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9' || ch == '-' {
-				continue
-			}
-			return false
-		}
-	}
-	return true
-}
-
-func backupHostnameFallback(name string) string {
-	raw := []byte(strings.ToLower(name))
-	for i, ch := range raw {
-		if ch >= 'a' && ch <= 'z' || ch >= '0' && ch <= '9' || ch == '-' || ch == '.' {
-			continue
-		}
-		raw[i] = '-'
-	}
-	host := strings.Trim(string(raw), "-.")
-	if len(host) > 63 {
-		host = strings.Trim(host[:63], "-.")
-	}
-	if host == "" {
-		return "otter"
-	}
-	return host
+	return config.HostnameLabel(fallback)
 }
 
 func backupShell(value string) string {

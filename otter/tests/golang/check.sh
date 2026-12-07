@@ -413,6 +413,50 @@ print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'dangling image cleanup probe' go test -overlay="$tmp/dangling-overlay.json" ./pkg/registry -run TestCleanupRemovesUntaggedOtterImage -count=1
 
+cat > "$tmp/zz_hostname_probe_test.go" <<'EOF'
+package config
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestHostnameRules(t *testing.T) {
+	for name, want := range map[string]bool{
+		"box":                     true,
+		"my-box.example":          true,
+		strings.Repeat("a", 63):   true,
+		"":                        false,
+		"bad_host":                false,
+		"-box":                    false,
+		"box-":                    false,
+		"a..b":                    false,
+		strings.Repeat("a", 64):   false,
+		strings.Repeat("a.", 32)+"b": false,
+	} {
+		if got := ValidHostname(name); got != want {
+			t.Errorf("ValidHostname(%q) = %v, want %v", name, got, want)
+		}
+	}
+	for name, want := range map[string]string{
+		"My_Box.dev": "my-box-dev",
+		"__":         "otter",
+		strings.Repeat("x", 70): strings.Repeat("x", 63),
+	} {
+		if got := HostnameLabel(name); got != want || !ValidHostname(got) {
+			t.Errorf("HostnameLabel(%q) = %q, want valid %q", name, got, want)
+		}
+	}
+}
+EOF
+python3 - "$ROOT_DIR/pkg/config/zz_hostname_probe_test.go" "$tmp/zz_hostname_probe_test.go" > "$tmp/hostname-overlay.json" <<'EOF'
+import json
+import sys
+
+print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+EOF
+run 'hostname rules probe' go test -overlay="$tmp/hostname-overlay.json" ./pkg/config -run TestHostnameRules -count=1
+
 cat > "$tmp/zz_unknown_json_probe_test.go" <<'EOF'
 package commands
 

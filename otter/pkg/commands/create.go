@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -18,8 +19,6 @@ import (
 	"github.com/ferret-linux/otter/pkg/registry"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
-
-var ErrHostnameTooLong = fmt.Errorf("hostname too long, must be less than %d characters", maxHostnameLength)
 
 type ContainerAlreadyExistsError struct {
 	ContainerName string
@@ -613,27 +612,31 @@ func (c *CreateCommand) makeContainerName(opts *CreateOptions, containerImage st
 	return containerName
 }
 
+// makeContainerHostname returns --hostname, else the configured default, both
+// of which must be valid host names. Otherwise it uses the host's name, or
+// with a private network namespace "<container>.<host>", shortened to the
+// container part when that would be too long.
 func (c *CreateCommand) makeContainerHostname(opts *CreateOptions) (string, error) {
-	containerHostname := opts.ContainerHostname
-	if containerHostname == "" {
-		containerHostname = c.cfg.DefaultHostname
-	}
-	if containerHostname == "" {
-		hostname, err := os.Hostname()
-		if err != nil {
-			return "", fmt.Errorf("unable to get hostname: %w", err)
+	if hostname := cmp.Or(opts.ContainerHostname, c.cfg.DefaultHostname); hostname != "" {
+		if !config.ValidHostname(hostname) {
+			return "", fmt.Errorf(
+				"invalid hostname %q: use dot-separated labels of letters, digits and '-', at most %d characters",
+				hostname, config.MaxHostnameLength)
 		}
-		containerHostname = hostname
-		if opts.UnshareNetNs {
-			containerHostname = fmt.Sprintf("%s.%s", opts.ContainerName, hostname)
-		}
+		return hostname, nil
 	}
-
-	if len(containerHostname) > maxHostnameLength {
-		return "", ErrHostnameTooLong
+	hostname, err := os.Hostname()
+	if err != nil {
+		return "", fmt.Errorf("unable to get hostname: %w", err)
 	}
-
-	return containerHostname, nil
+	if !opts.UnshareNetNs {
+		return hostname, nil
+	}
+	label := config.HostnameLabel(opts.ContainerName)
+	if derived := label + "." + hostname; config.ValidHostname(derived) {
+		return derived, nil
+	}
+	return label, nil
 }
 
 // Determine right containerUserCustomHome to use

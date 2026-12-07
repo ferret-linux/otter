@@ -76,7 +76,7 @@ type settingsEntry struct {
 	kind settingsFieldKind
 
 	// description is shown in the detail pane, taken from
-	// docs/05.configuration.md's reference table.
+	// the Configuration doc's reference table.
 	description string
 
 	// options, if non-empty, is the fixed set of values a text field is
@@ -90,9 +90,10 @@ type settingsEntry struct {
 	// commit (the two staleness thresholds).
 	numeric bool
 
-	// absolutePath marks a text field that must be empty or an absolute
-	// path on commit (scripts-dir), because it becomes a bind mount source.
-	absolutePath bool
+	// check, if set, validates a non-empty text value on commit: scripts-dir
+	// must be absolute because it becomes a bind mount source, and the
+	// default container name and hostname must be ones create accepts.
+	check func(string) error
 
 	getText func(*config.FileConfig) string
 	setText func(*config.FileConfig, string)
@@ -111,12 +112,14 @@ func buildSettingsEntries() []settingsEntry {
 			description: "Default hostname for newly created containers, if --hostname isn't passed.",
 			getText:     func(c *config.FileConfig) string { return c.Container.Hostname },
 			setText:     func(c *config.FileConfig, v string) { c.Container.Hostname = v },
+			check:       checkHostname,
 		},
 		{
 			section: containerValue, field: "name", kind: settingsKindText,
 			description: "Default container name used when neither a name nor --image is given to otter create.",
 			getText:     func(c *config.FileConfig) string { return c.Container.Name },
 			setText:     func(c *config.FileConfig, v string) { c.Container.Name = v },
+			check:       checkContainerName,
 		},
 
 		{isSection: true, section: imagesValue},
@@ -166,10 +169,10 @@ func buildSettingsEntries() []settingsEntry {
 		},
 		{
 			section: settingsValue, field: "scripts-dir", kind: settingsKindText,
-			absolutePath: true,
-			description:  "Host directory where otter's provisioned helper scripts (otter-init, otter-export, otter-host-exec) are stored.",
-			getText:      func(c *config.FileConfig) string { return c.Settings.ScriptsDir },
-			setText:      func(c *config.FileConfig, v string) { c.Settings.ScriptsDir = v },
+			check:       checkAbsolutePath,
+			description: "Host directory where otter's provisioned helper scripts (otter-init, otter-export, otter-host-exec) are stored.",
+			getText:     func(c *config.FileConfig) string { return c.Settings.ScriptsDir },
+			setText:     func(c *config.FileConfig, v string) { c.Settings.ScriptsDir = v },
 		},
 
 		{isSection: true, section: preferencesValue},

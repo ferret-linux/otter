@@ -133,8 +133,8 @@ func parseSettingsToggle(value string) (bool, error) {
 
 // validateSettingsValue is the single validation rule used by the settings
 // CLI and TUI. Numeric fields must be non-negative ints; option fields use
-// exact membership; path fields must be absolute or empty; unconstrained text
-// accepts any string, including the empty one.
+// exact membership; a field's check must pass unless the value is empty;
+// other text accepts any string, including the empty one.
 func validateSettingsValue(e settingsEntry, value string) error {
 	if e.kind == settingsKindToggle {
 		_, err := parseSettingsToggle(value)
@@ -145,8 +145,10 @@ func validateSettingsValue(e settingsEntry, value string) error {
 			return fmt.Errorf("settings field %q must be a whole number", e.field)
 		}
 	}
-	if e.absolutePath && value != "" && !filepath.IsAbs(value) {
-		return fmt.Errorf("settings field %q must be an absolute path", e.field)
+	if e.check != nil && value != "" {
+		if err := e.check(value); err != nil {
+			return fmt.Errorf("settings field %q %w", e.field, err)
+		}
 	}
 	if len(e.options) > 0 && !slices.Contains(e.options, value) {
 		return fmt.Errorf("settings field %q must be one of: %s", e.field, strings.Join(e.options, ", "))
@@ -263,6 +265,27 @@ func RunSettingsSet(w io.Writer, pairs []SettingsPair, jsonOutput bool) error {
 	}
 	for _, result := range results {
 		fmt.Fprintf(w, "%s %s=%s\n", result.Status, result.Field, result.Value)
+	}
+	return nil
+}
+
+func checkAbsolutePath(value string) error {
+	if !filepath.IsAbs(value) {
+		return errors.New("must be an absolute path")
+	}
+	return nil
+}
+
+func checkHostname(value string) error {
+	if !config.ValidHostname(value) {
+		return errors.New("must be a valid hostname: dot-separated labels of letters, digits and '-'")
+	}
+	return nil
+}
+
+func checkContainerName(value string) error {
+	if !validContainerName(value) {
+		return errors.New("must be a valid container name: letters, digits, '_', '.' or '-', starting with a letter or digit")
 	}
 	return nil
 }

@@ -1139,6 +1139,10 @@ expect_pre_envelope_fail 'settings set negative numeric' 'must be a whole number
 # shellcheck disable=SC2088 # the literal "~" is the value under test
 expect_pre_envelope_fail 'settings set relative scripts-dir' '"scripts-dir" must be an absolute path' \
     "$OTTER" settings set scripts-dir '~/otter-scripts'
+expect_pre_envelope_fail 'settings set invalid hostname' '"hostname" must be a valid hostname' \
+    "$OTTER" settings set hostname 'bad_host!'
+expect_pre_envelope_fail 'settings set invalid container name' '"name" must be a valid container name' \
+    "$OTTER" settings set name 'bad name'
 
 expect_ok 'settings set human output' 'changed shell=zsh' \
     "$OTTER" settings set shell zsh init-system true
@@ -1354,6 +1358,8 @@ XDG_CONFIG_HOME="$SCRATCH/empty-name-config" expect_fail 'clone without any cont
     'no container name' "$OTTER" --container-manager=podman create --clone otter-smoke --no-entry
 expect_fail 'create rejects an invalid container name' 'invalid container name' \
     "$OTTER" --container-manager=podman create --image=alpine --no-entry 'phase5 bad/name'
+expect_fail 'create rejects an invalid hostname' 'invalid hostname "bad_host"' \
+    "$OTTER" --container-manager=podman create --image=alpine --no-entry --hostname bad_host phase5-bad-host
 mkdir -p "$SCRATCH/empty-image-config/otter"
 printf '[images]\ndefault = ""\n' > "$SCRATCH/empty-image-config/otter/otter.conf"
 XDG_CONFIG_HOME="$SCRATCH/empty-image-config" expect_fail 'create without any image' \
