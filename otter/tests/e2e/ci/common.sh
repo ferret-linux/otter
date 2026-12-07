@@ -187,6 +187,16 @@ run_distro_e2e() {
         skip 'otter is not on PATH; build it with make build and add otter/bin to PATH'
         return 0
     fi
+    if [[ "$runtime" == docker && "$mode" == rootless ]]; then
+        local security_options
+        if ! security_options="$(docker info --format '{{range .SecurityOptions}}{{println .}}{{end}}')"; then
+            die 'could not determine whether the Docker daemon is rootless'
+        fi
+        if ! grep -Fxq 'name=rootless' <<< "$security_options"; then
+            skip 'the selected Docker daemon is rootful; select a rootless context or socket'
+            return 0
+        fi
+    fi
 
     local mutate=0
     if is_truthy "${OTTER_E2E_MUTATE:-}" || is_truthy "${CI:-}"; then

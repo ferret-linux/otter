@@ -1354,4 +1354,17 @@ fi
 [[ ! -e "$tmp/e2e-calls" ]] || fail 'test-name collision called otter before aborting'
 pass 'mutating e2e suite preserves an existing test container'
 
+cat > "$tmp/e2e-bin/docker" <<'SH'
+#!/bin/sh
+[ "$1" = info ] || exit 1
+printf '%s\n' 'name=seccomp,profile=builtin' 'name=cgroupns'
+SH
+chmod +x "$tmp/e2e-bin/docker"
+output="$(PATH="$tmp/e2e-bin:$PATH" E2E_TEST_CALLS="$tmp/e2e-calls" \
+    OTTER_E2E_MUTATE=1 bash tests/e2e/ci/alpine.sh docker rootless 2>&1)"
+[[ "$output" == *'SKIP the selected Docker daemon is rootful'* ]] ||
+    fail "unexpected Docker mode check result: $output"
+[[ ! -e "$tmp/e2e-calls" ]] || fail 'rootless Docker e2e suite used the rootful daemon'
+pass 'rootless Docker e2e suite skips a rootful daemon'
+
 printf 'all script regression checks passed\n'

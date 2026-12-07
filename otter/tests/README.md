@@ -57,6 +57,8 @@ Runtimes are `podman`, `docker` and `nerdctl`; modes are `rootless` and
 `rootful`. Invalid values exit 2. Unsupported combinations, missing runtimes,
 a missing `otter` binary and distro/architecture mismatches print an explicit
 `SKIP` line and exit 0. nerdctl rootless is not supported.
+Docker rootless runs require a rootless daemon selected by the active Docker
+context or `DOCKER_HOST`. The harness skips if the selected daemon is rootful.
 
 By default these scripts are **read-only**: they check `registry list`, `list`
 and a negative `inspect` case, and print `SKIP` for the mutating steps. Set
