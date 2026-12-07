@@ -251,29 +251,32 @@ function Toast({
   );
 }
 
-export function NotificationToggle() {
+/** The sidebar's Notifications row; collapsed, only its icon shows. */
+export function NotificationToggle({ collapsed = false }: { collapsed?: boolean }) {
   const { unread, panelOpen, setPanelOpen } = useNotifications();
   return (
     <ListItem disablePadding>
-      <ListItemButton
-        aria-label="Notifications"
-        onClick={() => setPanelOpen(!panelOpen)}
-        selected={panelOpen}
-        sx={{
-          '&.Mui-selected, &.Mui-selected:hover': (theme) => ({
-            backgroundColor: selectedTint,
-            color: theme.palette.primary.main,
-          }),
-          '&.Mui-selected .MuiListItemIcon-root': { color: 'primary.main' },
-        }}
-      >
-        <ListItemIcon>
-          <Badge badgeContent={unread} color="primary" max={99}>
-            <NotificationsNoneOutlinedIcon />
-          </Badge>
-        </ListItemIcon>
-        <ListItemText primary="Notifications" />
-      </ListItemButton>
+      <Tooltip title={collapsed ? 'Notifications' : ''} placement="right">
+        <ListItemButton
+          aria-label="Notifications"
+          onClick={() => setPanelOpen(!panelOpen)}
+          selected={panelOpen}
+          sx={{
+            '&.Mui-selected, &.Mui-selected:hover': (theme) => ({
+              backgroundColor: selectedTint,
+              color: theme.palette.primary.main,
+            }),
+            '&.Mui-selected .MuiListItemIcon-root': { color: 'primary.main' },
+          }}
+        >
+          <ListItemIcon sx={{ minWidth: collapsed ? 0 : 56 }}>
+            <Badge badgeContent={unread} color="primary" max={99}>
+              <NotificationsNoneOutlinedIcon />
+            </Badge>
+          </ListItemIcon>
+          {!collapsed && <ListItemText primary="Notifications" sx={{ whiteSpace: 'nowrap' }} />}
+        </ListItemButton>
+      </Tooltip>
     </ListItem>
   );
 }
@@ -285,11 +288,12 @@ function NotificationPanel() {
       elevation={8}
       sx={{
         position: 'fixed',
-        left: 248,
+        // Beside the sidebar, whatever its width (App sets the variable).
+        left: 'calc(var(--holt-sidebar-width, 240px) + 8px)',
         bottom: 16,
         zIndex: 2000,
         width: 360,
-        maxWidth: 'calc(100vw - 264px)',
+        maxWidth: 'calc(100vw - var(--holt-sidebar-width, 240px) - 24px)',
         height: 'min(480px, calc(100vh - 120px))',
         display: 'flex',
         flexDirection: 'column',

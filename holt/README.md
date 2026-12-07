@@ -30,7 +30,7 @@ private and the repository does not define a release installer for it.
 | Restore | Preview and restore an `otter backup` archive. |
 | Cleanup | Scan for and remove otter leftovers (`otter cleanup`). |
 | Settings | Edit `otter.conf` through `otter settings`. |
-| Verbose | The log of every `otter` command Holt ran. |
+| Verbose | The log of every `otter` command Holt ran, kept in memory: the newest 300 commands and 50 MB of output, at most the last 5 MB of any one command's output. |
 
 Holt shows the same nine states as `otter list` (`created`, `starting`,
 `running`, `restarting`, `stopping`, `paused`, `stopped`, `removing`,
@@ -38,6 +38,9 @@ Holt shows the same nine states as `otter list` (`created`, `starting`,
 be removed; its overview and logs stay viewable. The Console's groups and
 order are saved by Holt in `consoleLayout.json` in its user-data directory,
 not by otter.
+
+The menu button at the top left collapses the sidebar to its icons, with
+each page's name in a tooltip; Holt remembers the choice.
 
 ## Requirements
 
