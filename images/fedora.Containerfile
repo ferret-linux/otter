@@ -102,6 +102,7 @@ RUN dnf install dnf5-plugins -y --refresh && \
         mtr \
         pam \
         zip \
+        acl \
         fish \
         bash \
         curl \
@@ -118,6 +119,7 @@ RUN dnf install dnf5-plugins -y --refresh && \
         which \
         whois \
         words \
+        fuse3 \
         gnupg2 \
         man-db \
         passwd \

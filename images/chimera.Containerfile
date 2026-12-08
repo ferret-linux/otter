@@ -36,6 +36,7 @@ RUN apk update && \
         gpg \
         vte \
         zip \
+        acl \
         bash \
         fish \
         curl \
@@ -46,6 +47,7 @@ RUN apk update && \
         sudo \
         tree \
         wget \
+        fuse \
         which \
         bc-gh \
         bzip2 \

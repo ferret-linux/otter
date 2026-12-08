@@ -36,6 +36,7 @@ RUN pacman -Sy --noconfirm --needed archlinux-keyring && \
         tar \
         mtr \
         zip \
+        acl \
         fish \
         bash \
         curl \
@@ -54,6 +55,7 @@ RUN pacman -Sy --noconfirm --needed archlinux-keyring && \
         rsync \
         unzip \
         words \
+        fuse3 \
         ffmpeg \
         man-db \
         python \

@@ -186,6 +186,7 @@ RUN rm -f /var/lock/slackpkg.*; \
         tar \
         zix \
         zsh \
+        acl \
         bash \
         cups \
         dbus \
@@ -229,6 +230,7 @@ RUN rm -f /var/lock/slackpkg.*; \
         speex \
         which \
         xauth \
+        fuse3 \
         a52dec \
         dialog \
         ffmpeg \

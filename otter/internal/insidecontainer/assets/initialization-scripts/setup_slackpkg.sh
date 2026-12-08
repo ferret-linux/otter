@@ -47,6 +47,7 @@ setup_slackpkg()
 			zix
 			zsh
 			git
+			acl
 			curl
 			perl
 			zstd
@@ -95,6 +96,7 @@ setup_slackpkg()
 			xauth
 			dcron
 			wget2
+			fuse3
 			brotli
 			c-ares
 			libpsl

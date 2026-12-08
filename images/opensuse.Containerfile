@@ -106,9 +106,11 @@ RUN set -eu; \
     mtr \
     pam \
     zip \
+    acl \
     fish \
     bash \
     curl \
+    fuse3 \
     zypper \
     less \
     lsof \

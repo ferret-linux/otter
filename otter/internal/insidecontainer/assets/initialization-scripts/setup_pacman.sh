@@ -161,6 +161,7 @@ setup_pacman()
 			tar
 			zip
 			zsh
+			acl
 			base
 			curl
 			fish
@@ -178,6 +179,7 @@ setup_pacman()
 			rsync
 			unzip
 			words
+			fuse3
 			ffmpeg
 			man-db
 			python

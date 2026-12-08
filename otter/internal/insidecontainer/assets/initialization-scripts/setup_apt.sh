@@ -142,6 +142,7 @@ setup_apt()
 			mtr
 			zip
 			zsh
+			acl
 			bash
 			curl
 			fish
@@ -159,6 +160,7 @@ setup_apt()
 			unrar
 			unzip
 			xauth
+			fuse3
 			dialog
 			ffmpeg
 			gnupg2

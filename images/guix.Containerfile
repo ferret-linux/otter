@@ -186,6 +186,7 @@ RUN apt-get update && \
         zsh \
         mtr \
         zip \
+        acl \
         curl \
         fish \
         bash \
@@ -203,6 +204,7 @@ RUN apt-get update && \
         rsync \
         unzip \
         xauth \
+        fuse3 \
         dialog \
         gnupg2 \
         ffmpeg \

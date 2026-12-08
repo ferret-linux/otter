@@ -93,6 +93,7 @@ setup_apk()
 					vte
 					gtar
 					lsof
+					fuse
 					bc-gh
 					dinit
 					libva
@@ -123,6 +124,7 @@ setup_apk()
 			gpg
 			zip
 			zsh
+			acl
 			bash
 			curl
 			fish
@@ -138,6 +140,7 @@ setup_apk()
 			unzip
 			which
 			xauth
+			fuse3
 			ffmpeg
 			libcap
 			shadow

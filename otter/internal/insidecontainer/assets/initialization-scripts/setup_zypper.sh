@@ -158,8 +158,10 @@ EOF
 			pam
 			zip
 			zsh
+			acl
 			Mesa
 			curl
+			fuse3
 			zypper
 			fish
 			less

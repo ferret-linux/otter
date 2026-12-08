@@ -68,6 +68,7 @@ RUN set -eux; \
         mtr \
         pam \
         zip \
+        acl \
         fish \
         bash \
         curl \
@@ -84,6 +85,7 @@ RUN set -eux; \
         which \
         whois \
         words \
+        fuse3 \
         gnupg2 \
         man-db \
         passwd \

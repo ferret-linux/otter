@@ -38,6 +38,7 @@ RUN set -eux; \
         mtr \
         zip \
         zsh \
+        acl \
         bash \
         curl \
         fish \
@@ -54,6 +55,7 @@ RUN set -eux; \
         rsync \
         unzip \
         xauth \
+        fuse3 \
         dialog \
         ffmpeg \
         gnupg2 \

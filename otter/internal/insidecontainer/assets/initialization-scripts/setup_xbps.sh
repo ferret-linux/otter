@@ -93,6 +93,7 @@ setup_xbps()
 			unzip
 			which
 			xauth
+			fuse3
 			ffmpeg
 			gnupg2
 			libdrm
@@ -119,6 +120,7 @@ setup_xbps()
 			inetutils
 			procps-ng
 			xdg-utils
+			acl-progs
 			alsa-utils
 			traceroute
 			util-linux

@@ -33,7 +33,9 @@ RUN emerge-webrsync && \
     emerge --ask=n --quiet-build --getbinpkg -uDN sys-apps/portage && \
     emerge --ask=n --autounmask-continue --quiet-build --getbinpkg -uDN @world && \
     emerge --ask=n --autounmask-continue --noreplace --quiet-build --getbinpkg --keep-going $(sh /tmp/pkg-validator.sh --pkgmgr emerge -- \
+        sys-fs/fuse \
         sys-devel/bc \
+        sys-apps/acl \
         app-arch/pigz \
         app-text/tree \
         net-misc/curl \

@@ -70,6 +70,7 @@ RUN set -eux; \
         unzip \
         which \
         xauth \
+        fuse3 \
         libdrm \
         gnupg2 \
         man-db \
@@ -96,6 +97,7 @@ RUN set -eux; \
         gstreamer \
         xdg-utils \
         gst-libav \
+        acl-progs \
         alsa-utils \
         fish-shell \
         traceroute \

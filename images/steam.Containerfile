@@ -51,6 +51,7 @@ RUN pacman -Syyu --noconfirm --needed && \
         tar \
         mtr \
         zip \
+        acl \
         fish \
         bash \
         curl \
@@ -68,6 +69,7 @@ RUN pacman -Syyu --noconfirm --needed && \
         rsync \
         unzip \
         words \
+        fuse3 \
         ffmpeg \
         man-db \
         python \

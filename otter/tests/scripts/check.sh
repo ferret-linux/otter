@@ -1577,4 +1577,46 @@ grep -n 'chown -R' "$init_asset" && fail 'otter-init still takes over the home w
 grep -q 'map_home /usr/lib/otter "${container_user_home}"' "$init_asset" || fail 'otter-init does not map the home'
 pass 'otter-init has no chown -R takeover'
 
+# Every image and every setup script's base list installs an ACL package
+# (getfacl/setfacl) and FUSE 3, in length order, with each distro's names.
+python3 - "$ROOT_DIR" <<'PY' || fail 'acl and fuse3 are missing from a package list'
+import pathlib
+import re
+import sys
+
+root = pathlib.Path(sys.argv[1])
+images = root.parent / "images"
+scripts = root / "internal/insidecontainer/assets/initialization-scripts"
+token = re.compile(r"^[A-Za-z0-9@+._/:-]+$")
+
+
+def item(line):
+    return line.strip().removesuffix("\\").strip()
+
+
+def check(path, name):
+    lines = path.read_text(encoding="utf-8").splitlines()
+    found = [i for i, line in enumerate(lines) if item(line) == name]
+    if not found:
+        sys.exit(f"{path.name} does not install {name}")
+    for i in found:
+        before, after = item(lines[i - 1]), item(lines[i + 1])
+        if token.match(before) and len(before) > len(name):
+            sys.exit(f"{path.name}: {name} comes after the longer {before}")
+        if token.match(after) and len(after) < len(name):
+            sys.exit(f"{path.name}: {name} comes before the shorter {after}")
+
+
+names = {"chimera": ("acl", "fuse"), "void": ("acl-progs", "fuse3"), "gentoo": ("sys-apps/acl", "sys-fs/fuse")}
+for containerfile in sorted(images.glob("*.Containerfile")):
+    for name in names.get(containerfile.name.split(".")[0], ("acl", "fuse3")):
+        check(containerfile, name)
+setup = {"xbps": ("acl-progs", "fuse3"), "emerge": ("sys-apps/acl", "sys-fs/fuse")}
+for manager in ("apk", "apt", "dnf", "emerge", "pacman", "slackpkg", "xbps", "zypper"):
+    for name in setup.get(manager, ("acl", "fuse3")):
+        check(scripts / f"setup_{manager}.sh", name)
+check(scripts / "setup_apk.sh", "fuse")  # chimera's FUSE 3
+PY
+pass 'every image and setup script installs acl and fuse3 in length order'
+
 printf 'all script regression checks passed\n'

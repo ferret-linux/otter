@@ -178,6 +178,7 @@ setup_dnf()
 			pam
 			zip
 			zsh
+			acl
 			curl
 			fish
 			less
@@ -193,6 +194,7 @@ setup_dnf()
 			which
 			whois
 			words
+			fuse3
 			gnupg2
 			man-db
 			passwd

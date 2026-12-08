@@ -34,6 +34,7 @@ RUN dnf upgrade -y && \
         mtr \
         pam \
         zip \
+        acl \
         fish \
         bash \
         curl \
@@ -54,6 +55,7 @@ RUN dnf upgrade -y && \
         which \
         whois \
         words \
+        fuse3 \
         gnupg2 \
         man-db \
         passwd \

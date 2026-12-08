@@ -38,6 +38,7 @@ RUN apk update && \
         zsh \
         gpg \
         zip \
+        acl \
         bash \
         fish \
         curl \
@@ -54,6 +55,7 @@ RUN apk update && \
         rsync \
         unzip \
         xauth \
+        fuse3 \
         ffmpeg \
         gnutar \
         libcap \

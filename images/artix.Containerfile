@@ -40,6 +40,7 @@ RUN pacman -Sy --noconfirm --needed artix-keyring && \
         tar \
         mtr \
         zip \
+        acl \
         fish \
         bash \
         curl \
@@ -58,6 +59,7 @@ RUN pacman -Sy --noconfirm --needed artix-keyring && \
         rsync \
         unzip \
         words \
+        fuse3 \
         ffmpeg \
         man-db \
         python \

@@ -42,7 +42,9 @@ setup_emerge()
 		fi
 		deps="
 			${shell_pkg}
+			sys-fs/fuse
 			sys-devel/bc
+			sys-apps/acl
 			app-arch/pigz
 			app-text/tree
 			net-misc/curl

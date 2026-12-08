@@ -40,6 +40,7 @@ RUN dnf clean expire-cache && \
         pam \
         zip \
         zsh \
+        acl \
         unar \
         bash \
         curl \
@@ -59,6 +60,7 @@ RUN dnf clean expire-cache && \
         whois \
         words \
         libva \
+        fuse3 \
         gnupg2 \
         libX11 \
         libxcb \
