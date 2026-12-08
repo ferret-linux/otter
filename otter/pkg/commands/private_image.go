@@ -33,7 +33,7 @@ func privateImageInUse(ctx context.Context, cm containermanager.ContainerManager
 
 // removePrivateImage deletes a removed container's private image once no
 // container uses it. It never fails the removal: a kept image is only a
-// warning, and otter cleanup can still collect it.
+// warning.
 func removePrivateImage(ctx context.Context, cm containermanager.ContainerManager, ref string, quiet bool) {
 	if ref == "" {
 		return

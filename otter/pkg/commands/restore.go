@@ -437,6 +437,40 @@ type restoreRun struct {
 	liveExports     []ExportRecord
 	createOpts      CreateOptions
 	originalOpts    *CreateOptions
+
+	// privateImage is the restored container's own image name. The image
+	// it named before, if any, is replacedImage: put back on rollback and
+	// removed, once unused, on success.
+	privateImage  string
+	replacedImage string
+	privateTagged bool
+}
+
+// preflightPrivateImage names the restored container's private image and
+// refuses one that another container runs on. An image under that name that
+// nothing uses, or that only the replaced target uses, is taken over.
+func (c *RestoreCommand) preflightPrivateImage(ctx context.Context, s *restoreRun, targetPrivate string) error {
+	ref, err := containermanager.PrivateImageRef(containermanager.ContainerKey(s.manager, s.opts.Rootful, s.target))
+	if err != nil {
+		return restoreErr(StatusCodeInvalidInput, "container name: %v", err)
+	}
+	s.privateImage, s.replacedImage = ref, ""
+	id, exists := c.cm.ImageID(ctx, ref)
+	if !exists {
+		return nil
+	}
+	if !s.targetExisted || targetPrivate != ref {
+		used, err := privateImageInUse(ctx, c.cm, ref)
+		if err != nil {
+			return restoreErr(StatusCodeManagerError, "failed to check the private image %s: %v", ref, err)
+		}
+		if used {
+			return restoreErr(StatusCodeImageInUse,
+				fmt.Errorf("image %s is already used by another container", ref))
+		}
+	}
+	s.replacedImage = id
+	return nil
 }
 
 //nolint:cyclop,funlen,gocognit,gocyclo // archive validation and collision checks stay explicit
@@ -595,6 +629,7 @@ func (c *RestoreCommand) restorePreflight(
 	live []ExportRecord,
 ) error {
 	s.targetExisted = c.cm.Exists(ctx, s.target)
+	targetPrivate := ""
 	//nolint:nestif // target collision checks are intentionally explicit
 	if s.targetExisted {
 		if !s.opts.Replace {
@@ -621,9 +656,11 @@ func (c *RestoreCommand) restorePreflight(
 			return restoreErr(StatusCodeLocked, fmt.Errorf("container '%s' is locked", s.target))
 		}
 		originalHome := backupCustomHome(inspect)
+		targetPrivate = inspect.PrivateImage
 		s.originalOpts = &CreateOptions{
 			ContainerName:           s.target,
 			ContainerImage:          inspect.ContainerImage,
+			PrivateImage:            inspect.PrivateImage,
 			ContainerHostname:       inspect.ContainerHostname,
 			ContainerShell:          inspect.ContainerShell,
 			ContainerUserCustomHome: originalHome,
@@ -645,6 +682,10 @@ func (c *RestoreCommand) restorePreflight(
 			ContainerPreInitHook:    "",
 			ContainerInitHook:       "",
 		}
+	}
+
+	if err := c.preflightPrivateImage(ctx, s, targetPrivate); err != nil {
+		return err
 	}
 
 	if s.homeIncluded {
@@ -757,6 +798,13 @@ func (c *RestoreCommand) restoreApplyLocked(
 		s.targetRemoved = true
 	}
 
+	// The container runs on its own name for the image, so removing it can
+	// remove the image.
+	if err := c.cm.TagImage(ctx, s.scratchTag, s.privateImage); err != nil {
+		return restoreErr(StatusCodeManagerError, "failed to name the restored image: %v", err)
+	}
+	s.privateTagged = true
+
 	if s.opts.Replace && s.targetExisted && len(records) > 0 {
 		targetOwner := ExportOwner{Container: s.target, Manager: s.manager, Rootful: s.opts.Rootful}
 		for _, path := range expandedPaths {
@@ -787,7 +835,8 @@ func (c *RestoreCommand) restoreApplyLocked(
 	src := manifest.Source
 	s.createOpts = CreateOptions{
 		ContainerName:        s.target,
-		ContainerImage:       s.scratchTag,
+		ContainerImage:       s.privateImage,
+		PrivateImage:         s.privateImage,
 		OCIImage:             src.Image,
 		ContainerHostname:    src.Hostname,
 		ContainerPlatform:    src.Platform,
@@ -889,6 +938,8 @@ func (c *RestoreCommand) restoreApplyLocked(
 		return restoreErr(StatusCodeImageInUse, "failed to remove scratch image tag: %v", err)
 	}
 	s.imageLoaded = false
+	s.privateTagged = false
+	removePrivateImage(ctx, c.cm, s.replacedImage, s.opts.JSON)
 
 	if s.homeMoved && s.oldHome != "" {
 		if err := os.RemoveAll(s.oldHome); err != nil {
@@ -1157,6 +1208,20 @@ func (s *restoreRun) rollback(ctx context.Context, paths *exportPaths) error {
 			s.homeMoved = false
 			s.oldHome = ""
 		}
+	}
+
+	// Give the private name back to the image it named before, or drop it.
+	if s.privateTagged {
+		var err error
+		if s.replacedImage != "" {
+			err = s.cm.TagImage(ctx, s.replacedImage, s.privateImage)
+		} else {
+			err = s.cm.UntagImage(ctx, s.privateImage)
+		}
+		if err != nil {
+			problems = append(problems, fmt.Errorf("restore the private image name: %w", err))
+		}
+		s.privateTagged = false
 	}
 
 	// If --replace removed the original container, put it back using the live

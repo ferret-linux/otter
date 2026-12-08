@@ -52,6 +52,9 @@ type ContainerManager interface {
 	// UntagImage removes one image reference and never removes a container
 	// that uses the image. The image itself stays while it is still in use.
 	UntagImage(ctx context.Context, imageRef string) error
+	// TagImage points dst at the image src names, moving dst off any image
+	// it named before.
+	TagImage(ctx context.Context, src, dst string) error
 	Commit(ctx context.Context, containerID string, imageTag string) error
 	// SaveImage writes imageName as an uncompressed engine tar stream to
 	// archivePath. The stream is written to a pre-created file handle rather

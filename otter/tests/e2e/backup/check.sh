@@ -62,6 +62,7 @@ export OTTER_FAKE_CREATED="$SCRATCH/fake-created"
 export OTTER_FAKE_STARTED="$SCRATCH/fake-started"
 export OTTER_FAKE_LOADED="$SCRATCH/fake-loaded"
 export OTTER_FAKE_LOADS="$SCRATCH/fake-loads"
+export OTTER_FAKE_TAGS="$SCRATCH/fake-tags"
 # Marker tars create wrote, one per container. Reading markers back serves
 # the stored tar (or a default set) plus the bootstrapped marker, unless
 # OTTER_FAKE_NEVER_STARTED is set.
@@ -118,9 +119,26 @@ case "${1:-}" in
                 printf '[{"ID":"%s","RepoTags":[],"Labels":{}}]\n' "$image_id"
                 ;;
             inspect)
+                # Private names exist once tagged.
+                if [[ "${!#}" == localhost/otter/* ]] &&
+                    ! { [[ -f "$OTTER_FAKE_TAGS" ]] && grep -Fxq -- "${!#}" "$OTTER_FAKE_TAGS"; }; then
+                    printf 'Error: %s: image not known\n' "${!#}" >&2
+                    exit 125
+                fi
                 printf '[{"ID":"new-image-id","Config":{"Labels":{}}}]\n'
                 ;;
         esac
+        ;;
+    ps)
+        printf '['
+        sep=''
+        if [[ -f "$OTTER_FAKE_CREATED" ]]; then
+            while IFS= read -r name; do
+                printf '%s{"Id":"container-id","Names":["%s"],"Labels":{"otter.managed_container":"1"}}' "$sep" "$name"
+                sep=','
+            done < "$OTTER_FAKE_CREATED"
+        fi
+        printf ']\n'
         ;;
     inspect)
         if [[ "${2:-}" != "--type" ]]; then
@@ -153,7 +171,8 @@ case "${1:-}" in
         : > "$OTTER_FAKE_LOADED"
         ;;
     save) head -c 1024 /dev/zero ;;
-    container | tag) ;;
+    container) ;;
+    tag) record_container "$OTTER_FAKE_TAGS" "${!#}" ;;
     create)
         name="$(create_name "$@")" || {
             printf 'fake podman create has no --name\n' >&2
@@ -440,6 +459,14 @@ if "otter/markers/home-mapping" in files:
     sys.exit("restore onto podman recorded a home mapping choice")
 PY
 pass 'restore recreates the recorded create options'
+private=localhost/otter/podman-otter-backup-target:latest
+grep -Eq "^tag otter-restore-otter-backup-target-[0-9t.]+ $private\$" "$OTTER_FAKE_MANAGER_LOG" ||
+    fail "restore did not give the loaded image its private name: $(grep '^tag' "$OTTER_FAKE_MANAGER_LOG" || true)"
+grep -E '^create ' "$OTTER_FAKE_MANAGER_LOG" | tail -1 | grep -Fq -- "--label otter.private_image=$private" ||
+    fail 'the restored container does not carry its private image label'
+grep -E '^create ' "$OTTER_FAKE_MANAGER_LOG" | tail -1 | grep -Eq -- " $private( |\$)" ||
+    fail 'the restored container is not created from its private image'
+pass 'restore runs the container on its own private image'
 
 if grep -Eqi 'pull|fetch|staleness' "$OTTER_FAKE_MANAGER_LOG"; then
     printf 'FAIL restore apply queried the registry\n' >&2
@@ -582,7 +609,7 @@ fi
 pass 'invalid format is rejected before manager access'
 
 # Later cases need the fake runtime to report no container again.
-rm -f "$OTTER_FAKE_CREATED" "$OTTER_FAKE_STARTED" "$OTTER_FAKE_LOADED"
+rm -f "$OTTER_FAKE_CREATED" "$OTTER_FAKE_STARTED" "$OTTER_FAKE_LOADED" "$OTTER_FAKE_TAGS"
 
 for profile in ocl ocb ocx; do
     expect_envelope_fail "restore rejects $profile checksum corruption" \

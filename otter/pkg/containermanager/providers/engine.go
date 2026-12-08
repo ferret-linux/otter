@@ -197,6 +197,11 @@ func (e *engine) Remove(
 	return nil
 }
 
+func (e *engine) TagImage(ctx context.Context, src, dst string) error {
+	_, err := e.run(ctx, []string{"tag", src, dst}, runOptions{})
+	return err
+}
+
 func (e *engine) RemoveImage(ctx context.Context, imageName string, force bool) error {
 	args := []string{"rmi", imageName}
 	if force {

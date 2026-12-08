@@ -3864,12 +3864,16 @@ type restoreProbeManager struct {
 	started      []string
 	stopped      [][]string
 	loaded       []restoreProbeLoad
-	images       []string
+	rmis         []string
 	written      []restoreProbeCopy
 	deleted      []string
 	entered      []containermanager.EnterOptions
 	// markers holds the marker files create wrote, by container.
 	markers map[string]map[string][]byte
+	// refs maps image names to image IDs; images holds the containers' IDs.
+	refs   map[string]string
+	images map[string]string
+	tags   []string
 }
 
 func (m *restoreProbeManager) Name() string { return m.name }
@@ -3926,7 +3930,40 @@ func (m *restoreProbeManager) FileExistsInContainer(_ context.Context, _, _ stri
 
 func (m *restoreProbeManager) LoadImage(_ context.Context, archivePath, targetTag string) error {
 	m.loaded = append(m.loaded, restoreProbeLoad{archivePath: archivePath, targetTag: targetTag})
+	m.ref()[targetTag] = "restored-image-id"
 	return nil
+}
+
+func (m *restoreProbeManager) ref() map[string]string {
+	if m.refs == nil {
+		m.refs = map[string]string{}
+	}
+	return m.refs
+}
+
+func (m *restoreProbeManager) TagImage(_ context.Context, src, dst string) error {
+	m.tags = append(m.tags, src+" "+dst)
+	id, ok := m.ref()[src]
+	if !ok {
+		id = src
+	}
+	m.ref()[dst] = id
+	return nil
+}
+
+func (m *restoreProbeManager) ImageID(_ context.Context, ref string) (string, bool) {
+	id, ok := m.ref()[ref]
+	return id, ok
+}
+
+func (m *restoreProbeManager) ListContainers(context.Context) ([]containermanager.Container, error) {
+	var out []containermanager.Container
+	for name, exists := range m.exists {
+		if exists {
+			out = append(out, containermanager.Container{Name: name})
+		}
+	}
+	return out, nil
 }
 
 func (m *restoreProbeManager) Remove(ctx context.Context, name string, _ containermanager.RmOptions) error {
@@ -3941,6 +3978,10 @@ func (m *restoreProbeManager) Remove(ctx context.Context, name string, _ contain
 func (m *restoreProbeManager) Create(_ context.Context, opts containermanager.CreateOptions) error {
 	m.created = append(m.created, opts)
 	m.exists[opts.ContainerName] = true
+	if m.images == nil {
+		m.images = map[string]string{}
+	}
+	m.images[opts.ContainerName] = m.ref()[opts.ContainerImage]
 	return nil
 }
 
@@ -3975,7 +4016,7 @@ func (m *restoreProbeManager) RemoveImage(ctx context.Context, name string, _ bo
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	m.images = append(m.images, name)
+	m.rmis = append(m.rmis, name)
 	if m.failRemoveImage {
 		return errors.New("probe scratch image failure")
 	}
@@ -3995,7 +4036,10 @@ func (m *restoreProbeManager) UntagImage(ctx context.Context, name string) error
 
 func (m *restoreProbeManager) IsSetupDone(_ context.Context, _ string) bool { return true }
 
-func (m *restoreProbeManager) ContainerImageID(_ context.Context, _ string) (string, bool) {
+func (m *restoreProbeManager) ContainerImageID(_ context.Context, name string) (string, bool) {
+	if id, ok := m.images[name]; ok {
+		return id, true
+	}
 	return "probe-image-id", true
 }
 
@@ -4107,8 +4151,8 @@ func TestRestoreReplaceRollbackProbe(t *testing.T) {
 		t.Fatalf("created %d containers, want restored + original: %+v", len(mgr.created), mgr.created)
 	}
 	restored, original := mgr.created[0], mgr.created[1]
-	if !strings.HasPrefix(restored.ContainerImage, "otter-restore-") {
-		t.Errorf("restored image = %q, want scratch tag", restored.ContainerImage)
+	if restored.ContainerImage != "localhost/otter/podman-dev:latest" {
+		t.Errorf("restored image = %q, want the private image", restored.ContainerImage)
 	}
 	if original.ContainerImage != "original/image:tag" ||
 		original.ContainerUserCustomHome != originalHome ||
@@ -4119,7 +4163,7 @@ func TestRestoreReplaceRollbackProbe(t *testing.T) {
 	if len(mgr.removed) == 0 || mgr.removed[len(mgr.removed)-1] != "dev" {
 		t.Errorf("rollback did not remove the restored container: %v", mgr.removed)
 	}
-	if len(mgr.images) == 0 {
+	if len(mgr.rmis) == 0 {
 		t.Error("rollback did not remove the scratch image")
 	}
 	records := restoreProbeOwnerRecords(t, owner)
@@ -4154,8 +4198,8 @@ func TestRestoreCancelledApplyRollbackProbe(t *testing.T) {
 	if len(mgr.removed) != 1 || mgr.removed[0] != "dev" || mgr.exists["dev"] {
 		t.Errorf("cancelled restore left the restored container behind: removed=%v", mgr.removed)
 	}
-	if len(mgr.images) != 1 || !strings.HasPrefix(mgr.images[0], "otter-restore-") {
-		t.Errorf("cancelled restore left the scratch image behind: %v", mgr.images)
+	if len(mgr.rmis) != 1 || !strings.HasPrefix(mgr.rmis[0], "otter-restore-") {
+		t.Errorf("cancelled restore left the scratch image behind: %v", mgr.rmis)
 	}
 }
 
@@ -4202,8 +4246,8 @@ func TestBackupCancelledRemovesTemporaryTagProbe(t *testing.T) {
 	if strings.Contains(result.Results[0].Detail, "cleanup failed") {
 		t.Fatalf("backup cleanup failed after cancellation: %s", result.Results[0].Detail)
 	}
-	if len(mgr.committed) != 1 || len(mgr.images) != 1 || mgr.images[0] != mgr.committed[0] {
-		t.Errorf("temporary tag not removed: committed=%v removed=%v", mgr.committed, mgr.images)
+	if len(mgr.committed) != 1 || len(mgr.rmis) != 1 || mgr.rmis[0] != mgr.committed[0] {
+		t.Errorf("temporary tag not removed: committed=%v removed=%v", mgr.committed, mgr.rmis)
 	}
 	entries, _ := os.ReadDir(filepath.Dir(output))
 	if len(entries) != 0 {
@@ -4307,8 +4351,8 @@ func TestRestoreReplaceHomeSuccessProbe(t *testing.T) {
 	}
 	// The restored container uses the scratch image, so success may only drop
 	// the name; a forced removal would take the container with it.
-	if len(mgr.images) != 0 || len(mgr.untagged) != 1 || !strings.HasPrefix(mgr.untagged[0], "otter-restore-") {
-		t.Errorf("scratch release removed %v and untagged %v, want one scratch untag", mgr.images, mgr.untagged)
+	if len(mgr.rmis) != 0 || len(mgr.untagged) != 1 || !strings.HasPrefix(mgr.untagged[0], "otter-restore-") {
+		t.Errorf("scratch release removed %v and untagged %v, want one scratch untag", mgr.rmis, mgr.untagged)
 	}
 	if _, err := os.Stat(oldMarker); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("old home survived success: %v", err)
@@ -4684,6 +4728,88 @@ func TestBackupFormatAndOutputProbe(t *testing.T) {
 		t.Error("backupResolveOutput accepted an empty output path")
 	}
 }
+
+func TestRestorePrivateImageProbe(t *testing.T) {
+	const private = "localhost/otter/podman-dev:latest"
+	run := func(mgr *restoreProbeManager, replace bool) *RestoreResult {
+		t.Helper()
+		base, _ := restoreProbeEnv(t)
+		archive := restoreProbeArchive(t, base, nil, "", nil)
+		result, err := NewRestoreCommand(&config.Values{ScriptsDir: filepath.Join(base, "scripts")}, mgr).Execute(
+			context.Background(), RestoreOptions{Archive: archive, Name: "dev", Replace: replace, JSON: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+
+	// A new container runs on its private image, tagged from the scratch
+	// image before create, and the scratch name is released after.
+	mgr := &restoreProbeManager{name: "podman", exists: map[string]bool{}, inspect: restoreProbeStoppedInspect()}
+	if result := run(mgr, false); result.Results[0].Status != ActionChanged {
+		t.Fatalf("restore = %+v", result.Results)
+	}
+	scratch := mgr.loaded[0].targetTag
+	if len(mgr.tags) != 1 || mgr.tags[0] != scratch+" "+private {
+		t.Errorf("tags = %v, want %q", mgr.tags, scratch+" "+private)
+	}
+	if c := mgr.created[0]; c.ContainerImage != private || c.PrivateImage != private {
+		t.Errorf("created on %q with private image %q, want %q", c.ContainerImage, c.PrivateImage, private)
+	}
+	if len(mgr.untagged) != 1 || mgr.untagged[0] != scratch {
+		t.Errorf("untagged %v, want the scratch name", mgr.untagged)
+	}
+
+	// Replacing a container on its own private image frees the old image.
+	inspect := restoreProbeStoppedInspect()
+	inspect.ContainerImage, inspect.PrivateImage = private, private
+	mgr = &restoreProbeManager{
+		name: "podman", exists: map[string]bool{"dev": true}, inspect: inspect,
+		refs: map[string]string{private: "old-image-id", "old-image-id": "old-image-id"},
+		images: map[string]string{"dev": "old-image-id"},
+	}
+	if result := run(mgr, true); result.Results[0].Status != ActionChanged {
+		t.Fatalf("replace restore = %+v", result.Results)
+	}
+	if len(mgr.rmis) != 1 || mgr.rmis[0] != "old-image-id" {
+		t.Errorf("replace removed images %v, want the old private image", mgr.rmis)
+	}
+
+	// A failed replace puts the private name back on the old image and
+	// recreates the original on it.
+	mgr = &restoreProbeManager{
+		name: "podman", exists: map[string]bool{"dev": true}, inspect: inspect, failEnter: true,
+		refs: map[string]string{private: "old-image-id", "old-image-id": "old-image-id"},
+		images: map[string]string{"dev": "old-image-id"},
+	}
+	base, home := restoreProbeEnv(t)
+	exportPath := filepath.Join(home, ".local/share/applications/dev-probe.desktop")
+	archive := restoreProbeArchive(t, base, nil, "", []backupfmt.ExportRecord{restoreProbeAppExport(exportPath)})
+	result, err := NewRestoreCommand(&config.Values{ScriptsDir: filepath.Join(base, "scripts")}, mgr).Execute(
+		context.Background(), RestoreOptions{Archive: archive, Name: "dev", Replace: true, JSON: true})
+	if err != nil || result.Results[0].Status != ActionFailed {
+		t.Fatalf("failing replace = %+v, %v", result, err)
+	}
+	if mgr.refs[private] != "old-image-id" {
+		t.Errorf("rollback left %s on %q, want old-image-id (tags %v)", private, mgr.refs[private], mgr.tags)
+	}
+	if original := mgr.created[len(mgr.created)-1]; original.ContainerImage != private || original.PrivateImage != private {
+		t.Errorf("original recreated on %q / %q", original.ContainerImage, original.PrivateImage)
+	}
+	if mgr.images["dev"] != "old-image-id" {
+		t.Errorf("original runs on %q, want old-image-id", mgr.images["dev"])
+	}
+
+	// The private name used by another container stops restore before load.
+	mgr = &restoreProbeManager{
+		name: "podman", exists: map[string]bool{"other": true}, inspect: restoreProbeStoppedInspect(),
+		refs: map[string]string{private: "other-image-id"}, images: map[string]string{"other": "other-image-id"},
+	}
+	result = run(mgr, false)
+	if result.Results[0].Status != ActionFailed || result.Results[0].StatusCode != StatusCodeImageInUse || len(mgr.loaded) != 0 {
+		t.Errorf("private name in use: %+v, loaded %v", result.Results, mgr.loaded)
+	}
+}
 EOF
 
 python3 - "$ROOT_DIR/pkg/commands/zz_restore_behavior_probe_test.go" "$tmp/zz_restore_behavior_probe_test.go" > "$tmp/restore-behavior-overlay.json" <<'EOF'
@@ -4693,7 +4819,7 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'restore behavior probes' go test -overlay="$tmp/restore-behavior-overlay.json" ./pkg/commands \
-    -run 'TestRestoreReplaceRollbackProbe|TestRestoreReplaceHomeSuccessProbe|TestRestoreReplaceHomeScratchCleanupRollbackProbe|TestRestoreGenerateEntryAndHookProbe|TestRestoreHomeValidationProbe|TestRestoreMultiOwnerExportCollisionProbe|TestRestoreBinaryExportRegenerationProbe|TestRestoreRejectsExportPathMismatchProbe|TestRestoreRejectsOutsideHomeExportProbe|TestExportOwnerValidationProbe|TestBackupMissingDirsProbe|TestBackupFormatAndOutputProbe|TestBackupTagProbe|TestRestoreCancelledApplyRollbackProbe|TestBackupCancelledRemovesTemporaryTagProbe|TestBackupRefusesNeverStartedContainerProbe|TestBackupRefusesOutputInsideIncludedHomeProbe' -count=1
+    -run 'TestRestoreReplaceRollbackProbe|TestRestoreReplaceHomeSuccessProbe|TestRestoreReplaceHomeScratchCleanupRollbackProbe|TestRestoreGenerateEntryAndHookProbe|TestRestoreHomeValidationProbe|TestRestoreMultiOwnerExportCollisionProbe|TestRestoreBinaryExportRegenerationProbe|TestRestoreRejectsExportPathMismatchProbe|TestRestoreRejectsOutsideHomeExportProbe|TestExportOwnerValidationProbe|TestBackupMissingDirsProbe|TestBackupFormatAndOutputProbe|TestBackupTagProbe|TestRestoreCancelledApplyRollbackProbe|TestBackupCancelledRemovesTemporaryTagProbe|TestBackupRefusesNeverStartedContainerProbe|TestBackupRefusesOutputInsideIncludedHomeProbe|TestRestorePrivateImageProbe' -count=1
 
 cat > "$tmp/zz_command_args_probe_test.go" <<'EOF'
 package containermanager
