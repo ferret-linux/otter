@@ -6254,3 +6254,153 @@ hardware.pids-limit = 64
 }
 EOF
 overlay_probe 'manifest resource limits probe' pkg/manifest zz_manifest_limits_probe_test.go TestManifestResourceLimitsProbe
+
+cat > "$tmp/zz_create_failure_anchor_probe_test.go" <<'EOF'
+package providers
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+// A failed engine create leaves no home anchor behind.
+func TestCreateFailureRemovesAnchorProbe(t *testing.T) {
+	for _, engineName := range []string{"podman", "docker", "nerdctl"} {
+		t.Run(engineName, func(t *testing.T) {
+			base := t.TempDir()
+			home := filepath.Join(base, "home")
+			bin := filepath.Join(base, "bin")
+			for _, dir := range []string{home, bin} {
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Setenv("HOME", home)
+			t.Setenv("USER", "tester")
+			stub := filepath.Join(bin, engineName)
+			script := "#!/usr/bin/env bash\nif [[ \"$1\" == create ]]; then echo 'unknown flag' >&2; exit 1; fi\nexit 0\n"
+			if err := os.WriteFile(stub, []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			opts := containermanager.CreateOptions{
+				ContainerName:           "box",
+				ContainerImage:          "example/image",
+				ContainerShell:          "/bin/bash",
+				TargetUserHome:          home,
+				ContainerUserCustomHome: filepath.Join(home, "boxhome"),
+				ScriptsDir:              filepath.Join(base, "scripts"),
+			}
+			var err error
+			switch engineName {
+			case "podman":
+				err = (&Podman{engine: engine{binary: stub}, command: podmanCommandPodman}).Create(context.Background(), opts)
+			case "docker":
+				err = (&Docker{engine: engine{binary: stub}}).Create(context.Background(), opts)
+			case "nerdctl":
+				err = (&Nerdctl{engine: engine{binary: stub}}).Create(context.Background(), opts)
+			}
+			if err == nil {
+				t.Fatal("Create succeeded with a failing engine")
+			}
+			anchor := containermanager.HomeAnchorPath(home, containermanager.ContainerKey(engineName, false, "box"))
+			if _, err := os.Lstat(anchor); !os.IsNotExist(err) {
+				t.Fatalf("anchor %s survived a failed create (%v)", anchor, err)
+			}
+			if _, err := os.Stat(opts.ContainerUserCustomHome); err != nil {
+				t.Fatalf("custom home was removed: %v", err)
+			}
+		})
+	}
+}
+EOF
+overlay_probe 'create failure removes anchor probe' pkg/containermanager/providers zz_create_failure_anchor_probe_test.go TestCreateFailureRemovesAnchorProbe
+
+cat > "$tmp/zz_nerdctl_quick_start_copies_probe_test.go" <<'EOF'
+package providers
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Every copy from or into a stopped rootless-nerdctl container goes through
+// the quick start, not only the marker copies: the lock probe and the
+// os-release copy too.
+func TestNerdctlQuickStartCopiesProbe(t *testing.T) {
+	cases := map[string]func(*Nerdctl, string) error{
+		"copy from": func(n *Nerdctl, dir string) error {
+			return n.CopyFromContainer(context.Background(), "box", "/etc/os-release", filepath.Join(dir, "os-release"))
+		},
+		"copy to": func(n *Nerdctl, dir string) error {
+			return n.WriteToContainer(context.Background(), "box", filepath.Join(dir, "lock"), "/usr/lib/otter/container.lock")
+		},
+		"file exists": func(n *Nerdctl, _ string) error {
+			exists, err := n.FileExistsInContainer(context.Background(), "box", "/usr/lib/otter/container.lock")
+			if err == nil && !exists {
+				t.Error("FileExistsInContainer reported the file absent")
+			}
+			return err
+		},
+	}
+	for name, call := range cases {
+		t.Run(name, func(t *testing.T) {
+			base := t.TempDir()
+			home := filepath.Join(base, "home")
+			bin := filepath.Join(base, "bin")
+			for _, dir := range []string{home, bin} {
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Setenv("HOME", home)
+			t.Setenv("USER", "tester")
+			t.Setenv("XDG_RUNTIME_DIR", filepath.Join(base, "run"))
+			log := filepath.Join(base, "calls.log")
+			running := filepath.Join(base, "running")
+			script := `#!/usr/bin/env bash
+case "$1" in
+container) [[ "$4" == json ]] && printf '{"Id":"cid","State":{"Status":"exited","ExitCode":0},"Config":{}}'; exit 0 ;;
+image) exit 1 ;;
+start) touch ` + running + ` ;;
+stop) rm -f ` + running + ` ;;
+cp|exec)
+    if [[ ! -f ` + running + ` ]]; then
+        echo "$1 on a stopped container" >> ` + log + `
+        echo 'time="x" level=fatal msg="unable to copy: cannot use cp with stopped containers in rootless mode"' >&2
+        exit 1
+    fi
+    [[ "$1" == exec ]] && echo OTTER_FILE_PRESENT
+    [[ "$1" == cp && "$3" == - ]] && cat > /dev/null
+    ;;
+esac
+echo "$1" >> ` + log + `
+exit 0
+`
+			stub := filepath.Join(bin, "nerdctl")
+			if err := os.WriteFile(stub, []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(base, "lock"), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			n := &Nerdctl{engine: engine{binary: stub}}
+			if err := call(n, base); err != nil {
+				t.Fatalf("call failed: %v", err)
+			}
+			data, _ := os.ReadFile(log)
+			got := strings.Join(strings.Fields(string(data)), ",")
+			if !strings.HasPrefix(got, "start,") || !strings.HasSuffix(got, ",stop") || strings.Contains(got, "stopped") {
+				t.Fatalf("calls %q: the copy did not run inside a quick start", got)
+			}
+		})
+	}
+}
+EOF
+overlay_probe 'nerdctl quick start covers every copy probe' pkg/containermanager/providers zz_nerdctl_quick_start_copies_probe_test.go TestNerdctlQuickStartCopiesProbe

@@ -2,6 +2,7 @@ package providers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -55,6 +56,16 @@ func prepareCreateHome(
 		return createHome{}, fmt.Errorf("create hold directory: %w", err)
 	}
 	return home, nil
+}
+
+// discard removes the anchor of a container the engine failed to create, so
+// none is left for a container that doesn't exist. A custom home is kept: it
+// may hold the user's files.
+func (h createHome) discard(createErr error) error {
+	if err := containermanager.RemoveHomeAnchor(h.anchor); err != nil {
+		return errors.Join(createErr, err)
+	}
+	return createErr
 }
 
 // applyMounts reads what a container's mounts record: the home anchor and

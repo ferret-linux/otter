@@ -114,7 +114,7 @@ func (p *Podman) Create(
 
 	_, err = p.run(ctx, cmd, runOptions{})
 	if err != nil {
-		return fmt.Errorf("failed to create container: %w", err)
+		return home.discard(fmt.Errorf("failed to create container: %w", err))
 	}
 	return nil
 }

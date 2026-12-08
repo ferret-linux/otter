@@ -32,6 +32,35 @@ func (n *Nerdctl) WriteMarkers(ctx context.Context, containerName string, files 
 	})
 }
 
+// CopyFromContainer copies a file out of a container, quick-starting a
+// stopped one on rootless nerdctl.
+func (n *Nerdctl) CopyFromContainer(ctx context.Context, containerName, srcPath, destPath string) error {
+	return n.withQuickStart(ctx, containerName, func() error {
+		return n.engine.CopyFromContainer(ctx, containerName, srcPath, destPath)
+	})
+}
+
+// WriteToContainer copies a file into a container, quick-starting a stopped
+// one on rootless nerdctl.
+func (n *Nerdctl) WriteToContainer(ctx context.Context, containerName, srcPath, destPath string) error {
+	return n.withQuickStart(ctx, containerName, func() error {
+		return n.engine.WriteToContainer(ctx, containerName, srcPath, destPath)
+	})
+}
+
+// FileExistsInContainer reports whether a file exists in a container,
+// quick-starting a stopped one on rootless nerdctl, where a stopped
+// container can be neither exec'd into nor copied from.
+func (n *Nerdctl) FileExistsInContainer(ctx context.Context, containerName, path string) (bool, error) {
+	var exists bool
+	err := n.withQuickStart(ctx, containerName, func() error {
+		var err error
+		exists, err = n.engine.FileExistsInContainer(ctx, containerName, path)
+		return err
+	})
+	return exists, err
+}
+
 // withQuickStart runs copy directly, unless the engine is rootless nerdctl
 // and the container is stopped (or never started). Then it holds the
 // container's operation lock, writes a hold file carrying the container's
