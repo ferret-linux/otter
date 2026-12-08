@@ -1794,6 +1794,22 @@ pass 'create removes the anchor of a container whose options could not be record
     [[ ! -L "$anchors/podman-otter-smoke" ]] || fail 'remove --rm-home left the anchor link behind'
     pass 'remove --rm-home keeps a shared home'
 
+    mkdir -p "$HOME/boxhome"
+    printf 'otter-smoke\n' > "$HOME/boxhome/.otter-custom-home"
+    ln -s "$HOME/boxhome" "$anchors/podman-otter-smoke"
+    ln -s "$HOME/boxhome" "$anchors/podman-other"
+    : > "$OTTER_FAKE_MANAGER_LOG"
+    OTTER_FAKE_ANCHOR=1 expect_ok 'remove --rm-home of a home another box uses' 'otter-smoke' \
+        "$OTTER" --container-manager=podman remove --force --rm-home otter-smoke
+    [[ -f "$HOME/boxhome/.otter-custom-home" ]] || fail 'remove --rm-home deleted a home another box uses'
+    grep -Fq 'also used by podman-other' "$OUT" "$ERR" ||
+        fail "remove did not say which box keeps the home: $(cat "$OUT" "$ERR")"
+    if grep -q '^run ' "$OTTER_FAKE_MANAGER_LOG"; then
+        fail 'remove ran the home cleanup for a home another box uses'
+    fi
+    rm -rf "$anchors/podman-other" "$HOME/boxhome"
+    pass 'remove --rm-home keeps a home another box uses'
+
     ln -s "$HOME/nowhere" "$anchors/podman-otter-smoke"
     OTTER_FAKE_ANCHOR=1 OTTER_FAKE_STOPPED=1 expect_fail 'enter refuses a dangling home anchor' 'home anchor' \
         "$OTTER" --container-manager=podman enter otter-smoke

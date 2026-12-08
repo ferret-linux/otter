@@ -92,6 +92,34 @@ func ResolveHomeAnchor(anchor string) (string, error) {
 	return target, nil
 }
 
+// HomeUsers returns the keys of the containers whose home anchor resolves to
+// home, except exceptKey. Anchors that point nowhere are skipped.
+func HomeUsers(userHome, home, exceptKey string) ([]string, error) {
+	want, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		want = filepath.Clean(home)
+	}
+	dir := filepath.Join(OtterDataDir(userHome), "containers")
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read home anchors: %w", err)
+	}
+	var users []string
+	for _, entry := range entries {
+		key := entry.Name()
+		if key == exceptKey || entry.Type()&fs.ModeSymlink == 0 {
+			continue
+		}
+		if target, err := ResolveHomeAnchor(filepath.Join(dir, key)); err == nil && target == want {
+			users = append(users, key)
+		}
+	}
+	return users, nil
+}
+
 // RemoveHomeAnchor deletes the anchor link itself, never what it points at.
 // A missing anchor is not an error.
 func RemoveHomeAnchor(anchor string) error {

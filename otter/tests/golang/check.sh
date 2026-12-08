@@ -8125,3 +8125,51 @@ func TestRemoveDeletesPrivateImageProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'remove deletes a private image' pkg/commands zz_remove_private_image_probe_test.go 'TestImageInUseProbe|TestRemoveDeletesPrivateImageProbe'
+
+cat > "$tmp/zz_home_users_probe_test.go" <<'EOF'
+package containermanager
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+)
+
+func TestHomeUsersProbe(t *testing.T) {
+	user := t.TempDir()
+	x, y := filepath.Join(user, "h", "x"), filepath.Join(user, "h", "y")
+	for _, dir := range []string{x, y} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	anchors := filepath.Join(OtterDataDir(user), "containers")
+	if err := os.MkdirAll(anchors, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for key, target := range map[string]string{
+		"podman-a": x, "podman-b": x + "/", "docker-c": y, "nerdctl-gone": filepath.Join(user, "missing"),
+	} {
+		if err := os.Symlink(target, filepath.Join(anchors, key)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(anchors, "podman-file"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := HomeUsers(user, x, "podman-a")
+	if err != nil || !reflect.DeepEqual(got, []string{"podman-b"}) {
+		t.Errorf("HomeUsers(x, except podman-a) = %v, %v; want [podman-b]", got, err)
+	}
+	got, err = HomeUsers(user, y+"/", "")
+	if err != nil || !reflect.DeepEqual(got, []string{"docker-c"}) {
+		t.Errorf("HomeUsers(y/) = %v, %v; want [docker-c]", got, err)
+	}
+	got, err = HomeUsers(t.TempDir(), x, "")
+	if err != nil || len(got) != 0 {
+		t.Errorf("no anchors directory: %v, %v; want none", got, err)
+	}
+}
+EOF
+overlay_probe 'home users' pkg/containermanager zz_home_users_probe_test.go TestHomeUsersProbe

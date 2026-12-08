@@ -312,6 +312,10 @@ func (c *RmCommand) removeContainer(
 	if options.RemoveHome && !removeHome && !options.JSON {
 		ui.DefaultLogger.Warn("refusing to remove home, path is not an otter-managed custom home", "path", homeToRemove)
 	}
+	if removeHome {
+		key := containermanager.ContainerKey(owner.Manager, owner.Rootful, container.Name)
+		removeHome = homeUnshared(userHome, homeToRemove, key, options.JSON)
+	}
 
 	cmOptions := containermanager.RmOptions{
 		Force:         options.Force,
@@ -343,6 +347,25 @@ func (c *RmCommand) removeContainer(
 	removePrivateImage(ctx, c.containerManager, inspectOutput.PrivateImage, options.JSON)
 
 	return nil
+}
+
+// homeUnshared reports whether no other container's anchor points at home:
+// a clone can share it, and deleting it would empty theirs.
+func homeUnshared(userHome, home, key string, quiet bool) bool {
+	users, err := containermanager.HomeUsers(userHome, home, key)
+	switch {
+	case err != nil:
+		if !quiet {
+			ui.DefaultLogger.Warn("refusing to remove home, could not tell which boxes use it", "path", home, "err", err)
+		}
+		return false
+	case len(users) > 0:
+		if !quiet {
+			ui.DefaultLogger.Warn("refusing to remove home, also used by "+strings.Join(users, ", "), "path", home)
+		}
+		return false
+	}
+	return true
 }
 
 func (c *RmCommand) cleanup(ctx context.Context, owner ExportOwner, prune, jsonOutput bool) error {
