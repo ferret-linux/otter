@@ -5789,3 +5789,133 @@ func TestOplockReentrantProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'oplock reentrant probe' pkg/oplock zz_oplock_reentrant_probe_test.go TestOplockReentrantProbe
+
+cat > "$tmp/zz_create_home_anchor_probe_test.go" <<'EOF'
+package providers
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+func TestCreateCommandHomeAnchorProbe(t *testing.T) {
+	for _, engineName := range []string{"podman", "docker", "nerdctl"} {
+		for _, custom := range []bool{false, true} {
+			name := engineName
+			if custom {
+				name += "/custom"
+			}
+			t.Run(name, func(t *testing.T) {
+				base := t.TempDir()
+				home := filepath.Join(base, "home")
+				bin := filepath.Join(base, "bin")
+				for _, dir := range []string{home, bin} {
+					if err := os.MkdirAll(dir, 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+				t.Setenv("HOME", home)
+				t.Setenv("USER", "tester")
+				log := filepath.Join(base, "create.args")
+				stub := filepath.Join(bin, engineName)
+				script := "#!/usr/bin/env bash\nif [[ \"$1\" == create ]]; then printf '%s\\n' \"$@\" > " + log + "; fi\nexit 0\n"
+				if err := os.WriteFile(stub, []byte(script), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				opts := containermanager.CreateOptions{
+					ContainerName:  "box",
+					ContainerImage: "example/image",
+					ContainerShell: "/bin/bash",
+					TargetUserHome: home,
+					ScriptsDir:     filepath.Join(base, "scripts"),
+				}
+				wantTarget := home
+				if custom {
+					opts.ContainerUserCustomHome = filepath.Join(home, "boxhome")
+					wantTarget = opts.ContainerUserCustomHome
+				}
+				var err error
+				switch engineName {
+				case "podman":
+					err = (&Podman{engine: engine{binary: stub}, command: podmanCommandPodman}).Create(context.Background(), opts)
+				case "docker":
+					err = (&Docker{engine: engine{binary: stub}}).Create(context.Background(), opts)
+				case "nerdctl":
+					err = (&Nerdctl{engine: engine{binary: stub}}).Create(context.Background(), opts)
+				}
+				if err != nil {
+					t.Fatalf("Create: %v", err)
+				}
+				data, err := os.ReadFile(log)
+				if err != nil {
+					t.Fatalf("create was not run: %v", err)
+				}
+				args := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+
+				key := containermanager.ContainerKey(engineName, false, "box")
+				anchor := containermanager.HomeAnchorPath(home, key)
+				if got, err := containermanager.ResolveHomeAnchor(anchor); err != nil || got != wantTarget {
+					t.Fatalf("anchor resolves to %q (%v), want %q", got, err, wantTarget)
+				}
+				userHome := "/home/" + os.Getenv("USER")
+				hasPair := func(flag, value string) bool {
+					for i := 0; i+1 < len(args); i++ {
+						if args[i] == flag && args[i+1] == value {
+							return true
+						}
+					}
+					return false
+				}
+				if !hasPair("--volume", anchor+":"+userHome+containermanager.BindPropagation()) {
+					t.Errorf("no anchor mount at %s in %v", userHome, args)
+				}
+				if !hasPair("--volume", containermanager.HoldDir(home)+":"+containermanager.HoldMountPath+":ro") {
+					t.Errorf("no hold mount in %v", args)
+				}
+				if !hasPair("--hold-key", key) {
+					t.Errorf("no --hold-key %s in %v", key, args)
+				}
+				if !hasPair("--env", "HOME="+userHome) {
+					t.Errorf("HOME is not %s in %v", userHome, args)
+				}
+				if !hasPair("--home", userHome) {
+					t.Errorf("otter-init --home is not %s in %v", userHome, args)
+				}
+				for _, arg := range args {
+					for _, banned := range []string{"OTTER_CUSTOM_HOME", "--pre-init-hooks", "--additional-packages", "/var/home"} {
+						if strings.Contains(arg, banned) {
+							t.Errorf("create still passes %q (%q)", banned, arg)
+						}
+					}
+				}
+				if slices.Contains(args, "--") {
+					t.Errorf("create still passes a post-init hook after --: %v", args)
+				}
+				if info, err := os.Stat(containermanager.HoldDir(home)); err != nil || !info.IsDir() {
+					t.Errorf("hold dir not created: %v", err)
+				}
+			})
+		}
+	}
+
+	// A shell started under the host home's ostree path lands at the same
+	// place under the container home.
+	base := t.TempDir()
+	hostHome := filepath.Join(base, "var", "home", "u")
+	proj := filepath.Join(hostHome, "proj")
+	if err := os.MkdirAll(proj, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(proj)
+	if got, err := containermanager.GetWorkDir(hostHome, "/home/u", false, false); err != nil || got != "/home/u/proj" {
+		t.Fatalf("GetWorkDir = %q, %v", got, err)
+	}
+}
+EOF
+overlay_probe 'create command home anchor probe' pkg/containermanager/providers zz_create_home_anchor_probe_test.go TestCreateCommandHomeAnchorProbe

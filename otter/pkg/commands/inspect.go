@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -47,14 +48,10 @@ func boolToSharedStr(b bool) string {
 	return "shared"
 }
 
-// inspectHomeValue returns the single home path a container is actually
-// using: the real host directory backing a custom home, if one is set,
-// otherwise the container's normal home.
+// inspectHomeValue returns the host directory a container's home is: where
+// its anchor points (a custom home, or the user's home when shared).
 func inspectHomeValue(result *containermanager.InspectResult) string {
-	if result.ContainerCustomHomeSource != "" {
-		return result.ContainerCustomHomeSource
-	}
-	return result.ContainerHome
+	return cmp.Or(result.HomeTarget, result.ContainerHome)
 }
 
 func printInspectJSON(result *containermanager.InspectResult, state string, locked, entry bool, opts InspectOptions) error {

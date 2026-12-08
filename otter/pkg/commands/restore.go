@@ -620,10 +620,7 @@ func (c *RestoreCommand) restorePreflight(
 		if locked {
 			return restoreErr(StatusCodeLocked, fmt.Errorf("container '%s' is locked", s.target))
 		}
-		originalHome, homeErr := backupCustomHome(ctx, inspect)
-		if homeErr != nil {
-			return restoreErr(StatusCodeManagerError, "failed to read target home settings: %v", homeErr)
-		}
+		originalHome := backupCustomHome(inspect)
 		s.originalOpts = &CreateOptions{
 			ContainerName:           s.target,
 			ContainerImage:          inspect.ContainerImage,

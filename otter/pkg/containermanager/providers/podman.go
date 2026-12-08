@@ -89,13 +89,9 @@ func (p *Podman) Create(
 		return fmt.Errorf("failed to provision scripts: %w", err)
 	}
 
-	// ensure custom home dir exists and is tagged as otter-managed when safe.
-	markerHome := opts.TargetUserHome
-	if markerHome == "" {
-		markerHome = userenv.LoadTargetUserEnvironment(ctx).Home
-	}
-	if err := containermanager.EnsureCustomHome(opts.ContainerUserCustomHome, opts.ContainerName, markerHome); err != nil {
-		return fmt.Errorf("prepare custom home: %w", err)
+	home, err := prepareCreateHome(ctx, opts, p.Name(), p.root)
+	if err != nil {
+		return err
 	}
 
 	userEnv.Shell = opts.ContainerShell
@@ -104,6 +100,7 @@ func (p *Podman) Create(
 		ctx,
 		opts,
 		userEnv,
+		home,
 		filepath.Join(scriptsDir, "otter-init"),
 		filepath.Join(scriptsDir, "otter-export"),
 		filepath.Join(scriptsDir, "otter-host-exec"),
@@ -129,6 +126,7 @@ func (p *Podman) makeCreateCommand(
 	ctx context.Context,
 	opts containermanager.CreateOptions,
 	userEnv *userenv.UserEnvironment,
+	home createHome,
 	otterInitPath string,
 	otterExportPath string,
 	otterHostexecPath string,
@@ -144,14 +142,10 @@ func (p *Podman) makeCreateCommand(
 	containerAdditionalFlags := opts.AdditionalFlags
 	containerHostname := opts.ContainerHostname
 	hostnameExplicit := opts.ContainerHostnameExplicit
-	containerAdditionalPackages := opts.AdditionalPackages
 	containerAdditionalVolumes := opts.AdditionalVolumes
-	customHome := opts.ContainerUserCustomHome
 	containerPlatform := opts.ContainerPlatform
 	nopasswd := opts.Nopasswd
 	init := opts.Init
-	containerPreInitHook := opts.ContainerPreInitHook
-	containerInitHook := opts.ContainerInitHook
 	gpu := opts.GPU
 	noUsernsLimit := opts.NoUsernsLimit
 	memory := opts.Memory
@@ -176,22 +170,14 @@ func (p *Podman) makeCreateCommand(
 	shellFilepath := filepath.Base(userEnv.Shell)
 
 	// hostHome is the real host home directory (e.g. /home/alice, or
-	// /var/home/alice on ostree-based systems).
+	// /var/home/alice on ostree-based systems); otter-init links it to the
+	// container's home when they differ.
 	//
-	// customHome is an optional host-side override path for this
-	// container's home (empty string means "no override, use hostHome").
-	//
-	// effectiveHome is what $HOME actually resolves to for THIS container:
-	// the canonical /home/<user> path when a custom home is mounted there,
-	// otherwise hostHome unchanged. It's computed once here and reused
-	// everywhere HOME is needed (the --env HOME= below, the custom-home
-	// mount target, and the otter-init --home arg) so it's never
-	// set/computed more than once.
+	// containerHome is the container's home, always /home/<user>. The
+	// container mounts its home anchor there, and the anchor points at a
+	// custom home or at hostHome.
 	hostHome := userEnv.Home
-	effectiveHome := hostHome
-	if customHome != "" {
-		effectiveHome = fmt.Sprintf("/home/%s", containerUserName)
-	}
+	containerHome := "/home/" + containerUserName
 
 	var options []string
 
@@ -257,7 +243,7 @@ func (p *Podman) makeCreateCommand(
 	options = append(options, "--label", fmt.Sprintf("otter.rootful=%d", containermanager.Btoi(p.root)))
 	options = append(options, "--label", fmt.Sprintf("otter.userns_nolimit=%d", containermanager.Btoi(noUsernsLimit)))
 	options = append(options, "--env", fmt.Sprintf("SHELL=%s", shellFilepath))
-	options = append(options, "--env", fmt.Sprintf("HOME=%s", effectiveHome))
+	options = append(options, "--env", fmt.Sprintf("HOME=%s", containerHome))
 	options = append(options, "--env", fmt.Sprintf("OTTER_HOST_HOME=%s", hostHome))
 	options = append(options, "--env", fmt.Sprintf("OTTER_HOST_PATH=%s", os.Getenv("PATH")))
 	options = append(options, "--env", "container=podman")
@@ -305,9 +291,8 @@ func (p *Podman) makeCreateCommand(
 		fmt.Sprintf("%s:%s", otterServicePath, "/usr/lib/otter/scripts/otter-service:ro"),
 	)
 	options = append(options, "--volume", fmt.Sprintf("%s:%s", otterPath, "/usr/bin/otter:ro"))
-	if customHome == "" {
-		options = append(options, "--volume", fmt.Sprintf("%s:%s%s", hostHome, hostHome, containermanager.BindPropagation()))
-	}
+	options = append(options, "--volume", fmt.Sprintf("%s:%s%s", home.anchor, containerHome, containermanager.BindPropagation()))
+	options = append(options, "--volume", fmt.Sprintf("%s:%s:ro", home.holdDir, containermanager.HoldMountPath))
 
 	// Due to breaking change in https://github.com/opencontainers/runc/commit/d4b670fca6d0ac606777376440ffe49686ce15f4
 	// now we cannot mount /:/run/host as before, as it will try to mount RO partitions as RW thus breaking things.
@@ -403,34 +388,6 @@ func (p *Podman) makeCreateCommand(
 		parts := strings.Split(rhelFile, ":")
 		if containermanager.PathExists(parts[0]) {
 			options = append(options, "--volume", rhelFile)
-		}
-	}
-
-	// If we have a custom home to use,
-	//	1- export OTTER_CUSTOM_HOME pointing to the real host source of the custom
-	//	   home, so that `otter rm --rm-home` can find the correct host path later
-	//	2- mount the custom home's host directory at effectiveHome (the canonical
-	//	   in-container path)
-	// HOME itself was already set to effectiveHome above, and OTTER_HOST_HOME
-	// always points at the real (non-custom) host home, so neither needs to be
-	// set again here.
-	if customHome != "" {
-		options = append(options, "--env", fmt.Sprintf("OTTER_CUSTOM_HOME=%s", customHome))
-		options = append(
-			options,
-			"--volume",
-			fmt.Sprintf("%s:%s%s", customHome, effectiveHome, containermanager.BindPropagation()),
-		)
-	}
-
-	// Mount also the /var/home dir on ostree based systems
-	// do this only if $HOME was not already set to /var/home/username, and only
-	// when not using a custom home, since a custom home should stay isolated
-	// from the real host home entirely.
-	if customHome == "" {
-		homePath := fmt.Sprintf("/var/home/%s", containerUserName)
-		if hostHome != homePath && containermanager.PathExists(homePath) {
-			options = append(options, "--volume", fmt.Sprintf("%s:%s%s", homePath, homePath, containermanager.BindPropagation()))
 		}
 	}
 
@@ -542,16 +499,14 @@ func (p *Podman) makeCreateCommand(
 		"--name", containerUserName,
 		"--user", containerUserUID,
 		"--group", containerUserGID,
-		"--home", effectiveHome,
+		"--home", containerHome,
 		"--init", strconv.Itoa(containermanager.Btoi(init)),
 		"--nvidia", strconv.Itoa(containermanager.Btoi(gpu == "nvidia")),
-		"--pre-init-hooks", containerPreInitHook,
-		"--additional-packages", strings.Join(containerAdditionalPackages, " "),
+		"--hold-key", home.key,
 	}
 	if p.root {
 		args = append(args, "--rootful")
 	}
-	args = append(args, "--", containerInitHook)
 
 	// Final assembly of the command
 	// podman create [options] image [args...]
@@ -879,14 +834,14 @@ func (p *Podman) InspectContainer(ctx context.Context, containerName string) (*c
 		switch {
 		case strings.HasPrefix(env, "HOME="):
 			config.ContainerHome = strings.TrimPrefix(env, "HOME=")
-		case strings.HasPrefix(env, "OTTER_CUSTOM_HOME="):
-			config.ContainerCustomHomeSource = strings.TrimPrefix(env, "OTTER_CUSTOM_HOME=")
 		case strings.HasPrefix(env, "PATH="):
 			config.ContainerPath = strings.TrimPrefix(env, "PATH=")
 		case strings.HasPrefix(env, "SHELL="):
 			config.ContainerShell = strings.TrimPrefix(env, "SHELL=")
 		}
 	}
+
+	applyHomeAnchor(ctx, &config, inspect.Mounts)
 
 	return &config, nil
 }

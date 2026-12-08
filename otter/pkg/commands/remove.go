@@ -304,13 +304,8 @@ func (c *RmCommand) removeContainer(
 		Rootful:   inspectOutput.Rootful,
 	}
 
-	// For custom-home containers, ContainerHome is now the canonical in-container
-	// path (e.g. /home/ferret), not a real host path, so the actual host directory
-	// to remove is ContainerCustomHomeSource instead, when present.
-	homeToRemove := inspectOutput.ContainerHome
-	if inspectOutput.ContainerCustomHomeSource != "" {
-		homeToRemove = inspectOutput.ContainerCustomHomeSource
-	}
+	// Only a custom home can be removed; a shared home is the user's own.
+	homeToRemove := inspectOutput.ContainerCustomHomeSource
 
 	removeHome := options.RemoveHome && homeToRemove != "" && homeToRemove != userHome &&
 		containermanager.CustomHomeRemovalAllowed(homeToRemove, container.Name, userHome)
@@ -504,10 +499,7 @@ func PlanRemove(ctx context.Context, reader PlanReader, opts RmOptions) (ActionE
 			}
 		}
 
-		homeToRemove := inspect.ContainerHome
-		if inspect.ContainerCustomHomeSource != "" {
-			homeToRemove = inspect.ContainerCustomHomeSource
-		}
+		homeToRemove := inspect.ContainerCustomHomeSource
 		if opts.RemoveHome {
 			result.Home = homeToRemove
 			result.RemoveHome = homeToRemove != "" && homeToRemove != userEnv.Home &&

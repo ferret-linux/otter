@@ -145,10 +145,7 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 		return fail(StatusCodeLockStateUnknown, lockErr.Error(), lockErr)
 	}
 
-	customHome, homeErr := backupCustomHome(ctx, inspect)
-	if homeErr != nil {
-		return fail(StatusCodeManagerError, homeErr.Error(), homeErr)
-	}
+	customHome := backupCustomHome(inspect)
 	homeDir, sourceHome, homeReason, homeIncluded, homeErr := backupHomePolicy(opts, customHome)
 	if homeErr != nil {
 		return fail(StatusCodeManagerError, homeErr.Error(), homeErr)
@@ -453,18 +450,8 @@ func backupMissingDirs(dir string) []string {
 	return missing
 }
 
-func backupCustomHome(ctx context.Context, inspect *containermanager.InspectResult) (string, error) {
-	value := inspect.ContainerCustomHomeSource
-	if value == "" && inspect.ContainerHome != "" {
-		env := userenv.LoadTargetUserEnvironment(ctx)
-		if env == nil || env.Home == "" {
-			return "", errors.New("cannot determine the target user's home directory")
-		}
-		if filepath.Clean(inspect.ContainerHome) != filepath.Clean(env.Home) {
-			value = inspect.ContainerHome
-		}
-	}
-	return strings.TrimSpace(value), nil
+func backupCustomHome(inspect *containermanager.InspectResult) string {
+	return strings.TrimSpace(inspect.ContainerCustomHomeSource)
 }
 
 func backupCanonicalHomePath(value string) (string, error) {

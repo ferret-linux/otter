@@ -41,28 +41,35 @@ type InspectResult struct {
 	ContainerStatus string
 	// ContainerExitCode is the engine's last exit code for the container
 	// (State.ExitCode); BrokenExitCode marks a broken container.
-	ContainerExitCode         int
-	ContainerHome             string
+	ContainerExitCode int
+	ContainerHome     string
+	// ContainerCustomHomeSource is the custom home the anchor points at; empty
+	// for a shared home or an anchor that is missing.
 	ContainerCustomHomeSource string
-	ContainerPath             string
-	ContainerImage            string
-	ContainerPlatform         string
-	ContainerCreated          string
-	ContainerHostname         string
-	ContainerShell            string
-	Memory                    string
-	CPUThreads                int
-	UnshareGroups             bool
-	UnshareIPC                bool
-	UnshareNetNS              bool
-	UnshareProcess            bool
-	UnshareDevsys             bool
-	UnshareHostFs             bool
-	UnshareTmpfs              bool
-	Init                      bool
-	GPU                       string
-	Rootful                   bool
-	UsernsNoLimit             bool
+	// HomeAnchor is the host link mounted as the container's home.
+	HomeAnchor string
+	// HomeTarget is the host directory the anchor points at: the custom home,
+	// or the user's home for a shared one. Empty when the anchor is missing.
+	HomeTarget        string
+	ContainerPath     string
+	ContainerImage    string
+	ContainerPlatform string
+	ContainerCreated  string
+	ContainerHostname string
+	ContainerShell    string
+	Memory            string
+	CPUThreads        int
+	UnshareGroups     bool
+	UnshareIPC        bool
+	UnshareNetNS      bool
+	UnshareProcess    bool
+	UnshareDevsys     bool
+	UnshareHostFs     bool
+	UnshareTmpfs      bool
+	Init              bool
+	GPU               string
+	Rootful           bool
+	UsernsNoLimit     bool
 }
 
 type CreateOptions struct {

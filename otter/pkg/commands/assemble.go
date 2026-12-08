@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -767,10 +768,7 @@ func planAssembleRemove(
 		}
 		return result
 	}
-	result.Home = inspect.ContainerHome
-	if inspect.ContainerCustomHomeSource != "" {
-		result.Home = inspect.ContainerCustomHomeSource
-	}
+	result.Home = cmp.Or(inspect.HomeTarget, inspect.ContainerHome)
 	if blocked := planAssembleLock(ctx, reader, candidate, result); blocked != nil {
 		return *blocked
 	}

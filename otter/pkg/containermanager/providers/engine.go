@@ -516,7 +516,7 @@ func enterCommand(
 		cmd = append(cmd, "--tty")
 	}
 
-	hostHome := cmp.Or(containerConfig.ContainerCustomHomeSource, containerConfig.ContainerHome)
+	hostHome := cmp.Or(containerConfig.HomeTarget, containerConfig.ContainerHome)
 	workdir, err := containermanager.GetWorkDir(hostHome, containerConfig.ContainerHome, opts.NoWorkDir, containerConfig.UnshareHostFs)
 	if err != nil {
 		return nil, fmt.Errorf("error getting the workdir: %w", err)
