@@ -18,8 +18,9 @@
 # none) and, after a fallback, why to container.home-fallback.
 #
 # The ACL and FUSE work is done by the otter binary that docker and nerdctl
-# mount at /usr/lib/otter/scripts/otter-home-map; the container's own otter
-# command is the in-container wrapper.
+# mount at /usr/libexec/otter-home-map; the container's own otter command is
+# the in-container wrapper. Neither the binary nor the raw home may live in
+# /usr/lib/otter: otter reads markers by copying that whole folder out.
 
 # map_home_mounted <mountpoint>: whether a FUSE file system is mounted there.
 map_home_mounted()
@@ -65,11 +66,12 @@ map_home_acl()
 	return 1
 }
 
-# map_home_fuse: bind the home to home-raw, then serve the mapping layer over
-# the home. The layer runs in its own session so it outlives otter-init.
+# map_home_fuse: bind the home to the raw home (/var/lib/otter/home-raw, a
+# path no init system mounts over), then serve the mapping layer over the
+# home. The layer runs in its own session so it outlives otter-init.
 map_home_fuse()
 {
-	_mhf_raw="${_mh_dir}/home-raw"
+	_mhf_raw="${OTTER_HOME_RAW:-/var/lib/otter/home-raw}"
 	_mhf_log="${_mh_dir}/home-layer.log"
 	mkdir -p "${_mhf_raw}" || :
 	if ! _mhf_out="$(mount --bind "${_mh_home}" "${_mhf_raw}" 2>&1)"; then
@@ -139,7 +141,7 @@ map_home()
 	_mh_home="$2"
 	_mh_uid="$3"
 	_mh_gid="$4"
-	_mh_otter="${OTTER_BIN:-/usr/lib/otter/scripts/otter-home-map}"
+	_mh_otter="${OTTER_BIN:-/usr/libexec/otter-home-map}"
 	if [ "${5:-0}" -ne 0 ]; then
 		return 0
 	fi
@@ -196,7 +198,7 @@ share_new_entry()
 {
 	chown -h "$2" "$1" || :
 	if [ "$5" = acl ]; then
-		"${OTTER_BIN:-/usr/lib/otter/scripts/otter-home-map}" home-map acl --uid "$3" --gid "$4" --recursive "$1" > /dev/null 2>&1 || :
+		"${OTTER_BIN:-/usr/libexec/otter-home-map}" home-map acl --uid "$3" --gid "$4" --recursive "$1" > /dev/null 2>&1 || :
 	fi
 }
 

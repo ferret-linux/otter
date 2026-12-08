@@ -9,7 +9,7 @@ import (
 )
 
 // HomeMapBinary is the name, in the scripts directory and in a container's
-// /usr/lib/otter/scripts, of the copy of the otter binary that otter-init runs
+// /usr/libexec, of the copy of the otter binary that otter-init runs
 // as `home-map` on rootless docker and nerdctl. A container's /usr/bin/otter
 // is the in-container command wrapper, not this binary.
 const HomeMapBinary = "otter-home-map"

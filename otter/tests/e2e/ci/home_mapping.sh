@@ -113,6 +113,16 @@ gone() { if [[ -e "$1" ]]; then ls -la "$1"; return 1; fi; echo gone; }
 home_layers() {
     "${E2E_OTTER[@]}" enter "$1" -- sh -c 'printf "layers=%s;\n" "$(grep -c -- " - fuse.otter otter-home " /proc/self/mountinfo)"'
 }
+# otter reads markers by copying /usr/lib/otter out whole: the raw home and
+# the otter binary must not be in it.
+marker_folder_small() {
+    local entries
+    entries="$("$runtime" cp "$1:/usr/lib/otter" - | tar -t)" || return 1
+    if grep -E 'home-raw|otter-home-map' <<< "$entries"; then
+        return 1
+    fi
+    echo small
+}
 create() {
     local name="$1"
     shift
@@ -169,6 +179,7 @@ else
         "${E2E_OTTER[@]}" enter "$fuse" -- sh -c 'printf "owner=%s;\n" "$(stat -c %u ~/keep)"'
     run_step 'fuse: keep is still yours' "owner=$uid;" owner "$fuse_home/keep"
     run_step 'fuse: one home layer' 'layers=1;' home_layers "$fuse"
+    run_step 'fuse: the marker folder holds no home and no binary' 'small' marker_folder_small "$fuse"
     run_step 'fuse: otter upgrade' '' "${E2E_OTTER[@]}" upgrade "$fuse"
     run_step 'fuse: still one home layer after the upgrade' 'layers=1;' home_layers "$fuse"
     run_step 'fuse: the home still works after the upgrade' 'wrote' writes "$fuse" z

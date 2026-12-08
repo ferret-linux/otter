@@ -51,7 +51,10 @@ regression anywhere.
   every guest distro. A container's `/usr/bin/otter` is the in-container command
   wrapper, so create provisions a copy of the binary into `scripts-dir` as
   `otter-home-map` and docker and nerdctl mount it at
-  `/usr/lib/otter/scripts/otter-home-map` (found in real-engine testing).
+  `/usr/libexec/otter-home-map` (found in real-engine testing).
+- otter reads markers by copying all of `/usr/lib/otter` out of the container
+  into memory, so nothing large may live there: not the binary, and not the raw
+  home (found in real-engine testing, where it copied a whole home).
 - No backwards compatibility (pre-v1).
 
 ## Approaches considered
@@ -177,7 +180,8 @@ chown). Otherwise it tries modes in order until one works:
   container root (you, on the host) show as the user's; what the user creates,
   chowns or sets is stored as container root. Every other ID passes through.
 - Mount: otter-init bind-mounts the engine's `/home/<user>` to
-  `/usr/lib/otter/home-raw`, then mounts the FUSE layer over `/home/<user>` with
+  `/var/lib/otter/home-raw` (not `/run` or `/tmp`, which an init system mounts
+  over), then mounts the FUSE layer over `/home/<user>` with
   `allow_other` and `default_permissions`, `MaxWrite` 1 MiB and 1 s attribute and
   entry timeouts (the measured tuning), as a daemon that outlives otter-init's
   exec of an init system. It runs before any setup that touches the home, so

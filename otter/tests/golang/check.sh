@@ -7421,7 +7421,7 @@ func TestCreateCommandHomeMapBinaryProbe(t *testing.T) {
 				t.Fatalf("create was not run: %v", err)
 			}
 			args := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
-			want := filepath.Join(scripts, "otter-home-map") + ":/usr/lib/otter/scripts/otter-home-map:ro"
+			want := filepath.Join(scripts, "otter-home-map") + ":/usr/libexec/otter-home-map:ro"
 			found := false
 			for i := 0; i+1 < len(args); i++ {
 				if args[i] == "--volume" && args[i+1] == want {

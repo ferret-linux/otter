@@ -331,8 +331,9 @@ func (d *Docker) makeCreateCommand(
 	)
 	options = append(options, "--volume", fmt.Sprintf("%s:%s", otterPath, "/usr/bin/otter:ro"))
 	// The otter binary, which otter-init runs to map the home (home-map).
+	// Outside /usr/lib/otter, which ReadMarkers copies out whole.
 	options = append(options, "--volume",
-		fmt.Sprintf("%s:/usr/lib/otter/scripts/%s:ro", homeMapPath, insidecontainer.HomeMapBinary))
+		fmt.Sprintf("%s:/usr/libexec/%s:ro", homeMapPath, insidecontainer.HomeMapBinary))
 	options = append(options, "--volume", fmt.Sprintf("%s:%s%s", home.anchor, containerHome, containermanager.BindPropagation()))
 	options = append(options, "--volume", fmt.Sprintf("%s:%s:ro", home.holdDir, containermanager.HoldMountPath))
 	options = append(options, "--volume", fmt.Sprintf("%s:%s:ro", filepath.Dir(home.anchor), containermanager.AnchorMountPath))

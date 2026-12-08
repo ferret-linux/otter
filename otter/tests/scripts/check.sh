@@ -1474,7 +1474,7 @@ map_home_case() {
         printf '%s\n' "$custom" > "$hm/m/container.custom-home"
         : > "$hm/home/.otter-custom-home"
     fi
-    env PATH="$hm/bin:$PATH" OTTER_BIN="$hm/bin/otter" OTTER_MOUNTINFO="$hm/mountinfo" HM_LOG="$hm/log" "$@" \
+    env PATH="$hm/bin:$PATH" OTTER_BIN="$hm/bin/otter" OTTER_HOME_RAW="$hm/raw" OTTER_MOUNTINFO="$hm/mountinfo" HM_LOG="$hm/log" "$@" \
         sh -c '. "$1/home_mapping.sh"; map_home "$2" "$3" 1000 1000 "${UPGRADE:-0}"' sh "$helpers" "$hm/m" "$hm/home" \
         > "$hm/stdout"
     printf '%s|%s' "$(cat "$hm/m/container.home-mapped" 2>/dev/null)" "$(cat "$hm/m/container.home-fallback" 2>/dev/null)"
@@ -1512,12 +1512,12 @@ done
 pass 'otter-init home mapping never gives a shared home ACLs or chown'
 
 expect_map 'fuse|' fuse /host/h
-grep -q "^mount --bind $hm/home $hm/m/home-raw\$" "$hm/log" || fail "fuse mode did not bind the raw home: $(cat "$hm/log")"
-grep -q "^otter home-map serve --uid 1000 --gid 1000 $hm/m/home-raw $hm/home\$" "$hm/log" ||
+grep -q "^mount --bind $hm/home $hm/raw\$" "$hm/log" || fail "fuse mode did not bind the raw home: $(cat "$hm/log")"
+grep -q "^otter home-map serve --uid 1000 --gid 1000 $hm/raw $hm/home\$" "$hm/log" ||
     fail "fuse mode served the wrong paths: $(cat "$hm/log")"
 [[ "$(cat "$hm/m/container.home-layer")" == "$hm/home" ]] || fail 'fuse mode did not record the layer'
 expect_map "acl|$no_fuse" fuse /host/h STUB_SERVE=1
-grep -q "^umount $hm/m/home-raw\$" "$hm/log" || fail "a failed layer left the raw bind: $(cat "$hm/log")"
+grep -q "^umount $hm/raw\$" "$hm/log" || fail "a failed layer left the raw bind: $(cat "$hm/log")"
 [[ -e "$hm/m/container.home-layer" ]] && fail 'a failed layer was recorded'
 pass 'otter-init fuse mode binds, serves and cleans up'
 
@@ -1635,7 +1635,7 @@ pass 'the e2e flow runs every manager mode'
 # container's /usr/bin/otter is the command wrapper, which has no home-map.
 hm_helper=internal/insidecontainer/assets/initialization-scripts/helpers/home_mapping.sh
 if grep -n '/usr/bin/otter' "$hm_helper" ||
-    [[ "$(grep -c 'OTTER_BIN:-/usr/lib/otter/scripts/otter-home-map}' "$hm_helper")" -ne 2 ]]; then
+    [[ "$(grep -c 'OTTER_BIN:-/usr/libexec/otter-home-map}' "$hm_helper")" -ne 2 ]]; then
     fail 'home mapping does not run the mounted otter binary'
 fi
 pass 'home mapping runs the mounted otter binary'
@@ -1659,5 +1659,14 @@ for name in (".tests.x64.yml", ".tests.arm.yml"):
             sys.exit(f"{name}: no {needle}")
 PY
 pass 'CI runs rootless nerdctl for every distro'
+
+# Nothing big lives in /usr/lib/otter: otter reads markers by copying that
+# whole folder out of the container, so the raw home and the otter binary
+# stay elsewhere.
+if grep -n 'home-raw' "$hm_helper" | grep -v 'OTTER_HOME_RAW:-/var/lib/otter/home-raw}' | grep -q '_mh_dir'; then
+    fail 'the raw home is under the marker folder'
+fi
+grep -q 'OTTER_HOME_RAW:-/var/lib/otter/home-raw}' "$hm_helper" || fail 'the raw home is not at /var/lib/otter/home-raw'
+pass 'the raw home and the otter binary stay out of the marker folder'
 
 printf 'all script regression checks passed\n'
