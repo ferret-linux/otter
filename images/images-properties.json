@@ -21,31 +21,6 @@
       "build_number": 583
     },
     {
-      "name": "fedora-rawhide",
-      "official_image": "ghcr.io/ferret-linux/fedora-otr:rawhide",
-      "family": "fedora",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-08T03:19:06Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 588905406,
-          "disk_size": 1744830636
-        },
-        "arm64": {
-          "compressed_size": 545773248,
-          "disk_size": 1683321015
-        }
-      },
-      "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
-      "build_number": 512
-    },
-    {
       "name": "chimera",
       "official_image": "ghcr.io/ferret-linux/chimera-otr:latest",
       "family": "chimera",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:unstable",
       "build_number": 59
+    },
+    {
+      "name": "fedora-rawhide",
+      "official_image": "ghcr.io/ferret-linux/fedora-otr:rawhide",
+      "family": "fedora",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-08T08:55:31Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 588920646,
+          "disk_size": 1744840359
+        },
+        "arm64": {
+          "compressed_size": 545778565,
+          "disk_size": 1683327162
+        }
+      },
+      "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
+      "build_number": 513
     }
   ]
 }
