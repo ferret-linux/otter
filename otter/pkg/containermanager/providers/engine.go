@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -60,6 +61,7 @@ func (e *engine) run(ctx context.Context, args []string, opts runOptions) (strin
 	}
 
 	var stdout, stderr bytes.Buffer
+	cmd.Stdin = opts.Stdin
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
@@ -578,4 +580,32 @@ func enterCommand(
 
 	cmd = append(cmd, opts.AdditionalFlags...)
 	return append(cmd, opts.ContainerName), nil
+}
+
+// ReadMarkers copies containermanager.MarkerDir out of the container as a
+// tar stream and returns its marker files.
+func (e *engine) ReadMarkers(ctx context.Context, containerName string) (map[string][]byte, error) {
+	out, err := e.run(ctx, []string{"cp", "--", containerName + ":" + containermanager.MarkerDir, "-"}, runOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("read markers of %s: %w", containerName, err)
+	}
+	files, err := containermanager.ReadMarkerTar(strings.NewReader(out))
+	if err != nil {
+		return nil, fmt.Errorf("read markers of %s: %w", containerName, err)
+	}
+	return files, nil
+}
+
+// WriteMarkers streams the files as a tar into containermanager.MarkerDir's
+// parent, so the engine creates the directory if the image lacks it.
+func (e *engine) WriteMarkers(ctx context.Context, containerName string, files map[string][]byte) error {
+	var archive bytes.Buffer
+	if err := containermanager.WriteMarkerTar(&archive, files); err != nil {
+		return fmt.Errorf("write markers of %s: %w", containerName, err)
+	}
+	dest := containerName + ":" + path.Dir(containermanager.MarkerDir)
+	if _, err := e.run(ctx, []string{"cp", "--", "-", dest}, runOptions{Stdin: &archive}); err != nil {
+		return fmt.Errorf("write markers of %s: %w", containerName, err)
+	}
+	return nil
 }

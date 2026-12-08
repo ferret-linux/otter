@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"os/exec"
@@ -62,6 +63,8 @@ type dockerContainer struct {
 
 type runOptions struct {
 	Interactive bool
+	// Stdin feeds the command's standard input (non-interactive runs).
+	Stdin io.Reader
 }
 
 type inspectOutput struct {

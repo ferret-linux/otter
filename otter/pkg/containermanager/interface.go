@@ -71,6 +71,12 @@ type ContainerManager interface {
 	// absolute path inside a container. It is a strictly read-only probe;
 	// callers must fail closed on errors or ambiguous output.
 	FileExistsInContainer(ctx context.Context, containerName string, path string) (bool, error)
+	// ReadMarkers returns the marker files in containermanager.MarkerDir, by
+	// name, from a running or stopped container.
+	ReadMarkers(ctx context.Context, containerName string) (map[string][]byte, error)
+	// WriteMarkers writes marker files into containermanager.MarkerDir of a
+	// running or stopped container.
+	WriteMarkers(ctx context.Context, containerName string, files map[string][]byte) error
 	// IsSetupDone returns true if the container has completed its initial setup.
 	IsSetupDone(ctx context.Context, containerName string) bool
 

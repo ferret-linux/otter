@@ -5919,3 +5919,116 @@ func TestCreateCommandHomeAnchorProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'create command home anchor probe' pkg/containermanager/providers zz_create_home_anchor_probe_test.go TestCreateCommandHomeAnchorProbe
+
+cat > "$tmp/zz_nerdctl_quick_start_probe_test.go" <<'EOF'
+package providers
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+func TestNerdctlQuickStartProbe(t *testing.T) {
+	setup := func(t *testing.T, root, failCopy bool) (*Nerdctl, string, string) {
+		t.Helper()
+		base := t.TempDir()
+		home := filepath.Join(base, "home")
+		bin := filepath.Join(base, "bin")
+		for _, dir := range []string{home, bin} {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		t.Setenv("HOME", home)
+		t.Setenv("USER", "tester")
+		t.Setenv("XDG_RUNTIME_DIR", filepath.Join(base, "run"))
+		log := filepath.Join(base, "calls.log")
+		key := containermanager.ContainerKey("nerdctl", root, "box")
+		hold := filepath.Join(containermanager.HoldDir(home), key)
+		fail := ""
+		if failCopy {
+			fail = "exit 1"
+		}
+		script := `#!/usr/bin/env bash
+printf '%s\n' "$*" >> ` + log + `
+case "$1" in
+container) [[ "$4" == json ]] && printf '{"Id":"cid","State":{"Status":"exited","ExitCode":70},"Config":{}}' ;;
+image) exit 1 ;;
+cp)
+    if [[ -f ` + hold + ` ]]; then printf 'hold=%s\n' "$(cat ` + hold + `)" >> ` + log + `; else echo hold=none >> ` + log + `; fi
+    ` + fail + `
+    [[ "$3" == - ]] && cat > /dev/null
+    ;;
+esac
+exit 0
+`
+		stub := filepath.Join(bin, "nerdctl")
+		if err := os.WriteFile(stub, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		sudo := filepath.Join(bin, "fakesudo")
+		if err := os.WriteFile(sudo, []byte("#!/bin/sh\nexec \"$@\"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return &Nerdctl{engine: engine{binary: stub, root: root, sudoCommand: sudo}}, log, hold
+	}
+	calls := func(t *testing.T, log string) []string {
+		t.Helper()
+		data, err := os.ReadFile(log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+			switch fields := strings.Fields(line); {
+			case strings.HasPrefix(line, "hold="):
+				out = append(out, line)
+			case len(fields) > 0 && (fields[0] == "start" || fields[0] == "stop" || fields[0] == "cp"):
+				out = append(out, fields[0])
+			}
+		}
+		return out
+	}
+	files := map[string][]byte{containermanager.MarkerPlatform: []byte("linux/amd64\n")}
+
+	t.Run("rootless", func(t *testing.T) {
+		n, log, hold := setup(t, false, false)
+		if err := n.WriteMarkers(context.Background(), "box", files); err != nil {
+			t.Fatalf("WriteMarkers: %v", err)
+		}
+		if got, want := strings.Join(calls(t, log), ","), "start,cp,hold=70,stop"; got != want {
+			t.Fatalf("calls %q, want %q", got, want)
+		}
+		if _, err := os.Stat(hold); !os.IsNotExist(err) {
+			t.Fatalf("hold file left behind: %v", err)
+		}
+	})
+	t.Run("rootful", func(t *testing.T) {
+		n, log, _ := setup(t, true, false)
+		if err := n.WriteMarkers(context.Background(), "box", files); err != nil {
+			t.Fatalf("WriteMarkers: %v", err)
+		}
+		if got, want := strings.Join(calls(t, log), ","), "cp,hold=none"; got != want {
+			t.Fatalf("calls %q, want %q", got, want)
+		}
+	})
+	t.Run("copy fails", func(t *testing.T) {
+		n, log, hold := setup(t, false, true)
+		if err := n.WriteMarkers(context.Background(), "box", files); err == nil {
+			t.Fatal("a failed copy must be reported")
+		}
+		if got, want := strings.Join(calls(t, log), ","), "start,cp,hold=70,stop"; got != want {
+			t.Fatalf("calls %q, want %q", got, want)
+		}
+		if _, err := os.Stat(hold); !os.IsNotExist(err) {
+			t.Fatalf("hold file left behind: %v", err)
+		}
+	})
+}
+EOF
+overlay_probe 'nerdctl quick start probe' pkg/containermanager/providers zz_nerdctl_quick_start_probe_test.go TestNerdctlQuickStartProbe
