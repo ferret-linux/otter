@@ -1024,35 +1024,14 @@ func (s *restoreRun) regenerateExports(
 			archived = archiveExports[i]
 		}
 
-		var command []string
-		switch record.Kind {
-		case exportKindApp:
-			requested := restoreArchiveText(archived.Requested, record.Requested, record.Source)
-			command = []string{otterExportCommand, "--app=" + requested, "--skip-ask"}
-			if archived.ExportLabel != "" {
-				command = append(command, "--export-label="+archived.ExportLabel)
-			}
-		case exportKindBinary:
-			// Use the same derived destination that preflight claimed and
-			// rollback tracks. Archive-controlled path fields must never
-			// choose a different regeneration target.
-			command = []string{
-				otterExportCommand,
-				"--bin=" + record.Source,
-				"--export-path=" + filepath.Dir(expandedPaths[i]),
-				"--as=" + filepath.Base(expandedPaths[i]),
-			}
-		default:
+		// Use the same derived destination that preflight claimed and
+		// rollback tracks. Archive-controlled path fields must never choose
+		// a different regeneration target.
+		archived.Kind, archived.Source = record.Kind, record.Source
+		archived.Requested = restoreArchiveText(archived.Requested, record.Requested, record.Source)
+		command, err := exportCommand(archived, expandedPaths[i])
+		if err != nil {
 			return restoreErr(StatusCodeUnsupportedArchive, "archive has an unsupported export kind")
-		}
-		if archived.Sudo {
-			command = append(command, "--sudo")
-		}
-		if archived.ExtraFlags != "" {
-			command = append(command, "--extra-flags="+archived.ExtraFlags)
-		}
-		if archived.EnterFlags != "" {
-			command = append(command, "--enter-flags="+archived.EnterFlags)
 		}
 
 		if _, err := enter.Execute(ctx, EnterOptions{

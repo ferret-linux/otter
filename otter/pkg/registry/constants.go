@@ -27,7 +27,7 @@ const (
 const (
 	// StalenessNotOtterImage means imageRef does not match any entry's
 	// official_image, so no build comparison applies (raw/custom refs,
-	// --clone commit tags, fallback vendor images).
+	// private images of clones and restores, fallback vendor images).
 	StalenessNotOtterImage StalenessState = iota
 	// StalenessUnknown means the local otter.image_build label is missing
 	// or unreadable.

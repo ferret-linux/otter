@@ -197,6 +197,41 @@ func (e *engine) Remove(
 	return nil
 }
 
+// copyHomeScript copies "$1/." into "$2/": archive mode keeps owners, modes
+// and links (never followed), it stays on one filesystem where cp can, and
+// shares blocks through reflinks where the filesystem has them.
+const copyHomeScript = `set -e
+flags=-a
+help=$(cp --help 2>&1 || :)
+case $help in *one-file-system*) flags="$flags -x" ;; esac
+case $help in *reflink*) flags="$flags --reflink=auto" ;; esac
+cp $flags "$1/." "$2/"`
+
+// CopyHome copies through a throwaway container of opts.Image as its root,
+// else on the host as you (rootful: through the escalation program).
+func (e *engine) CopyHome(ctx context.Context, opts containermanager.CopyHomeOptions) error {
+	if opts.Image != "" {
+		_, err := e.run(ctx, []string{
+			"run", "--rm", "--net", "none", "--user", "0:0", "--entrypoint", "/bin/sh",
+			"-v", opts.From + ":/from:ro", "-v", opts.To + ":/to", opts.Image,
+			"-c", copyHomeScript, "sh", "/from", "/to",
+		}, runOptions{})
+		if err != nil {
+			return fmt.Errorf("copy home %s through the engine: %w", opts.From, err)
+		}
+		return nil
+	}
+	args := []string{"sh", "-c", copyHomeScript, "sh", opts.From, opts.To}
+	if e.root {
+		args = append([]string{e.sudoCommand}, args...)
+	}
+	//nolint:gosec // the script is a constant; the paths are its arguments
+	if out, err := exec.CommandContext(ctx, args[0], args[1:]...).CombinedOutput(); err != nil {
+		return fmt.Errorf("copy home %s: %w: %s", opts.From, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
 func (e *engine) TagImage(ctx context.Context, src, dst string) error {
 	_, err := e.run(ctx, []string{"tag", src, dst}, runOptions{})
 	return err

@@ -55,6 +55,9 @@ type ContainerManager interface {
 	// TagImage points dst at the image src names, moving dst off any image
 	// it named before.
 	TagImage(ctx context.Context, src, dst string) error
+	// CopyHome copies one home folder's contents into another, keeping
+	// owners, modes and links, with the reach remove --rm-home has.
+	CopyHome(ctx context.Context, opts CopyHomeOptions) error
 	Commit(ctx context.Context, containerID string, imageTag string) error
 	// SaveImage writes imageName as an uncompressed engine tar stream to
 	// archivePath. The stream is written to a pre-created file handle rather

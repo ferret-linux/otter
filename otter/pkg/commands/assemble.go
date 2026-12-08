@@ -359,7 +359,6 @@ func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item, j
 	}
 
 	opts := CreateOptions{
-		ContainerClone:          item.Clone,
 		ContainerName:           item.Name,
 		ContainerImage:          item.Image,
 		ContainerHostname:       item.Settings.Hostname,

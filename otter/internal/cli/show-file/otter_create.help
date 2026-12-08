@@ -15,7 +15,6 @@
 {2}│{R} {3}▸ General:{R}                                                                           {2}│{R}
 {2}│{R} {4}--home{R}                {2}╷{R} {4}-o{R}   {5}Custom HOME directory for the container{R}                 {2}│{R}
 {2}│{R} {4}--image{R}               {2}┆{R} {4}-i{R}   {5}Image to use for the container{R}                          {2}│{R}
-{2}│{R} {4}--clone{R}               {2}┆{R} {4}-c{R}   {5}Use an existing container as base{R}                       {2}│{R}
 {2}│{R} {4}--shell{R}               {2}┆{R} {4}-s{R}   {5}Shell to use inside the container{R}                       {2}│{R}
 {2}│{R} {4}--hostname{R}            {2}┆{R} {4}-n{R}   {5}Hostname for the container{R}                              {2}│{R}
 {2}│{R} {4}--home-mapping{R}        {2}╵{R} {4}-hm{R}  {5}Home sharing on rootless docker/nerdctl{R}                 {2}│{R}
@@ -64,9 +63,6 @@
 {2}│{R} {4}--root{R}{5}  Prefer '--root' over 'sudo otter'; running otter as root is unsupported.{R}     {2}│{R}
 {2}│{R} {5}        Set 'preferences.sudo-program' to choose the escalator that{R}                  {2}│{R}
 {2}│{R} {5}        '--root' uses to run rootful container managers.{R}                             {2}│{R}
-{2}│{R} {5}{R}                                                                                     {2}│{R}
-{2}│{R} {4}--clone{R}{5}  Creates a renameable copy of an existing container environment. The target{R}  {2}│{R}
-{2}│{R} {5}         container it clones is used as the base image for the new container.{R}        {2}│{R}
 {2}│{R} {5}{R}                                                                                     {2}│{R}
 {2}│{R} {4}--home-mapping{R}{5}  auto (default), acl, fuse or chown. Podman and rootful{R}               {2}│{R}
 {2}│{R} {5}                engines map the user themselves, so it has no effect there.{R}          {2}│{R}

@@ -1543,8 +1543,8 @@ printf '[container]\nname = ""\n[images]\ndefault = "example.org/phase5-default:
 XDG_CONFIG_HOME="$SCRATCH/empty-name-config" expect_ok 'empty container.name derives from the default image' \
     "'phase5-default-1' successfully created" "$OTTER" --container-manager=podman create --no-entry
 : > "$OTTER_FAKE_MANAGER_LOG"
-XDG_CONFIG_HOME="$SCRATCH/empty-name-config" expect_fail 'clone without any container name' \
-    'no container name' "$OTTER" --container-manager=podman create --clone otter-smoke --no-entry
+expect_fail 'create has no --clone; otter clone replaced it' 'flag provided but not defined: -clone' \
+    "$OTTER" --container-manager=podman create --clone otter-smoke --no-entry phase5-clone
 expect_fail 'create rejects an invalid container name' 'invalid container name' \
     "$OTTER" --container-manager=podman create --image=alpine --no-entry 'phase5 bad/name'
 expect_fail 'create rejects an invalid hostname' 'invalid hostname "bad_host"' \
@@ -1556,22 +1556,6 @@ XDG_CONFIG_HOME="$SCRATCH/empty-image-config" expect_fail 'create without any im
 if grep -Eq '^(create|container commit|pull) ' "$OTTER_FAKE_MANAGER_LOG"; then
     fail 'create changed the engine for a missing or invalid container name'
 fi
-: > "$OTTER_FAKE_MANAGER_LOG"
-OTTER_FAKE_STOPPED=1 OTTER_FAKE_CREATE_FAIL=1 expect_fail 'failed clone create' 'failed to create container' \
-    "$OTTER" --container-manager=podman create --clone otter-smoke --no-entry phase5-clone-fail
-grep -Eq '^container commit 0123456789abcdef0123456789abcdef01234567 otter-smoke:[0-9T.]+$' "$OTTER_FAKE_MANAGER_LOG" ||
-    fail 'failed clone create did not commit the source first'
-grep -Eq '^untag (otter-smoke:[0-9T.]+) \1$' "$OTTER_FAKE_MANAGER_LOG" ||
-    fail 'failed clone create left its commit tag behind'
-grep -Fq "creating 'phase5-clone-fail' as a clone of 'otter-smoke'" "$ERR" ||
-    fail 'clone progress named an image instead of the clone source'
-: > "$OTTER_FAKE_MANAGER_LOG"
-OTTER_FAKE_STOPPED=1 OTTER_FAKE_CP_FAIL=1 expect_fail 'clone whose options cannot be recorded' \
-    'failed to record create options' \
-    "$OTTER" --container-manager=podman create --clone otter-smoke --no-entry phase5-clone-unrecorded
-grep -Eq '^untag (otter-smoke:[0-9T.]+) \1$' "$OTTER_FAKE_MANAGER_LOG" ||
-    fail 'a clone whose options could not be recorded left its commit tag behind'
-
 # A hand-edited relative scripts-dir must not scatter scripts into the
 # working directory or reach the engine as a bind mount source.
 mkdir -p "$SCRATCH/relative-scripts-config/otter" "$SCRATCH/relative-scripts-cwd"

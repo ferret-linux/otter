@@ -881,3 +881,15 @@ func (p *Podman) NeedsHomeMapping(context.Context) (bool, error) {
 func (p *Podman) CheckHomeLayer(context.Context, string) error {
 	return nil
 }
+
+// CopyHome copies a rootless home inside podman's user namespace, so files
+// the container user's other IDs own copy with their owners.
+func (p *Podman) CopyHome(ctx context.Context, opts containermanager.CopyHomeOptions) error {
+	if p.root || opts.Image != "" {
+		return p.engine.CopyHome(ctx, opts)
+	}
+	if _, err := p.run(ctx, []string{"unshare", "sh", "-c", copyHomeScript, "sh", opts.From, opts.To}, runOptions{}); err != nil {
+		return fmt.Errorf("copy home %s: %w", opts.From, err)
+	}
+	return nil
+}

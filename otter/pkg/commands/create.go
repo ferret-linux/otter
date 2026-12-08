@@ -12,7 +12,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/ferret-linux/otter/internal/userenv"
 	"github.com/ferret-linux/otter/pkg/config"
@@ -37,8 +36,6 @@ type CreateCommand struct {
 }
 
 type CreateOptions struct {
-	// ContainerClone name of the otter container to use as base for a new container
-	ContainerClone string
 	// ClonedFrom records what a clone was made from; zero for any other
 	// container.
 	ClonedFrom containermanager.CloneOrigin
@@ -178,7 +175,7 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 	}
 
 	effectiveImage := opts.ContainerImage
-	if opts.ContainerClone == "" && !opts.NoFetch && effectiveImage == "" {
+	if !opts.NoFetch && effectiveImage == "" {
 		effectiveImage = c.cfg.DefaultContainerImage
 		if effectiveImage == "" {
 			return nil, errors.New("no image: pass --image or set images.default in otter.conf")
@@ -217,39 +214,16 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 	}
 	containerImage := imageResolution.Image
 
-	// Prepare the clone early so validation failures cannot leave a commit
-	// tag behind, but do not commit until every other check has passed.
-	var cloneSourceID, cloneHomeMapping string
 	ociImage := opts.OCIImage
-	if opts.ContainerClone != "" {
-		cloneImage, sourceID, err := c.prepareClone(ctx, opts.ContainerClone)
-		if err != nil {
-			return nil, fmt.Errorf("failed to clone container %s: %w", opts.ContainerClone, err)
-		}
-		source, err := c.readMarkers(ctx, opts.ContainerClone)
-		if err != nil {
-			return nil, fmt.Errorf("failed to clone container %s: %w", opts.ContainerClone, err)
-		}
-		ociImage = source.OCIImage
-		cloneHomeMapping = source.HomeMapping
-		cloneSourceID = sourceID
-		containerImage = cloneImage
-		// A clone deliberately overrides any inherited variant identity.
-		imageResolution.Variant = registry.VariantGeneric
-		imageResolution.Family = ""
-		imageResolution.Ours = false
-		imageResolution.Props = nil
-	}
 
-	homeMapping, err := c.homeMappingFor(ctx, opts, cloneHomeMapping)
+	homeMapping, err := c.homeMappingFor(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
 
-	// A clone's image is produced locally by the deferred commit below, and a
-	// restored image is loaded into a local scratch tag, so registry pulls and
-	// staleness checks do not apply to either path.
-	if opts.ContainerClone == "" && !opts.NoFetch {
+	// A cloned or restored container runs on an image otter made locally, so
+	// registry pulls and staleness checks do not apply to it.
+	if !opts.NoFetch {
 		switch {
 		case !c.containerManager.ImageExists(ctx, containerImage):
 			// Missing image always auto-pulls unconditionally.
@@ -267,16 +241,10 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 		}
 	}
 
-	if opts.ContainerClone != "" {
-		c.progress.Next("creating '%s' as a clone of '%s'", containerName, opts.ContainerClone)
+	if source := opts.ClonedFrom.Source; source != "" {
+		c.progress.Next("creating '%s' as a clone of '%s'", containerName, source)
 	} else {
 		c.progress.Next("creating '%s' using image '%s'", containerName, cmp.Or(opts.ContainerImage, c.cfg.DefaultContainerImage))
-	}
-
-	if opts.ContainerClone != "" {
-		if err := c.containerManager.Commit(ctx, cloneSourceID, containerImage); err != nil {
-			return nil, fmt.Errorf("failed to commit container '%s:%s': %w", cloneSourceID, containerImage, err)
-		}
 	}
 
 	err = c.containerManager.Create(
@@ -316,18 +284,12 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 
 	if err != nil {
 		c.progress.Fail()
-		if opts.ContainerClone != "" {
-			// Nothing uses the clone's commit tag once create failed.
-			if untagErr := c.containerManager.UntagImage(ctx, containerImage); untagErr != nil {
-				ui.DefaultLogger.Warn("could not remove the clone's image tag", "image", containerImage, "error", untagErr)
-			}
-		}
 		return nil, fmt.Errorf("failed to create container: %w", err)
 	}
 
 	if err := c.recordCreateOptions(ctx, containerName, opts, cmp.Or(ociImage, containerImage), homeMapping); err != nil {
 		c.progress.Fail()
-		c.discardUnrecorded(ctx, containerName, opts, containerImage)
+		c.discardUnrecorded(ctx, containerName, opts)
 		return nil, fmt.Errorf("failed to record create options: %w", err)
 	}
 
@@ -553,11 +515,11 @@ func (c *CreateCommand) makeContainerShell(opts *CreateOptions) string {
 // explicit --image, so a full non-ours ref is correctly treated as generic.
 func (c *CreateCommand) makeContainerImage(ctx context.Context, opts *CreateOptions) (*registry.ResolveResult, error) {
 	effective := opts.ContainerImage
-	if opts.ContainerClone == "" && effective == "" {
+	if effective == "" {
 		effective = c.cfg.DefaultContainerImage
 	}
 
-	if opts.ContainerClone != "" || opts.NoFetch || effective == "" {
+	if opts.NoFetch || effective == "" {
 		return &registry.ResolveResult{
 			Image:    effective,
 			Variant:  registry.VariantGeneric,
@@ -674,26 +636,16 @@ func (c *CreateCommand) makeContainerName(opts *CreateOptions, containerImage st
 // with a private network namespace "<container>.<host>", shortened to the
 // container part when that would be too long.
 func (c *CreateCommand) makeContainerHostname(opts *CreateOptions) (string, error) {
-	if hostname := cmp.Or(opts.ContainerHostname, c.cfg.DefaultHostname); hostname != "" {
-		if !config.ValidHostname(hostname) {
-			return "", fmt.Errorf(
-				"invalid hostname %q: use dot-separated labels of letters, digits and '-', at most %d characters",
-				hostname, config.MaxHostnameLength)
-		}
-		return hostname, nil
+	if opts.ContainerHostname == "" && c.cfg.DefaultHostname == "" {
+		return defaultHostname(c.cfg, opts.ContainerName, opts.UnshareNetNs)
 	}
-	hostname, err := os.Hostname()
-	if err != nil {
-		return "", fmt.Errorf("unable to get hostname: %w", err)
+	hostname := cmp.Or(opts.ContainerHostname, c.cfg.DefaultHostname)
+	if !config.ValidHostname(hostname) {
+		return "", fmt.Errorf(
+			"invalid hostname %q: use dot-separated labels of letters, digits and '-', at most %d characters",
+			hostname, config.MaxHostnameLength)
 	}
-	if !opts.UnshareNetNs {
-		return hostname, nil
-	}
-	label := config.HostnameLabel(opts.ContainerName)
-	if derived := label + "." + hostname; config.ValidHostname(derived) {
-		return derived, nil
-	}
-	return label, nil
+	return hostname, nil
 }
 
 // Determine right containerUserCustomHome to use
@@ -712,28 +664,9 @@ func (c *CreateCommand) makeContainerUserCustomHome(
 	return containerUserCustomHome
 }
 
-// prepareClone validates the clone source and returns its ID together with
-// the tag that will hold the committed image. The commit is deliberately
-// deferred by Execute until every other creation check has passed.
-func (c *CreateCommand) prepareClone(ctx context.Context, containerName string) (string, string, error) {
-	i, err := c.containerManager.InspectContainer(ctx, containerName)
-	if err != nil {
-		return "", "", fmt.Errorf("failed to inspect container status: %w", err)
-	}
-
-	if i.ContainerStatus == containermanager.RunningStatus {
-		return "", "", errors.New("cannot clone running container, name: " + containerName)
-	}
-
-	commitTag := fmt.Sprintf("%s:%s", strings.ToLower(containerName), time.Now().UTC().Format("20060102T150405.000000000"))
-
-	return commitTag, i.ContainerID, nil
-}
-
 // discardUnrecorded removes a container whose create options could not be
-// recorded, since it can't be read back: the container, its home anchor and,
-// for a clone, the commit tag it was created from.
-func (c *CreateCommand) discardUnrecorded(ctx context.Context, name string, opts CreateOptions, image string) {
+// recorded, since it can't be read back: the container and its home anchor.
+func (c *CreateCommand) discardUnrecorded(ctx context.Context, name string, opts CreateOptions) {
 	if err := c.containerManager.Remove(ctx, name, containermanager.RmOptions{Force: true}); err != nil {
 		ui.DefaultLogger.Warn("could not remove the container after a failed create", "container", name, "error", err)
 	}
@@ -741,11 +674,6 @@ func (c *CreateCommand) discardUnrecorded(ctx context.Context, name string, opts
 		containermanager.ContainerKey(c.containerManager.Name(), opts.Rootful, name))
 	if err := containermanager.RemoveHomeAnchor(anchor); err != nil {
 		ui.DefaultLogger.Warn("could not remove the home anchor after a failed create", "anchor", anchor, "error", err)
-	}
-	if opts.ContainerClone != "" {
-		if err := c.containerManager.UntagImage(ctx, image); err != nil {
-			ui.DefaultLogger.Warn("could not remove the clone's image tag", "image", image, "error", err)
-		}
 	}
 }
 
@@ -783,19 +711,6 @@ func (c *CreateCommand) recordCreateOptions(
 	return nil
 }
 
-// readMarkers reads and decodes a container's marker files.
-func (c *CreateCommand) readMarkers(ctx context.Context, name string) (containermanager.Markers, error) {
-	files, err := c.containerManager.ReadMarkers(ctx, name)
-	if err != nil {
-		return containermanager.Markers{}, fmt.Errorf("read markers: %w", err)
-	}
-	markers, err := containermanager.ParseMarkers(files)
-	if err != nil {
-		return containermanager.Markers{}, fmt.Errorf("read markers of %s: %w", name, err)
-	}
-	return markers, nil
-}
-
 var cpusetPattern = regexp.MustCompile(`^[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*$`)
 
 // validateCpuset checks --cpuset's list syntax ("0-3", "0,2", "0-1,4").
@@ -822,10 +737,10 @@ func validateHomeMapping(opts CreateOptions, cfg *config.Values) error {
 	return nil
 }
 
-// homeMappingFor returns the home mapping choice to record: the flag, else
-// the clone source's, else the setting. It is empty where the engine maps
+// homeMappingFor returns the home mapping choice to record: the flag (a
+// clone passes its source's), else the setting. It is empty where the engine maps
 // the container user to you itself, which needs no choice.
-func (c *CreateCommand) homeMappingFor(ctx context.Context, opts CreateOptions, cloneChoice string) (string, error) {
+func (c *CreateCommand) homeMappingFor(ctx context.Context, opts CreateOptions) (string, error) {
 	needs, err := c.containerManager.NeedsHomeMapping(ctx)
 	if err != nil {
 		return "", fmt.Errorf("choose the home mapping: %w", err)
@@ -838,5 +753,5 @@ func (c *CreateCommand) homeMappingFor(ctx context.Context, opts CreateOptions, 
 		}
 		return "", nil
 	}
-	return cmp.Or(opts.HomeMapping, cloneChoice, c.cfg.DefaultHomeMapping, containermanager.HomeMappingAuto), nil
+	return cmp.Or(opts.HomeMapping, c.cfg.DefaultHomeMapping, containermanager.HomeMappingAuto), nil
 }

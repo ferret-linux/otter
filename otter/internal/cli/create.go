@@ -43,11 +43,6 @@ func newCreateCommand(cfg *config.Values) *cli.Command {
 				Usage:   "Pull image even if it exists locally",
 			},
 			&cli.StringFlag{
-				Name:    "clone",
-				Aliases: []string{"c"},
-				Usage:   "Use an existing container as base",
-			},
-			&cli.StringFlag{
 				Name:    "home",
 				Aliases: []string{"o"},
 				Usage:   "Custom HOME directory for the container",
@@ -207,7 +202,6 @@ func createAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) err
 		ContainerImage:          cmd.String("image"),
 		ContainerName:           firstName(args),
 		ContainerHostname:       cmd.String("hostname"),
-		ContainerClone:          cmd.String("clone"),
 		UnshareNetNs:            cmd.Bool("unshare-netns") || cmd.Bool("unshare-all"),
 		UnshareDevsys:           cmd.Bool("unshare-devsys") || cmd.Bool("unshare-all"),
 		UnshareGroups:           cmd.Bool("unshare-groups") || cmd.Bool("unshare-all") || initSystem,

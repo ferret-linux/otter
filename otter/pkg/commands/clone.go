@@ -1,0 +1,479 @@
+package commands
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/ferret-linux/otter/internal/userenv"
+	"github.com/ferret-linux/otter/pkg/config"
+	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/ui"
+)
+
+// cloneFromImage starts a clone from its source's registry image.
+const cloneFromImage = "image"
+
+// CloneOptions is what otter clone was asked for.
+type CloneOptions struct {
+	Source string
+	As     string
+	// From is "box" (copy the source's filesystem, the default) or
+	// "image" (start fresh from the source's registry image).
+	From           string
+	Stop           bool
+	NoApply        bool
+	IncludeExports bool
+	Rootful        bool
+	JSON           bool
+	Home           CloneHomeChoice
+	Overrides      CloneOverrides
+}
+
+// CloneResult is the clone otter made.
+type CloneResult struct {
+	Name            string `json:"name"`
+	Source          string `json:"source"`
+	From            string `json:"from"`
+	Image           string `json:"image"`
+	Home            string `json:"home"`
+	HomeAction      string `json:"home_action"`
+	Entry           bool   `json:"entry"`
+	Exports         int    `json:"exports"`
+	RestartedSource bool   `json:"restarted_source"`
+}
+
+// ClonePlan is the clone otter would make, and what it would change.
+type ClonePlan struct {
+	Name           string            `json:"name"`
+	Source         string            `json:"source"`
+	From           string            `json:"from"`
+	SourceRunning  bool              `json:"source_running"`
+	WouldStop      bool              `json:"would_stop"`
+	ChangedOptions map[string]string `json:"changed_options"`
+	Home           string            `json:"home"`
+	HomeAction     string            `json:"home_action"`
+	Image          string            `json:"image"`
+	Exports        int               `json:"exports"`
+
+	sourceID string
+	create   CreateOptions
+	home     cloneHomePlan
+	exports  []ExportRecord
+}
+
+// CloneCommand makes a new box from an existing one.
+type CloneCommand struct {
+	cfg      *config.Values
+	cm       containermanager.ContainerManager
+	progress *ui.Progress
+}
+
+// NewCloneCommand returns a clone command on cm.
+func NewCloneCommand(cfg *config.Values, cm containermanager.ContainerManager, progress *ui.Progress) *CloneCommand {
+	if progress == nil {
+		progress = ui.NewProgress(os.Stderr)
+	}
+	return &CloneCommand{cfg: cfg, cm: cm, progress: progress}
+}
+
+// Plan works out the clone without changing anything. Every refusal
+// happens here.
+//
+//nolint:gocognit,funlen // one pass over the checks keeps the refusals in one place
+func (c *CloneCommand) Plan(ctx context.Context, opts CloneOptions) (*ClonePlan, error) {
+	from := opts.From
+	if from == "" {
+		from = cloneFromBox
+	}
+	if from != cloneFromBox && from != cloneFromImage {
+		return nil, fmt.Errorf("--from must be %s or %s, not %q", cloneFromBox, cloneFromImage, from)
+	}
+	inspect, err := c.cm.InspectContainer(ctx, opts.Source)
+	if errors.Is(err, containermanager.ErrContainerNotFound) {
+		return nil, fmt.Errorf("no box named '%s'", opts.Source)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("inspect %s: %w", opts.Source, err)
+	}
+	if isBroken(ctx, c.cm, opts.Source, inspect) {
+		return nil, BrokenError(opts.Source)
+	}
+
+	name := opts.As
+	if name == "" {
+		name = nextCloneName(opts.Source, func(n string) bool { return c.cm.Exists(ctx, n) })
+	} else if c.cm.Exists(ctx, name) {
+		return nil, fmt.Errorf("a box named '%s' already exists", name)
+	}
+
+	running := inspect.ContainerStatus == containermanager.StateRunning || inspect.ContainerStatus == containermanager.StatePaused
+	if from == cloneFromBox && running && !opts.Stop {
+		return nil, fmt.Errorf("'%s' is running; stop it first, or pass --stop to stop it and start it again after", opts.Source)
+	}
+
+	userHome := userenv.LoadTargetUserEnvironment(ctx).Home
+	record, _, err := readCreateRecord(ctx, c.cm, inspect, c.cm.Name(), opts.Source, opts.Rootful,
+		userenv.LoadTargetUserEnvironment(ctx).DesktopEntryBaseDir)
+	if err != nil {
+		return nil, err
+	}
+	create, err := applyCloneOverrides(createOptionsFromRecord(record), opts.Overrides, from)
+	if err != nil {
+		return nil, err
+	}
+
+	if !opts.Overrides.Set["hostname"] {
+		sourceDefault, err := defaultHostname(c.cfg, opts.Source, record.Unshare.Netns)
+		if err != nil {
+			return nil, err
+		}
+		create.ContainerHostname = cloneHostname(record.Hostname, sourceDefault)
+	}
+
+	choice := opts.Home
+	if choice.Path == "" && opts.Overrides.Set["home"] {
+		choice.Path = opts.Overrides.Options.ContainerUserCustomHome
+	}
+	sourceHome := strings.TrimRight(inspect.ContainerCustomHomeSource, "/")
+	if sourceHome == strings.TrimRight(userHome, "/") {
+		sourceHome = ""
+	}
+	home, err := planCloneHome(sourceHome, name, choice)
+	if err != nil {
+		return nil, err
+	}
+	create.ContainerUserCustomHome = home.Path
+	create.ContainerName = name
+	create.Rootful = opts.Rootful
+	create.JSON = opts.JSON
+	create.ClonedFrom = containermanager.CloneOrigin{Source: opts.Source, From: from}
+
+	if from == cloneFromBox {
+		ref, err := containermanager.PrivateImageRef(containermanager.ContainerKey(c.cm.Name(), opts.Rootful, name))
+		if err != nil {
+			return nil, fmt.Errorf("name the clone's image: %w", err)
+		}
+		if _, taken := c.cm.ImageID(ctx, ref); taken {
+			return nil, fmt.Errorf("an image named %s already exists; remove it, or pick another name with --as", ref)
+		}
+		create.ContainerImage = ref
+		create.PrivateImage = ref
+		create.OCIImage = record.Image
+		create.NoFetch = true
+	} else {
+		create.OCIImage = ""
+		create.PrivateImage = ""
+	}
+
+	var exports []ExportRecord
+	if opts.IncludeExports {
+		records, err := auditExportIndex(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read the export index: %w", err)
+		}
+		owner := ExportOwner{Container: opts.Source, Manager: c.cm.Name(), Rootful: opts.Rootful}
+		for _, record := range records {
+			if sameExportOwner(record.Owner, owner) {
+				exports = append(exports, record)
+			}
+		}
+	}
+
+	changed := map[string]string{}
+	for key := range opts.Overrides.Set {
+		changed[key] = cloneOverrideValue(key, opts.Overrides.Options)
+	}
+	return &ClonePlan{
+		Name:           name,
+		Source:         opts.Source,
+		From:           from,
+		SourceRunning:  running,
+		WouldStop:      from == cloneFromBox && running,
+		ChangedOptions: changed,
+		Home:           home.Path,
+		HomeAction:     home.Action,
+		Image:          create.ContainerImage,
+		Exports:        len(exports),
+		sourceID:       inspect.ContainerID,
+		create:         create,
+		home:           home,
+		exports:        exports,
+	}, nil
+}
+
+// cloneRun is one clone in progress: the undos of the steps done so far,
+// and whether the source was stopped.
+type cloneRun struct {
+	c        *CloneCommand
+	opts     CloneOptions
+	plan     *ClonePlan
+	undos    []func(context.Context)
+	stopped  bool
+	userHome string
+}
+
+// Execute makes the clone. A failure, or a cancel, undoes every step done
+// and starts the source again if clone stopped it.
+func (c *CloneCommand) Execute(ctx context.Context, opts CloneOptions) (*CloneResult, error) {
+	if inspect, err := c.cm.InspectContainer(ctx, opts.Source); err == nil {
+		release := holdOperation(inspect.ContainerID, containermanager.StateCopying)
+		defer release()
+	}
+	plan, err := c.Plan(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	run := &cloneRun{c: c, opts: opts, plan: plan, userHome: userenv.LoadTargetUserEnvironment(ctx).Home}
+	result, err := run.steps(ctx)
+	if err != nil {
+		run.rollback(context.WithoutCancel(ctx))
+		return nil, err
+	}
+	return result, nil
+}
+
+func (r *cloneRun) steps(ctx context.Context) (*CloneResult, error) {
+	cm, plan := r.c.cm, r.plan
+	if plan.WouldStop {
+		r.c.progress.Next("stopping '%s'", plan.Source)
+		if err := cm.Stop(ctx, []string{plan.Source}, false); err != nil {
+			return nil, fmt.Errorf("failed to stop '%s': %w", plan.Source, err)
+		}
+		r.stopped = true
+	}
+	if err := r.prepareHome(ctx); err != nil {
+		return nil, err
+	}
+	if err := r.commit(ctx); err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("clone cancelled: %w", err)
+	}
+	created, err := NewCreateCommand(r.c.cfg, cm, r.c.progress).Execute(ctx, plan.create)
+	if err != nil {
+		return nil, err
+	}
+	r.undo(func(ctx context.Context) {
+		rm := NewRmCommand(cm)
+		err := rm.removeContainer(ctx, containermanager.Container{Name: plan.Name},
+			RmOptions{Force: true, JSON: true}, r.userHome)
+		if err != nil {
+			ui.DefaultLogger.Warn("could not remove the clone", "name", plan.Name, "error", err)
+		}
+	})
+	exports, err := r.exports(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("clone cancelled: %w", err)
+	}
+	result := &CloneResult{
+		Name: plan.Name, Source: plan.Source, From: plan.From, Image: created.ContainerImage,
+		Home: plan.Home, HomeAction: plan.HomeAction, Entry: plan.create.GenerateEntry, Exports: exports,
+	}
+	if r.stopped {
+		r.stopped = false
+		if err := startContainer(ctx, cm, plan.Source); err != nil {
+			return result, fmt.Errorf("cloned '%s', but could not start '%s' again: %w", plan.Name, plan.Source, err)
+		}
+		result.RestartedSource = true
+	}
+	r.c.progress.Finalize("cloned '%s' as '%s'", plan.Source, plan.Name)
+	return result, nil
+}
+
+// commit copies a box source's filesystem to the clone's private image.
+func (r *cloneRun) commit(ctx context.Context) error {
+	cm, plan := r.c.cm, r.plan
+	if plan.From != cloneFromBox {
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("clone cancelled: %w", err)
+	}
+	r.c.progress.Next("copying '%s'", plan.Source)
+	ref := plan.create.PrivateImage
+	if err := cm.Commit(ctx, plan.sourceID, ref); err != nil {
+		return fmt.Errorf("failed to copy '%s': %w", plan.Source, err)
+	}
+	r.undo(func(ctx context.Context) {
+		if _, ok := cm.ImageID(ctx, ref); !ok {
+			return
+		}
+		if err := cm.RemoveImage(ctx, ref, false); err != nil {
+			ui.DefaultLogger.Warn("could not remove the clone's image", "image", ref, "error", err)
+		}
+	})
+	return nil
+}
+
+func (r *cloneRun) undo(step func(context.Context)) { r.undos = append(r.undos, step) }
+
+// rollback undoes the steps done, newest first, then starts the source
+// again if clone stopped it.
+func (r *cloneRun) rollback(ctx context.Context) {
+	for _, step := range slices.Backward(r.undos) {
+		step(ctx)
+	}
+	if r.stopped {
+		if err := startContainer(ctx, r.c.cm, r.plan.Source); err != nil {
+			ui.DefaultLogger.Warn("could not start the source again", "name", r.plan.Source, "error", err)
+		}
+	}
+}
+
+// prepareHome makes the clone's home folder and copies the source's home
+// into it, as planned.
+func (r *cloneRun) prepareHome(ctx context.Context) error {
+	home := r.plan.home
+	if home.Create {
+		//nolint:gosec // 0755: a home folder
+		if err := os.MkdirAll(home.Path, 0o755); err != nil {
+			return fmt.Errorf("failed to make the clone's home: %w", err)
+		}
+		r.undo(func(context.Context) {
+			if err := os.RemoveAll(home.Path); err != nil {
+				ui.DefaultLogger.Warn("could not remove the clone's home", "path", home.Path, "error", err)
+			}
+		})
+	}
+	if home.CopyFrom == "" {
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("clone cancelled: %w", err)
+	}
+	if !home.Create {
+		r.undo(func(context.Context) { emptyFolder(home.Path) })
+	}
+	r.c.progress.Next("copying the home of '%s'", r.plan.Source)
+	err := r.c.cm.CopyHome(ctx, containermanager.CopyHomeOptions{
+		From:  home.CopyFrom,
+		To:    home.Path,
+		Image: homeCleanupImage(ctx, r.c.cm, r.plan.Source),
+	})
+	if err != nil {
+		return fmt.Errorf("failed to copy the home of '%s': %w", r.plan.Source, err)
+	}
+	return nil
+}
+
+// emptyFolder removes what is in dir, keeping dir.
+func emptyFolder(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		path := filepath.Join(dir, entry.Name())
+		if err := os.RemoveAll(path); err != nil {
+			ui.DefaultLogger.Warn("could not remove from the clone's home", "path", path, "error", err)
+		}
+	}
+}
+
+// exports makes the source's exports again from the clone.
+func (r *cloneRun) exports(ctx context.Context) (int, error) {
+	if len(r.plan.exports) == 0 {
+		return 0, nil
+	}
+	cm, name := r.c.cm, r.plan.Name
+	if err := startContainer(ctx, cm, name); err != nil {
+		return 0, err
+	}
+	enter := NewEnterCommand(cm)
+	for _, record := range r.plan.exports {
+		if err := ctx.Err(); err != nil {
+			return 0, fmt.Errorf("clone cancelled: %w", err)
+		}
+		command, err := exportCommand(toBackupExportRecord(record), cloneExportDest(record, name))
+		if err != nil {
+			return 0, err
+		}
+		if _, err := enter.Execute(ctx, EnterOptions{ContainerName: name, CustomCommand: command, Wait: true, JSON: true}); err != nil {
+			return 0, fmt.Errorf("failed to export %s from '%s': %w", record.Source, name, err)
+		}
+	}
+	return len(r.plan.exports), nil
+}
+
+// Run plans or makes the clone and reports it to w: as text, or with
+// --json as one JSON line after the progress lines.
+func (c *CloneCommand) Run(ctx context.Context, w io.Writer, opts CloneOptions) error {
+	if opts.NoApply {
+		plan, err := c.Plan(ctx, opts)
+		if err != nil {
+			return writeCloneJSONError(w, opts.JSON, err)
+		}
+		if opts.JSON {
+			return writeCloneJSON(w, plan)
+		}
+		printClonePlan(w, plan)
+		return nil
+	}
+	result, err := c.Execute(ctx, opts)
+	if err != nil {
+		return writeCloneJSONError(w, opts.JSON, err)
+	}
+	if opts.JSON {
+		return writeCloneJSON(w, result)
+	}
+	return nil
+}
+
+func writeCloneJSON(w io.Writer, value any) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return fmt.Errorf("failed to marshal the clone: %w", err)
+	}
+	if _, err := fmt.Fprintf(w, "%s\n", data); err != nil {
+		return fmt.Errorf("failed to write the clone: %w", err)
+	}
+	return nil
+}
+
+// writeCloneJSONError reports err as a JSON error line with --json, and
+// returns it either way.
+func writeCloneJSONError(w io.Writer, jsonOutput bool, err error) error {
+	if jsonOutput {
+		if writeErr := writeCloneJSON(w, struct {
+			Error string `json:"error"`
+		}{SanitizeDetail(err.Error())}); writeErr != nil {
+			return errors.Join(err, writeErr)
+		}
+	}
+	return fmt.Errorf("clone failed: %w", err)
+}
+
+func printClonePlan(w io.Writer, plan *ClonePlan) {
+	fmt.Fprintf(w, "Would clone: %s -> %s (from %s)\n", plan.Source, plan.Name, plan.From)
+	if plan.WouldStop {
+		fmt.Fprintf(w, "Would stop %s, and start it again after\n", plan.Source)
+	}
+	fmt.Fprintf(w, "Image: %s\n", plan.Image)
+	if plan.Home == "" {
+		fmt.Fprintf(w, "Home: your home (%s)\n", plan.HomeAction)
+	} else {
+		fmt.Fprintf(w, "Home: %s (%s)\n", plan.Home, plan.HomeAction)
+	}
+	keys := make([]string, 0, len(plan.ChangedOptions))
+	for key := range plan.ChangedOptions {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	for _, key := range keys {
+		fmt.Fprintf(w, "Changed: --%s %s\n", key, plan.ChangedOptions[key])
+	}
+	if plan.Exports > 0 {
+		fmt.Fprintf(w, "Would export again: %d\n", plan.Exports)
+	}
+}

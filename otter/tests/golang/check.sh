@@ -6878,38 +6878,36 @@ func (m *homeMappingCreateManager) NeedsHomeMapping(context.Context) (bool, erro
 
 func TestCreateHomeMappingProbe(t *testing.T) {
 	ctx := context.Background()
-	choose := func(t *testing.T, needs bool, flag, clone, setting string) string {
+	choose := func(t *testing.T, needs bool, flag, setting string) string {
 		t.Helper()
 		mgr := &homeMappingCreateManager{needs: needs}
 		c := &CreateCommand{cfg: &config.Values{DefaultHomeMapping: setting}, containerManager: mgr}
-		got, err := c.homeMappingFor(ctx, CreateOptions{HomeMapping: flag, JSON: true}, clone)
+		got, err := c.homeMappingFor(ctx, CreateOptions{HomeMapping: flag, JSON: true})
 		if err != nil {
 			t.Fatalf("homeMappingFor: %v", err)
 		}
 		return got
 	}
 	for _, tc := range []struct {
-		needs                bool
-		flag, clone, setting string
-		want                 string
+		needs         bool
+		flag, setting string
+		want          string
 	}{
-		{true, "acl", "", "auto", "acl"},
-		{true, "", "fuse", "auto", "fuse"},
-		{true, "chown", "fuse", "auto", "chown"},
-		{true, "", "", "fuse", "fuse"},
-		{true, "", "", "", "auto"},
-		{false, "acl", "", "auto", ""},
-		{false, "", "fuse", "auto", ""},
+		{true, "acl", "auto", "acl"},
+		{true, "chown", "fuse", "chown"},
+		{true, "", "fuse", "fuse"},
+		{true, "", "", "auto"},
+		{false, "acl", "auto", ""},
 	} {
-		if got := choose(t, tc.needs, tc.flag, tc.clone, tc.setting); got != tc.want {
-			t.Fatalf("needs=%v flag=%q clone=%q setting=%q: got %q, want %q",
-				tc.needs, tc.flag, tc.clone, tc.setting, got, tc.want)
+		if got := choose(t, tc.needs, tc.flag, tc.setting); got != tc.want {
+			t.Fatalf("needs=%v flag=%q setting=%q: got %q, want %q",
+				tc.needs, tc.flag, tc.setting, got, tc.want)
 		}
 	}
 
 	mgr := &homeMappingCreateManager{err: errors.New("daemon down")}
 	c := &CreateCommand{cfg: &config.Values{DefaultHomeMapping: "auto"}, containerManager: mgr}
-	if _, err := c.homeMappingFor(ctx, CreateOptions{}, ""); err == nil || !strings.Contains(err.Error(), "daemon down") {
+	if _, err := c.homeMappingFor(ctx, CreateOptions{}); err == nil || !strings.Contains(err.Error(), "daemon down") {
 		t.Fatalf("a failing engine query: err = %v", err)
 	}
 
@@ -8185,3 +8183,679 @@ func TestHomeUsersProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'home users' pkg/containermanager zz_home_users_probe_test.go TestHomeUsersProbe
+
+cat > "$tmp/zz_clone_options_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+func TestCloneOptionsProbe(t *testing.T) {
+	record := &CreateRecord{
+		Image: "ghcr.io/x/y:1", Hostname: "box.host", Platform: "linux/arm64", Shell: "zsh", GPU: "nvidia",
+		Home: "/home/u/boxes/dev", Volumes: []string{"/a:/a", "/b:/b"}, AdditionalFlags: []string{"--env=A=1"},
+		ExtraPackages: []string{"git"}, PreInitHooks: "pre", PostInitHooks: "post", Memory: "2g", Swap: "1g",
+		Cpuset: "0-1", CPUThreads: 2, PidsLimit: 99, Init: true, Rootful: true, UsernsNoLimit: true,
+		Nopasswd: true, Entry: true, HomeMapping: "acl",
+		Unshare:    RecordUnshare{Devsys: true, Groups: true, IPC: true, Netns: true, Process: true, HostFS: true, Tmpfs: true},
+		ClonedFrom: &containermanager.CloneOrigin{Source: "older", From: "box"},
+	}
+	want := CreateOptions{
+		ContainerImage: "ghcr.io/x/y:1", OCIImage: "ghcr.io/x/y:1", ContainerHostname: "box.host",
+		ContainerPlatform: "linux/arm64", ContainerShell: "zsh", GPU: "nvidia",
+		ContainerUserCustomHome: "/home/u/boxes/dev", AdditionalVolumes: []string{"/a:/a", "/b:/b"},
+		AdditionalFlags: []string{"--env=A=1"}, AdditionalPackages: []string{"git"},
+		ContainerPreInitHook: "pre", ContainerInitHook: "post", Memory: "2g", Swap: "1g", Cpuset: "0-1",
+		CPUThreads: 2, PidsLimit: 99, Init: true, Rootful: true, NoUsernsLimit: true, Nopasswd: true,
+		GenerateEntry: true, HomeMapping: "acl", UnshareDevsys: true, UnshareGroups: true, UnshareIpc: true,
+		UnshareNetNs: true, UnshareProcess: true, UnshareHostFs: true, UnshareTmpfs: true,
+	}
+	base := createOptionsFromRecord(record)
+	if !reflect.DeepEqual(base, want) {
+		t.Fatalf("createOptionsFromRecord:\n got %+v\nwant %+v", base, want)
+	}
+
+	got, err := applyCloneOverrides(base, CloneOverrides{
+		Options: CreateOptions{Memory: "8g", CPUThreads: 7},
+		Set:     map[string]bool{"memory": true},
+	}, "box")
+	if err != nil || got.Memory != "8g" || got.CPUThreads != 2 {
+		t.Errorf("memory override: %+v, %v", got, err)
+	}
+	got, err = applyCloneOverrides(base, CloneOverrides{
+		Options: CreateOptions{AdditionalVolumes: []string{"/c:/c"}},
+		Set:     map[string]bool{"volume": true},
+	}, "box")
+	if err != nil || !reflect.DeepEqual(got.AdditionalVolumes, []string{"/c:/c"}) {
+		t.Errorf("volume override must replace: %v, %v", got.AdditionalVolumes, err)
+	}
+	got, err = applyCloneOverrides(base, CloneOverrides{
+		Options: CreateOptions{UnshareNetNs: false, GenerateEntry: false, Nopasswd: false},
+		Set:     map[string]bool{"unshare-netns": true, "no-entry": true},
+	}, "box")
+	if err != nil || got.UnshareNetNs || got.GenerateEntry || !got.Nopasswd {
+		t.Errorf("bool overrides: %+v, %v", got, err)
+	}
+
+	over := CloneOverrides{
+		Options: CreateOptions{AdditionalPackages: []string{"vim"}},
+		Set:     map[string]bool{"additional-packages": true},
+	}
+	if _, err := applyCloneOverrides(base, over, "box"); err == nil ||
+		!strings.Contains(err.Error(), "--additional-packages") || !strings.Contains(err.Error(), "--from image") {
+		t.Errorf("box must refuse --additional-packages: %v", err)
+	}
+	if got, err := applyCloneOverrides(base, over, "image"); err != nil || !reflect.DeepEqual(got.AdditionalPackages, []string{"vim"}) {
+		t.Errorf("image must allow --additional-packages: %v, %v", got.AdditionalPackages, err)
+	}
+	for _, flag := range []string{"image", "platform", "initsystem", "pre-init-hooks", "post-init-hooks",
+		"additional-packages", "always-pull"} {
+		found := false
+		for _, refused := range boxRefusedFlags() {
+			found = found || refused == flag
+		}
+		if !found {
+			t.Errorf("boxRefusedFlags lacks %s", flag)
+		}
+	}
+	if _, err := applyCloneOverrides(base, CloneOverrides{Set: map[string]bool{"no-such-flag": true}}, "image"); err == nil {
+		t.Error("an unknown override key must be an error")
+	}
+
+	if got := cloneHostname("host", "host"); got != "" {
+		t.Errorf("cloneHostname(default) = %q, want empty", got)
+	}
+	if got := cloneHostname("mine", "host"); got != "mine" {
+		t.Errorf("cloneHostname(custom) = %q, want mine", got)
+	}
+	taken := map[string]bool{"dev-clone": true, "dev-clone-2": true}
+	if got := nextCloneName("dev", func(name string) bool { return taken[name] }); got != "dev-clone-3" {
+		t.Errorf("nextCloneName = %q, want dev-clone-3", got)
+	}
+	if got := nextCloneName("dev", func(string) bool { return false }); got != "dev-clone" {
+		t.Errorf("nextCloneName free = %q, want dev-clone", got)
+	}
+}
+EOF
+overlay_probe 'clone options' pkg/commands zz_clone_options_probe_test.go TestCloneOptionsProbe
+
+cat > "$tmp/zz_plan_clone_home_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestPlanCloneHomeProbe(t *testing.T) {
+	b := t.TempDir()
+	dev := filepath.Join(b, "dev")
+	clone := filepath.Join(b, "dev-clone")
+	x := filepath.Join(b, "x")
+	if err := os.MkdirAll(dev, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name    string
+		source  string
+		choice  CloneHomeChoice
+		setup   func()
+		want    cloneHomePlan
+		wantErr string
+	}{
+		{name: "custom default", source: dev, want: cloneHomePlan{Path: clone, Action: "new", Create: true}},
+		{name: "custom default exists empty", source: dev,
+			setup: func() { _ = os.MkdirAll(clone, 0o755) },
+			want:  cloneHomePlan{Path: clone, Action: "new", Create: false}},
+		{name: "custom default exists with content", source: dev,
+			setup:   func() { _ = os.WriteFile(filepath.Join(clone, "f"), nil, 0o644) },
+			wantErr: "--home"},
+		{name: "reuse", source: dev, choice: CloneHomeChoice{Reuse: true},
+			want: cloneHomePlan{Path: dev, Action: "reused"}},
+		{name: "duplicate", source: dev, choice: CloneHomeChoice{Duplicate: true},
+			setup: func() { _ = os.RemoveAll(clone) },
+			want:  cloneHomePlan{Path: clone, Action: "duplicated", Create: true, CopyFrom: dev}},
+		{name: "shared", source: dev, choice: CloneHomeChoice{Shared: true},
+			want: cloneHomePlan{Path: "", Action: "shared"}},
+		{name: "given", source: dev, choice: CloneHomeChoice{Path: x},
+			want: cloneHomePlan{Path: x, Action: "given"}},
+		{name: "given duplicate non-empty", source: dev, choice: CloneHomeChoice{Path: x, Duplicate: true},
+			setup:   func() { _ = os.MkdirAll(x, 0o755); _ = os.WriteFile(filepath.Join(x, "f"), nil, 0o644) },
+			wantErr: "empty"},
+		{name: "shared source duplicate", source: "", choice: CloneHomeChoice{Duplicate: true},
+			wantErr: "--duplicate-home"},
+		{name: "shared source default", source: "", want: cloneHomePlan{Path: "", Action: "shared"}},
+		{name: "shared source reuse", source: "", choice: CloneHomeChoice{Reuse: true},
+			want: cloneHomePlan{Path: "", Action: "shared"}},
+		{name: "reuse and shared", source: dev, choice: CloneHomeChoice{Reuse: true, Shared: true},
+			wantErr: "can't be combined"},
+		{name: "reuse and home", source: dev, choice: CloneHomeChoice{Reuse: true, Path: x},
+			wantErr: "can't be combined"},
+		{name: "duplicate and reuse", source: dev, choice: CloneHomeChoice{Reuse: true, Duplicate: true},
+			wantErr: "can't be combined"},
+	}
+	for _, c := range cases {
+		if c.setup != nil {
+			c.setup()
+		}
+		got, err := planCloneHome(c.source, "dev-clone", c.choice)
+		if c.wantErr != "" {
+			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+				t.Errorf("%s: err = %v, want one mentioning %q", c.name, err, c.wantErr)
+			}
+			continue
+		}
+		if err != nil || got != c.want {
+			t.Errorf("%s: %+v, %v; want %+v", c.name, got, err, c.want)
+		}
+	}
+}
+EOF
+overlay_probe 'clone home plans' pkg/commands zz_plan_clone_home_probe_test.go TestPlanCloneHomeProbe
+
+cat > "$tmp/zz_copy_home_probe_test.go" <<'EOF'
+package providers
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+func TestCopyHomeProbe(t *testing.T) {
+	base := t.TempDir()
+	log := filepath.Join(base, "argv")
+	t.Setenv("PROBE_ENGINE_LOG", log)
+	fake := filepath.Join(base, "engine")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$PROBE_ENGINE_LOG\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	opts := containermanager.CopyHomeOptions{From: "/b/dev", To: "/b/dev-clone"}
+	lastLine := func() string {
+		t.Helper()
+		raw, err := os.ReadFile(log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Remove(log)
+		return strings.TrimSpace(string(raw))
+	}
+
+	withImage := opts
+	withImage.Image = "sha256:abc"
+	for name, manager := range map[string]containermanager.ContainerManager{
+		"docker":  &Docker{engine: engine{binary: fake}},
+		"nerdctl": &Nerdctl{engine: engine{binary: fake}},
+	} {
+		if err := manager.CopyHome(context.Background(), withImage); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		line := lastLine()
+		want := "run --rm --net none --user 0:0 --entrypoint /bin/sh -v /b/dev:/from:ro -v /b/dev-clone:/to sha256:abc -c "
+		if !strings.HasPrefix(line, want) || !strings.HasSuffix(line, " sh /from /to") {
+			t.Errorf("%s copy through the engine = %q", name, line)
+		}
+	}
+
+	podman := &Podman{command: podmanCommand("podman"), engine: engine{binary: fake}}
+	if err := podman.CopyHome(context.Background(), opts); err != nil {
+		t.Fatal(err)
+	}
+	if line := lastLine(); !strings.HasPrefix(line, "unshare sh -c ") || !strings.HasSuffix(line, " sh /b/dev /b/dev-clone") {
+		t.Errorf("rootless podman copy = %q", line)
+	}
+
+	rootful := &Docker{engine: engine{binary: "docker", root: true, sudoCommand: fake}}
+	if err := rootful.CopyHome(context.Background(), opts); err != nil {
+		t.Fatal(err)
+	}
+	if line := lastLine(); !strings.HasPrefix(line, "sh -c ") || !strings.HasSuffix(line, " sh /b/dev /b/dev-clone") {
+		t.Errorf("rootful copy = %q", line)
+	}
+}
+
+// The copy script itself, run on the host: owners, modes and links are
+// kept, links are never followed.
+func TestCopyHomeScriptProbe(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(from, ".config"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(from, ".config", "a"), []byte("A"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/etc/hostname", filepath.Join(from, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("sh", "-c", copyHomeScript, "sh", from, to).CombinedOutput(); err != nil {
+		t.Fatalf("copy script: %v: %s", err, out)
+	}
+	data, err := os.ReadFile(filepath.Join(to, ".config", "a"))
+	info, statErr := os.Stat(filepath.Join(to, ".config", "a"))
+	if err != nil || string(data) != "A" || statErr != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("copied file: %q %v %v", data, err, info)
+	}
+	if target, err := os.Readlink(filepath.Join(to, "link")); err != nil || target != "/etc/hostname" {
+		t.Errorf("link not kept as a link: %q %v", target, err)
+	}
+}
+EOF
+overlay_probe 'home copies' pkg/containermanager/providers zz_copy_home_probe_test.go 'TestCopyHomeProbe|TestCopyHomeScriptProbe'
+
+cat > "$tmp/zz_export_regen_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/backupfmt"
+)
+
+func TestExportRegenProbe(t *testing.T) {
+	app := backupfmt.ExportRecord{Kind: exportKindApp, Source: "/usr/share/applications/probe.desktop",
+		Requested: "probe.desktop", ExportLabel: "Probe", Sudo: true, ExtraFlags: "--x", EnterFlags: "--e"}
+	got, err := exportCommand(app, "")
+	want := []string{otterExportCommand, "--app=probe.desktop", "--skip-ask", "--export-label=Probe",
+		"--sudo", "--extra-flags=--x", "--enter-flags=--e"}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("app command = %q, %v; want %q", got, err, want)
+	}
+	app.Requested, app.ExportLabel, app.Sudo, app.ExtraFlags, app.EnterFlags = "", "", false, "", ""
+	if got, _ := exportCommand(app, ""); !reflect.DeepEqual(got,
+		[]string{otterExportCommand, "--app=/usr/share/applications/probe.desktop", "--skip-ask"}) {
+		t.Errorf("app without requested = %q", got)
+	}
+
+	bin := backupfmt.ExportRecord{Kind: exportKindBinary, Source: "/usr/bin/rg"}
+	got, err = exportCommand(bin, "/home/u/.local/bin/rg-work")
+	want = []string{otterExportCommand, "--bin=/usr/bin/rg", "--export-path=/home/u/.local/bin", "--as=rg-work"}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("binary command = %q, %v; want %q", got, err, want)
+	}
+	if _, err := exportCommand(backupfmt.ExportRecord{Kind: "other"}, ""); err == nil {
+		t.Error("an unknown export kind must be an error")
+	}
+
+	owner := ExportOwner{Container: "dev", Manager: "podman"}
+	binRecord := ExportRecord{Kind: exportKindBinary, Owner: owner, Path: "/home/u/.local/bin/rg"}
+	if got := cloneExportDest(binRecord, "work"); got != "/home/u/.local/bin/rg-work" {
+		t.Errorf("binary clone dest = %q", got)
+	}
+	appRecord := ExportRecord{Kind: exportKindApp, Owner: owner,
+		Path: "/home/u/.local/share/applications/podman-dev-probe-1234abcd.desktop"}
+	if got := cloneExportDest(appRecord, "work"); got != "/home/u/.local/share/applications/podman-work-probe-1234abcd.desktop" {
+		t.Errorf("app clone dest = %q", got)
+	}
+	appRecord.Owner.Rootful = true
+	appRecord.Path = "/home/u/.local/share/applications/rootful-podman-dev-probe-1234abcd.desktop"
+	if got := cloneExportDest(appRecord, "work"); got != "/home/u/.local/share/applications/rootful-podman-work-probe-1234abcd.desktop" {
+		t.Errorf("rootful app clone dest = %q", got)
+	}
+}
+EOF
+overlay_probe 'export regeneration' pkg/commands zz_export_regen_probe_test.go TestExportRegenProbe
+
+cat > "$tmp/zz_clone_command_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/config"
+	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/ui"
+)
+
+type cloneProbeBox struct {
+	id, status, image, private, home string
+	exit                             int
+	markers                          map[string][]byte
+}
+
+type cloneProbeManager struct {
+	containermanager.ContainerManager
+	calls      []string
+	boxes      map[string]*cloneProbeBox
+	images     map[string]string
+	failCreate bool
+	// cancel runs right after the source is stopped.
+	cancel context.CancelFunc
+}
+
+func (m *cloneProbeManager) call(format string) { m.calls = append(m.calls, format) }
+
+func (m *cloneProbeManager) Name() string                                  { return "podman" }
+func (m *cloneProbeManager) NeedsHomeMapping(context.Context) (bool, error) { return false, nil }
+func (m *cloneProbeManager) Exists(_ context.Context, name string) bool    { return m.boxes[name] != nil }
+func (m *cloneProbeManager) ImageExists(context.Context, string) bool      { return true }
+func (m *cloneProbeManager) IsSetupDone(context.Context, string) bool      { return true }
+
+func (m *cloneProbeManager) FileExistsInContainer(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+
+func (m *cloneProbeManager) InspectContainer(_ context.Context, name string) (*containermanager.InspectResult, error) {
+	box := m.boxes[name]
+	if box == nil {
+		return nil, containermanager.ErrContainerNotFound
+	}
+	hostname, _ := os.Hostname()
+	return &containermanager.InspectResult{
+		ContainerID: box.id, ContainerStatus: box.status, ContainerExitCode: box.exit,
+		ContainerImage: box.image, PrivateImage: box.private, ContainerHostname: hostname,
+		ContainerCustomHomeSource: box.home,
+	}, nil
+}
+
+func (m *cloneProbeManager) ReadMarkers(_ context.Context, name string) (map[string][]byte, error) {
+	return m.boxes[name].markers, nil
+}
+
+func (m *cloneProbeManager) WriteMarkers(_ context.Context, name string, files map[string][]byte) error {
+	m.call("markers " + name)
+	for file, data := range files {
+		m.boxes[name].markers[file] = data
+	}
+	return nil
+}
+
+func (m *cloneProbeManager) Stop(_ context.Context, names []string, _ bool) error {
+	m.call("stop " + strings.Join(names, " "))
+	for _, name := range names {
+		m.boxes[name].status = "exited"
+	}
+	if m.cancel != nil {
+		m.cancel()
+	}
+	return nil
+}
+
+func (m *cloneProbeManager) Start(_ context.Context, name string) error {
+	m.call("start " + name)
+	m.boxes[name].status = "running"
+	return nil
+}
+
+func (m *cloneProbeManager) Commit(_ context.Context, id, tag string) error {
+	m.call("commit " + id + " " + tag)
+	m.images[tag] = "committed-image-id"
+	return nil
+}
+
+func (m *cloneProbeManager) ImageID(_ context.Context, ref string) (string, bool) {
+	id, ok := m.images[ref]
+	return id, ok
+}
+
+func (m *cloneProbeManager) Create(_ context.Context, opts containermanager.CreateOptions) error {
+	m.call("create " + opts.ContainerName + " " + opts.ContainerImage + " private=" + opts.PrivateImage)
+	if m.failCreate {
+		return errors.New("probe create failure")
+	}
+	m.boxes[opts.ContainerName] = &cloneProbeBox{
+		id: opts.ContainerName + "-id", status: "created", image: opts.ContainerImage,
+		private: opts.PrivateImage, home: opts.ContainerUserCustomHome, markers: map[string][]byte{},
+	}
+	return nil
+}
+
+func (m *cloneProbeManager) Remove(_ context.Context, name string, _ containermanager.RmOptions) error {
+	m.call("rm " + name)
+	delete(m.boxes, name)
+	return nil
+}
+
+func (m *cloneProbeManager) ListContainers(context.Context) ([]containermanager.Container, error) {
+	var out []containermanager.Container
+	for name := range m.boxes {
+		out = append(out, containermanager.Container{Name: name, Labels: map[string]string{"otter.managed_container": "1"}})
+	}
+	return out, nil
+}
+
+func (m *cloneProbeManager) ContainerImageID(_ context.Context, name string) (string, bool) {
+	if box := m.boxes[name]; box != nil {
+		if id, ok := m.images[box.image]; ok {
+			return id, true
+		}
+		return box.image, true
+	}
+	return "", false
+}
+
+func (m *cloneProbeManager) RemoveImage(_ context.Context, ref string, _ bool) error {
+	m.call("rmi " + ref)
+	delete(m.images, ref)
+	return nil
+}
+
+func (m *cloneProbeManager) CopyHome(_ context.Context, opts containermanager.CopyHomeOptions) error {
+	m.call("copyhome " + opts.From + " " + opts.To)
+	return nil
+}
+
+func cloneProbeSetup(t *testing.T, status string) (*cloneProbeManager, string) {
+	t.Helper()
+	base := t.TempDir()
+	home := filepath.Join(base, "home")
+	for _, dir := range []string{home, filepath.Join(base, "config"), filepath.Join(base, "run"), filepath.Join(home, "boxes", "dev")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("USER", "tester")
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(base, "config"))
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(base, "run"))
+	t.Setenv("OTTER_REGISTRY_PROPERTIES_FILE", filepath.Join(base, "no-registry.json"))
+	markers, err := containermanager.Markers{OCIImage: "docker.io/x:1"}.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	markers[containermanager.MarkerBootstrapped] = nil
+	return &cloneProbeManager{
+		boxes: map[string]*cloneProbeBox{"dev": {
+			id: "dev-id", status: status, image: "docker.io/x:1", home: filepath.Join(home, "boxes", "dev"), markers: markers,
+		}},
+		images: map[string]string{"docker.io/x:1": "registry-image-id"},
+	}, home
+}
+
+func cloneProbeRun(m *cloneProbeManager, opts CloneOptions) (*CloneResult, error) {
+	return cloneProbeRunCtx(context.Background(), m, opts)
+}
+
+func cloneProbeRunCtx(ctx context.Context, m *cloneProbeManager, opts CloneOptions) (*CloneResult, error) {
+	opts.JSON = true
+	return NewCloneCommand(&config.Values{}, m, ui.NewDevNullProgress()).Execute(ctx, opts)
+}
+
+func cloneProbeIndex(calls []string, prefix string) int {
+	return slices.IndexFunc(calls, func(call string) bool { return strings.HasPrefix(call, prefix) })
+}
+
+func cloneProbeMutated(calls []string) []string {
+	var out []string
+	for _, call := range calls {
+		for _, verb := range []string{"stop ", "start ", "commit ", "create ", "rm ", "rmi ", "copyhome ", "markers "} {
+			if strings.HasPrefix(call, verb) {
+				out = append(out, call)
+			}
+		}
+	}
+	return out
+}
+
+func TestCloneBoxProbe(t *testing.T) {
+	const private = "localhost/otter/podman-dev-clone:latest"
+	m, home := cloneProbeSetup(t, "exited")
+	result, err := cloneProbeRun(m, CloneOptions{Source: "dev"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit, create := cloneProbeIndex(m.calls, "commit dev-id "+private), cloneProbeIndex(m.calls, "create dev-clone "+private+" private="+private)
+	if commit < 0 || create < 0 || commit > create {
+		t.Fatalf("calls = %v, want the commit to the private image, then create from it", m.calls)
+	}
+	markers := m.boxes["dev-clone"].markers
+	if string(markers[containermanager.MarkerOCIImage]) != "docker.io/x:1\n" ||
+		string(markers[containermanager.MarkerClonedFrom]) != "dev\nbox\n" {
+		t.Errorf("clone markers: oci-image %q, cloned-from %q", markers[containermanager.MarkerOCIImage], markers[containermanager.MarkerClonedFrom])
+	}
+	wantHome := filepath.Join(home, "boxes", "dev-clone")
+	if result.Name != "dev-clone" || result.From != "box" || result.Image != private ||
+		result.Home != wantHome || result.HomeAction != "new" || result.RestartedSource {
+		t.Errorf("result = %+v", result)
+	}
+	if m.boxes["dev-clone"].home != wantHome {
+		t.Errorf("clone home = %q, want %q", m.boxes["dev-clone"].home, wantHome)
+	}
+	if info, err := os.Stat(wantHome); err != nil || !info.IsDir() {
+		t.Errorf("clone home folder not made: %v", err)
+	}
+}
+
+func TestCloneImageOfCloneProbe(t *testing.T) {
+	m, _ := cloneProbeSetup(t, "running")
+	m.boxes["dev"].private = "localhost/otter/podman-dev:latest"
+	m.boxes["dev"].image = "localhost/otter/podman-dev:latest"
+	result, err := cloneProbeRun(m, CloneOptions{Source: "dev", As: "fresh", From: "image"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cloneProbeIndex(m.calls, "commit ") >= 0 || cloneProbeIndex(m.calls, "stop ") >= 0 {
+		t.Errorf("an image clone committed or stopped: %v", m.calls)
+	}
+	if cloneProbeIndex(m.calls, "create fresh docker.io/x:1 private=") < 0 {
+		t.Errorf("calls = %v, want create from the registry image", m.calls)
+	}
+	if string(m.boxes["fresh"].markers[containermanager.MarkerClonedFrom]) != "dev\nimage\n" || result.Image != "docker.io/x:1" {
+		t.Errorf("image clone: marker %q, result %+v", m.boxes["fresh"].markers[containermanager.MarkerClonedFrom], result)
+	}
+}
+
+func TestCloneRunningSourceProbe(t *testing.T) {
+	m, _ := cloneProbeSetup(t, "running")
+	if _, err := cloneProbeRun(m, CloneOptions{Source: "dev"}); err == nil || !strings.Contains(err.Error(), "--stop") {
+		t.Fatalf("a running source without --stop: %v", err)
+	}
+	if mutated := cloneProbeMutated(m.calls); len(mutated) != 0 {
+		t.Fatalf("refused clone changed things: %v", mutated)
+	}
+	result, err := cloneProbeRun(m, CloneOptions{Source: "dev", Stop: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.calls[0] != "stop dev" || m.calls[len(m.calls)-1] != "start dev" || !result.RestartedSource {
+		t.Errorf("calls = %v, result %+v; want stop dev first and start dev last", m.calls, result)
+	}
+}
+
+func TestCloneRollbackProbe(t *testing.T) {
+	const private = "localhost/otter/podman-dev-clone:latest"
+	m, home := cloneProbeSetup(t, "running")
+	m.failCreate = true
+	if _, err := cloneProbeRun(m, CloneOptions{Source: "dev", Stop: true}); err == nil {
+		t.Fatal("a failed create must fail the clone")
+	}
+	rmi, start := cloneProbeIndex(m.calls, "rmi "+private), cloneProbeIndex(m.calls, "start dev")
+	if rmi < 0 || start < rmi || start != len(m.calls)-1 {
+		t.Errorf("calls = %v; want the private image removed, then the source started last", m.calls)
+	}
+	if _, err := os.Stat(filepath.Join(home, "boxes", "dev-clone")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the clone's new home survived the rollback: %v", err)
+	}
+	if _, ok := m.images[private]; ok {
+		t.Error("the private image survived the rollback")
+	}
+
+	m, home = cloneProbeSetup(t, "running")
+	ctx, cancel := context.WithCancel(context.Background())
+	m.cancel = cancel
+	if _, err := cloneProbeRunCtx(ctx, m, CloneOptions{Source: "dev", Stop: true}); err == nil {
+		t.Fatal("a cancelled clone must fail")
+	}
+	if last := m.calls[len(m.calls)-1]; last != "start dev" || m.boxes["dev-clone"] != nil {
+		t.Errorf("cancelled clone: calls %v", m.calls)
+	}
+	if _, err := os.Stat(filepath.Join(home, "boxes", "dev-clone")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the cancelled clone's home survived: %v", err)
+	}
+}
+
+func TestCloneRefusalsProbe(t *testing.T) {
+	cases := map[string]func(m *cloneProbeManager, home string) CloneOptions{
+		"existing --as": func(m *cloneProbeManager, _ string) CloneOptions {
+			m.boxes["taken"] = &cloneProbeBox{id: "taken-id", status: "exited", markers: map[string][]byte{}}
+			return CloneOptions{Source: "dev", As: "taken", Stop: true}
+		},
+		"non-empty adjacent folder": func(_ *cloneProbeManager, home string) CloneOptions {
+			dir := filepath.Join(home, "boxes", "dev-clone")
+			_ = os.MkdirAll(dir, 0o755)
+			_ = os.WriteFile(filepath.Join(dir, "f"), nil, 0o644)
+			return CloneOptions{Source: "dev", Stop: true}
+		},
+		"refused override": func(*cloneProbeManager, string) CloneOptions {
+			return CloneOptions{Source: "dev", Stop: true, Overrides: CloneOverrides{
+				Options: CreateOptions{AdditionalPackages: []string{"vim"}},
+				Set:     map[string]bool{"additional-packages": true},
+			}}
+		},
+		"private image name taken": func(m *cloneProbeManager, _ string) CloneOptions {
+			m.images["localhost/otter/podman-dev-clone:latest"] = "leftover-id"
+			return CloneOptions{Source: "dev", Stop: true}
+		},
+		"broken source": func(m *cloneProbeManager, _ string) CloneOptions {
+			m.boxes["dev"].status, m.boxes["dev"].exit = "exited", containermanager.BrokenExitCode
+			return CloneOptions{Source: "dev"}
+		},
+	}
+	for name, setup := range cases {
+		m, home := cloneProbeSetup(t, "running")
+		if _, err := cloneProbeRun(m, setup(m, home)); err == nil {
+			t.Errorf("%s: clone succeeded", name)
+		}
+		if mutated := cloneProbeMutated(m.calls); len(mutated) != 0 {
+			t.Errorf("%s: refused clone changed things: %v", name, mutated)
+		}
+	}
+}
+
+func TestClonePlanProbe(t *testing.T) {
+	m, _ := cloneProbeSetup(t, "running")
+	plan, err := NewCloneCommand(&config.Values{}, m, ui.NewDevNullProgress()).Plan(context.Background(), CloneOptions{
+		Source: "dev", Stop: true, NoApply: true,
+		Overrides: CloneOverrides{Options: CreateOptions{Memory: "8g"}, Set: map[string]bool{"memory": true}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mutated := cloneProbeMutated(m.calls); len(mutated) != 0 {
+		t.Fatalf("plan changed things: %v", mutated)
+	}
+	if plan.ChangedOptions["memory"] != "8g" || len(plan.ChangedOptions) != 1 || !plan.SourceRunning || !plan.WouldStop ||
+		plan.Image != "localhost/otter/podman-dev-clone:latest" || plan.HomeAction != "new" || plan.Name != "dev-clone" {
+		t.Errorf("plan = %+v", plan)
+	}
+}
+EOF
+overlay_probe 'clone command' pkg/commands zz_clone_command_probe_test.go 'TestClone(Box|ImageOfClone|RunningSource|Rollback|Refusals|Plan)Probe'
