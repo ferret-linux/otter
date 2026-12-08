@@ -67,16 +67,21 @@ is_truthy() {
     esac
 }
 
+# remove_test_clone removes the clone, which takes its private image with it.
 remove_test_clone() {
     local image
-    image="$("${E2E_ENGINE[@]}" inspect --format '{{.Config.Image}}' "$E2E_CLONE")" || return 1
-    local tag_pattern="^(localhost/|docker[.]io/library/)?${E2E_CONTAINER,,}:[0-9]{8}T[0-9]{6}[.][0-9]{9}$"
-    if [[ ! "$image" =~ $tag_pattern ]]; then
-        fail "unexpected image for test clone $E2E_CLONE: $image"
+    image="$("${E2E_ENGINE[@]}" inspect --format '{{index .Config.Labels "otter.private_image"}}' "$E2E_CLONE")" ||
+        return 1
+    if [[ ! "$image" =~ ^localhost/otter/.*-${E2E_CLONE,,}:latest$ ]]; then
+        fail "unexpected private image for test clone $E2E_CLONE: $image"
         return 1
     fi
     "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force "$E2E_CLONE" || return 1
-    "${E2E_ENGINE[@]}" rmi "$image"
+    if "${E2E_ENGINE[@]}" image inspect "$image" >/dev/null 2>&1; then
+        fail "remove kept the clone's private image $image"
+        return 1
+    fi
+    echo removed
 }
 
 cleanup_containers() {
@@ -134,6 +139,7 @@ print("options recorded")
 }
 
 # same_options <a> <b>: both containers were created with the same options.
+# cloned_from is not compared: a clone records its source there.
 same_options() {
     local a b
     a="$("${E2E_OTTER[@]}" inspect "${E2E_ROOT_FLAGS[@]}" --json "$1")" || return 1
@@ -141,6 +147,8 @@ same_options() {
     python3 -c '
 import json, sys
 a, b = (json.loads(text)["options"] for text in sys.argv[1:3])
+for options in (a, b):
+    options.pop("cloned_from", None)
 if a != b:
     diff = {k: (a.get(k), b.get(k)) for k in a.keys() | b.keys() if a.get(k) != b.get(k)}
     sys.exit(f"options differ: {diff!r}")
@@ -334,7 +342,8 @@ run_distro_e2e() {
         run_step 'pause' 'paused' "${E2E_OTTER[@]}" pause "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER"
         run_step 'stop' '' "${E2E_OTTER[@]}" stop "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER"
         run_step 'clone' "$E2E_CLONE" \
-            "${E2E_OTTER[@]}" create "${E2E_ROOT_FLAGS[@]}" --clone "$E2E_CONTAINER" "$E2E_CLONE"
+            "${E2E_OTTER[@]}" clone "${E2E_ROOT_FLAGS[@]}" --as "$E2E_CLONE" "$E2E_CONTAINER"
+        run_step 'clone keeps every option' 'options match' same_options "$E2E_CONTAINER" "$E2E_CLONE"
         run_step 'remove clone and its image' 'removed' remove_test_clone
         run_step 'backup stopped container' "$E2E_CONTAINER" \
             "${E2E_OTTER[@]}" backup "${E2E_ROOT_FLAGS[@]}" --output "$E2E_BACKUP_ARCHIVE" "$E2E_CONTAINER"

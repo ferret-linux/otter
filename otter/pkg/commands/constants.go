@@ -20,7 +20,9 @@ const (
 	shellNu   = "nu"
 
 	// Shared command values used by create, assemble, backup and restore.
-	otterExportCommand = "otter-export"
+	// otterExportCommand is otter-export's path inside a box; it is not
+	// on the box's PATH (`otter export` reaches it there).
+	otterExportCommand = "/usr/lib/otter/scripts/otter-export"
 	gpuMesa            = "mesa"
 	gpuNvidia          = "nvidia"
 	gpuNvidiaToolkit   = "nvidia-toolkit"

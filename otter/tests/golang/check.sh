@@ -8494,6 +8494,18 @@ func TestExportRegenProbe(t *testing.T) {
 	if got := cloneExportDest(binRecord, "work"); got != "/home/u/.local/bin/rg-work" {
 		t.Errorf("binary clone dest = %q", got)
 	}
+	// otter-export's default name is <binary>-<box>: the clone's swaps the
+	// box's name for its own.
+	binRecord.Path = "/home/u/.local/bin/rg-dev"
+	if got := cloneExportDest(binRecord, "work"); got != "/home/u/.local/bin/rg-work" {
+		t.Errorf("default-named binary clone dest = %q", got)
+	}
+	binRecord.Owner.Rootful = true
+	binRecord.Path = "/home/u/.local/bin/rg-rootful-dev"
+	if got := cloneExportDest(binRecord, "work"); got != "/home/u/.local/bin/rg-rootful-work" {
+		t.Errorf("rootful default-named binary clone dest = %q", got)
+	}
+	binRecord.Owner.Rootful = false
 	appRecord := ExportRecord{Kind: exportKindApp, Owner: owner,
 		Path: "/home/u/.local/share/applications/podman-dev-probe-1234abcd.desktop"}
 	if got := cloneExportDest(appRecord, "work"); got != "/home/u/.local/share/applications/podman-work-probe-1234abcd.desktop" {
@@ -8967,3 +8979,28 @@ func TestAssembleCloneOverridesProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'assemble clone overrides probe' pkg/commands zz_assemble_clone_probe_test.go TestAssembleCloneOverridesProbe
+
+cat > "$tmp/zz_export_path_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/backupfmt"
+)
+
+// otter-export is not on a box's PATH (`otter export` reaches it), so otter
+// runs it by its path inside the box.
+func TestExportCommandPathProbe(t *testing.T) {
+	for _, kind := range []string{exportKindApp, exportKindBinary} {
+		command, err := exportCommand(backupfmt.ExportRecord{Kind: kind, Source: "/bin/busybox", Requested: "app"}, "/h/.local/bin/x")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if command[0] != "/usr/lib/otter/scripts/otter-export" {
+			t.Errorf("%s export runs %q, not otter-export's path in the box", kind, command[0])
+		}
+	}
+}
+EOF
+overlay_probe 'export command path probe' pkg/commands zz_export_path_probe_test.go TestExportCommandPathProbe

@@ -150,3 +150,9 @@ jobs:
       - name: Run home mapping e2e
         if: matrix.runtime != 'podman' && matrix.mode == 'rootless' && matrix.distro == 'alpine'
         run: bash otter/tests/e2e/ci/home_mapping.sh ${{ matrix.runtime }} rootless
+
+      # otter clone in every engine and mode: copies, fresh clones, homes,
+      # exports and the private image's lifecycle.
+      - name: Run clone e2e
+        if: matrix.distro == 'alpine'
+        run: bash otter/tests/e2e/ci/clone.sh ${{ matrix.runtime }} ${{ matrix.mode }}

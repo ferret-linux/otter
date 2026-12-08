@@ -44,15 +44,23 @@ func exportCommand(record backupfmt.ExportRecord, dest string) ([]string, error)
 }
 
 // cloneExportDest is where a clone's copy of record's export goes. An app's
-// file is named after its container, as otter-export names it; a binary
-// gets the clone's name after its own, so it can't collide with the
-// source's.
+// file is named after its container, as otter-export names it. A binary is
+// <binary>-<clone>: otter-export's default name <binary>-<box> gets the
+// clone's name in place of the box's, and any other name gets it appended,
+// so it can't collide with the source's.
 func cloneExportDest(record ExportRecord, cloneName string) string {
 	dir, base := filepath.Dir(record.Path), filepath.Base(record.Path)
+	owner := record.Owner
 	if record.Kind == exportKindBinary {
+		sourceSuffix, cloneSuffix := owner.Container, cloneName
+		if owner.Rootful {
+			sourceSuffix, cloneSuffix = "rootful-"+sourceSuffix, "rootful-"+cloneSuffix
+		}
+		if binary, ok := strings.CutSuffix(base, "-"+sourceSuffix); ok && binary != "" {
+			return filepath.Join(dir, binary+"-"+cloneSuffix)
+		}
 		return filepath.Join(dir, base+"-"+cloneName)
 	}
-	owner := record.Owner
 	sourceKey := containermanager.ContainerKey(owner.Manager, owner.Rootful, owner.Container)
 	cloneKey := containermanager.ContainerKey(owner.Manager, owner.Rootful, cloneName)
 	if rest, ok := strings.CutPrefix(base, sourceKey+"-"); ok {

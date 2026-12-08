@@ -1365,7 +1365,7 @@ if output="$(bash -c '
 ' 2>&1)"; then
     fail 'test clone cleanup accepted an unrelated image'
 fi
-[[ "$output" == *'unexpected image for test clone'* && "$output" != *unexpected-remove* ]] ||
+[[ "$output" == *'unexpected private image for test clone'* && "$output" != *unexpected-remove* ]] ||
     fail "unexpected clone cleanup result: $output"
 pass 'test clone cleanup refuses an unrelated image'
 
@@ -1663,11 +1663,12 @@ for name in (".tests.x64.yml", ".tests.arm.yml"):
         sys.exit(f"{name}: no rootless docker jobs")
     for needle in ("containerd-rootless-setuptool.sh install", "get.docker.com/rootless",
                    "DOCKER_HOST=unix://", "matrix.runtime != 'podman' && matrix.mode == 'rootless'",
-                   "home_mapping.sh ${{ matrix.runtime }} rootless"):
+                   "home_mapping.sh ${{ matrix.runtime }} rootless",
+                   "clone.sh ${{ matrix.runtime }} ${{ matrix.mode }}"):
         if needle not in text:
             sys.exit(f"{name}: no {needle}")
 PY
-pass 'CI runs real rootless docker and nerdctl, with the home mapping checks'
+pass 'CI runs real rootless docker and nerdctl, with the home mapping and clone checks'
 
 # Nothing big lives in /usr/lib/otter: otter reads markers by copying that
 # whole folder out of the container, so the raw home and the otter binary
@@ -1687,7 +1688,7 @@ fi
 pass 'markers otter reads stay in /usr/lib/otter/markers'
 
 # In CI an e2e that can't run fails: a job never passes having tested nothing.
-for script in common.sh foundation.sh home_mapping.sh; do
+for script in common.sh foundation.sh home_mapping.sh clone.sh; do
     grep -q 'skip .*is not installed\|skip .*Docker daemon is rootful' "$ROOT_DIR/tests/e2e/ci/$script" &&
         fail "$script skips, instead of failing in CI, when its engine is missing"
 done
