@@ -66,26 +66,6 @@
       "build_number": 496
     },
     {
-      "name": "slackware-current",
-      "official_image": "ghcr.io/ferret-linux/slackware-otr:current",
-      "family": "slackware",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-08T15:17:23Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1531043611,
-          "disk_size": 5761754803
-        }
-      },
-      "fallback_vendor_image": "docker.io/aclemons/slackware:current",
-      "build_number": 498
-    },
-    {
       "name": "alpine",
       "official_image": "ghcr.io/ferret-linux/alpine-otr:latest",
       "family": "alpine",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
       "build_number": 40
+    },
+    {
+      "name": "slackware-current",
+      "official_image": "ghcr.io/ferret-linux/slackware-otr:current",
+      "family": "slackware",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-08T22:55:54Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1531041897,
+          "disk_size": 5761754805
+        }
+      },
+      "fallback_vendor_image": "docker.io/aclemons/slackware:current",
+      "build_number": 499
     }
   ]
 }
