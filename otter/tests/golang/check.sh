@@ -9045,3 +9045,297 @@ func TestUpdateArgsProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'engine update arguments' pkg/containermanager/providers zz_update_args_probe_test.go TestUpdateArgsProbe
+
+cat > "$tmp/zz_modify_command_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/config"
+	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/oplock"
+)
+
+type modifyProbeManager struct {
+	containermanager.ContainerManager
+	inspect  containermanager.InspectResult
+	markers  map[string][]byte
+	mapping  bool
+	calls    []string
+	updates  []containermanager.UpdateOptions
+	missing  bool
+}
+
+func (m *modifyProbeManager) Name() string                             { return "docker" }
+func (m *modifyProbeManager) IsSetupDone(context.Context, string) bool { return true }
+func (m *modifyProbeManager) Exists(context.Context, string) bool      { return !m.missing }
+func (m *modifyProbeManager) NeedsHomeMapping(context.Context) (bool, error) {
+	return m.mapping, nil
+}
+func (m *modifyProbeManager) FileExistsInContainer(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+func (m *modifyProbeManager) InspectContainer(context.Context, string) (*containermanager.InspectResult, error) {
+	if m.missing {
+		return nil, containermanager.ErrContainerNotFound
+	}
+	result := m.inspect
+	if target, err := containermanager.ResolveHomeAnchor(result.HomeAnchor); err == nil {
+		result.HomeTarget = target
+	}
+	return &result, nil
+}
+func (m *modifyProbeManager) ReadMarkers(context.Context, string) (map[string][]byte, error) {
+	return m.markers, nil
+}
+func (m *modifyProbeManager) WriteMarkers(_ context.Context, _ string, files map[string][]byte) error {
+	for name, data := range files {
+		m.calls = append(m.calls, "marker "+name+"="+strings.TrimSpace(string(data)))
+		m.markers[name] = data
+	}
+	return nil
+}
+func (m *modifyProbeManager) Update(_ context.Context, name string, opts containermanager.UpdateOptions) error {
+	m.calls = append(m.calls, "update "+name)
+	m.updates = append(m.updates, opts)
+	return nil
+}
+func (m *modifyProbeManager) Stop(_ context.Context, names []string, _ bool) error {
+	m.calls = append(m.calls, "stop "+strings.Join(names, " "))
+	m.inspect.ContainerStatus = containermanager.StateStopped
+	return nil
+}
+func (m *modifyProbeManager) Start(_ context.Context, name string) error {
+	m.calls = append(m.calls, "start "+name)
+	m.inspect.ContainerStatus = containermanager.StateRunning
+	return nil
+}
+
+// modifyProbeSetup is a stopped box "dev" with 2g memory, 1g swap and a
+// custom home under the user's home, whose anchor points at it.
+func modifyProbeSetup(t *testing.T) (*ModifyCommand, *modifyProbeManager, string) {
+	t.Helper()
+	base := t.TempDir()
+	home := filepath.Join(base, "home")
+	oldHome := filepath.Join(home, "boxes", "dev")
+	for _, dir := range []string{oldHome, filepath.Join(base, "run")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("USER", "tester")
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(base, "run"))
+	anchor := containermanager.HomeAnchorPath(home, containermanager.ContainerKey("docker", false, "dev"))
+	if err := containermanager.EnsureHomeAnchor(anchor, oldHome); err != nil {
+		t.Fatal(err)
+	}
+	cm := &modifyProbeManager{
+		inspect: containermanager.InspectResult{
+			ContainerID: "dev-id", ContainerStatus: containermanager.StateStopped,
+			Memory: "2048mb", Swap: "1024mb", HomeAnchor: anchor,
+		},
+		markers: map[string][]byte{},
+	}
+	return NewModifyCommand(&config.Values{}, cm), cm, home
+}
+
+func modifyProbeChanges(result *ModifyResult) []string {
+	var out []string
+	for _, c := range result.Changes {
+		out = append(out, c.Option+" "+c.From+" -> "+c.To+" "+c.Applies)
+	}
+	return out
+}
+
+func TestModifyLimitsProbe(t *testing.T) {
+	cmd, cm, _ := modifyProbeSetup(t)
+	result, err := cmd.Execute(context.Background(), ModifyOptions{Name: "dev", Memory: "4g"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := modifyProbeChanges(result); !slices.Equal(got, []string{"memory 2g -> 4g now"}) {
+		t.Errorf("memory changes = %q", got)
+	}
+	// The engine takes memory plus swap: the box's swap is kept.
+	if len(cm.updates) != 1 || cm.updates[0] != (containermanager.UpdateOptions{Memory: "4g", Swap: "1024m"}) {
+		t.Errorf("memory update = %+v", cm.updates)
+	}
+
+	cmd, cm, _ = modifyProbeSetup(t)
+	result, err = cmd.Execute(context.Background(), ModifyOptions{Name: "dev", Swap: "512m", PidsLimit: 64, CPUThreads: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := modifyProbeChanges(result); !slices.Equal(got,
+		[]string{"swap 1g -> 512m now", "cpu-threads none -> 1 now", "pids-limit none -> 64 now"}) {
+		t.Errorf("swap changes = %q", got)
+	}
+	want := containermanager.UpdateOptions{Memory: "2048m", Swap: "512m", CPUThreads: 1, PidsLimit: 64}
+	if len(cm.updates) != 1 || cm.updates[0] != want {
+		t.Errorf("swap update = %+v, want %+v", cm.updates, want)
+	}
+}
+
+func TestModifyRefusalsProbe(t *testing.T) {
+	cases := []struct {
+		name  string
+		opts  ModifyOptions
+		setup func(*modifyProbeManager)
+		want  string
+	}{
+		{"nothing asked", ModifyOptions{}, nil, "nothing to change"},
+		{"same memory", ModifyOptions{Memory: "2g"}, nil, "nothing to change"},
+		{"bad memory", ModifyOptions{Memory: "2x"}, nil, "memory"},
+		{"bad cpuset", ModifyOptions{Cpuset: "a"}, nil, "--cpuset"},
+		{"negative pids", ModifyOptions{PidsLimit: -1}, nil, "--pids-limit"},
+		{"swap without memory", ModifyOptions{Swap: "1g"},
+			func(m *modifyProbeManager) { m.inspect.Memory, m.inspect.Swap = "", "" }, "--swap needs a memory limit"},
+		{"two homes", ModifyOptions{Home: "/x", SharedHome: true}, nil, "--home or --shared-home"},
+		{"relative home", ModifyOptions{Home: "x"}, nil, "absolute"},
+		{"mapping not needed", ModifyOptions{HomeMapping: "fuse"}, nil, "maps the box user to you itself"},
+		{"bad mapping", ModifyOptions{HomeMapping: "nope"},
+			func(m *modifyProbeManager) { m.mapping = true }, "--home-mapping"},
+		{"restart with limits only", ModifyOptions{Memory: "4g", Restart: true}, nil, "--restart"},
+		{"broken", ModifyOptions{Memory: "4g"},
+			func(m *modifyProbeManager) { m.inspect.ContainerExitCode = containermanager.BrokenExitCode }, "broken"},
+		{"missing", ModifyOptions{Memory: "4g"}, func(m *modifyProbeManager) { m.missing = true }, "no box named 'dev'"},
+		{"busy", ModifyOptions{Memory: "4g"}, func(*modifyProbeManager) {
+			release, err := oplock.Hold("dev-id", containermanager.StateRemoving)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(release)
+		}, "'dev' is removing"},
+	}
+	for _, c := range cases {
+		cmd, cm, _ := modifyProbeSetup(t)
+		if c.setup != nil {
+			c.setup(cm)
+		}
+		c.opts.Name = "dev"
+		before, _ := os.Readlink(cm.inspect.HomeAnchor)
+		_, err := cmd.Execute(context.Background(), c.opts)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: err = %v, want %q", c.name, err, c.want)
+		}
+		after, _ := os.Readlink(cm.inspect.HomeAnchor)
+		if len(cm.calls) != 0 || before != after {
+			t.Errorf("%s: a refused modify made changes: %q, anchor %s -> %s", c.name, cm.calls, before, after)
+		}
+	}
+}
+
+func TestModifyHomeProbe(t *testing.T) {
+	cmd, cm, home := modifyProbeSetup(t)
+	oldHome := filepath.Join(home, "boxes", "dev")
+	newHome := filepath.Join(home, "boxes", "dev-b")
+	result, err := cmd.Execute(context.Background(), ModifyOptions{Name: "dev", Home: newHome + "/"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := modifyProbeChanges(result); !slices.Equal(got, []string{"home " + oldHome + " -> " + newHome + " next_start"}) {
+		t.Errorf("home changes = %q", got)
+	}
+	if target, _ := os.Readlink(cm.inspect.HomeAnchor); target != newHome {
+		t.Errorf("anchor points at %q, want %q", target, newHome)
+	}
+	if owner, _ := os.ReadFile(filepath.Join(newHome, ".otter-custom-home")); string(owner) != "dev\n" {
+		t.Errorf("new home ownership marker = %q", owner)
+	}
+	if len(cm.calls) != 0 {
+		t.Errorf("a home change called the engine: %q", cm.calls)
+	}
+	if _, err := os.Stat(oldHome); err != nil {
+		t.Errorf("the old home was touched: %v", err)
+	}
+
+	if _, err := cmd.Execute(context.Background(), ModifyOptions{Name: "dev", Home: newHome}); err == nil ||
+		!strings.Contains(err.Error(), "nothing to change") {
+		t.Errorf("the same home again: err = %v", err)
+	}
+
+	result, err = cmd.Execute(context.Background(), ModifyOptions{Name: "dev", SharedHome: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target, _ := os.Readlink(cm.inspect.HomeAnchor); target != home {
+		t.Errorf("shared home: anchor points at %q, want %q", target, home)
+	}
+	if got := modifyProbeChanges(result); !slices.Equal(got, []string{"home " + newHome + " -> " + home + " next_start"}) {
+		t.Errorf("shared home changes = %q", got)
+	}
+}
+
+func TestModifyRestartAndMappingProbe(t *testing.T) {
+	cmd, cm, home := modifyProbeSetup(t)
+	cm.mapping = true
+	cm.markers[containermanager.MarkerHomeMapping] = []byte("auto\n")
+	cm.inspect.ContainerStatus = containermanager.StateRunning
+	newHome := filepath.Join(home, "elsewhere")
+	result, err := cmd.Execute(context.Background(),
+		ModifyOptions{Name: "dev", Home: newHome, HomeMapping: "fuse", Restart: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Restarted {
+		t.Error("a running box was not restarted")
+	}
+	want := []string{"home " + filepath.Join(home, "boxes", "dev") + " -> " + newHome + " now", "home-mapping auto -> fuse now"}
+	if got := modifyProbeChanges(result); !slices.Equal(got, want) {
+		t.Errorf("restart changes = %q, want %q", got, want)
+	}
+	if !slices.Equal(cm.calls, []string{"marker home-mapping=fuse", "stop dev", "start dev"}) {
+		t.Errorf("restart calls = %q", cm.calls)
+	}
+
+	// Without --restart a running box keeps its home until it starts again.
+	cmd, cm, home = modifyProbeSetup(t)
+	cm.inspect.ContainerStatus = containermanager.StateRunning
+	result, err = cmd.Execute(context.Background(), ModifyOptions{Name: "dev", SharedHome: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Restarted || len(cm.calls) != 0 || result.Changes[0].Applies != "next_start" {
+		t.Errorf("an unasked restart: %+v %q", result, cm.calls)
+	}
+}
+
+func TestModifyNoApplyProbe(t *testing.T) {
+	cmd, cm, home := modifyProbeSetup(t)
+	var out bytes.Buffer
+	err := cmd.Run(context.Background(), &out,
+		ModifyOptions{Name: "dev", Memory: "4g", Home: filepath.Join(home, "b"), NoApply: true, JSON: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"name":"dev","dry_run":true,"changes":[{"option":"memory","from":"2g","to":"4g","applies":"now"},` +
+		`{"option":"home","from":"` + filepath.Join(home, "boxes", "dev") + `","to":"` + filepath.Join(home, "b") +
+		`","applies":"next_start"}],"restarted":false}` + "\n"
+	if out.String() != want {
+		t.Errorf("--no-apply --json =\n%s\nwant\n%s", out.String(), want)
+	}
+	if len(cm.calls) != 0 {
+		t.Errorf("--no-apply called the engine: %q", cm.calls)
+	}
+	if _, err := os.Stat(filepath.Join(home, "b")); err == nil {
+		t.Error("--no-apply made the new home")
+	}
+
+	out.Reset()
+	if err := cmd.Run(context.Background(), &out, ModifyOptions{Name: "dev", Memory: "4g"}); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "memory: 2g → 4g (now)\n" {
+		t.Errorf("human output = %q", out.String())
+	}
+}
+EOF
+overlay_probe 'modify command' pkg/commands zz_modify_command_probe_test.go 'TestModify'
