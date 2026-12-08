@@ -146,6 +146,11 @@ type RmOptions struct {
 	Force         bool
 	RemoveHome    bool
 	ContainerHome string
+	// HomeCleanupImage, when set, is the image a throwaway container runs
+	// from to delete the home's content as the engine's root first: on
+	// rootless docker and nerdctl the home may hold files of sub-UIDs that
+	// you can't delete yourself.
+	HomeCleanupImage string
 }
 
 func (c Container) IsOtterContainer() bool {

@@ -170,9 +170,21 @@ func (e *engine) Remove(
 	}
 
 	if options.RemoveHome {
+		var cleanupErr error
+		if options.HomeCleanupImage != "" {
+			// find -delete never follows a link, and -xdev never leaves the home.
+			_, cleanupErr = e.run(ctx, []string{
+				"run", "--rm", "--net", "none", "--user", "0:0", "--entrypoint", "/bin/sh",
+				"-v", options.ContainerHome + ":/otter-home", options.HomeCleanupImage,
+				"-c", "find /otter-home -xdev -mindepth 1 -delete",
+			}, runOptions{})
+			if cleanupErr != nil {
+				cleanupErr = fmt.Errorf("error emptying home directory %s through the engine: %w", options.ContainerHome, cleanupErr)
+			}
+		}
 		err = os.RemoveAll(options.ContainerHome)
 		if err != nil {
-			return fmt.Errorf("error removing home directory %s: %w", options.ContainerHome, err)
+			return errors.Join(cleanupErr, fmt.Errorf("error removing home directory %s: %w", options.ContainerHome, err))
 		}
 	}
 

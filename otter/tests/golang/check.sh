@@ -7196,3 +7196,97 @@ func TestEnterHomeLayerProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'enter home layer probe' pkg/commands zz_enter_home_layer_probe_test.go TestEnterHomeLayerProbe
+
+cat > "$tmp/zz_remove_home_engine_probe_test.go" <<'EOF'
+package providers
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+func TestRemoveHomeThroughEngineProbe(t *testing.T) {
+	for _, withImage := range []bool{true, false} {
+		base := t.TempDir()
+		log := filepath.Join(base, "calls")
+		stub := filepath.Join(base, "nerdctl")
+		script := "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> " + log + "\nexit 0\n"
+		if err := os.WriteFile(stub, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		home := filepath.Join(base, "box home")
+		if err := os.MkdirAll(filepath.Join(home, "sub"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		opts := containermanager.RmOptions{Force: true, RemoveHome: true, ContainerHome: home}
+		if withImage {
+			opts.HomeCleanupImage = "sha256:abc"
+		}
+		if err := (&Nerdctl{engine: engine{binary: stub}}).Remove(context.Background(), "box", opts); err != nil {
+			t.Fatalf("Remove: %v", err)
+		}
+		data, _ := os.ReadFile(log)
+		calls := strings.Split(strings.TrimSpace(string(data)), "\n")
+		want := "run --rm --net none --user 0:0 --entrypoint /bin/sh -v " + home +
+			":/otter-home sha256:abc -c find /otter-home -xdev -mindepth 1 -delete"
+		if withImage {
+			if len(calls) != 2 || !strings.HasPrefix(calls[0], "rm ") || calls[1] != want {
+				t.Fatalf("calls = %q, want rm then %q", calls, want)
+			}
+		} else if len(calls) != 1 || !strings.HasPrefix(calls[0], "rm ") {
+			t.Fatalf("without an image: calls = %q", calls)
+		}
+		if _, err := os.Stat(home); !os.IsNotExist(err) {
+			t.Fatalf("the home survived (%v)", err)
+		}
+	}
+}
+EOF
+overlay_probe 'remove home through engine probe' pkg/containermanager/providers zz_remove_home_engine_probe_test.go TestRemoveHomeThroughEngineProbe
+
+cat > "$tmp/zz_home_cleanup_image_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+type homeCleanupManager struct {
+	containermanager.ContainerManager
+	needs    bool
+	needsErr error
+	image    string
+}
+
+func (m *homeCleanupManager) NeedsHomeMapping(context.Context) (bool, error) { return m.needs, m.needsErr }
+func (m *homeCleanupManager) ContainerImageID(context.Context, string) (string, bool) {
+	return m.image, m.image != ""
+}
+
+func TestHomeCleanupImageProbe(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		mgr  *homeCleanupManager
+		want string
+	}{
+		{&homeCleanupManager{needs: true, image: "sha256:abc"}, "sha256:abc"},
+		{&homeCleanupManager{needs: false, image: "sha256:abc"}, ""},
+		{&homeCleanupManager{needsErr: errors.New("down"), image: "sha256:abc"}, ""},
+		{&homeCleanupManager{needs: true}, ""},
+	} {
+		if got := homeCleanupImage(ctx, tc.mgr, "box"); got != tc.want {
+			t.Fatalf("%+v: got %q, want %q", *tc.mgr, got, tc.want)
+		}
+	}
+}
+EOF
+overlay_probe 'home cleanup image probe' pkg/commands zz_home_cleanup_image_probe_test.go TestHomeCleanupImageProbe

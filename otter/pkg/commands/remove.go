@@ -318,6 +318,9 @@ func (c *RmCommand) removeContainer(
 		RemoveHome:    removeHome,
 		ContainerHome: homeToRemove,
 	}
+	if removeHome {
+		cmOptions.HomeCleanupImage = homeCleanupImage(ctx, c.containerManager, container.Name)
+	}
 
 	err = c.containerManager.Remove(ctx, container.Name, cmOptions)
 	if err != nil {
@@ -535,4 +538,20 @@ func staleDesktopEntryExists(desktopDir, manager, name string, rootful bool) boo
 	}
 	_, err := os.Lstat(filepath.Join(desktopDir, filename))
 	return err == nil
+}
+
+// homeCleanupImage returns the image of a container whose home must be
+// emptied through the engine before it is removed (rootless docker and
+// nerdctl, where it may hold sub-UID files), or "" when you can remove it
+// yourself or the engine can't say.
+func homeCleanupImage(ctx context.Context, cm containermanager.ContainerManager, name string) string {
+	needs, err := cm.NeedsHomeMapping(ctx)
+	if err != nil || !needs {
+		return ""
+	}
+	image, ok := cm.ContainerImageID(ctx, name)
+	if !ok {
+		return ""
+	}
+	return image
 }
