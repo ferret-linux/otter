@@ -2,6 +2,7 @@ package commands
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -125,14 +126,21 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 		cause := errors.New("container inspect returned no data")
 		return fail(StatusCodeManagerError, cause.Error(), cause)
 	}
-	if inspect.ContainerStatus == backupCreatedStatus {
-		// Not every engine can commit a container that has never run, and its
-		// filesystem is still the unprovisioned image.
-		detail := "container has never been started; start it once and stop it before backup"
+	if inspect.ContainerStatus != backupStoppedStatus && inspect.ContainerStatus != backupCreatedStatus {
+		detail := fmt.Sprintf("container must be stopped for backup (status %q)", inspect.ContainerStatus)
 		return fail(StatusCodeInvalidState, detail, errors.New(detail))
 	}
-	if inspect.ContainerStatus != backupStoppedStatus {
-		detail := fmt.Sprintf("container must be stopped for backup (status %q)", inspect.ContainerStatus)
+	record, markerFiles, recordErr := readCreateRecord(ctx, c.containerManager, inspect,
+		managerName, opts.Name, opts.Rootful, userenv.LoadTargetUserEnvironment(ctx).DesktopEntryBaseDir)
+	if recordErr != nil {
+		return fail(StatusCodeManagerError, recordErr.Error(), recordErr)
+	}
+	if _, bootstrapped := markerFiles[containermanager.MarkerBootstrapped]; !bootstrapped {
+		// Its filesystem is still the unprovisioned image, and not every
+		// engine can commit a container that has never run. A rootless
+		// nerdctl container quick-started before its first boot shows
+		// "exited", so the marker, not the status, decides.
+		detail := "container has never been started; start it once and stop it before backup"
 		return fail(StatusCodeInvalidState, detail, errors.New(detail))
 	}
 	if inspect.ContainerID == "" {
@@ -267,23 +275,32 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 		CreatedAt: time.Now().UTC().Format(time.RFC3339),
 		Source: backupfmt.Source{
 			Name:               opts.Name,
-			Image:              inspect.ContainerImage,
+			Image:              cmp.Or(record.Image, inspect.ContainerImage),
 			Manager:            managerName,
 			Rootful:            opts.Rootful,
 			Hostname:           hostname,
-			Shell:              backupShell(inspect.ContainerShell),
-			Init:               inspect.Init,
-			GPU:                backupGPU(inspect.GPU),
-			Unshare:            backupUnshare(inspect),
+			Platform:           record.Platform,
+			Shell:              backupShell(record.Shell),
+			Init:               record.Init,
+			GPU:                backupGPU(record.GPU),
+			Unshare:            backupfmt.Unshare(record.Unshare),
 			Home:               sourceHome,
 			HomeIncluded:       homeIncluded,
 			HomeIncludedReason: homeReason,
-			Memory:             backupMemory(inspect.Memory),
-			CPUThreads:         inspect.CPUThreads,
+			Volumes:            record.Volumes,
+			AdditionalFlags:    record.AdditionalFlags,
+			ExtraPackages:      record.ExtraPackages,
+			Memory:             record.Memory,
+			Swap:               record.Swap,
+			Cpuset:             record.Cpuset,
+			CPUThreads:         record.CPUThreads,
+			PidsLimit:          record.PidsLimit,
+			UsernsNoLimit:      record.UsernsNoLimit,
+			Nopasswd:           record.Nopasswd,
 			AlwaysPull:         false,
-			GenerateEntry:      backupGenerateEntry(ctx, managerName, opts.Name, opts.Rootful),
-			InitHooks:          "",
-			PreInitHooks:       "",
+			GenerateEntry:      record.Entry,
+			PreInitHooks:       record.PreInitHooks,
+			PostInitHooks:      record.PostInitHooks,
 		},
 		Locked:  locked,
 		Exports: exports,
@@ -500,18 +517,6 @@ func backupValidateHomeDir(path string) (string, error) {
 	return clean, nil
 }
 
-func backupUnshare(inspect *containermanager.InspectResult) backupfmt.Unshare {
-	return backupfmt.Unshare{
-		Devsys:  inspect.UnshareDevsys,
-		Groups:  inspect.UnshareGroups,
-		IPC:     inspect.UnshareIPC,
-		Netns:   inspect.UnshareNetNS,
-		Process: inspect.UnshareProcess,
-		HostFS:  inspect.UnshareHostFs,
-		Tmpfs:   inspect.UnshareTmpfs,
-	}
-}
-
 // backupHostname records the container's hostname, falling back to the
 // configured default and then to one derived from the container name when the
 // engine reports a value the backup format would reject.
@@ -545,31 +550,6 @@ func backupGPU(value string) string {
 	default:
 		return ""
 	}
-}
-
-func backupMemory(value string) string {
-	value = strings.TrimSpace(value)
-	lower := strings.ToLower(value)
-	switch {
-	case strings.HasSuffix(lower, "mb") && len(value) > 2:
-		return value[:len(value)-2] + "m"
-	case strings.HasSuffix(lower, "gb") && len(value) > 2:
-		return value[:len(value)-2] + "g"
-	default:
-		return value
-	}
-}
-
-func backupGenerateEntry(ctx context.Context, manager, name string, rootful bool) bool {
-	if !validContainerName(name) {
-		return false
-	}
-	env := userenv.LoadTargetUserEnvironment(ctx)
-	if env == nil || env.Home == "" {
-		return false
-	}
-	desktopDir := filepath.Join(env.DesktopEntryBaseDir, "applications")
-	return staleDesktopEntryExists(desktopDir, manager, name, rootful)
 }
 
 // backupTag returns a temporary image reference. It is a repository name, not

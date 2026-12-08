@@ -98,7 +98,7 @@ case "${1:-}" in
         fi
         ;;
     cp)
-        if [[ -n "${OTTER_FAKE_LOCK_PROBE_FAIL:-}" ]]; then
+        if [[ -n "${OTTER_FAKE_LOCK_PROBE_FAIL:-}" && "${3:-}" == *:/usr/lib/otter/container.lock ]]; then
             printf 'engine failed to read lock marker\n' >&2
             exit 1
         fi
@@ -1649,6 +1649,21 @@ mkdir -p "$HOME/.local/share/applications"
 expect_ok 'inspect JSON reports a pinned desktop entry' '"entry": true' \
     "$OTTER" --container-manager=podman inspect phase5-inspect --json
 rm -f "$HOME/.local/share/applications/podman-phase5-inspect.desktop"
+expect_ok 'inspect JSON reports the create options' '"options"' \
+    "$OTTER" --container-manager=podman inspect phase5-inspect --json
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+options = json.load(open(sys.argv[1], encoding="utf-8"))["options"]
+if options["image"] != "docker.io/library/alpine:latest" or options["volumes"] != []:
+    sys.exit("unexpected inspect options: " + repr(options))
+for key in ("pre_init_hooks", "post_init_hooks", "extra_packages", "additional_flags", "unshare", "nopasswd"):
+    if key not in options:
+        sys.exit("inspect options lack " + key)
+PY
+expect_ok 'inspect table shows the Created with section' 'Created with' \
+    "$OTTER" --container-manager=podman inspect phase5-inspect
 expect_ok 'inspect table exposes host bridge state' 'Host Root Bridge' \
     "$OTTER" --container-manager=podman inspect phase5-inspect
 grep -F 'Host Root Bridge' "$OUT" | grep -Fq 'disabled' ||

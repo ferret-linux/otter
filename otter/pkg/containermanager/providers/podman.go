@@ -440,7 +440,7 @@ func (p *Podman) makeCreateCommand(
 
 	// if nopasswd, then let the init know via a mountpoint
 	if nopasswd {
-		options = append(options, "--volume", "/dev/null:/run/.nopasswd:ro")
+		options = append(options, "--volume", "/dev/null:"+containermanager.NopasswdMountPath+":ro")
 	}
 
 	// Add additional flags
@@ -841,7 +841,7 @@ func (p *Podman) InspectContainer(ctx context.Context, containerName string) (*c
 		}
 	}
 
-	applyHomeAnchor(ctx, &config, inspect.Mounts)
+	applyMounts(ctx, &config, inspect.Mounts)
 
 	return &config, nil
 }

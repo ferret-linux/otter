@@ -54,7 +54,7 @@ func inspectHomeValue(result *containermanager.InspectResult) string {
 	return cmp.Or(result.HomeTarget, result.ContainerHome)
 }
 
-func printInspectJSON(result *containermanager.InspectResult, state string, locked, entry bool, opts InspectOptions) error {
+func printInspectJSON(result *containermanager.InspectResult, record *CreateRecord, state string, locked bool, opts InspectOptions) error {
 	out := struct {
 		ID             string `json:"id"`
 		Name           string `json:"name"`
@@ -82,6 +82,8 @@ func printInspectJSON(result *containermanager.InspectResult, state string, lock
 		UnshareHostFs  bool   `json:"unshare_host_fs"`
 		UnshareTmpfs   bool   `json:"unshare_tmpfs"`
 		UsernsNoLimit  bool   `json:"userns_nolimit"`
+		// Options is every option the container was created with.
+		Options *CreateRecord `json:"options"`
 	}{
 		ID:             result.ContainerID,
 		Name:           opts.ContainerName,
@@ -94,7 +96,7 @@ func printInspectJSON(result *containermanager.InspectResult, state string, lock
 		Home:           inspectHomeValue(result),
 		CustomHome:     result.ContainerCustomHomeSource != "",
 		Locked:         locked,
-		Entry:          entry,
+		Entry:          record.Entry,
 		Rootful:        result.Rootful,
 		Manager:        opts.Manager,
 		Memory:         result.Memory,
@@ -109,6 +111,7 @@ func printInspectJSON(result *containermanager.InspectResult, state string, lock
 		UnshareHostFs:  result.UnshareHostFs,
 		UnshareTmpfs:   result.UnshareTmpfs,
 		UsernsNoLimit:  result.UsernsNoLimit,
+		Options:        record,
 	}
 
 	enc := json.NewEncoder(os.Stdout)
@@ -128,13 +131,29 @@ func inspectCreatedDisplay(created string) string {
 	return created
 }
 
-// inspectEntryPinned reports whether the container has a pinned desktop entry.
-func inspectEntryPinned(ctx context.Context, opts InspectOptions, rootful bool) bool {
-	baseDir := opts.DesktopEntryBaseDir
-	if baseDir == "" {
-		baseDir = userenv.LoadTargetUserEnvironment(ctx).DesktopEntryBaseDir
+// inspectDesktopBaseDir is where inspect looks for the pinned desktop entry.
+func inspectDesktopBaseDir(ctx context.Context, opts InspectOptions) string {
+	if opts.DesktopEntryBaseDir != "" {
+		return opts.DesktopEntryBaseDir
 	}
-	return desktopEntryExists(baseDir, opts.Manager, opts.ContainerName, rootful)
+	return userenv.LoadTargetUserEnvironment(ctx).DesktopEntryBaseDir
+}
+
+// inspectList shows a list option, or "none".
+func inspectList(items []string, sep string) string {
+	if len(items) == 0 {
+		return "none"
+	}
+	return strings.Join(items, sep)
+}
+
+// inspectHook shows a hook on one line, or "none".
+func inspectHook(hook string) string {
+	hook = strings.TrimSpace(hook)
+	if hook == "" {
+		return "none"
+	}
+	return strings.Join(strings.Split(hook, "\n"), "; ")
 }
 
 func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error {
@@ -160,64 +179,18 @@ func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error
 		return err
 	}
 
-	entry := inspectEntryPinned(ctx, opts, result.Rootful)
+	record, _, err := readCreateRecord(ctx, c.containerManager, result,
+		opts.Manager, opts.ContainerName, result.Rootful, inspectDesktopBaseDir(ctx, opts))
+	if err != nil {
+		return err
+	}
 	state := resolveInspectState(ctx, c.containerManager, opts.ContainerName, result)
 
 	if opts.JSON {
-		return printInspectJSON(result, state, locked, entry, opts)
+		return printInspectJSON(result, record, state, locked, opts)
 	}
 
-	created := inspectCreatedDisplay(result.ContainerCreated)
-
-	memory := result.Memory
-	if memory == "" {
-		memory = "unlimited"
-	}
-
-	cpuThreads := "unlimited"
-	if result.CPUThreads > 0 {
-		cpuThreads = fmt.Sprintf("%d threads", result.CPUThreads)
-	}
-
-	id := result.ContainerID
-	if len(id) > containerIDDisplayLength {
-		id = id[:containerIDDisplayLength]
-	}
-
-	type inspectRow struct {
-		section string
-		key     string
-		value   string
-	}
-	//nolint:goconst // A new constant is useless here
-	rows := []inspectRow{
-		{"General", "Name", opts.ContainerName},
-		{"General", "ID", id},
-		{"General", "Created", created},
-		{"General", "State", state},
-		{"General", "Image", ui.TrimImageRef(result.ContainerImage)},
-		{"General", "Platform", result.ContainerPlatform},
-		{"General", "Hostname", result.ContainerHostname},
-		{"General", "Shell", result.ContainerShell},
-		{"General", "Home", inspectHomeValue(result)},
-		{"General", "Custom Home", boolToEnabledStr(result.ContainerCustomHomeSource != "")},
-		{"General", "Locked", strconv.FormatBool(locked)},
-		{"General", "Rootful", strconv.FormatBool(result.Rootful)},
-		{"General", "Manager", opts.Manager},
-		{"Resources", "Memory", memory},
-		{"Resources", "CPU", cpuThreads},
-		{"Features", "Init", boolToEnabledStr(result.Init)},
-		{"Features", "GPU", result.GPU},
-		{"Features", "Desktop Entry", boolToEnabledStr(entry)},
-		{"Isolation", "IPC", boolToSharedStr(result.UnshareIPC)},
-		{"Isolation", "Network", boolToSharedStr(result.UnshareNetNS)},
-		{"Isolation", "Process", boolToSharedStr(result.UnshareProcess)},
-		{"Isolation", "Devices", boolToSharedStr(result.UnshareDevsys)},
-		{"Isolation", "Groups", boolToSharedStr(result.UnshareGroups)},
-		{"Isolation", "Host Root Bridge", boolToEnabledStr(!result.UnshareHostFs)},
-		{"Isolation", "Tmpfs", boolToSharedStr(result.UnshareTmpfs)},
-		{"Isolation", "Userns No Limit", boolToEnabledStr(result.UsernsNoLimit)},
-	}
+	rows := inspectRows(result, record, opts, state, locked)
 
 	t := ui.NewTable(os.Stdout, "SECTION", "KEY", "VALUE")
 	lastSection := ""
@@ -239,4 +212,74 @@ func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error
 	t.Render()
 
 	return nil
+}
+
+type inspectRow struct {
+	section string
+	key     string
+	value   string
+}
+
+// inspectRows lays out inspect's table.
+func inspectRows(
+	result *containermanager.InspectResult,
+	record *CreateRecord,
+	opts InspectOptions,
+	state string,
+	locked bool,
+) []inspectRow {
+	created := inspectCreatedDisplay(result.ContainerCreated)
+
+	memory := result.Memory
+	if memory == "" {
+		memory = "unlimited"
+	}
+
+	cpuThreads := "unlimited"
+	if result.CPUThreads > 0 {
+		cpuThreads = fmt.Sprintf("%d threads", result.CPUThreads)
+	}
+
+	id := result.ContainerID
+	if len(id) > containerIDDisplayLength {
+		id = id[:containerIDDisplayLength]
+	}
+
+	//nolint:goconst // A new constant is useless here
+	rows := []inspectRow{
+		{"General", "Name", opts.ContainerName},
+		{"General", "ID", id},
+		{"General", "Created", created},
+		{"General", "State", state},
+		{"General", "Image", ui.TrimImageRef(result.ContainerImage)},
+		{"General", "Platform", result.ContainerPlatform},
+		{"General", "Hostname", result.ContainerHostname},
+		{"General", "Shell", result.ContainerShell},
+		{"General", "Home", inspectHomeValue(result)},
+		{"General", "Custom Home", boolToEnabledStr(result.ContainerCustomHomeSource != "")},
+		{"General", "Locked", strconv.FormatBool(locked)},
+		{"General", "Rootful", strconv.FormatBool(result.Rootful)},
+		{"General", "Manager", opts.Manager},
+		{"Resources", "Memory", memory},
+		{"Resources", "CPU", cpuThreads},
+		{"Features", "Init", boolToEnabledStr(result.Init)},
+		{"Features", "GPU", result.GPU},
+		{"Features", "Desktop Entry", boolToEnabledStr(record.Entry)},
+		{"Isolation", "IPC", boolToSharedStr(result.UnshareIPC)},
+		{"Isolation", "Network", boolToSharedStr(result.UnshareNetNS)},
+		{"Isolation", "Process", boolToSharedStr(result.UnshareProcess)},
+		{"Isolation", "Devices", boolToSharedStr(result.UnshareDevsys)},
+		{"Isolation", "Groups", boolToSharedStr(result.UnshareGroups)},
+		{"Isolation", "Host Root Bridge", boolToEnabledStr(!result.UnshareHostFs)},
+		{"Isolation", "Tmpfs", boolToSharedStr(result.UnshareTmpfs)},
+		{"Isolation", "Userns No Limit", boolToEnabledStr(result.UsernsNoLimit)},
+		{"Created with", "OCI Image", ui.TrimImageRef(record.Image)},
+		{"Created with", "Volumes", inspectList(record.Volumes, ", ")},
+		{"Created with", "Additional Flags", inspectList(record.AdditionalFlags, " ")},
+		{"Created with", "Extra Packages", inspectList(record.ExtraPackages, " ")},
+		{"Created with", "Pre-init Hooks", inspectHook(record.PreInitHooks)},
+		{"Created with", "Post-init Hooks", inspectHook(record.PostInitHooks)},
+		{"Created with", "No Password", boolToEnabledStr(record.Nopasswd)},
+	}
+	return rows
 }

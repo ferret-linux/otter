@@ -341,7 +341,7 @@ func (n *Nerdctl) makeCreateCommand(
 	}
 
 	if nopasswd {
-		options = append(options, "--volume", "/dev/null:/run/.nopasswd:ro")
+		options = append(options, "--volume", "/dev/null:"+containermanager.NopasswdMountPath+":ro")
 	}
 
 	// nerdctl's default runtime (runc) has no run.oci.keep_original_groups
@@ -610,7 +610,7 @@ func (n *Nerdctl) InspectContainer(ctx context.Context, containerName string) (*
 		}
 	}
 
-	applyHomeAnchor(ctx, &config, inspect.Mounts)
+	applyMounts(ctx, &config, inspect.Mounts)
 
 	return &config, nil
 }

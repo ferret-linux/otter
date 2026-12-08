@@ -70,6 +70,8 @@ type InspectResult struct {
 	GPU               string
 	Rootful           bool
 	UsernsNoLimit     bool
+	// Nopasswd is true when the container mounts NopasswdMountPath.
+	Nopasswd bool
 }
 
 type CreateOptions struct {

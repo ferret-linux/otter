@@ -154,8 +154,12 @@ func writeArchive(path, imagePath, profile, home string) error {
 			Hostname:           "otter-host",
 			Shell:              "bash",
 			HomeIncludedReason: "none",
+			Volumes:            []string{"/a:/b"},
+			AdditionalFlags:    []string{},
+			ExtraPackages:      []string{"git"},
 			Memory:             "2g",
 			CPUThreads:         1,
+			PostInitHooks:      "echo restored",
 		},
 		Exports: []backupfmt.ExportRecord{},
 	}

@@ -781,28 +781,39 @@ func (c *RestoreCommand) restoreApplyLocked(
 		}
 	}
 
+	// Every recorded option is recreated. The hooks and packages only land in
+	// the new markers: the image already carries container.bootstrapped (backup
+	// refuses a container that never ran), so otter-init does not run them.
+	src := manifest.Source
 	s.createOpts = CreateOptions{
 		ContainerName:        s.target,
 		ContainerImage:       s.scratchTag,
-		ContainerHostname:    manifest.Source.Hostname,
-		ContainerShell:       manifest.Source.Shell,
-		UnshareDevsys:        manifest.Source.Unshare.Devsys,
-		UnshareGroups:        manifest.Source.Unshare.Groups,
-		UnshareIpc:           manifest.Source.Unshare.IPC,
-		UnshareNetNs:         manifest.Source.Unshare.Netns,
-		UnshareProcess:       manifest.Source.Unshare.Process,
-		UnshareHostFs:        manifest.Source.Unshare.HostFS,
-		UnshareTmpfs:         manifest.Source.Unshare.Tmpfs || manifest.Source.Init,
-		Init:                 manifest.Source.Init,
-		GPU:                  manifest.Source.GPU,
-		Memory:               manifest.Source.Memory,
-		CPUThreads:           manifest.Source.CPUThreads,
-		GenerateEntry:        manifest.Source.GenerateEntry,
+		OCIImage:             src.Image,
+		ContainerHostname:    src.Hostname,
+		ContainerPlatform:    src.Platform,
+		ContainerShell:       src.Shell,
+		Nopasswd:             src.Nopasswd,
+		UnshareDevsys:        src.Unshare.Devsys,
+		UnshareGroups:        src.Unshare.Groups,
+		UnshareIpc:           src.Unshare.IPC,
+		UnshareNetNs:         src.Unshare.Netns,
+		UnshareProcess:       src.Unshare.Process,
+		UnshareHostFs:        src.Unshare.HostFS,
+		UnshareTmpfs:         src.Unshare.Tmpfs || src.Init,
+		AdditionalFlags:      src.AdditionalFlags,
+		AdditionalVolumes:    src.Volumes,
+		AdditionalPackages:   src.ExtraPackages,
+		ContainerPreInitHook: src.PreInitHooks,
+		ContainerInitHook:    src.PostInitHooks,
+		Init:                 src.Init,
+		GPU:                  src.GPU,
+		NoUsernsLimit:        src.UsernsNoLimit,
+		Memory:               src.Memory,
+		CPUThreads:           src.CPUThreads,
+		GenerateEntry:        src.GenerateEntry,
 		Rootful:              s.opts.Rootful,
 		NoFetch:              true,
 		JSON:                 true,
-		ContainerPreInitHook: "",
-		ContainerInitHook:    "",
 		ContainerAlwaysPull:  false,
 	}
 	if s.homeIncluded {

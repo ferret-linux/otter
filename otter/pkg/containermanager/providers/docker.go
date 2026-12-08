@@ -474,7 +474,7 @@ func (d *Docker) makeCreateCommand(
 
 	// if nopasswd, then let the init know via a mountpoint
 	if nopasswd {
-		options = append(options, "--volume", "/dev/null:/run/.nopasswd:ro")
+		options = append(options, "--volume", "/dev/null:"+containermanager.NopasswdMountPath+":ro")
 	}
 
 	// Docker has no run.oci.keep_original_groups equivalent, and the device
@@ -879,7 +879,7 @@ func (d *Docker) InspectContainer(ctx context.Context, containerName string) (*c
 		}
 	}
 
-	applyHomeAnchor(ctx, &config, inspect.Mounts)
+	applyMounts(ctx, &config, inspect.Mounts)
 
 	return &config, nil
 }

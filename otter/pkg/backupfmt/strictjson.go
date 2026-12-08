@@ -25,21 +25,15 @@ const (
 var manifestKeys = map[string][]string{
 	"": {jsonKeyKind, "profile", jsonKeyVersion, jsonKeyCreatedAt, "source", "locked", "exports"},
 	".source": {
-		"name", "image", jsonKeyManager, jsonKeyRootful, "hostname", "shell", "init", "gpu",
-		"unshare", "home", "home_included", "home_included_reason", "memory",
-		"cpu_threads", "always_pull", "generate_entry", "init_hooks", "pre_init_hooks",
+		"name", "image", jsonKeyManager, jsonKeyRootful, "hostname", "platform", "shell",
+		"init", "gpu", "unshare", "home", "home_included", "home_included_reason",
+		"volumes", "additional_flags", "extra_packages", "memory", "swap", "cpuset",
+		"cpu_threads", "pids_limit", "userns_nolimit", "nopasswd", "always_pull",
+		"generate_entry", "pre_init_hooks", "post_init_hooks",
 	},
-	".source.unshare":  {"devsys", "groups", "ipc", "netns", "process", "host_fs"},
+	".source.unshare":  {"devsys", "groups", "ipc", "netns", "process", "host_fs", "tmpfs"},
 	".exports[]":       exportRecordKeys,
 	".exports[].owner": exportOwnerKeys,
-}
-
-// optionalJSONKeys are keys an object may omit: fields added to format v1
-// after archives were already being written without them.
-//
-//nolint:gochecknoglobals // immutable JSON schema table shared by the strict decoder
-var optionalJSONKeys = map[string][]string{
-	".source.unshare": {"tmpfs"},
 }
 
 //nolint:gochecknoglobals // immutable JSON schema tables shared by the strict decoder
@@ -186,9 +180,6 @@ func checkExactJSONKeys(objectPath string, keys []string, schemas map[string][]s
 	for _, key := range required {
 		allowed[key] = true
 	}
-	for _, key := range optionalJSONKeys[objectPath] {
-		allowed[key] = true
-	}
 	seen := make(map[string]bool, len(keys))
 	for _, key := range keys {
 		if !allowed[key] {
@@ -288,11 +279,48 @@ func validateSource(s Source) error {
 	if s.CPUThreads < 0 || s.CPUThreads > maxCPUThreads {
 		return fmt.Errorf("source.cpu_threads out of range: %d", s.CPUThreads)
 	}
-	if err := validHooks("source.init_hooks", s.InitHooks); err != nil {
-		return err
+	return validateSourceOptions(s)
+}
+
+// validateSourceOptions checks the create options from the source's record.
+func validateSourceOptions(s Source) error {
+	if s.PidsLimit < 0 {
+		return fmt.Errorf("source.pids_limit out of range: %d", s.PidsLimit)
+	}
+	for field, value := range map[string]string{
+		"source.platform": s.Platform, "source.swap": s.Swap, "source.cpuset": s.Cpuset,
+	} {
+		if err := checkText(field, value, 0, maxNameBytes, true); err != nil {
+			return err
+		}
+	}
+	for field, items := range map[string][]string{
+		"source.volumes":          s.Volumes,
+		"source.additional_flags": s.AdditionalFlags,
+		"source.extra_packages":   s.ExtraPackages,
+	} {
+		if err := validList(field, items); err != nil {
+			return err
+		}
 	}
 	if err := validHooks("source.pre_init_hooks", s.PreInitHooks); err != nil {
 		return err
+	}
+	if err := validHooks("source.post_init_hooks", s.PostInitHooks); err != nil {
+		return err
+	}
+	return nil
+}
+
+// validList checks a list option: bounded, each item one non-empty line.
+func validList(field string, items []string) error {
+	if len(items) > maxListItems {
+		return fmt.Errorf("too many %s entries: %d", field, len(items))
+	}
+	for _, item := range items {
+		if err := checkText(field, item, 1, maxListItemBytes, false); err != nil {
+			return err
+		}
 	}
 	return nil
 }

@@ -57,6 +57,17 @@ func prepareCreateHome(
 	return home, nil
 }
 
+// applyMounts reads what a container's mounts record: the home anchor and
+// the nopasswd flag.
+func applyMounts(ctx context.Context, config *containermanager.InspectResult, mounts []inspectMount) {
+	for _, mount := range mounts {
+		if mount.Destination == containermanager.NopasswdMountPath {
+			config.Nopasswd = true
+		}
+	}
+	applyHomeAnchor(ctx, config, mounts)
+}
+
 // applyHomeAnchor finds the anchor among a container's mounts, the one
 // mounted at its home, and records it and the custom home it points at. A
 // shared home (the anchor points at the user's home) leaves

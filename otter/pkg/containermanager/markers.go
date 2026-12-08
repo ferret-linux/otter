@@ -26,6 +26,14 @@ const (
 	MarkerAdditionalFlags = "container.additional-flags"
 )
 
+// MarkerBootstrapped is written by otter-init once a container's first run
+// has finished. A container without it has never been set up.
+const MarkerBootstrapped = "container.bootstrapped"
+
+// NopasswdMountPath is mounted (from /dev/null) to tell otter-init that the
+// user needs no password for sudo.
+const NopasswdMountPath = "/run/.nopasswd"
+
 // markerArchiveRoot is the top directory of a marker tar stream: the base
 // name of MarkerDir, as the engines' "cp" archives it.
 const markerArchiveRoot = "otter"

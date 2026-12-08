@@ -127,6 +127,8 @@ const (
 	maxExportTextBytes  = 1024
 	maxExportLabelBytes = 256
 	maxCPUThreads       = 4096
+	maxListItems        = 256
+	maxListItemBytes    = 4096
 	defaultMaxEntries   = 200000
 )
 
@@ -153,24 +155,34 @@ type Manifest struct {
 
 // Source is the complete, required source object inside Manifest.
 type Source struct {
-	Name               string  `json:"name"`
-	Image              string  `json:"image"`
-	Manager            string  `json:"manager"`
-	Rootful            bool    `json:"rootful"`
-	Hostname           string  `json:"hostname"`
-	Shell              string  `json:"shell"`
-	Init               bool    `json:"init"`
-	GPU                string  `json:"gpu"`
-	Unshare            Unshare `json:"unshare"`
-	Home               string  `json:"home"`
-	HomeIncluded       bool    `json:"home_included"`
-	HomeIncludedReason string  `json:"home_included_reason"`
-	Memory             string  `json:"memory"`
-	CPUThreads         int     `json:"cpu_threads"`
-	AlwaysPull         bool    `json:"always_pull"`
-	GenerateEntry      bool    `json:"generate_entry"`
-	InitHooks          string  `json:"init_hooks"`
-	PreInitHooks       string  `json:"pre_init_hooks"`
+	Name string `json:"name"`
+	// Image is the registry image the source was created from.
+	Image              string   `json:"image"`
+	Manager            string   `json:"manager"`
+	Rootful            bool     `json:"rootful"`
+	Hostname           string   `json:"hostname"`
+	Platform           string   `json:"platform"`
+	Shell              string   `json:"shell"`
+	Init               bool     `json:"init"`
+	GPU                string   `json:"gpu"`
+	Unshare            Unshare  `json:"unshare"`
+	Home               string   `json:"home"`
+	HomeIncluded       bool     `json:"home_included"`
+	HomeIncludedReason string   `json:"home_included_reason"`
+	Volumes            []string `json:"volumes"`
+	AdditionalFlags    []string `json:"additional_flags"`
+	ExtraPackages      []string `json:"extra_packages"`
+	Memory             string   `json:"memory"`
+	Swap               string   `json:"swap"`
+	Cpuset             string   `json:"cpuset"`
+	CPUThreads         int      `json:"cpu_threads"`
+	PidsLimit          int      `json:"pids_limit"`
+	UsernsNoLimit      bool     `json:"userns_nolimit"`
+	Nopasswd           bool     `json:"nopasswd"`
+	AlwaysPull         bool     `json:"always_pull"`
+	GenerateEntry      bool     `json:"generate_entry"`
+	PreInitHooks       string   `json:"pre_init_hooks"`
+	PostInitHooks      string   `json:"post_init_hooks"`
 }
 
 // Unshare is the complete, required unshare object inside Source.
@@ -181,8 +193,7 @@ type Unshare struct {
 	Netns   bool `json:"netns"`
 	Process bool `json:"process"`
 	HostFS  bool `json:"host_fs"`
-	// Tmpfs is optional on read: archives written before it existed omit it.
-	Tmpfs bool `json:"tmpfs,omitempty"`
+	Tmpfs   bool `json:"tmpfs"`
 }
 
 // ExportRecord is one validated generator-input record in exports.json and

@@ -62,6 +62,11 @@ export OTTER_FAKE_CREATED="$SCRATCH/fake-created"
 export OTTER_FAKE_STARTED="$SCRATCH/fake-started"
 export OTTER_FAKE_LOADED="$SCRATCH/fake-loaded"
 export OTTER_FAKE_LOADS="$SCRATCH/fake-loads"
+# Marker tars create wrote, one per container. Reading markers back serves
+# the stored tar (or a default set) plus container.bootstrapped, unless
+# OTTER_FAKE_NEVER_STARTED is set.
+export OTTER_FAKE_MARKERS="$SCRATCH/fake-markers"
+mkdir -p "$OTTER_FAKE_MARKERS"
 cat > "$FAKE_BIN/podman" <<'STUB'
 #!/usr/bin/env bash
 # shellcheck shell=bash
@@ -183,7 +188,35 @@ case "${1:-}" in
         fi
         # create streams the new container's marker files in as a tar.
         if [[ "${2:-}" == -- && "${3:-}" == - && "${4:-}" == *:/usr/lib ]]; then
-            cat > /dev/null
+            cat > "$OTTER_FAKE_MARKERS/${4%%:*}.tar"
+            exit 0
+        fi
+        if [[ "${2:-}" == -- && "${3:-}" == *:/usr/lib/otter && "${4:-}" == - ]]; then
+            python3 - "$OTTER_FAKE_MARKERS/${3%%:*}.tar" "${OTTER_FAKE_NEVER_STARTED:-}" <<'PY'
+import io
+import os
+import sys
+import tarfile
+
+stored, never_started = sys.argv[1], sys.argv[2]
+files = {f"container.{n}": b"" for n in (
+    "platform", "volumes", "extra-packages", "pre-init-hooks", "post-init-hooks", "additional-flags")}
+files["container.oci-image"] = b"example/image:latest\n"
+if os.path.exists(stored):
+    with tarfile.open(stored) as archive:
+        for member in archive.getmembers():
+            if member.isfile():
+                files[member.name.split("/", 1)[1]] = archive.extractfile(member).read()
+if not never_started:
+    files["container.bootstrapped"] = b""
+out = io.BytesIO()
+with tarfile.open(fileobj=out, mode="w") as archive:
+    for name, data in files.items():
+        info = tarfile.TarInfo("otter/" + name)
+        info.size = len(data)
+        archive.addfile(info, io.BytesIO(data))
+sys.stdout.buffer.write(out.getvalue())
+PY
             exit 0
         fi
         printf 'unexpected fake podman copy: %s\n' "$*" >&2
@@ -392,6 +425,23 @@ if ! python3 -c 'import json, sys; sys.exit(json.load(sys.stdin)["results"][0]["
     exit 1
 fi
 pass 'restore apply completes with the fake manager'
+python3 - "$OTTER_FAKE_MARKERS/otter-backup-target.tar" <<'PY'
+import sys
+import tarfile
+
+with tarfile.open(sys.argv[1]) as archive:
+    files = {m.name: archive.extractfile(m).read().decode() for m in archive.getmembers() if m.isfile()}
+expected = {
+    "otter/container.volumes": "/a:/b\n",
+    "otter/container.extra-packages": "git\n",
+    "otter/container.post-init-hooks": "echo restored",
+    "otter/container.oci-image": "example/image:latest\n",
+}
+for name, content in expected.items():
+    if files.get(name) != content:
+        sys.exit(f"restore recorded {name} as {files.get(name)!r}, want {content!r}")
+PY
+pass 'restore recreates the recorded create options'
 
 if grep -Eqi 'pull|fetch|staleness' "$OTTER_FAKE_MANAGER_LOG"; then
     printf 'FAIL restore apply queried the registry\n' >&2
@@ -400,11 +450,13 @@ if grep -Eqi 'pull|fetch|staleness' "$OTTER_FAKE_MANAGER_LOG"; then
 fi
 pass 'restore apply has no registry fetch, pull or staleness verbs'
 
-if grep -Fq 'SENTINEL' "$OTTER_FAKE_MANAGER_LOG"; then
-    printf 'FAIL restore replayed archived hooks\n' >&2
+# The archived hook only lands in the markers; the restored image is already
+# set up, so nothing passes it to the engine or to otter-init.
+if grep -Fq 'echo restored' "$OTTER_FAKE_MANAGER_LOG"; then
+    printf 'FAIL restore passed an archived hook to the engine\n' >&2
     exit 1
 fi
-pass 'restore apply never replays archived hooks'
+pass 'restore apply never runs archived hooks'
 
 if ! grep -Eq 'tag new-image-id otter-restore-[a-z0-9.-]+-[0-9]{8}t[0-9]{6}\.[0-9]{9}$' "$OTTER_FAKE_MANAGER_LOG"; then
     printf 'FAIL restore did not tag the loaded image with a scratch tag\n' >&2
@@ -513,6 +565,13 @@ for archive in "$SCRATCH/default.ocb" "$SCRATCH/raw.ocl" "$SCRATCH/zstd.ocx" "$S
     fi
     pass "restore --no-apply accepts $(basename "$archive")"
 done
+
+if OTTER_FAKE_NEVER_STARTED=1 "$OTTER" --container-manager=podman backup otter-backup-target \
+    --output "$SCRATCH/never" --json >"$OUT" 2>"$ERR"; then
+    fail 'backup accepted a container that never finished its first run'
+fi
+grep -Fq 'has never been started' "$OUT" || fail 'never-started refusal was not explained'
+pass 'backup refuses a stopped container without container.bootstrapped'
 
 manager_calls="$(wc -l < "$OTTER_FAKE_MANAGER_LOG")"
 expect_envelope_fail 'backup rejects an unknown format' \

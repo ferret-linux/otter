@@ -1713,7 +1713,7 @@ func ocbProbeManifest(reason string, included bool, home string) Manifest {
 			Memory:             "2g",
 			CPUThreads:         4,
 			GenerateEntry:      true,
-			InitHooks:          "informational only",
+			PostInitHooks:      "informational only",
 			PreInitHooks:       "informational only",
 		},
 		Locked:  false,
@@ -2486,7 +2486,7 @@ func profileProbeManifest(profile, homeDir string, exports []ExportRecord) Manif
 			Memory:             "2g",
 			CPUThreads:         4,
 			GenerateEntry:      true,
-			InitHooks:          "informational only",
+			PostInitHooks:      "informational only",
 			PreInitHooks:       "informational only",
 		},
 		Exports: exports,
@@ -4062,7 +4062,7 @@ func TestRestoreReplaceRollbackProbe(t *testing.T) {
 	})
 
 	archive := restoreProbeArchive(t, base, func(m *backupfmt.Manifest) {
-		m.Source.InitHooks = "SENTINEL"
+		m.Source.PostInitHooks = "SENTINEL"
 		m.Source.PreInitHooks = "SENTINEL"
 	}, "", []backupfmt.ExportRecord{restoreProbeAppExport(exportPath)})
 
@@ -4224,23 +4224,34 @@ func TestBackupRefusesOutputInsideIncludedHomeProbe(t *testing.T) {
 }
 
 func TestBackupRefusesNeverStartedContainerProbe(t *testing.T) {
-	base, _ := restoreProbeEnv(t)
-	inspect := restoreProbeStoppedInspect()
-	inspect.ContainerStatus = "created"
-	mgr := &backupCancelProbeManager{
-		restoreProbeManager: &restoreProbeManager{name: "podman", exists: map[string]bool{"dev": true}, inspect: inspect},
-		cancel:              func() {},
-	}
-	result, err := NewBackupCommand(&config.Values{}, mgr).Execute(
-		context.Background(),
-		BackupOptions{Name: "dev", Output: filepath.Join(base, "dev.ocb"), NoHome: true, JSON: true},
-	)
-	if err == nil || result == nil || result.Results[0].StatusCode != StatusCodeInvalidState ||
-		!strings.Contains(result.Results[0].Detail, "never been started") {
-		t.Fatalf("never-started backup result = %+v, %v", result, err)
-	}
-	if len(mgr.committed) != 0 {
-		t.Fatalf("never-started container was committed: %v", mgr.committed)
+	// The marker decides, not the status: a rootless nerdctl container
+	// quick-started before its first boot reports "exited".
+	for _, status := range []string{"created", "exited"} {
+		base, _ := restoreProbeEnv(t)
+		inspect := restoreProbeStoppedInspect()
+		inspect.ContainerStatus = status
+		files, err := containermanager.Markers{OCIImage: "original/image:tag"}.Files()
+		if err != nil {
+			t.Fatal(err)
+		}
+		mgr := &backupCancelProbeManager{
+			restoreProbeManager: &restoreProbeManager{
+				name: "podman", exists: map[string]bool{"dev": true}, inspect: inspect,
+				markers: map[string]map[string][]byte{"dev": files},
+			},
+			cancel: func() {},
+		}
+		result, err := NewBackupCommand(&config.Values{}, mgr).Execute(
+			context.Background(),
+			BackupOptions{Name: "dev", Output: filepath.Join(base, "dev.ocb"), NoHome: true, JSON: true},
+		)
+		if err == nil || result == nil || result.Results[0].StatusCode != StatusCodeInvalidState ||
+			!strings.Contains(result.Results[0].Detail, "never been started") {
+			t.Fatalf("%s: never-started backup result = %+v, %v", status, result, err)
+		}
+		if len(mgr.committed) != 0 {
+			t.Fatalf("%s: never-started container was committed: %v", status, mgr.committed)
+		}
 	}
 }
 
@@ -4366,7 +4377,7 @@ func TestRestoreGenerateEntryAndHookProbe(t *testing.T) {
 	base, home := restoreProbeEnv(t)
 	archive := restoreProbeArchive(t, base, func(m *backupfmt.Manifest) {
 		m.Source.GenerateEntry = true
-		m.Source.InitHooks = "SENTINEL"
+		m.Source.PostInitHooks = "SENTINEL"
 		m.Source.PreInitHooks = "SENTINEL"
 	}, "", nil)
 	mgr := &restoreProbeManager{
@@ -4850,48 +4861,32 @@ import (
 
 const unshareWithoutTmpfs = `{"devsys":false,"groups":false,"ipc":false,"netns":false,"process":true,"host_fs":false}`
 
-func TestUnshareTmpfsIsOptionalProbe(t *testing.T) {
-	// Archives written before the tmpfs key existed must still restore.
-	var old Unshare
-	if err := decodeStrictJSON([]byte(unshareWithoutTmpfs), &old, map[string][]string{"": manifestKeys[".source.unshare"]}); err != nil {
-		t.Fatalf("an unshare object without tmpfs was rejected: %v", err)
+func TestUnshareTmpfsIsRequiredProbe(t *testing.T) {
+	keys := map[string][]string{".source.unshare": manifestKeys[".source.unshare"]}
+	if err := checkJSONKeys([]byte(`{"source":{"unshare":`+unshareWithoutTmpfs+`}}`), keys); err == nil {
+		t.Fatal("an unshare object without tmpfs was accepted")
 	}
-	if err := checkJSONKeys([]byte(`{"source":{"unshare":`+unshareWithoutTmpfs+`}}`), map[string][]string{".source.unshare": manifestKeys[".source.unshare"]}); err != nil {
-		t.Fatalf("an archive without tmpfs was rejected: %v", err)
-	}
-
 	withTmpfs := strings.Replace(unshareWithoutTmpfs, `}`, `,"tmpfs":true}`, 1)
-	if err := checkJSONKeys([]byte(`{"source":{"unshare":`+withTmpfs+`}}`), map[string][]string{".source.unshare": manifestKeys[".source.unshare"]}); err != nil {
+	if err := checkJSONKeys([]byte(`{"source":{"unshare":`+withTmpfs+`}}`), keys); err != nil {
 		t.Fatalf("an archive with tmpfs was rejected: %v", err)
 	}
 	var decoded Unshare
 	if err := decodeStrictJSON([]byte(withTmpfs), &decoded, nil); err != nil || !decoded.Tmpfs {
 		t.Fatalf("tmpfs did not decode: %+v, %v", decoded, err)
 	}
-
-	// Optional keys still reject unknown siblings.
-	unknown := strings.Replace(unshareWithoutTmpfs, `}`, `,"probe":true}`, 1)
-	if err := checkJSONKeys([]byte(`{"source":{"unshare":`+unknown+`}}`), map[string][]string{".source.unshare": manifestKeys[".source.unshare"]}); err == nil {
+	unknown := strings.Replace(withTmpfs, `}`, `,"probe":true}`, 1)
+	if err := checkJSONKeys([]byte(`{"source":{"unshare":`+unknown+`}}`), keys); err == nil {
 		t.Fatal("an unknown unshare key was accepted")
 	}
 }
 
-func TestUnshareTmpfsOmittedWhenFalseProbe(t *testing.T) {
-	// Writing tmpfs only when set keeps archives of ordinary containers
-	// readable by otter builds that predate the key.
+func TestUnshareTmpfsAlwaysWrittenProbe(t *testing.T) {
 	data, err := marshalStrictJSON(Unshare{Process: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(data), "tmpfs") {
-		t.Fatalf("tmpfs=false was written: %s", data)
-	}
-	data, err = marshalStrictJSON(Unshare{Tmpfs: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(data), `"tmpfs":true`) {
-		t.Fatalf("tmpfs=true was not written: %s", data)
+	if !strings.Contains(string(data), `"tmpfs":false`) {
+		t.Fatalf("tmpfs=false was not written: %s", data)
 	}
 }
 EOF
@@ -4903,7 +4898,7 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'backup unshare tmpfs probes' go test -overlay="$tmp/zz_unshare_tmpfs_probe-overlay.json" ./pkg/backupfmt \
-    -run 'TestUnshareTmpfs(IsOptional|OmittedWhenFalse)Probe' -count=1
+    -run 'TestUnshareTmpfs(IsRequired|AlwaysWritten)Probe' -count=1
 
 cat > "$tmp/zz_provider_tmpfs_probe_test.go" <<'EOF'
 package providers
@@ -6047,3 +6042,114 @@ exit 0
 }
 EOF
 overlay_probe 'nerdctl quick start probe' pkg/containermanager/providers zz_nerdctl_quick_start_probe_test.go TestNerdctlQuickStartProbe
+
+cat > "$tmp/zz_read_create_record_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+type recordProbeManager struct {
+	containermanager.ContainerManager
+	inspect *containermanager.InspectResult
+	files   map[string][]byte
+}
+
+func (m *recordProbeManager) Name() string { return "podman" }
+
+func (m *recordProbeManager) InspectContainer(context.Context, string) (*containermanager.InspectResult, error) {
+	return m.inspect, nil
+}
+
+func (m *recordProbeManager) ReadMarkers(context.Context, string) (map[string][]byte, error) {
+	return m.files, nil
+}
+
+func TestReadCreateRecordProbe(t *testing.T) {
+	markers := containermanager.Markers{
+		Platform:        "linux/arm64",
+		Volumes:         []string{"/data/my dir:/mnt/x:ro", "vol:/v"},
+		OCIImage:        "ghcr.io/ferret-linux/ubuntu-otr:lts",
+		ExtraPackages:   []string{"git", "vim"},
+		PreInitHooks:    "echo pre\necho 'two'",
+		PostInitHooks:   "echo post",
+		AdditionalFlags: []string{"--env=A=b c"},
+	}
+	files, err := markers.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	inspect := &containermanager.InspectResult{
+		ContainerImage:            "localhost/box:20261208T000000.000000000",
+		ContainerHostname:         "boxhost",
+		ContainerShell:            "/usr/bin/zsh",
+		ContainerCustomHomeSource: "/data/boxhome",
+		Memory:                    "512mb",
+		CPUThreads:                2,
+		GPU:                       "nvidia",
+		Init:                      true,
+		UsernsNoLimit:             true,
+		Nopasswd:                  true,
+		UnshareIPC:                true,
+		UnshareTmpfs:              true,
+	}
+	desktop := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(desktop, "applications"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(desktop, "applications", "podman-box.desktop"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mgr := &recordProbeManager{inspect: inspect, files: files}
+
+	got, err := ReadCreateRecord(context.Background(), mgr, "podman", "box", false, desktop)
+	if err != nil {
+		t.Fatalf("ReadCreateRecord: %v", err)
+	}
+	want := &CreateRecord{
+		Image:           "ghcr.io/ferret-linux/ubuntu-otr:lts",
+		Hostname:        "boxhost",
+		Platform:        "linux/arm64",
+		Shell:           "zsh",
+		GPU:             "nvidia",
+		Home:            "/data/boxhome",
+		Volumes:         []string{"/data/my dir:/mnt/x:ro", "vol:/v"},
+		AdditionalFlags: []string{"--env=A=b c"},
+		ExtraPackages:   []string{"git", "vim"},
+		PreInitHooks:    "echo pre\necho 'two'",
+		PostInitHooks:   "echo post",
+		Memory:          "512m",
+		CPUThreads:      2,
+		Init:            true,
+		UsernsNoLimit:   true,
+		Nopasswd:        true,
+		Entry:           true,
+		Unshare:         RecordUnshare{IPC: true, Tmpfs: true},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("record:\n got %+v\nwant %+v", got, want)
+	}
+
+	if err := os.Remove(filepath.Join(desktop, "applications", "podman-box.desktop")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ReadCreateRecord(context.Background(), mgr, "podman", "box", false, desktop); err != nil || got.Entry {
+		t.Fatalf("no desktop entry: entry=%v err=%v", got != nil && got.Entry, err)
+	}
+
+	delete(mgr.files, containermanager.MarkerPlatform)
+	if _, err := ReadCreateRecord(context.Background(), mgr, "podman", "box", false, desktop); err == nil ||
+		!strings.Contains(err.Error(), "container.platform") {
+		t.Fatalf("missing marker: err = %v", err)
+	}
+}
+EOF
+overlay_probe 'read create record probe' pkg/commands zz_read_create_record_probe_test.go TestReadCreateRecordProbe
