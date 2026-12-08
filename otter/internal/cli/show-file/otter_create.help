@@ -20,7 +20,10 @@
 {2}│{R} {4}--hostname{R}            {2}╵{R} {4}-n{R}   {5}Hostname for the container{R}                              {2}│{R}
 {2}│{R} {3}▸ Resources:{R}                                                                         {2}│{R}
 {2}│{R} {4}--gpu{R}                 {2}╷{R} {4}-g{R}   {5}GPU mode: mesa, nvidia, or nvidia-toolkit{R}               {2}│{R}
+{2}│{R} {4}--swap{R}                {2}┆{R} {4}-w{R}   {5}Swap on top of --memory (e.g. 0, 512m, 2g){R}              {2}│{R}
 {2}│{R} {4}--memory{R}              {2}┆{R} {4}-m{R}   {5}Memory limit for the container (e.g. 512m, 2g){R}          {2}│{R}
+{2}│{R} {4}--cpuset{R}              {2}┆{R} {4}-cs{R}  {5}CPUs the container may run on (e.g. 0-3, 0,2){R}           {2}│{R}
+{2}│{R} {4}--pids-limit{R}          {2}┆{R} {4}-pl{R}  {5}Maximum number of processes in the container{R}            {2}│{R}
 {2}│{R} {4}--cpu-threads{R}         {2}╵{R} {4}-t{R}   {5}Number of CPU threads the container can use{R}             {2}│{R}
 {2}│{R} {3}▸ Integration:{R}                                                                       {2}│{R}
 {2}│{R} {4}--volume{R}              {2}╷{R} {4}-v{R}   {5}Additional volumes to add to the container{R}              {2}│{R}

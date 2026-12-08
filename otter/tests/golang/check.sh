@@ -6094,6 +6094,9 @@ func TestReadCreateRecordProbe(t *testing.T) {
 		ContainerCustomHomeSource: "/data/boxhome",
 		Memory:                    "512mb",
 		CPUThreads:                2,
+		Swap:                      "1024mb",
+		Cpuset:                    "0-1",
+		PidsLimit:                 256,
 		GPU:                       "nvidia",
 		Init:                      true,
 		UsernsNoLimit:             true,
@@ -6127,7 +6130,10 @@ func TestReadCreateRecordProbe(t *testing.T) {
 		PreInitHooks:    "echo pre\necho 'two'",
 		PostInitHooks:   "echo post",
 		Memory:          "512m",
+		Swap:            "1024m",
+		Cpuset:          "0-1",
 		CPUThreads:      2,
+		PidsLimit:       256,
 		Init:            true,
 		UsernsNoLimit:   true,
 		Nopasswd:        true,
@@ -6153,3 +6159,95 @@ func TestReadCreateRecordProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'read create record probe' pkg/commands zz_read_create_record_probe_test.go TestReadCreateRecordProbe
+
+cat > "$tmp/zz_swap_limit_probe_test.go" <<'EOF'
+package containermanager
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestSwapLimitProbe(t *testing.T) {
+	for _, tc := range []struct{ memory, swap, want string }{
+		{"512m", "1g", "1610612736"},
+		{"2g", "0", "2147483648"},
+		{"1g", "256m", "1342177280"},
+	} {
+		got, err := SwapLimit(tc.memory, tc.swap)
+		if err != nil || got != tc.want {
+			t.Errorf("SwapLimit(%q, %q) = %q, %v; want %q", tc.memory, tc.swap, got, err, tc.want)
+		}
+	}
+	if _, err := SwapLimit("", "1g"); err == nil || !strings.Contains(err.Error(), "--swap needs --memory") {
+		t.Errorf("swap without memory: %v", err)
+	}
+	for _, bad := range []string{"1x", "-1g", "g", "1.5g"} {
+		if _, err := SwapLimit("1g", bad); err == nil {
+			t.Errorf("swap %q was accepted", bad)
+		}
+	}
+	if got, err := SwapLimit("1g", ""); err != nil || got != "" {
+		t.Errorf("no swap: %q, %v", got, err)
+	}
+}
+EOF
+overlay_probe 'swap limit probe' pkg/containermanager zz_swap_limit_probe_test.go TestSwapLimitProbe
+
+cat > "$tmp/zz_manifest_limits_probe_test.go" <<'EOF'
+package manifest
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestManifestResourceLimitsProbe(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "manifest.toml")
+	body := `[[container]]
+name = "base"
+image = "alpine"
+hardware.memory = "1g"
+hardware.swap = "512m"
+hardware.cpuset = "0-1"
+hardware.pids-limit = 128
+
+[[container]]
+name = "inherits"
+image = "alpine"
+include = "base"
+
+[[container]]
+name = "own"
+image = "alpine"
+include = "base"
+hardware.swap = "0"
+hardware.cpuset = "2"
+hardware.pids-limit = 64
+`
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	items, err := Parse(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]Hardware{}
+	for _, item := range items {
+		got[item.Name] = item.Hardware
+	}
+	for name, want := range map[string][3]any{
+		"base":     {"512m", "0-1", 128},
+		"inherits": {"512m", "0-1", 128},
+		"own":      {"0", "2", 64},
+	} {
+		h := got[name]
+		if h.Swap != want[0] || h.Cpuset != want[1] || h.PidsLimit != want[2] {
+			t.Errorf("%s: swap %q cpuset %q pids-limit %d, want %v", name, h.Swap, h.Cpuset, h.PidsLimit, want)
+		}
+	}
+}
+EOF
+overlay_probe 'manifest resource limits probe' pkg/manifest zz_manifest_limits_probe_test.go TestManifestResourceLimitsProbe

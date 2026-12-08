@@ -5,12 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -511,4 +513,52 @@ func ShutdownInits(
 		case <-time.After(initShutdownPoll):
 		}
 	}
+}
+
+// SwapLimit returns the engines' --memory-swap value for create's --memory
+// and --swap: memory plus swap, in bytes. An empty swap gives "" (the
+// engine's default). Swap is "0" or a number with an m or g suffix, like
+// --memory.
+func SwapLimit(memory, swap string) (string, error) {
+	if swap == "" {
+		return "", nil
+	}
+	if memory == "" {
+		return "", errors.New("--swap needs --memory")
+	}
+	memBytes, err := limitBytes(memory)
+	if err != nil {
+		return "", fmt.Errorf("invalid --memory %q: %w", memory, err)
+	}
+	swapBytes := uint64(0)
+	if swap != "0" {
+		if swapBytes, err = limitBytes(swap); err != nil {
+			return "", fmt.Errorf("invalid --swap %q, use 0 or an m or g suffix (e.g. 512m, 2g)", swap)
+		}
+	}
+	return strconv.FormatUint(memBytes+swapBytes, 10), nil
+}
+
+// limitBytes parses "<digits>m" or "<digits>g".
+func limitBytes(value string) (uint64, error) {
+	if len(value) < 2 {
+		return 0, errors.New("too short")
+	}
+	var unit uint64
+	switch value[len(value)-1] {
+	case 'm':
+		unit = 1 << 20
+	case 'g':
+		unit = 1 << 30
+	default:
+		return 0, errors.New("unit must be m or g")
+	}
+	n, err := strconv.ParseUint(value[:len(value)-1], 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("parse: %w", err)
+	}
+	if n > math.MaxUint64/unit {
+		return 0, errors.New("too large")
+	}
+	return n * unit, nil
 }

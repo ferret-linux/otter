@@ -223,6 +223,15 @@ func mergeItems(base, item Item) Item {
 	if item.Hardware.CPU == 0 {
 		item.Hardware.CPU = base.Hardware.CPU
 	}
+	if item.Hardware.Swap == "" {
+		item.Hardware.Swap = base.Hardware.Swap
+	}
+	if item.Hardware.Cpuset == "" {
+		item.Hardware.Cpuset = base.Hardware.Cpuset
+	}
+	if item.Hardware.PidsLimit == 0 {
+		item.Hardware.PidsLimit = base.Hardware.PidsLimit
+	}
 
 	// Isolation — item wins if explicitly set (nil means never set)
 	if item.Isolation.Netns == nil {

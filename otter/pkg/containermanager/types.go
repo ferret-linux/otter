@@ -59,17 +59,22 @@ type InspectResult struct {
 	ContainerShell    string
 	Memory            string
 	CPUThreads        int
-	UnshareGroups     bool
-	UnshareIPC        bool
-	UnshareNetNS      bool
-	UnshareProcess    bool
-	UnshareDevsys     bool
-	UnshareHostFs     bool
-	UnshareTmpfs      bool
-	Init              bool
-	GPU               string
-	Rootful           bool
-	UsernsNoLimit     bool
+	// Swap is the swap on top of Memory, in Memory's "<n>mb" format; empty
+	// when the engine sets no swap limit.
+	Swap           string
+	Cpuset         string
+	PidsLimit      int
+	UnshareGroups  bool
+	UnshareIPC     bool
+	UnshareNetNS   bool
+	UnshareProcess bool
+	UnshareDevsys  bool
+	UnshareHostFs  bool
+	UnshareTmpfs   bool
+	Init           bool
+	GPU            string
+	Rootful        bool
+	UsernsNoLimit  bool
 	// Nopasswd is true when the container mounts NopasswdMountPath.
 	Nopasswd bool
 }
@@ -108,6 +113,9 @@ type CreateOptions struct {
 	NoUsernsLimit             bool
 	Memory                    string
 	CPUThreads                int
+	Swap                      string
+	Cpuset                    string
+	PidsLimit                 int
 	ImageVariant              string
 	ScriptsDir                string
 }

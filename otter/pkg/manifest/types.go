@@ -43,9 +43,12 @@ type Settings struct {
 // can tell that apart from an explicit value, which a zero-value string
 // can't do on its own (unlike Memory, "" is never a real gpu mode anyway).
 type Hardware struct {
-	Memory string  `toml:"memory"`
-	GPU    *string `toml:"gpu"`
-	CPU    int     `toml:"cpu"`
+	Memory    string  `toml:"memory"`
+	Swap      string  `toml:"swap"`
+	GPU       *string `toml:"gpu"`
+	CPU       int     `toml:"cpu"`
+	Cpuset    string  `toml:"cpuset"`
+	PidsLimit int     `toml:"pids-limit"`
 }
 
 // Isolation holds namespace isolation settings.

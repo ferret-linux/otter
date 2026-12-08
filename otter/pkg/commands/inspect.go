@@ -262,6 +262,9 @@ func inspectRows(
 		{"General", "Manager", opts.Manager},
 		{"Resources", "Memory", memory},
 		{"Resources", "CPU", cpuThreads},
+		{"Resources", "Swap", cmp.Or(result.Swap, "default")},
+		{"Resources", "CPU Set", cmp.Or(result.Cpuset, "all")},
+		{"Resources", "PIDs Limit", inspectPidsLimit(result.PidsLimit)},
 		{"Features", "Init", boolToEnabledStr(result.Init)},
 		{"Features", "GPU", result.GPU},
 		{"Features", "Desktop Entry", boolToEnabledStr(record.Entry)},
@@ -282,4 +285,11 @@ func inspectRows(
 		{"Created with", "No Password", boolToEnabledStr(record.Nopasswd)},
 	}
 	return rows
+}
+
+func inspectPidsLimit(limit int) string {
+	if limit <= 0 {
+		return "default"
+	}
+	return strconv.Itoa(limit)
 }

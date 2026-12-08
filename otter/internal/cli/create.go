@@ -88,6 +88,21 @@ func newCreateCommand(cfg *config.Values) *cli.Command {
 				Aliases: []string{"m"},
 				Usage:   "Memory limit for the container (e.g. 512m, 2g)",
 			},
+			&cli.StringFlag{
+				Name:    "swap",
+				Aliases: []string{"w"},
+				Usage:   "Swap on top of --memory (e.g. 0, 512m, 2g)",
+			},
+			&cli.StringFlag{
+				Name:    "cpuset",
+				Aliases: []string{"cs"},
+				Usage:   "CPUs the container may run on (e.g. 0-3, 0,2)",
+			},
+			&cli.IntFlag{
+				Name:    "pids-limit",
+				Aliases: []string{"pl"},
+				Usage:   "Maximum number of processes in the container",
+			},
 			&cli.IntFlag{
 				Name:    "cpu-threads",
 				Aliases: []string{"t"},
@@ -205,6 +220,9 @@ func createAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) err
 		NoUsernsLimit:           cmd.Bool("no-userns-limit") || cfg.DefaultUsernsNoLimit,
 		Memory:                  cmd.String("memory"),
 		CPUThreads:              cmd.Int("cpu-threads"),
+		Swap:                    cmd.String("swap"),
+		Cpuset:                  cmd.String("cpuset"),
+		PidsLimit:               cmd.Int("pids-limit"),
 		ContainerInitHook:       cmd.String("post-init-hooks"),
 		ContainerPreInitHook:    cmd.String("pre-init-hooks"),
 		ContainerShell:          cmd.String("shell"),

@@ -1817,6 +1817,20 @@ PY
     [[ -f "$apps/podman-fdn4.desktop" ]] || fail 'pin --list --delete removed a launcher'
 )
 
+# --swap, --cpuset and --pids-limit reach the engine's create.
+: > "$OTTER_FAKE_MANAGER_LOG"
+expect_ok 'create --swap --cpuset --pids-limit' 'successfully created' \
+    "$OTTER" --container-manager=podman create -i alpine:latest -m 512m -w 1g -cs 0-1 -pl 256 \
+        --no-entry phase5-fdn5
+grep '^create ' "$OTTER_FAKE_MANAGER_LOG" | grep -q -- '--memory-swap 1610612736 --cpuset-cpus 0-1 --pids-limit 256' ||
+    fail "create argv lacks the swap, cpuset and pids limits: $(grep '^create ' "$OTTER_FAKE_MANAGER_LOG")"
+pass 'create passes the swap, cpuset and pids limits'
+: > "$OTTER_FAKE_MANAGER_LOG"
+expect_fail 'create --swap needs --memory' '--swap needs --memory' \
+    "$OTTER" --container-manager=podman create -i alpine:latest -w 1g --no-entry phase5-fdn6
+grep -q '^create ' "$OTTER_FAKE_MANAGER_LOG" && fail 'create ran the engine for --swap without --memory'
+pass 'create refuses --swap without --memory before the engine'
+
 # A symlinked data directory that still resolves inside the home must not
 # break export paths; H4 must only reject symlinks that escape the home or
 # appear as the final path component.

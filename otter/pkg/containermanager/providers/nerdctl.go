@@ -167,6 +167,7 @@ func (n *Nerdctl) makeCreateCommand(
 	if cpuThreads > 0 {
 		options = append(options, "--cpus", strconv.Itoa(cpuThreads))
 	}
+	options = append(options, resourceLimitArgs(opts)...)
 	options = append(options, "--hostname", containerHostname)
 	options = append(options, "--name", containerName)
 	options = append(options, "--privileged")
@@ -583,6 +584,8 @@ func (n *Nerdctl) InspectContainer(ctx context.Context, containerName string) (*
 	if inspect.HostConfig.NanoCpus > 0 {
 		config.CPUThreads = int(inspect.HostConfig.NanoCpus / 1e9)
 	}
+	applyResourceLimits(&config, inspect.HostConfig.Memory, inspect.HostConfig.MemorySwap,
+		inspect.HostConfig.CpusetCpus, inspect.HostConfig.PidsLimit)
 
 	labels := inspect.Config.Labels
 	config.UnshareGroups = labels["otter.unshare_groups"] == "1"

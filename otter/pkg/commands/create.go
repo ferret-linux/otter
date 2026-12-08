@@ -86,6 +86,11 @@ type CreateOptions struct {
 	NoUsernsLimit bool
 	Memory        string
 	CPUThreads    int
+	// Swap is swap on top of Memory ("0" for none); Cpuset the CPUs the
+	// container may use; PidsLimit its process limit (0: the engine's).
+	Swap      string
+	Cpuset    string
+	PidsLimit int
 
 	GenerateEntry bool
 	Rootful       bool
@@ -140,6 +145,15 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 	}
 	if err := validateMemory(opts.Memory); err != nil {
 		return nil, fmt.Errorf("memory validation failed: %w", err)
+	}
+	if _, err := containermanager.SwapLimit(opts.Memory, opts.Swap); err != nil {
+		return nil, fmt.Errorf("invalid swap: %w", err)
+	}
+	if err := validateCpuset(opts.Cpuset); err != nil {
+		return nil, err
+	}
+	if opts.PidsLimit < 0 {
+		return nil, fmt.Errorf("invalid --pids-limit %d, must be 0 or more", opts.PidsLimit)
 	}
 	if err := validateCPUThreads(opts.CPUThreads); err != nil {
 		return nil, fmt.Errorf("cpu-threads validation failed: %w", err)
@@ -271,6 +285,9 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 			NoUsernsLimit:             opts.NoUsernsLimit,
 			Memory:                    opts.Memory,
 			CPUThreads:                opts.CPUThreads,
+			Swap:                      opts.Swap,
+			Cpuset:                    opts.Cpuset,
+			PidsLimit:                 opts.PidsLimit,
 			ImageVariant:              imageResolution.Variant,
 			ScriptsDir:                c.cfg.ScriptsDir,
 		},
@@ -731,4 +748,14 @@ func (c *CreateCommand) readMarkers(ctx context.Context, name string) (container
 		return containermanager.Markers{}, fmt.Errorf("read markers of %s: %w", name, err)
 	}
 	return markers, nil
+}
+
+var cpusetPattern = regexp.MustCompile(`^[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*$`)
+
+// validateCpuset checks --cpuset's list syntax ("0-3", "0,2", "0-1,4").
+func validateCpuset(cpuset string) error {
+	if cpuset != "" && !cpusetPattern.MatchString(cpuset) {
+		return fmt.Errorf("invalid --cpuset %q, use CPU numbers and ranges (e.g. 0-3, 0,2)", cpuset)
+	}
+	return nil
 }
