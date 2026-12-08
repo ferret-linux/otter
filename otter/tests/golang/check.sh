@@ -6857,6 +6857,28 @@ func TestGrantACLProbe(t *testing.T) {
 	}
 	wantEntries(t, filepath.Join(dir, "a/f"), "user:4444:r--")
 
+	// A file or a link given as the path: otter-init grants each entry it
+	// seeds. A file gets access entries; a link is left alone.
+	seeded := filepath.Join(t.TempDir(), "bashrc")
+	if err := os.WriteFile(seeded, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GrantACL(seeded, 4242, 4343, true); err != nil {
+		t.Fatalf("GrantACL on a file: %v", err)
+	}
+	wantEntries(t, seeded, "user:4242:rw-", "group:4343:rw-", "mask::rw-")
+	target := t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GrantACL(link, 4242, 4343, true); err != nil {
+		t.Fatalf("GrantACL on a link: %v", err)
+	}
+	if acl := getfacl(t, target); strings.Contains(acl, "4242") {
+		t.Fatalf("GrantACL followed a link given as the path:\n%s", acl)
+	}
+
 	// Files otter can't change, and filesystems without ACLs, need a mount
 	// namespace: run those cases as a child under unshare.
 	if err := exec.Command("unshare", "-Urm", "true").Run(); err != nil {

@@ -88,6 +88,8 @@ version="0.1.0"
 . /usr/lib/otter/scripts/initialization-scripts/helpers/hold.sh
 # shellcheck disable=SC1091
 . /usr/lib/otter/scripts/initialization-scripts/helpers/markers.sh
+# shellcheck disable=SC1091
+. /usr/lib/otter/scripts/initialization-scripts/helpers/home_mapping.sh
 parse_args "$@"
 
 # While otter copies files into or out of this stopped container, do nothing
@@ -933,6 +935,16 @@ setup_user
 # (ostree's /var/home/<user>).
 link_host_home "${OTTER_HOST_HOME:-}" "${container_user_home}"
 
+# On rootless docker and nerdctl the container user is one of your sub-UIDs:
+# share the home with it as chosen (ACLs, the FUSE layer or chown). This runs
+# before seeding, so seeding goes through the FUSE layer.
+map_home /usr/lib/otter "${container_user_home}" "${container_user_uid}" "${container_user_gid}" "${upgrade:-0}"
+# What otter-init seeds into the home takes the home folder's owner: the
+# user on podman and rootful engines, you (container root) in ACL mode, and
+# the user as the FUSE layer shows it. Existing entries are never touched.
+home_owner="$(stat -c '%u:%g' "${container_user_home}")"
+home_mapped="$(cat /usr/lib/otter/container.home-mapped 2> /dev/null || :)"
+
 ###############################################################################
 if [ -s /usr/lib/otter/container.custom-home ] && [ -d "/etc/skel" ]; then
 	printf "otter: Setting up skel...\n"
@@ -946,16 +958,16 @@ if [ -s /usr/lib/otter/container.custom-home ] && [ -d "/etc/skel" ]; then
 		skel_file_path=$(dirname "${skel_file}")
 		file_path_for_home=${skel_file_path#/etc/skel}
 
-		if [ -n "${file_path_for_home}" ] &&
-			[ ! -d "${container_user_home}/${file_path_for_home:+"${file_path_for_home}"}" ]; then
-			mkdir -p "${container_user_home}/${file_path_for_home:+"${file_path_for_home}"/}"
-			chown "${container_user_uid}":"${container_user_gid}" "${container_user_home}/${file_path_for_home:+"${file_path_for_home}"/}"
+		if [ -n "${file_path_for_home}" ]; then
+			seed_home_dir "${container_user_home}" "${file_path_for_home}" "${home_owner}" \
+				"${container_user_uid}" "${container_user_gid}" "${home_mapped}"
 		fi
 
 		if [ ! -f "${container_user_home}/${file_path_for_home:+"${file_path_for_home}"/}${base_file_name}" ] &&
 			[ ! -L "${container_user_home}/${file_path_for_home:+"${file_path_for_home}"/}${base_file_name}" ]; then
 			cp "${skel_file}" "${container_user_home}/${file_path_for_home:+"${file_path_for_home}"/}${base_file_name}"
-			chown "${container_user_uid}":"${container_user_gid}" "${container_user_home}/${file_path_for_home:+"${file_path_for_home}"/}${base_file_name}"
+			share_new_entry "${container_user_home}/${file_path_for_home:+"${file_path_for_home}"/}${base_file_name}" \
+				"${home_owner}" "${container_user_uid}" "${container_user_gid}" "${home_mapped}"
 		fi
 
 	done
@@ -969,11 +981,14 @@ fi
 if [ -s /usr/lib/otter/container.custom-home ] && command -v xdg-user-dirs-update > /dev/null 2>&1; then
 	printf "otter: Setting up XDG user dirs...\n"
 
-	# A recursive chown (rather than a hardcoded English directory-name list) is
-	# used here since xdg-user-dirs-update localizes directory names based on
-	# the container's locale (e.g. "Dokumente" instead of "Documents").
+	# The home is compared before and after (rather than using a hardcoded
+	# English directory-name list) since xdg-user-dirs-update localizes
+	# directory names based on the container's locale (e.g. "Dokumente"
+	# instead of "Documents"). Only what it created is shared.
+	home_before="$(home_entries "${container_user_home}")"
 	if HOME="${container_user_home}" xdg-user-dirs-update; then
-		chown -R "${container_user_uid}":"${container_user_gid}" "${container_user_home}"
+		share_new_entries "${container_user_home}" "${home_before}" "${home_owner}" \
+			"${container_user_uid}" "${container_user_gid}" "${home_mapped}"
 	fi
 fi
 ###############################################################################

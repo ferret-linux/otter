@@ -1431,4 +1431,150 @@ output="$(sh -c 'version=x; . "$1/parse_args.sh"; parse_args --hold-key podman-b
 [[ "$output" == podman-box ]] || fail "otter-init --hold-key parsed as: $output"
 pass 'otter-init takes --hold-key and no hook or package arguments'
 
+# Home mapping: otter-init's chain of modes on rootless docker and nerdctl.
+# otter, mount, umount, chown and setsid are stubs that log their calls.
+hm="$tmp/hm"
+mkdir -p "$hm/bin"
+cat > "$hm/bin/otter" <<'STUB'
+#!/bin/sh
+printf 'otter %s\n' "$*" >> "$HM_LOG"
+case "$2" in
+    acl)
+        status="${STUB_ACL:-0}"
+        [ "$status" -eq 3 ] && echo unsupported >&2
+        [ "$status" -ne 0 ] && [ "$status" -ne 3 ] && echo 'acl broke' >&2
+        exit "$status"
+        ;;
+    serve)
+        if [ "${STUB_SERVE:-0}" -ne 0 ]; then
+            echo 'fuse: device not found, try modprobe fuse' >&2
+            exit 1
+        fi
+        for last; do :; done
+        printf '1 1 0:1 / %s rw - fuse.otter otter-home rw\n' "$last" >> "$OTTER_MOUNTINFO"
+        ;;
+esac
+STUB
+for tool in mount umount setsid; do
+    printf '#!/bin/sh\nprintf "%%s %%s\\n" %s "$*" >> "$HM_LOG"\n[ %s = setsid ] && exec "$@"\nexit 0\n' "$tool" "$tool" > "$hm/bin/$tool"
+done
+printf '#!/bin/sh\nprintf "chown %%s\\n" "$*" >> "$HM_LOG"\nexit "${STUB_CHOWN:-0}"\n' > "$hm/bin/chown"
+chmod +x "$hm/bin/"*
+# map_home_case <choice|-> <custom home path|-> [env...]: runs map_home on a
+# fresh marker dir and prints "<mapped>|<fallback>".
+map_home_case() {
+    local choice="$1" custom="$2"
+    shift 2
+    rm -rf "${hm:?}/m" "${hm:?}/home"
+    mkdir -p "$hm/m" "$hm/home"
+    : > "$hm/log"
+    : > "$hm/mountinfo"
+    [[ "$choice" == - ]] || printf '%s\n' "$choice" > "$hm/m/container.home-mapping"
+    [[ "$custom" == - ]] || printf '%s\n' "$custom" > "$hm/m/container.custom-home"
+    env PATH="$hm/bin:$PATH" OTTER_BIN="$hm/bin/otter" OTTER_MOUNTINFO="$hm/mountinfo" HM_LOG="$hm/log" "$@" \
+        sh -c '. "$1/home_mapping.sh"; map_home "$2" "$3" 1000 1000 "${UPGRADE:-0}"' sh "$helpers" "$hm/m" "$hm/home" \
+        > "$hm/stdout"
+    printf '%s|%s' "$(cat "$hm/m/container.home-mapped" 2>/dev/null)" "$(cat "$hm/m/container.home-fallback" 2>/dev/null)"
+}
+expect_map() { # expect_map <want> <choice> <custom> [env...]
+    local want="$1" got
+    shift
+    got="$(map_home_case "$@")"
+    [[ "$got" == "$want" ]] || fail "map_home $*: got '$got', want '$want'; calls: $(tr '\n' ';' < "$hm/log")"
+}
+no_acl='acl: the filesystem has no POSIX ACLs'
+no_fuse='fuse: fuse: device not found, try modprobe fuse'
+expect_map 'acl|' auto /host/h
+expect_map "fuse|$no_acl" auto /host/h STUB_ACL=3
+expect_map "chown|$no_acl; $no_fuse" auto /host/h STUB_ACL=3 STUB_SERVE=1
+expect_map 'acl|' acl /host/h
+expect_map 'fuse|' fuse /host/h
+expect_map "acl|$no_fuse" fuse /host/h STUB_SERVE=1
+expect_map "chown|$no_fuse; acl: acl broke" fuse /host/h STUB_SERVE=1 STUB_ACL=1
+expect_map 'chown|' chown /host/h
+grep -q '^otter' "$hm/log" && fail "the chown choice ran otter: $(cat "$hm/log")"
+grep -q '^chown -R 1000:1000 '"$hm/home"'$' "$hm/log" || fail "the chown choice ran no chown -R: $(cat "$hm/log")"
+expect_map 'none|' - /host/h
+[[ -s "$hm/log" ]] && fail "no choice still ran: $(cat "$hm/log")"
+pass 'otter-init home mapping follows the chain for a custom home'
+
+for choice in auto acl fuse chown; do
+    expect_map 'fuse|' "$choice" -
+    grep -Eq '^otter home-map acl|^chown' "$hm/log" && fail "a shared home got ACLs or chown ($choice): $(cat "$hm/log")"
+    expect_map "none|$no_fuse" "$choice" - STUB_SERVE=1
+done
+pass 'otter-init home mapping never gives a shared home ACLs or chown'
+
+expect_map 'fuse|' fuse /host/h
+grep -q "^mount --bind $hm/home $hm/m/home-raw\$" "$hm/log" || fail "fuse mode did not bind the raw home: $(cat "$hm/log")"
+grep -q "^otter home-map serve --uid 1000 --gid 1000 $hm/m/home-raw $hm/home\$" "$hm/log" ||
+    fail "fuse mode served the wrong paths: $(cat "$hm/log")"
+[[ "$(cat "$hm/m/container.home-layer")" == "$hm/home" ]] || fail 'fuse mode did not record the layer'
+expect_map "acl|$no_fuse" fuse /host/h STUB_SERVE=1
+grep -q "^umount $hm/m/home-raw\$" "$hm/log" || fail "a failed layer left the raw bind: $(cat "$hm/log")"
+[[ -e "$hm/m/container.home-layer" ]] && fail 'a failed layer was recorded'
+pass 'otter-init fuse mode binds, serves and cleans up'
+
+# Upgrade re-runs otter-init in the running container: nothing is redone.
+rm -rf "$hm/m" && mkdir -p "$hm/m" && : > "$hm/log"
+printf 'fuse\n' > "$hm/m/container.home-mapping"
+printf 'fuse\n' > "$hm/m/container.home-mapped"
+printf '%s\n' "$hm/home" > "$hm/m/container.home-layer"
+env PATH="$hm/bin:$PATH" OTTER_BIN="$hm/bin/otter" HM_LOG="$hm/log" \
+    sh -c '. "$1/home_mapping.sh"; map_home "$2" "$3" 1000 1000 1' sh "$helpers" "$hm/m" "$hm/home"
+[[ -s "$hm/log" ]] && fail "upgrade redid the mapping: $(cat "$hm/log")"
+[[ "$(cat "$hm/m/container.home-mapped")|$(cat "$hm/m/container.home-layer")" == "fuse|$hm/home" ]] ||
+    fail 'upgrade changed the mapping markers'
+pass 'otter-init upgrade leaves the home mapping alone'
+
+# The recursive ACL pass runs once per custom home path.
+acl_recursive() { # acl_recursive <home-acl content|-> <custom home>
+    rm -rf "$hm/m" && mkdir -p "$hm/m" "$hm/home" && : > "$hm/log"
+    printf 'acl\n' > "$hm/m/container.home-mapping"
+    printf '%s\n' "$2" > "$hm/m/container.custom-home"
+    [[ "$1" == - ]] || printf '%s\n' "$1" > "$hm/m/container.home-acl"
+    env PATH="$hm/bin:$PATH" OTTER_BIN="$hm/bin/otter" HM_LOG="$hm/log" \
+        sh -c '. "$1/home_mapping.sh"; map_home "$2" "$3" 1000 1000 0' sh "$helpers" "$hm/m" "$hm/home"
+    grep -c -- '--recursive' "$hm/log" || :
+}
+[[ "$(acl_recursive - /new)" == 1 ]] || fail 'a new home got no recursive ACL pass'
+[[ "$(cat "$hm/m/container.home-acl")" == /new ]] || fail 'the recursive pass was not recorded'
+[[ "$(acl_recursive /old /new)" == 1 ]] || fail 'a re-pointed home got no recursive ACL pass'
+[[ "$(acl_recursive /new /new)" == 0 ]] || fail 'the same home got a second recursive ACL pass'
+pass 'otter-init runs the recursive ACL pass once per home'
+
+# Seeding gives only what otter-init created the home folder's owner, and
+# in ACL mode grants it to the container user.
+rm -rf "${hm:?}/home" && mkdir -p "$hm/home/.config" && : > "$hm/log"
+: > "$hm/home/keep"
+before="$(sh -c '. "$1/home_mapping.sh"; home_entries "$2"' sh "$helpers" "$hm/home")"
+mkdir "$hm/home/Documents"
+: > "$hm/home/.config/user-dirs.dirs"
+env PATH="$hm/bin:$PATH" OTTER_BIN="$hm/bin/otter" HM_LOG="$hm/log" \
+    sh -c '. "$1/home_mapping.sh"; share_new_entries "$2" "$3" 0:0 1000 1000 acl' sh "$helpers" "$hm/home" "$before"
+grep -q "^chown -h 0:0 $hm/home/Documents\$" "$hm/log" || fail "a new folder was not given the owner: $(cat "$hm/log")"
+grep -q "^chown -h 0:0 $hm/home/.config/user-dirs.dirs\$" "$hm/log" || fail "user-dirs.dirs was not given the owner"
+grep -Eq "keep|chown -h 0:0 $hm/home/.config\$|chown -h 0:0 $hm/home\$|-R" "$hm/log" &&
+    fail "seeding touched what it didn't create: $(cat "$hm/log")"
+grep -q "^otter home-map acl --uid 1000 --gid 1000 --recursive $hm/home/Documents\$" "$hm/log" ||
+    fail "ACL mode did not grant a seeded entry: $(cat "$hm/log")"
+: > "$hm/log"
+env PATH="$hm/bin:$PATH" OTTER_BIN="$hm/bin/otter" HM_LOG="$hm/log" \
+    sh -c '. "$1/home_mapping.sh"; share_new_entry "$2/keep" 1000:1000 1000 1000 none' sh "$helpers" "$hm/home"
+[[ "$(cat "$hm/log")" == "chown -h 1000:1000 $hm/home/keep" ]] || fail "share_new_entry outside ACL mode: $(cat "$hm/log")"
+# Skel folders: every folder seeding creates is shared, not only the last.
+rm -rf "${hm:?}/home" && mkdir -p "$hm/home/.config" && : > "$hm/log"
+env PATH="$hm/bin:$PATH" OTTER_BIN="$hm/bin/otter" HM_LOG="$hm/log" \
+    sh -c '. "$1/home_mapping.sh"; seed_home_dir "$2" /.config/a/b 0:0 1000 1000 none' sh "$helpers" "$hm/home"
+[[ -d "$hm/home/.config/a/b" ]] || fail 'seed_home_dir did not create the folders'
+[[ "$(tr '\n' ';' < "$hm/log")" == "chown -h 0:0 $hm/home/.config/a;chown -h 0:0 $hm/home/.config/a/b;" ]] ||
+    fail "seed_home_dir shared the wrong folders: $(cat "$hm/log")"
+pass 'otter-init seeding gives only new entries the home folder owner'
+
+# No takeover is left: the only recursive chown is the chown mode itself.
+init_asset="$ROOT_DIR/internal/insidecontainer/assets/otter-init"
+grep -n 'chown -R' "$init_asset" && fail 'otter-init still takes over the home with chown -R'
+grep -q 'map_home /usr/lib/otter "${container_user_home}"' "$init_asset" || fail 'otter-init does not map the home'
+pass 'otter-init has no chown -R takeover'
+
 printf 'all script regression checks passed\n'
