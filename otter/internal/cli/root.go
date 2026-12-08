@@ -115,7 +115,7 @@ func withPlanFlags(_ *config.Values, cmd *cli.Command) *cli.Command {
 		&cli.BoolFlag{
 			Name:    flagNoApply,
 			Aliases: []string{"p"},
-			Usage:   "Plan only; make no changes",
+			Usage:   flagNoApplyUsage,
 		},
 		&cli.BoolFlag{
 			Name:    flagJSON,
@@ -285,6 +285,7 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		{newAssembleCommand, noRootOpts},
 		{newBackupCommand, rootfulContainerNameOpts},
 		{newCleanupCommand, cleanupOpts},
+		{newCloneCommand, rootPrivilegesOpts},
 		{newCreateCommand, rootPrivilegesOpts},
 		{newDocsCommand, docsOpts},
 		{newEnterCommand, rootPrivilegesContainerNameOpts},

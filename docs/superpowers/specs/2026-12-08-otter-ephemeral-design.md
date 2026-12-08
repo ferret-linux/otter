@@ -100,7 +100,10 @@ Defaults that differ from `otter create`:
   short built-in word lists, retried until unused; after 10 tries a numeric
   suffix is added.
 - **`--clone <box>`** gives a throwaway copy of an existing container: try
-  something risky on a copy of your real box.
+  something risky on a copy of your real box. It builds on `otter clone`
+  (`--from box`, with the dip's own overrides), so it keeps the box's
+  create options, runs on a private image that removal deletes, and refuses
+  a running box unless the stop is asked for.
 
 If first-time setup fails, `dip` prints the setup error, as `create` does, and
 the container is removed (a broken ephemeral container is useless).

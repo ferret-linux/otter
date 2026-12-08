@@ -21,7 +21,7 @@ func newCleanupCommand(_ *config.Values) *cli.Command {
 			&cli.BoolFlag{
 				Name:    "no-apply",
 				Aliases: []string{"p"},
-				Usage:   "Plan only; make no changes",
+				Usage:   flagNoApplyUsage,
 			},
 			&cli.BoolFlag{
 				Name:    flagJSON,

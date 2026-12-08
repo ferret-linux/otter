@@ -91,6 +91,17 @@ var cloneOverrideFields = map[string]string{
 	nopasswdFlag:          "Nopasswd",
 }
 
+// CloneOverrideFlags are the create flags a clone can change, by the names
+// create gives them.
+func CloneOverrideFlags() []string {
+	flags := make([]string, 0, len(cloneOverrideFields))
+	for flag := range cloneOverrideFields {
+		flags = append(flags, flag)
+	}
+	slices.Sort(flags)
+	return flags
+}
+
 // flagNoEntry is create's --no-entry, the opposite of GenerateEntry.
 const flagNoEntry = "no-entry"
 

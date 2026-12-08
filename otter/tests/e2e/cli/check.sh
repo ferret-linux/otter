@@ -71,6 +71,11 @@ case "${1:-}" in
                 printf '%s\n' '[]'
                 ;;
             inspect)
+                # A phase5 box's private image exists once clone commits it.
+                if [[ "${!#}" == localhost/otter/podman-phase5-* ]] &&
+                    ! grep -Eq "^container commit [0-9a-f]+ ${!#}\$" "${OTTER_FAKE_MANAGER_LOG:-/dev/null}"; then
+                    exit 1
+                fi
                 # A private image is its own image unless OTTER_FAKE_PRIVATE_IMAGE=used.
                 if [[ "${!#}" == localhost/otter/* && "${OTTER_FAKE_PRIVATE_IMAGE:-}" != used ]]; then
                     printf '%s\n' '[{"Id":"privid","Os":"linux","Architecture":"amd64","Config":{"Labels":{}}}]'
@@ -336,6 +341,7 @@ expect_ok() {
     shift 2
     printf '  $ %s\n' "$*"
     if ! "$@" >"$OUT" 2>"$ERR"; then
+        show_output
         fail "$name (unexpected failure)"
     fi
     if grep -Fq -- "$needle" "$OUT" || grep -Fq -- "$needle" "$ERR"; then
@@ -1545,6 +1551,31 @@ XDG_CONFIG_HOME="$SCRATCH/empty-name-config" expect_ok 'empty container.name der
 : > "$OTTER_FAKE_MANAGER_LOG"
 expect_fail 'create has no --clone; otter clone replaced it' 'flag provided but not defined: -clone' \
     "$OTTER" --container-manager=podman create --clone otter-smoke --no-entry phase5-clone
+expect_ok 'clone --help shows its help file' 'Make a new box from an existing one' "$OTTER" clone --help
+for alias in clone pup pp; do
+    : > "$OTTER_FAKE_MANAGER_LOG"
+    OTTER_FAKE_STOPPED=1 expect_ok "$alias plans a clone as JSON" '"name":"phase5-smoke-2"' \
+        "$OTTER" --container-manager=podman "$alias" otter-smoke --as phase5-smoke-2 --memory 8g --no-apply --json
+    grep -Fq '"changed_options":{"memory":"8g"}' "$OUT" || fail "$alias plan did not list --memory under changed options"
+    if grep -Eq '^(create|container commit|stop|start|rm) ' "$OTTER_FAKE_MANAGER_LOG"; then
+        fail "$alias --no-apply changed the engine"
+    fi
+done
+expect_fail 'clone refuses --stop with --from image' '--stop only applies to --from box' \
+    "$OTTER" --container-manager=podman clone otter-smoke --as phase5-refused --stop --from image --no-apply
+OTTER_FAKE_STOPPED=1 expect_fail 'clone refuses --reuse-home with --home' \
+    "--home, --reuse-home and --shared-home can't be combined" \
+    "$OTTER" --container-manager=podman clone otter-smoke --as phase5-refused --reuse-home --home "$SCRATCH/x" --no-apply
+OTTER_FAKE_STOPPED=1 expect_fail 'clone refuses packages for a copy of the box' "can't change a copy of the box" \
+    "$OTTER" --container-manager=podman clone otter-smoke --as phase5-refused --additional-packages vim --no-apply
+: > "$OTTER_FAKE_MANAGER_LOG"
+OTTER_FAKE_STOPPED=1 expect_ok 'clone makes a box from a stopped one' '"name":"phase5-clone"' \
+    "$OTTER" --container-manager=podman clone otter-smoke --as phase5-clone --json
+tail -n 1 "$OUT" | grep -Fq '"source":"otter-smoke","from":"box","image":"localhost/otter/podman-phase5-clone:latest"' ||
+    fail 'clone --json did not end with the clone it made'
+grep -Eq '^container commit [0-9a-f]+ localhost/otter/podman-phase5-clone:latest$' "$OTTER_FAKE_MANAGER_LOG" ||
+    fail 'clone did not copy the box to its own image'
+: > "$OTTER_FAKE_MANAGER_LOG"
 expect_fail 'create rejects an invalid container name' 'invalid container name' \
     "$OTTER" --container-manager=podman create --image=alpine --no-entry 'phase5 bad/name'
 expect_fail 'create rejects an invalid hostname' 'invalid hostname "bad_host"' \

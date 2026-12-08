@@ -95,6 +95,9 @@ func (c *CloneCommand) Plan(ctx context.Context, opts CloneOptions) (*ClonePlan,
 	if from != cloneFromBox && from != cloneFromImage {
 		return nil, fmt.Errorf("--from must be %s or %s, not %q", cloneFromBox, cloneFromImage, from)
 	}
+	if opts.Stop && from == cloneFromImage {
+		return nil, errors.New("--stop only applies to --from box; an image clone leaves the source running")
+	}
 	inspect, err := c.cm.InspectContainer(ctx, opts.Source)
 	if errors.Is(err, containermanager.ErrContainerNotFound) {
 		return nil, fmt.Errorf("no box named '%s'", opts.Source)
@@ -174,15 +177,8 @@ func (c *CloneCommand) Plan(ctx context.Context, opts CloneOptions) (*ClonePlan,
 
 	var exports []ExportRecord
 	if opts.IncludeExports {
-		records, err := auditExportIndex(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("failed to read the export index: %w", err)
-		}
-		owner := ExportOwner{Container: opts.Source, Manager: c.cm.Name(), Rootful: opts.Rootful}
-		for _, record := range records {
-			if sameExportOwner(record.Owner, owner) {
-				exports = append(exports, record)
-			}
+		if exports, err = c.sourceExports(ctx, opts); err != nil {
+			return nil, err
 		}
 	}
 
@@ -206,6 +202,22 @@ func (c *CloneCommand) Plan(ctx context.Context, opts CloneOptions) (*ClonePlan,
 		home:           home,
 		exports:        exports,
 	}, nil
+}
+
+// sourceExports are the export records the source owns.
+func (c *CloneCommand) sourceExports(ctx context.Context, opts CloneOptions) ([]ExportRecord, error) {
+	records, err := auditExportIndex(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the export index: %w", err)
+	}
+	owner := ExportOwner{Container: opts.Source, Manager: c.cm.Name(), Rootful: opts.Rootful}
+	var owned []ExportRecord
+	for _, record := range records {
+		if sameExportOwner(record.Owner, owner) {
+			owned = append(owned, record)
+		}
+	}
+	return owned, nil
 }
 
 // cloneRun is one clone in progress: the undos of the steps done so far,

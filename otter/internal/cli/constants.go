@@ -7,6 +7,7 @@ const (
 
 	flagJSON                    = "json"
 	flagJSONUsage               = "Output as JSON"
+	flagNoApplyUsage            = "Plan only; make no changes"
 	flagAllManagers             = "all-managers"
 	flagAllManagersUsageCleanup = "Include all installed managers"
 	flagAllManagersUsageList    = "Try all installed engines"

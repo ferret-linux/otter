@@ -8824,6 +8824,9 @@ func TestCloneRefusalsProbe(t *testing.T) {
 			m.images["localhost/otter/podman-dev-clone:latest"] = "leftover-id"
 			return CloneOptions{Source: "dev", Stop: true}
 		},
+		"--stop with --from image": func(*cloneProbeManager, string) CloneOptions {
+			return CloneOptions{Source: "dev", From: "image", Stop: true}
+		},
 		"broken source": func(m *cloneProbeManager, _ string) CloneOptions {
 			m.boxes["dev"].status, m.boxes["dev"].exit = "exited", containermanager.BrokenExitCode
 			return CloneOptions{Source: "dev"}
