@@ -8862,3 +8862,108 @@ func TestClonePlanProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'clone command' pkg/commands zz_clone_command_probe_test.go 'TestClone(Box|ImageOfClone|RunningSource|Rollback|Refusals|Plan)Probe'
+
+cat > "$tmp/zz_manifest_clone_probe_test.go" <<'EOF'
+package manifest
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func manifestCloneParse(t *testing.T, body string) ([]Item, error) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "otter.toml")
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return Parse(context.Background(), path)
+}
+
+func TestManifestCloneProbe(t *testing.T) {
+	items, err := manifestCloneParse(t, `[[container]]
+name = "copy"
+clone = "dev"
+hardware.memory = "8g"
+duplicate-home = true
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := items[0]
+	if item.Isolation.Netns != nil || item.Hardware.GPU != nil || item.ForcePull != nil || item.Settings.Lock == nil {
+		t.Errorf("a clone item's unset create fields must stay nil: %+v", item)
+	}
+	if item.DuplicateHome == nil || !*item.DuplicateHome || item.ReuseHome != nil {
+		t.Errorf("home choices: duplicate %v, reuse %v", item.DuplicateHome, item.ReuseHome)
+	}
+
+	_, err = manifestCloneParse(t, `[[container]]
+name = "copy"
+clone = "dev"
+image = "alpine"
+`)
+	if err == nil || !strings.Contains(err.Error(), `clone-from = "image"`) {
+		t.Errorf("clone + image without clone-from = image: %v", err)
+	}
+	if _, err := manifestCloneParse(t, `[[container]]
+name = "copy"
+clone = "dev"
+clone-from = "image"
+image = "alpine"
+`); err != nil {
+		t.Errorf("clone-from = image with an image: %v", err)
+	}
+	if _, err := manifestCloneParse(t, `[[container]]
+name = "plain"
+image = "alpine"
+reuse-home = true
+`); err == nil || !strings.Contains(err.Error(), "clone") {
+		t.Errorf("a clone option without clone: %v", err)
+	}
+}
+EOF
+overlay_probe 'manifest clone probe' pkg/manifest zz_manifest_clone_probe_test.go TestManifestCloneProbe
+
+cat > "$tmp/zz_assemble_clone_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/manifest"
+)
+
+func TestAssembleCloneOverridesProbe(t *testing.T) {
+	item := manifest.Item{Name: "copy", Clone: "dev", Hardware: manifest.Hardware{Memory: "8g"}}
+	over := cloneOverridesFromItem(item)
+	if !reflect.DeepEqual(over.Set, map[string]bool{"memory": true}) || over.Options.Memory != "8g" {
+		t.Errorf("a clone item with only hardware.memory: set %v, memory %q", over.Set, over.Options.Memory)
+	}
+
+	all, on := true, true
+	item = manifest.Item{
+		Name: "copy", Clone: "dev",
+		Isolation: manifest.Isolation{All: &all},
+		Settings:  manifest.Settings{Entry: &on, Hostname: "h"},
+		Hooks:     manifest.Hooks{PostInit: []string{"a", "b"}},
+	}
+	over = cloneOverridesFromItem(item)
+	for _, flag := range []string{
+		"unshare-devsys", "unshare-groups", "unshare-ipc", "unshare-netns",
+		"unshare-process", "unshare-host-fs", "unshare-tmpfs", flagNoEntry, "hostname", "post-init-hooks",
+	} {
+		if !over.Set[flag] {
+			t.Errorf("%s not set: %v", flag, over.Set)
+		}
+	}
+	if !over.Options.GenerateEntry || over.Options.ContainerInitHook != "a && b" || !over.Options.UnshareIpc {
+		t.Errorf("options = %+v", over.Options)
+	}
+}
+EOF
+overlay_probe 'assemble clone overrides probe' pkg/commands zz_assemble_clone_probe_test.go TestAssembleCloneOverridesProbe

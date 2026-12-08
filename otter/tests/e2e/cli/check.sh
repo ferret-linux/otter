@@ -1576,6 +1576,16 @@ tail -n 1 "$OUT" | grep -Fq '"source":"otter-smoke","from":"box","image":"localh
 grep -Eq '^container commit [0-9a-f]+ localhost/otter/podman-phase5-clone:latest$' "$OTTER_FAKE_MANAGER_LOG" ||
     fail 'clone did not copy the box to its own image'
 : > "$OTTER_FAKE_MANAGER_LOG"
+printf '[[container]]\nname = "phase5-asm-clone"\nclone = "otter-smoke"\nclone-from = "box"\n' > "$SCRATCH/clone.toml"
+expect_fail 'assemble refuses to copy a running box' 'stop it first' \
+    "$OTTER" --container-manager=podman assemble create --file "$SCRATCH/clone.toml"
+if grep -Eq '^(stop|container commit|create) ' "$OTTER_FAKE_MANAGER_LOG"; then
+    fail 'assemble changed the engine for a running clone source'
+fi
+printf '[[container]]\nname = "phase5-asm-clone"\nclone = "otter-smoke"\nimage = "alpine"\n' > "$SCRATCH/clone-image.toml"
+expect_fail 'a manifest clone with an image needs clone-from = "image"' 'clone-from = "image"' \
+    "$OTTER" --container-manager=podman assemble create --file "$SCRATCH/clone-image.toml"
+: > "$OTTER_FAKE_MANAGER_LOG"
 expect_fail 'create rejects an invalid container name' 'invalid container name' \
     "$OTTER" --container-manager=podman create --image=alpine --no-entry 'phase5 bad/name'
 expect_fail 'create rejects an invalid hostname' 'invalid hostname "bad_host"' \

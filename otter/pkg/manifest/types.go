@@ -70,11 +70,21 @@ type Isolation struct {
 //
 // StartNow and ForcePull are *bool for the same reason as the Settings
 // booleans above.
+//
+// Clone names a box to make this one from, as otter clone does. CloneFrom
+// is "box" (the default) or "image", and the four home and export choices
+// are clone's flags of the same names. A clone item keeps its source's
+// create options; only the fields it sets change them.
 type Item struct {
-	Name  string `toml:"name"`
-	Image string `toml:"image"`
-	Clone string `toml:"clone"`
-	Home  string `toml:"home"`
+	Name           string `toml:"name"`
+	Image          string `toml:"image"`
+	Clone          string `toml:"clone"`
+	CloneFrom      string `toml:"clone-from"`
+	ReuseHome      *bool  `toml:"reuse-home"`
+	SharedHome     *bool  `toml:"shared-home"`
+	DuplicateHome  *bool  `toml:"duplicate-home"`
+	IncludeExports *bool  `toml:"include-exports"`
+	Home           string `toml:"home"`
 	// HomeMapping is create's --home-mapping (auto, acl, fuse or chown).
 	HomeMapping string     `toml:"home-mapping"`
 	StartNow    *bool      `toml:"start-now"`

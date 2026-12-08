@@ -118,7 +118,7 @@ func (c *CloneCommand) Plan(ctx context.Context, opts CloneOptions) (*ClonePlan,
 
 	running := inspect.ContainerStatus == containermanager.StateRunning || inspect.ContainerStatus == containermanager.StatePaused
 	if from == cloneFromBox && running && !opts.Stop {
-		return nil, fmt.Errorf("'%s' is running; stop it first, or pass --stop to stop it and start it again after", opts.Source)
+		return nil, fmt.Errorf("'%s' is running; stop it first (otter clone --stop stops it, and starts it again after)", opts.Source)
 	}
 
 	userHome := userenv.LoadTargetUserEnvironment(ctx).Home

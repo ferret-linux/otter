@@ -2,6 +2,7 @@ package manifest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/BurntSushi/toml"
@@ -29,6 +30,9 @@ func Parse(ctx context.Context, filepath string) ([]Item, error) {
 
 	env := userenv.LoadUserEnvironment(ctx)
 	for i := range m.Containers {
+		if err := validateClone(m.Containers[i]); err != nil {
+			return nil, fmt.Errorf("container '%s': %w", m.Containers[i].Name, err)
+		}
 		if m.Containers[i].Exported.Path == "" {
 			m.Containers[i].Exported.Path = env.Home + "/.local/bin"
 		}
@@ -50,15 +54,21 @@ func Parse(ctx context.Context, filepath string) ([]Item, error) {
 // assemble fall back to the user's config defaults (settings.rootful,
 // settings.init-system, preferences.no-entry), while a non-nil pointer
 // records an explicit choice.
+//
+// A clone item keeps the rest nil too: nil is "keep the source's option",
+// and only what the item sets changes the clone.
 func finalizeBoolDefaults(item *Item) {
 	if item.StartNow == nil {
 		item.StartNow = new(bool)
 	}
-	if item.ForcePull == nil {
-		item.ForcePull = new(bool)
-	}
 	if item.Settings.Lock == nil {
 		item.Settings.Lock = new(bool)
+	}
+	if item.Clone != "" {
+		return
+	}
+	if item.ForcePull == nil {
+		item.ForcePull = new(bool)
 	}
 	if item.Hardware.GPU == nil {
 		gpuDefault := "mesa"
@@ -91,6 +101,28 @@ func finalizeBoolDefaults(item *Item) {
 	if item.Isolation.UsernsNoLimit == nil {
 		item.Isolation.UsernsNoLimit = new(bool)
 	}
+}
+
+// validateClone checks an item's clone fields: they need clone, and a
+// copy of a box keeps its image, so an image needs clone-from = "image".
+func validateClone(item Item) error {
+	if item.Clone == "" {
+		if item.CloneFrom != "" || item.ReuseHome != nil || item.SharedHome != nil ||
+			item.DuplicateHome != nil || item.IncludeExports != nil {
+			return errors.New("clone-from, reuse-home, shared-home, duplicate-home and include-exports need clone")
+		}
+		return nil
+	}
+	switch item.CloneFrom {
+	case "", "box":
+		if item.Image != "" {
+			return errors.New(`a copy of a box keeps its image; set clone-from = "image" to use image`)
+		}
+	case "image":
+	default:
+		return fmt.Errorf(`clone-from must be "box" or "image", not %q`, item.CloneFrom)
+	}
+	return nil
 }
 
 // resolveIncludes merges included container fields into each item that declares include.
@@ -157,6 +189,26 @@ func resolveOne(items []Item, index map[string]int, name string, processing, res
 	return nil
 }
 
+// mergeClone fills item's clone fields it leaves unset from base.
+func mergeClone(base Item, item *Item) {
+	if item.Clone == "" {
+		item.Clone = base.Clone
+	}
+	if item.CloneFrom == "" {
+		item.CloneFrom = base.CloneFrom
+	}
+	for _, field := range []struct{ item, base **bool }{
+		{&item.ReuseHome, &base.ReuseHome},
+		{&item.SharedHome, &base.SharedHome},
+		{&item.DuplicateHome, &base.DuplicateHome},
+		{&item.IncludeExports, &base.IncludeExports},
+	} {
+		if *field.item == nil {
+			*field.item = *field.base
+		}
+	}
+}
+
 // mergeItems merges base into item, with item's own non-zero values taking priority.
 //
 //nolint:gocognit,funlen // exhaustive flat field-by-field merge; inherent to the operation, not genuine complexity
@@ -164,9 +216,7 @@ func mergeItems(base, item Item) Item {
 	if item.Image == "" {
 		item.Image = base.Image
 	}
-	if item.Clone == "" {
-		item.Clone = base.Clone
-	}
+	mergeClone(base, &item)
 	if item.Home == "" {
 		item.Home = base.Home
 	}

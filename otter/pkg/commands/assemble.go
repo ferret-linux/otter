@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/ferret-linux/otter/internal/userenv"
@@ -336,7 +337,6 @@ func (ac *AssembleCommand) replaceItem(ctx context.Context, item manifest.Item, 
 	return ac.createItem(ctx, item, jsonOutput)
 }
 
-//nolint:funlen,gocognit // manifest item assembly: explicit per-field branches are clearer than helpers
 func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item, jsonOutput bool) error {
 	ac.progress.Next("creating %s...", item.Name)
 	rootful := assembleItemRootful(item, ac.cfg.DefaultRootful)
@@ -358,6 +358,14 @@ func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item, j
 		return fmt.Errorf("box %q already exists; use --replace to replace it", item.Name)
 	}
 
+	if item.Clone != "" {
+		if err := ac.cloneItem(ctx, cm, item, rootful, jsonOutput); err != nil {
+			ac.progress.Fail()
+			return err
+		}
+		return ac.finishItem(ctx, item, rootful, jsonOutput)
+	}
+
 	opts := CreateOptions{
 		ContainerName:           item.Name,
 		ContainerImage:          item.Image,
@@ -372,8 +380,8 @@ func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item, j
 		AdditionalFlags:         item.Additional.Flags,
 		AdditionalVolumes:       item.Additional.Volumes,
 		AdditionalPackages:      item.Additional.Packages,
-		ContainerPreInitHook:    ac.joinHooks(item.Hooks.PreInit),
-		ContainerInitHook:       ac.joinHooks(item.Hooks.PostInit),
+		ContainerPreInitHook:    joinHooks(item.Hooks.PreInit),
+		ContainerInitHook:       joinHooks(item.Hooks.PostInit),
 		ContainerUserCustomHome: item.Home,
 		HomeMapping:             item.HomeMapping,
 		Init:                    initSystem,
@@ -400,7 +408,12 @@ func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item, j
 		ac.progress.Fail()
 		return err
 	}
+	return ac.finishItem(ctx, item, rootful, jsonOutput)
+}
 
+// finishItem sets up a box assemble just made: its exports, start-now and
+// lock. A failure removes the box.
+func (ac *AssembleCommand) finishItem(ctx context.Context, item manifest.Item, rootful, jsonOutput bool) error {
 	success := false
 	defer func() {
 		if success {
@@ -429,7 +442,7 @@ func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item, j
 		}
 	}()
 
-	err = ac.setupBox(ctx, item, jsonOutput)
+	err := ac.setupBox(ctx, item, jsonOutput)
 	if err != nil {
 		ac.progress.Fail()
 		return err
@@ -455,7 +468,111 @@ func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item, j
 	return nil
 }
 
-func (ac *AssembleCommand) joinHooks(hooks []string) string {
+// cloneItem makes a manifest's clone item with otter clone.
+func (ac *AssembleCommand) cloneItem(
+	ctx context.Context,
+	cm containermanager.ContainerManager,
+	item manifest.Item,
+	rootful, jsonOutput bool,
+) error {
+	_, err := NewCloneCommand(ac.cfg, cm, ac.progress).Execute(ctx, CloneOptions{
+		Source:         item.Clone,
+		As:             item.Name,
+		From:           item.CloneFrom,
+		IncludeExports: item.IncludeExports != nil && *item.IncludeExports,
+		Rootful:        rootful,
+		JSON:           jsonOutput,
+		Home: CloneHomeChoice{
+			Path:      item.Home,
+			Reuse:     item.ReuseHome != nil && *item.ReuseHome,
+			Shared:    item.SharedHome != nil && *item.SharedHome,
+			Duplicate: item.DuplicateHome != nil && *item.DuplicateHome,
+		},
+		Overrides: cloneOverridesFromItem(item),
+	})
+	if err != nil {
+		return fmt.Errorf("failed to clone '%s' as '%s': %w", item.Clone, item.Name, err)
+	}
+	return nil
+}
+
+// cloneOverridesFromItem reads the create options a clone item sets, by
+// the create flag each one is. --home is the clone's home choice instead.
+//
+//nolint:funlen // one branch per manifest field
+func cloneOverridesFromItem(item manifest.Item) CloneOverrides {
+	var opts CreateOptions
+	set := map[string]bool{}
+	text := func(flag, value string, field *string) {
+		if value != "" {
+			set[flag], *field = true, value
+		}
+	}
+	number := func(flag string, value int, field *int) {
+		if value != 0 {
+			set[flag], *field = true, value
+		}
+	}
+	list := func(flag string, value []string, field *[]string) {
+		if len(value) > 0 {
+			set[flag], *field = true, slices.Clone(value)
+		}
+	}
+	flag := func(name string, value *bool, field *bool) {
+		if value != nil {
+			set[name], *field = true, *value
+		}
+	}
+	text(flagImage, item.Image, &opts.ContainerImage)
+	text("home-mapping", item.HomeMapping, &opts.HomeMapping)
+	text("shell", item.Settings.Shell, &opts.ContainerShell)
+	text("hostname", item.Settings.Hostname, &opts.ContainerHostname)
+	text("memory", item.Hardware.Memory, &opts.Memory)
+	text("swap", item.Hardware.Swap, &opts.Swap)
+	text("cpuset", item.Hardware.Cpuset, &opts.Cpuset)
+	if item.Hardware.GPU != nil {
+		text("gpu", *item.Hardware.GPU, &opts.GPU)
+	}
+	number("cpu-threads", item.Hardware.CPU, &opts.CPUThreads)
+	number("pids-limit", item.Hardware.PidsLimit, &opts.PidsLimit)
+	list("additional-packages", item.Additional.Packages, &opts.AdditionalPackages)
+	list("volume", item.Additional.Volumes, &opts.AdditionalVolumes)
+	list("additional-flags", item.Additional.Flags, &opts.AdditionalFlags)
+	text("pre-init-hooks", joinHooks(item.Hooks.PreInit), &opts.ContainerPreInitHook)
+	text("post-init-hooks", joinHooks(item.Hooks.PostInit), &opts.ContainerInitHook)
+	flag(flagNoEntry, item.Settings.Entry, &opts.GenerateEntry)
+	flag("always-pull", item.ForcePull, &opts.ContainerAlwaysPull)
+	flag("initsystem", item.Settings.InitSystem, &opts.Init)
+	iso := item.Isolation
+	flag("unshare-netns", iso.Netns, &opts.UnshareNetNs)
+	flag("unshare-ipc", iso.IPC, &opts.UnshareIpc)
+	flag("unshare-process", iso.Process, &opts.UnshareProcess)
+	flag("unshare-devsys", iso.Devsys, &opts.UnshareDevsys)
+	flag("unshare-groups", iso.Groups, &opts.UnshareGroups)
+	flag("unshare-host-fs", iso.HostFs, &opts.UnshareHostFs)
+	flag("unshare-tmpfs", iso.Tmpfs, &opts.UnshareTmpfs)
+	flag("no-userns-limit", iso.UsernsNoLimit, &opts.NoUsernsLimit)
+	on := true
+	if iso.All != nil && *iso.All {
+		for name, field := range map[string]*bool{
+			"unshare-netns": &opts.UnshareNetNs, "unshare-ipc": &opts.UnshareIpc,
+			"unshare-process": &opts.UnshareProcess, "unshare-devsys": &opts.UnshareDevsys,
+			"unshare-groups": &opts.UnshareGroups, "unshare-host-fs": &opts.UnshareHostFs,
+			"unshare-tmpfs": &opts.UnshareTmpfs,
+		} {
+			flag(name, &on, field)
+		}
+	}
+	if opts.Init {
+		flag("unshare-groups", &on, &opts.UnshareGroups)
+		flag("unshare-process", &on, &opts.UnshareProcess)
+		flag("unshare-tmpfs", &on, &opts.UnshareTmpfs)
+	}
+	return CloneOverrides{Options: opts, Set: set}
+}
+
+// joinHooks joins a manifest's hook list into one shell command.
+func joinHooks(hooks []string) string {
 	// A hook that already ends in its own terminator (`;` or `&&`) keeps
 	// it; otherwise insert ` && ` so consecutive hooks don't run together.
 	selfTerminated := regexp.MustCompile(`(;|&&)\s*$`)
