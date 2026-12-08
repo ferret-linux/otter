@@ -81,6 +81,10 @@ type ContainerManager interface {
 	// as a host sub-UID rather than as you (rootless docker and nerdctl,
 	// which have no keep-id), so a home needs otter's home mapping.
 	NeedsHomeMapping(ctx context.Context) (bool, error)
+	// CheckHomeLayer reports a home mapping layer (FUSE) that has stopped
+	// in a running container. Any other outcome, a failed check included,
+	// is nil: enter goes on, and doctor reports the details.
+	CheckHomeLayer(ctx context.Context, containerName string) error
 	// IsSetupDone returns true if the container has completed its initial setup.
 	IsSetupDone(ctx context.Context, containerName string) bool
 

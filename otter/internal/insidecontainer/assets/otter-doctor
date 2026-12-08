@@ -309,6 +309,27 @@ else:
     else:
         fail("init-system", f"{initsystem} unhealthy: {status_detail}")
 
+def read_marker(name):
+    try:
+        return Path(MARKERS_DIR, name).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def host_uid(uid):
+    """The host UID a container UID maps to, from this user namespace."""
+    try:
+        for line in Path("/proc/self/uid_map").read_text(encoding="utf-8").splitlines():
+            inside, outside, count = (int(field) for field in line.split())
+            if inside <= uid < inside + count:
+                return outside + uid - inside
+    except (OSError, ValueError):
+        pass
+    return uid
+
+
+home_mapped = read_marker("container.home-mapped")
+
 # 12. Custom home correctness (only for a custom home)
 try:
     custom_home = Path("/usr/lib/otter/container.custom-home").read_text(encoding="utf-8").strip()
@@ -324,7 +345,10 @@ if custom_home:
         try:
             st = home_path.stat()
             uid = os.environ.get("OTTER_HOST_UID")
-            if uid is not None and str(st.st_uid) != str(uid):
+            # With ACLs the home stays yours (container root); the ACL
+            # entries give the container user access.
+            acl_owned = home_mapped == "acl" and st.st_uid == 0
+            if uid is not None and str(st.st_uid) != str(uid) and not acl_owned:
                 fail("custom-home", f"{custom_home} is not owned by uid {uid} (owner: {st.st_uid})")
             else:
                 report("custom-home", "ok", f"{custom_home} exists with correct ownership")
@@ -332,6 +356,42 @@ if custom_home:
             fail("custom-home", f"could not stat {custom_home}: {exc}")
 else:
     report("custom-home", "ok", "no custom home configured")
+
+# 12b. Home mapping (rootless docker and nerdctl)
+home_choice = read_marker("container.home-mapping")
+home_fallback = read_marker("container.home-fallback")
+home_layer = read_marker("container.home-layer")
+home_layer_alive = True
+if home_layer:
+    try:
+        os.stat(home_layer)
+    except OSError:
+        home_layer_alive = False
+if not home_layer_alive:
+    fail("home-mapping", "the home layer stopped; restart the container")
+elif not home_choice:
+    report("home-mapping", "ok", "not needed: the engine maps the container user to you")
+elif not home_mapped:
+    report("home-mapping", "warn", f"chose {home_choice}, but this start has not mapped the home yet")
+elif home_fallback:
+    fixes = []
+    if "acl:" in home_fallback:
+        fixes.append("for ACLs, use a filesystem with POSIX ACLs (ZFS: zfs set acltype=posixacl)")
+    if "fuse:" in home_fallback:
+        fixes.append("for FUSE, allow /dev/fuse (drop --unshare-devsys)")
+    message = f"chose {home_choice}, using {home_mapped}: {home_fallback}"
+    if fixes:
+        message += "; " + "; ".join(fixes)
+    report("home-mapping", "warn", message)
+elif home_mapped == "chown":
+    try:
+        home_owner = f"host UID {host_uid(Path(os.environ.get('HOME') or os.path.expanduser('~')).stat().st_uid)}"
+    except OSError:
+        home_owner = "the container user"
+    report("home-mapping", "ok",
+           f"chown: this home belongs to {home_owner}; otter remove --rm-home can still delete it")
+else:
+    report("home-mapping", "ok", f"in use: {home_mapped}")
 
 # 13. User/root settings
 container_user_uid = os.environ.get("OTTER_HOST_UID")

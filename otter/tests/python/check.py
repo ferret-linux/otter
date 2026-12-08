@@ -381,17 +381,61 @@ def check_redirect_install() -> None:
             raise SystemExit(f"otter-redirect left staging files: {leftovers}")
 
 
-def doctor_with_marker(scratch: str, host_path: str) -> pathlib.Path:
-    """A copy of otter-doctor whose container.custom-home marker holds host_path."""
+def doctor_with_marker(scratch: str, host_path: str, markers: dict | None = None) -> pathlib.Path:
+    """A copy of otter-doctor whose container.custom-home marker holds host_path,
+    and whose marker dir holds markers (name: content)."""
     source = (CONTAINER_ASSETS / "otter-doctor").read_text(encoding="utf-8")
     if "/usr/lib/otter/container.custom-home" not in source:
         raise SystemExit("otter-doctor does not read /usr/lib/otter/container.custom-home")
+    if 'MARKERS_DIR = "/usr/lib/otter"' not in source:
+        raise SystemExit("otter-doctor has no MARKERS_DIR")
     marker = pathlib.Path(scratch) / "container.custom-home"
     if host_path:
         marker.write_text(host_path + "\n", encoding="utf-8")
+    for name, content in (markers or {}).items():
+        (pathlib.Path(scratch) / name).write_text(content, encoding="utf-8")
     script = pathlib.Path(scratch) / "otter-doctor"
-    script.write_text(source.replace("/usr/lib/otter/container.custom-home", str(marker)), encoding="utf-8")
+    source = source.replace("/usr/lib/otter/container.custom-home", str(marker))
+    source = source.replace('MARKERS_DIR = "/usr/lib/otter"', f"MARKERS_DIR = {scratch!r}")
+    script.write_text(source, encoding="utf-8")
     return script
+
+
+def check_doctor_home_mapping() -> None:
+    """doctor reports the home mapping in use, every fallback with its fix,
+    and a stopped FUSE layer."""
+
+    def mapping_line(markers: dict) -> str:
+        with tempfile.TemporaryDirectory(prefix="otter-doctor-hm-") as scratch:
+            script = doctor_with_marker(scratch, "", markers)
+            env = {
+                "PATH": os.environ.get("PATH", ""), "NO_COLOR": "1", "USER": "probe", "HOME": scratch,
+                "OTTER_HOST_UID": str(os.getuid()),
+            }
+            result = subprocess.run(
+                [sys.executable, "-I", str(script)], capture_output=True, text=True, env=env, check=False,
+            )
+        return next((line for line in result.stdout.splitlines() if "home-mapping:" in line), "")
+
+    cases = [
+        ({"container.home-mapping": "acl\n", "container.home-mapped": "acl\n"}, "[OK]", "acl"),
+        ({"container.home-mapping": "acl\n", "container.home-mapped": "fuse\n",
+          "container.home-fallback": "acl: the filesystem has no POSIX ACLs\n"},
+         "[WARN]", "zfs set acltype=posixacl"),
+        ({"container.home-mapping": "fuse\n", "container.home-mapped": "acl\n",
+          "container.home-fallback": "fuse: no /dev/fuse\n"},
+         "[WARN]", "drop --unshare-devsys"),
+        ({"container.home-mapping": "chown\n", "container.home-mapped": "chown\n"},
+         "[OK]", "otter remove --rm-home can still delete it"),
+        ({"container.home-mapping": "fuse\n", "container.home-mapped": "fuse\n",
+          "container.home-layer": "/nonexistent/otter-home-layer\n"},
+         "[FAIL]", "the home layer stopped; restart the container"),
+        ({}, "[OK]", "the engine maps the container user to you"),
+    ]
+    for markers, status, text in cases:
+        line = mapping_line(markers)
+        if status not in line or text not in line:
+            raise SystemExit(f"doctor home-mapping with {markers}: {line!r}, want {status} and {text!r}")
 
 
 def check_doctor_custom_home() -> None:
@@ -889,6 +933,7 @@ def main() -> int:
     check_redirect_install()
     print("ok   otter-redirect installs wrappers into root-owned directories")
     check_doctor_custom_home()
+    check_doctor_home_mapping()
     print("ok   otter-doctor checks the mounted custom home")
     check_doctor_json()
     print("ok   otter-doctor --json emits one JSON report")

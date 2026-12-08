@@ -97,6 +97,9 @@ func (c *EnterCommand) Execute(ctx context.Context, opts EnterOptions) (*EnterRe
 	if err := c.awaitSetup(ctx, opts.ContainerName, opts.Wait); err != nil {
 		return nil, err
 	}
+	if err := c.containerManager.CheckHomeLayer(ctx, opts.ContainerName); err != nil {
+		return nil, fmt.Errorf("cannot enter '%s': %w", opts.ContainerName, err)
+	}
 
 	cmdOpts := containermanager.EnterOptions{
 		ContainerName:   opts.ContainerName,

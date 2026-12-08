@@ -871,3 +871,9 @@ func (p *Podman) WaitForSetup(ctx context.Context, containerName string) error {
 func (p *Podman) NeedsHomeMapping(context.Context) (bool, error) {
 	return false, nil
 }
+
+// CheckHomeLayer is nil: podman maps the user itself, so its containers
+// never have a home layer.
+func (p *Podman) CheckHomeLayer(context.Context, string) error {
+	return nil
+}

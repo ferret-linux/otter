@@ -3876,6 +3876,8 @@ func (m *restoreProbeManager) Name() string { return m.name }
 
 func (m *restoreProbeManager) NeedsHomeMapping(context.Context) (bool, error) { return false, nil }
 
+func (m *restoreProbeManager) CheckHomeLayer(context.Context, string) error { return nil }
+
 func (m *restoreProbeManager) WriteMarkers(_ context.Context, name string, files map[string][]byte) error {
 	if m.markers == nil {
 		m.markers = map[string]map[string][]byte{}
@@ -7090,3 +7092,107 @@ func serveChild(t *testing.T) {
 EOF
 overlay_probe 'home map ids probe' pkg/homemap zz_home_map_fuse_probe_test.go TestHomeMapIDsProbe
 overlay_probe 'home map serve probe' pkg/homemap zz_home_map_fuse_probe_test.go TestHomeMapServeProbe
+
+cat > "$tmp/zz_check_home_layer_probe_test.go" <<'EOF'
+package providers
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestCheckHomeLayerProbe(t *testing.T) {
+	stub := func(t *testing.T, body string) (string, string) {
+		t.Helper()
+		dir := t.TempDir()
+		log := filepath.Join(dir, "args")
+		path := filepath.Join(dir, "nerdctl")
+		script := "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" > " + log + "\n" + body + "\n"
+		if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path, log
+	}
+	ctx := context.Background()
+
+	bin, log := stub(t, "echo stopped")
+	err := (&Nerdctl{engine: engine{binary: bin}}).CheckHomeLayer(ctx, "box")
+	if err == nil || err.Error() != "the home layer stopped; restart the container" {
+		t.Fatalf("a dead layer: err = %v", err)
+	}
+	args, _ := os.ReadFile(log)
+	if !strings.HasPrefix(string(args), "exec\nbox\nsh\n-c\n") || !strings.Contains(string(args), "container.home-layer") {
+		t.Fatalf("unexpected exec: %q", args)
+	}
+
+	bin, _ = stub(t, "exit 0")
+	if err := (&Nerdctl{engine: engine{binary: bin}}).CheckHomeLayer(ctx, "box"); err != nil {
+		t.Fatalf("a live layer or none: %v", err)
+	}
+	bin, _ = stub(t, "echo 'no such container' >&2; exit 125")
+	if err := (&Docker{engine: engine{binary: bin}}).CheckHomeLayer(ctx, "box"); err != nil {
+		t.Fatalf("a failed exec must not block enter: %v", err)
+	}
+	bin, log = stub(t, "echo stopped")
+	if err := (&Podman{engine: engine{binary: bin}, command: podmanCommandPodman}).CheckHomeLayer(ctx, "box"); err != nil {
+		t.Fatalf("podman: %v", err)
+	}
+	if _, err := os.Stat(log); err == nil {
+		t.Fatal("podman ran the engine to check a layer it never has")
+	}
+}
+EOF
+overlay_probe 'check home layer probe' pkg/containermanager/providers zz_check_home_layer_probe_test.go TestCheckHomeLayerProbe
+
+cat > "$tmp/zz_enter_home_layer_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+type homeLayerEnterManager struct {
+	containermanager.ContainerManager
+	layerErr error
+	entered  bool
+}
+
+func (m *homeLayerEnterManager) InspectContainer(context.Context, string) (*containermanager.InspectResult, error) {
+	return &containermanager.InspectResult{ContainerStatus: containermanager.RunningStatus}, nil
+}
+func (m *homeLayerEnterManager) FileExistsInContainer(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+func (m *homeLayerEnterManager) IsSetupDone(context.Context, string) bool { return true }
+func (m *homeLayerEnterManager) CheckHomeLayer(context.Context, string) error {
+	return m.layerErr
+}
+func (m *homeLayerEnterManager) Enter(context.Context, containermanager.EnterOptions) error {
+	m.entered = true
+	return nil
+}
+
+func TestEnterHomeLayerProbe(t *testing.T) {
+	mgr := &homeLayerEnterManager{layerErr: errors.New("the home layer stopped; restart the container")}
+	_, err := NewEnterCommand(mgr).Execute(context.Background(), EnterOptions{ContainerName: "box", JSON: true})
+	if err == nil || !strings.Contains(err.Error(), "cannot enter 'box': the home layer stopped; restart the container") {
+		t.Fatalf("enter with a stopped layer: err = %v", err)
+	}
+	if mgr.entered {
+		t.Fatal("enter ran with a stopped home layer")
+	}
+	mgr = &homeLayerEnterManager{}
+	if _, err := NewEnterCommand(mgr).Execute(context.Background(), EnterOptions{ContainerName: "box", JSON: true}); err != nil || !mgr.entered {
+		t.Fatalf("enter with a live layer: err = %v entered = %v", err, mgr.entered)
+	}
+}
+EOF
+overlay_probe 'enter home layer probe' pkg/commands zz_enter_home_layer_probe_test.go TestEnterHomeLayerProbe

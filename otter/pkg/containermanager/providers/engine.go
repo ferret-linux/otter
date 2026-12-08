@@ -609,3 +609,17 @@ func (e *engine) WriteMarkers(ctx context.Context, containerName string, files m
 	}
 	return nil
 }
+
+// homeLayerCheck prints "stopped" when the home layer otter-init recorded
+// can no longer be reached ("Transport endpoint is not connected").
+const homeLayerCheck = `p="$(cat ` + containermanager.MarkerDir + "/" + containermanager.MarkerHomeLayer +
+	` 2>/dev/null)" || exit 0; [ -z "$p" ] || stat "$p" >/dev/null 2>&1 || echo stopped`
+
+// CheckHomeLayer runs the check inside the container.
+func (e *engine) CheckHomeLayer(ctx context.Context, containerName string) error {
+	out, err := e.run(ctx, []string{"exec", containerName, "sh", "-c", homeLayerCheck}, runOptions{})
+	if err == nil && strings.TrimSpace(out) == "stopped" {
+		return errors.New("the home layer stopped; restart the container")
+	}
+	return nil
+}

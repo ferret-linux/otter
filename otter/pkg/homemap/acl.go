@@ -49,12 +49,23 @@ type aclEntry struct {
 // already executable), and folders get the default entries too. Links are
 // never followed. An entry otter can't change is skipped and counted; the
 // walk goes on. Existing ACL entries are kept.
+//
+// dir may also be a file, which gets its access entries, or a link, which
+// is left alone: otter-init grants each entry it seeds into a home.
 func GrantACL(dir string, uid, gid uint32, recursive bool) (int, error) {
+	var st unix.Stat_t
+	if err := unix.Lstat(dir, &st); err != nil {
+		return 0, fmt.Errorf("stat %s: %w", dir, err)
+	}
+	switch st.Mode & unix.S_IFMT {
+	case unix.S_IFLNK:
+		return 0, nil
+	case unix.S_IFDIR:
+	default:
+		return 0, aclRootErr(grantFile(dir, uid, gid))
+	}
 	if err := grantDir(dir, uid, gid); err != nil {
-		if errors.Is(err, unix.EOPNOTSUPP) || errors.Is(err, unix.ENOTSUP) {
-			return 0, ErrUnsupported
-		}
-		return 0, err
+		return 0, aclRootErr(err)
 	}
 	if !recursive {
 		return 0, nil
@@ -62,6 +73,14 @@ func GrantACL(dir string, uid, gid uint32, recursive bool) (int, error) {
 	skipped := 0
 	walkACL(dir, uid, gid, &skipped)
 	return skipped, nil
+}
+
+// aclRootErr turns a filesystem without ACLs into ErrUnsupported.
+func aclRootErr(err error) error {
+	if errors.Is(err, unix.EOPNOTSUPP) || errors.Is(err, unix.ENOTSUP) {
+		return ErrUnsupported
+	}
+	return err
 }
 
 // walkACL grants entries to everything below dir, counting what fails.
