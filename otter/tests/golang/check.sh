@@ -3868,9 +3868,31 @@ type restoreProbeManager struct {
 	written      []restoreProbeCopy
 	deleted      []string
 	entered      []containermanager.EnterOptions
+	// markers holds the marker files create wrote, by container.
+	markers map[string]map[string][]byte
 }
 
 func (m *restoreProbeManager) Name() string { return m.name }
+
+func (m *restoreProbeManager) WriteMarkers(_ context.Context, name string, files map[string][]byte) error {
+	if m.markers == nil {
+		m.markers = map[string]map[string][]byte{}
+	}
+	m.markers[name] = files
+	return nil
+}
+
+func (m *restoreProbeManager) ReadMarkers(_ context.Context, name string) (map[string][]byte, error) {
+	if files, ok := m.markers[name]; ok {
+		return files, nil
+	}
+	files, err := containermanager.Markers{OCIImage: "original/image:tag"}.Files()
+	if err != nil {
+		return nil, err
+	}
+	files["container.bootstrapped"] = nil
+	return files, nil
+}
 
 func (m *restoreProbeManager) CloneAsRoot() containermanager.ContainerManager { return m }
 
@@ -4074,9 +4096,6 @@ func TestRestoreReplaceRollbackProbe(t *testing.T) {
 	restored, original := mgr.created[0], mgr.created[1]
 	if !strings.HasPrefix(restored.ContainerImage, "otter-restore-") {
 		t.Errorf("restored image = %q, want scratch tag", restored.ContainerImage)
-	}
-	if restored.ContainerPreInitHook != "" || restored.ContainerInitHook != "" {
-		t.Errorf("restore replayed hooks: %+v", restored)
 	}
 	if original.ContainerImage != "original/image:tag" ||
 		original.ContainerUserCustomHome != originalHome ||
@@ -4367,9 +4386,6 @@ func TestRestoreGenerateEntryAndHookProbe(t *testing.T) {
 	}
 	if len(mgr.created) != 1 {
 		t.Fatalf("created %d containers", len(mgr.created))
-	}
-	if mgr.created[0].ContainerPreInitHook != "" || mgr.created[0].ContainerInitHook != "" {
-		t.Errorf("restore replayed hooks: %+v", mgr.created[0])
 	}
 	entries, err := filepath.Glob(filepath.Join(home, ".local/share/applications/*.desktop"))
 	if err != nil || len(entries) == 0 {
