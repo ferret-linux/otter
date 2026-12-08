@@ -5520,3 +5520,104 @@ func TestResolveListStatesProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'list state resolver probe' pkg/commands zz_resolve_list_states_probe_test.go TestResolveListStatesProbe
+
+cat > "$tmp/zz_marker_codec_probe_test.go" <<'EOF'
+package containermanager
+
+import (
+	"archive/tar"
+	"bytes"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestMarkerCodecProbe(t *testing.T) {
+	roundTrip := func(t *testing.T, in Markers) Markers {
+		t.Helper()
+		files, err := in.Files()
+		if err != nil {
+			t.Fatalf("Files: %v", err)
+		}
+		var buf bytes.Buffer
+		if err := WriteMarkerTar(&buf, files); err != nil {
+			t.Fatalf("WriteMarkerTar: %v", err)
+		}
+		read, err := ReadMarkerTar(&buf)
+		if err != nil {
+			t.Fatalf("ReadMarkerTar: %v", err)
+		}
+		out, err := ParseMarkers(read)
+		if err != nil {
+			t.Fatalf("ParseMarkers: %v", err)
+		}
+		return out
+	}
+
+	full := Markers{
+		Platform:        "linux/arm64",
+		Volumes:         []string{"/data/my dir:/mnt/x:ro", "vol:/v"},
+		OCIImage:        "ghcr.io/ferret-linux/ubuntu-otr:lts",
+		ExtraPackages:   []string{"git", "vim-enhanced", "ñandú"},
+		PreInitHooks:    "echo 'a b'\nprintf \"%s\" x",
+		PostInitHooks:   "echo post",
+		AdditionalFlags: []string{"--env=A=b c", "--label", "x=y"},
+	}
+	if got := roundTrip(t, full); !reflect.DeepEqual(got, full) {
+		t.Fatalf("round trip:\n got %#v\nwant %#v", got, full)
+	}
+
+	empty := Markers{}
+	files, err := empty.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 7 {
+		t.Fatalf("empty markers: %d files, want 7", len(files))
+	}
+	for name, data := range files {
+		if len(data) != 0 {
+			t.Fatalf("empty marker %s has %d bytes", name, len(data))
+		}
+	}
+	if got := roundTrip(t, empty); !reflect.DeepEqual(got, empty) {
+		t.Fatalf("empty round trip: %#v", got)
+	}
+
+	if _, err := (Markers{Volumes: []string{"a\nb"}}).Files(); err == nil {
+		t.Fatal("a volume containing a newline must be refused")
+	}
+	if _, err := (Markers{ExtraPackages: []string{""}}).Files(); err == nil {
+		t.Fatal("an empty package name must be refused")
+	}
+
+	missing, _ := full.Files()
+	delete(missing, MarkerVolumes)
+	if _, err := ParseMarkers(missing); err == nil || !strings.Contains(err.Error(), "container.volumes") {
+		t.Fatalf("missing volumes marker: err = %v", err)
+	}
+
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	for _, name := range []string{"otter/scripts/otter-init", "otter/hold/podman-x", "otter/container.platform"} {
+		data := []byte("x\n")
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(data)), Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	read, err := ReadMarkerTar(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(read) != 1 || string(read["container.platform"]) != "x\n" {
+		t.Fatalf("nested entries must be skipped: %v", read)
+	}
+}
+EOF
+overlay_probe 'marker codec probe' pkg/containermanager zz_marker_codec_probe_test.go TestMarkerCodecProbe

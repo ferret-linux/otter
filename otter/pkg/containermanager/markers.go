@@ -1,0 +1,163 @@
+package containermanager
+
+import (
+	"archive/tar"
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"path"
+	"strings"
+)
+
+// MarkerDir is where otter keeps a container's marker files.
+const MarkerDir = "/usr/lib/otter"
+
+// Marker files recording the create options that no label or engine value
+// holds. otter writes all of them right after the engine creates the
+// container; an option that was not given leaves its marker empty.
+const (
+	MarkerPlatform        = "container.platform"
+	MarkerVolumes         = "container.volumes"
+	MarkerOCIImage        = "container.oci-image"
+	MarkerExtraPackages   = "container.extra-packages"
+	MarkerPreInitHooks    = "container.pre-init-hooks"
+	MarkerPostInitHooks   = "container.post-init-hooks"
+	MarkerAdditionalFlags = "container.additional-flags"
+)
+
+// markerArchiveRoot is the top directory of a marker tar stream: the base
+// name of MarkerDir, as the engines' "cp" archives it.
+const markerArchiveRoot = "otter"
+
+// Markers are the create options kept in marker files.
+type Markers struct {
+	Platform        string
+	Volumes         []string
+	OCIImage        string
+	ExtraPackages   []string
+	PreInitHooks    string
+	PostInitHooks   string
+	AdditionalFlags []string
+}
+
+// Files encodes the markers, one file per marker name. Single values are one
+// line, lists one item per line, hooks byte for byte.
+func (m Markers) Files() (map[string][]byte, error) {
+	files := make(map[string][]byte, 7)
+	single := map[string]string{MarkerPlatform: m.Platform, MarkerOCIImage: m.OCIImage}
+	for name, value := range single {
+		if strings.Contains(value, "\n") {
+			return nil, fmt.Errorf("%s: value must be a single line", name)
+		}
+		files[name] = nil
+		if value != "" {
+			files[name] = []byte(value + "\n")
+		}
+	}
+	lists := map[string][]string{
+		MarkerVolumes:         m.Volumes,
+		MarkerExtraPackages:   m.ExtraPackages,
+		MarkerAdditionalFlags: m.AdditionalFlags,
+	}
+	for name, items := range lists {
+		var buf bytes.Buffer
+		for _, item := range items {
+			if item == "" || strings.Contains(item, "\n") {
+				return nil, fmt.Errorf("%s: items must be non-empty single lines, got %q", name, item)
+			}
+			buf.WriteString(item)
+			buf.WriteByte('\n')
+		}
+		files[name] = buf.Bytes()
+	}
+	files[MarkerPreInitHooks] = []byte(m.PreInitHooks)
+	files[MarkerPostInitHooks] = []byte(m.PostInitHooks)
+	return files, nil
+}
+
+// ParseMarkers decodes marker files. Every marker must be present.
+func ParseMarkers(files map[string][]byte) (Markers, error) {
+	for _, name := range []string{
+		MarkerPlatform, MarkerVolumes, MarkerOCIImage, MarkerExtraPackages,
+		MarkerPreInitHooks, MarkerPostInitHooks, MarkerAdditionalFlags,
+	} {
+		if _, ok := files[name]; !ok {
+			return Markers{}, fmt.Errorf("marker %s/%s is missing", MarkerDir, name)
+		}
+	}
+	return Markers{
+		Platform:        strings.TrimSuffix(string(files[MarkerPlatform]), "\n"),
+		Volumes:         markerLines(files[MarkerVolumes]),
+		OCIImage:        strings.TrimSuffix(string(files[MarkerOCIImage]), "\n"),
+		ExtraPackages:   markerLines(files[MarkerExtraPackages]),
+		PreInitHooks:    string(files[MarkerPreInitHooks]),
+		PostInitHooks:   string(files[MarkerPostInitHooks]),
+		AdditionalFlags: markerLines(files[MarkerAdditionalFlags]),
+	}, nil
+}
+
+func markerLines(data []byte) []string {
+	text := strings.TrimSuffix(string(data), "\n")
+	if text == "" {
+		return nil
+	}
+	return strings.Split(text, "\n")
+}
+
+// WriteMarkerTar writes files as a tar stream of "otter/<name>" entries, ready
+// to be extracted into MarkerDir's parent by an engine's "cp - name:/usr/lib/".
+func WriteMarkerTar(w io.Writer, files map[string][]byte) error {
+	tw := tar.NewWriter(w)
+	if err := tw.WriteHeader(&tar.Header{
+		Name: markerArchiveRoot + "/", Mode: 0o755, Typeflag: tar.TypeDir,
+	}); err != nil {
+		return fmt.Errorf("write marker archive: %w", err)
+	}
+	for name, data := range files {
+		if name == "" || strings.ContainsAny(name, "/\\") {
+			return fmt.Errorf("invalid marker name %q", name)
+		}
+		if err := tw.WriteHeader(&tar.Header{
+			Name: markerArchiveRoot + "/" + name, Mode: 0o644, Size: int64(len(data)), Typeflag: tar.TypeReg,
+		}); err != nil {
+			return fmt.Errorf("write marker archive: %w", err)
+		}
+		if _, err := tw.Write(data); err != nil {
+			return fmt.Errorf("write marker archive: %w", err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		return fmt.Errorf("write marker archive: %w", err)
+	}
+	return nil
+}
+
+// ReadMarkerTar reads an engine's "cp name:/usr/lib/otter -" stream and
+// returns the regular files directly under the archived directory, keyed by
+// name. Subdirectories (the scripts and hold mounts) are skipped.
+func ReadMarkerTar(r io.Reader) (map[string][]byte, error) {
+	files := map[string][]byte{}
+	tr := tar.NewReader(r)
+	for {
+		hdr, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return files, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read marker archive: %w", err)
+		}
+		if hdr.Typeflag != tar.TypeReg {
+			continue
+		}
+		dir, name := path.Split(path.Clean(hdr.Name))
+		if path.Clean(dir) != markerArchiveRoot {
+			continue
+		}
+		data, err := io.ReadAll(tr)
+		if err != nil {
+			return nil, fmt.Errorf("read marker archive: %w", err)
+		}
+		files[name] = data
+	}
+}
