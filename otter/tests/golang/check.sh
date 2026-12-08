@@ -5732,3 +5732,60 @@ func TestHomeAnchorProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'home anchor probe' pkg/containermanager zz_home_anchor_probe_test.go TestHomeAnchorProbe
+
+cat > "$tmp/zz_oplock_reentrant_probe_test.go" <<'EOF'
+package oplock
+
+import (
+	"testing"
+	"time"
+)
+
+func TestOplockReentrantProbe(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	outer, err := Hold("abc", "removing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan func(), 1)
+	go func() {
+		inner, err := Hold("abc", "copying")
+		if err != nil {
+			t.Error(err)
+			done <- func() {}
+			return
+		}
+		done <- inner
+	}()
+	var inner func()
+	select {
+	case inner = <-done:
+	case <-time.After(time.Second):
+		t.Fatal("nested Hold in the same process blocked")
+	}
+	inner()
+	if _, held := Current("abc"); !held {
+		t.Fatal("lock must stay held until the outermost release")
+	}
+
+	waited := make(chan error, 1)
+	go func() { waited <- Wait("abc") }()
+	select {
+	case err := <-waited:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Wait blocked on a lock this process holds")
+	}
+
+	outer()
+	if _, held := Current("abc"); held {
+		t.Fatal("lock still held after the outermost release")
+	}
+	if err := Wait("free"); err != nil {
+		t.Fatal(err)
+	}
+}
+EOF
+overlay_probe 'oplock reentrant probe' pkg/oplock zz_oplock_reentrant_probe_test.go TestOplockReentrantProbe

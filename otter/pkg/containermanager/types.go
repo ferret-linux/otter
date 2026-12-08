@@ -139,7 +139,7 @@ func (c Container) IsOtterContainer() bool {
 	return c.Labels["otter.managed_container"] == "1"
 }
 
-// Container states otter reports. These nine are the only states that ever
+// Container states otter reports. These ten are the only states that ever
 // appear in otter's output; engine-specific wording never does.
 const (
 	StateCreated    = "created"
@@ -150,7 +150,10 @@ const (
 	StatePaused     = "paused"
 	StateStopped    = "stopped"
 	StateRemoving   = "removing"
-	StateBroken     = "broken"
+	// StateCopying: otter is copying files into or out of a stopped
+	// container, which rootless nerdctl can only do while it runs.
+	StateCopying = "copying"
+	StateBroken  = "broken"
 )
 
 // BrokenExitCode is the exit status otter-init reserves for "first-time setup

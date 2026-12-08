@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"sync"
 	"syscall"
 )
 
@@ -41,12 +42,32 @@ func path(containerID string) (string, error) {
 	return filepath.Join(dir(), containerID), nil
 }
 
+// held tracks the locks this process holds, so a nested Hold on the same
+// container (a copy inside a remove, say) does not wait on its own flock.
+var (
+	heldMu sync.Mutex
+	held   = map[string]*heldLock{}
+)
+
+type heldLock struct {
+	file  *os.File
+	count int
+}
+
 // Hold marks op (for example "restarting") as running on containerID until
-// release is called. It waits if another otter process holds the lock.
+// release is called. It waits if another otter process holds the lock. In
+// the process that already holds it, Hold returns at once and the operation
+// recorded by the outermost Hold stays in place.
 func Hold(containerID, op string) (func(), error) {
 	lockPath, err := path(containerID)
 	if err != nil {
 		return nil, err
+	}
+	heldMu.Lock()
+	defer heldMu.Unlock()
+	if lock, ok := held[containerID]; ok {
+		lock.count++
+		return releaser(containerID), nil
 	}
 	lockDir := filepath.Dir(lockPath)
 	if err := os.MkdirAll(lockDir, 0o700); err != nil {
@@ -66,11 +87,59 @@ func Hold(containerID, op string) (func(), error) {
 	if err := file.Truncate(0); err == nil {
 		_, _ = file.WriteAt([]byte(op), 0)
 	}
+	held[containerID] = &heldLock{file: file, count: 1}
+	return releaser(containerID), nil
+}
+
+// releaser returns a release for one Hold; the last one unlocks.
+func releaser(containerID string) func() {
+	var once sync.Once
 	return func() {
-		_ = file.Truncate(0)
-		_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
-		_ = file.Close()
-	}, nil
+		once.Do(func() {
+			heldMu.Lock()
+			defer heldMu.Unlock()
+			lock, ok := held[containerID]
+			if !ok {
+				return
+			}
+			lock.count--
+			if lock.count > 0 {
+				return
+			}
+			delete(held, containerID)
+			_ = lock.file.Truncate(0)
+			_ = syscall.Flock(int(lock.file.Fd()), syscall.LOCK_UN)
+			_ = lock.file.Close()
+		})
+	}
+}
+
+// Wait blocks until no other otter process holds containerID's lock. It
+// returns at once when this process holds it, or nobody does.
+func Wait(containerID string) error {
+	lockPath, err := path(containerID)
+	if err != nil {
+		return err
+	}
+	heldMu.Lock()
+	_, mine := held[containerID]
+	heldMu.Unlock()
+	if mine {
+		return nil
+	}
+	file, err := os.OpenFile(lockPath, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("failed to open operation lock: %w", err)
+	}
+	defer func() { _ = file.Close() }()
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_SH); err != nil {
+		return fmt.Errorf("failed to wait for operation lock: %w", err)
+	}
+	_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
+	return nil
 }
 
 // Current reports the operation a live otter process is running on

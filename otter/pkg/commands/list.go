@@ -133,7 +133,7 @@ func formatState(state string) (string, func(string) string) {
 	case containermanager.StateRunning:
 		return "● " + state, ui.Green
 	case containermanager.StateStarting, containermanager.StateRestarting,
-		containermanager.StateStopping, containermanager.StateRemoving:
+		containermanager.StateStopping, containermanager.StateRemoving, containermanager.StateCopying:
 		return "◐ " + state, ui.Yellow
 	case containermanager.StatePaused:
 		return "◑ " + state, ui.Yellow
