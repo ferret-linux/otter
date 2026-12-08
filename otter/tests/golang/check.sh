@@ -5621,3 +5621,114 @@ func TestMarkerCodecProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'marker codec probe' pkg/containermanager zz_marker_codec_probe_test.go TestMarkerCodecProbe
+
+cat > "$tmp/zz_home_anchor_probe_test.go" <<'EOF'
+package containermanager
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestHomeAnchorProbe(t *testing.T) {
+	if got := ContainerKey("podman", false, "dev"); got != "podman-dev" {
+		t.Fatalf("ContainerKey rootless = %q", got)
+	}
+	if got := ContainerKey("docker", true, "dev"); got != "rootful-docker-dev" {
+		t.Fatalf("ContainerKey rootful = %q", got)
+	}
+	if got := HomeAnchorPath("/h", "podman-dev"); got != "/h/.local/share/otter/containers/podman-dev" {
+		t.Fatalf("HomeAnchorPath = %q", got)
+	}
+	if got := HoldDir("/h"); got != "/h/.local/share/otter/hold" {
+		t.Fatalf("HoldDir = %q", got)
+	}
+	if HoldMountPath != "/usr/lib/otter/hold" {
+		t.Fatalf("HoldMountPath = %q", HoldMountPath)
+	}
+
+	base := t.TempDir()
+	home := filepath.Join(base, "home")
+	first := filepath.Join(base, "first")
+	second := filepath.Join(base, "second")
+	for _, dir := range []string{home, first, second} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	anchor := HomeAnchorPath(home, "podman-dev")
+	if err := EnsureHomeAnchor(anchor, first); err != nil {
+		t.Fatalf("ensure: %v", err)
+	}
+	if got, err := ResolveHomeAnchor(anchor); err != nil || got != first {
+		t.Fatalf("resolve = %q, %v; want %q", got, err, first)
+	}
+	if err := EnsureHomeAnchor(anchor, second); err != nil {
+		t.Fatalf("re-point: %v", err)
+	}
+	if got, err := ResolveHomeAnchor(anchor); err != nil || got != second {
+		t.Fatalf("resolve after re-point = %q, %v; want %q", got, err, second)
+	}
+	if err := EnsureHomeAnchor(anchor, "relative/dir"); err == nil {
+		t.Fatal("a relative target must be refused")
+	}
+	if err := EnsureHomeAnchor(anchor, filepath.Join(base, "missing")); err == nil {
+		t.Fatal("a missing target must be refused")
+	}
+
+	plain := HomeAnchorPath(home, "podman-plain")
+	if err := os.WriteFile(plain, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureHomeAnchor(plain, first); err == nil {
+		t.Fatal("ensure over a regular file must fail")
+	}
+	if data, err := os.ReadFile(plain); err != nil || string(data) != "keep" {
+		t.Fatalf("regular file was changed: %q, %v", data, err)
+	}
+	if err := RemoveHomeAnchor(plain); err == nil {
+		t.Fatal("removing a regular file must fail")
+	}
+
+	dangling := HomeAnchorPath(home, "podman-dangling")
+	if err := os.Symlink(filepath.Join(base, "gone"), dangling); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ResolveHomeAnchor(dangling); err == nil || !strings.Contains(err.Error(), "home anchor") {
+		t.Fatalf("dangling resolve err = %v", err)
+	}
+	if _, err := ResolveHomeAnchor(HomeAnchorPath(home, "podman-none")); err == nil || !strings.Contains(err.Error(), "home anchor") {
+		t.Fatalf("missing resolve err = %v", err)
+	}
+
+	// A shared anchor points at the real home; removing it must never
+	// touch what it points at.
+	realHome := filepath.Join(base, "realhome")
+	if err := os.MkdirAll(realHome, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	keep := filepath.Join(realHome, "keep.txt")
+	if err := os.WriteFile(keep, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	shared := HomeAnchorPath(home, "podman-shared")
+	if err := EnsureHomeAnchor(shared, realHome); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveHomeAnchor(shared); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if _, err := os.Lstat(shared); !os.IsNotExist(err) {
+		t.Fatalf("anchor still present: %v", err)
+	}
+	if _, err := os.Stat(keep); err != nil {
+		t.Fatalf("target content was touched: %v", err)
+	}
+	if err := RemoveHomeAnchor(shared); err != nil {
+		t.Fatalf("removing a missing anchor must succeed: %v", err)
+	}
+}
+EOF
+overlay_probe 'home anchor probe' pkg/containermanager zz_home_anchor_probe_test.go TestHomeAnchorProbe
