@@ -38,6 +38,11 @@ func newEntryCommand(_ *config.Values) *cli.Command {
 				Usage:   "Use all containers",
 			},
 			&cli.BoolFlag{
+				Name:    "list",
+				Aliases: []string{"l"},
+				Usage:   "List desktop entries",
+			},
+			&cli.BoolFlag{
 				Name:    flagJSON,
 				Aliases: []string{"j"},
 				Usage:   flagJSONUsage,
@@ -59,6 +64,14 @@ func entryAction(ctx context.Context, cmd *cli.Command) error {
 		return errors.New("container manager not found in context")
 	}
 
+	if cmd.Bool("list") {
+		for _, flag := range []string{"delete", "icon"} {
+			if cmd.IsSet(flag) {
+				return fmt.Errorf("--list cannot be combined with --%s", flag)
+			}
+		}
+	}
+
 	jsonOutput := cmd.Bool(flagJSON)
 	if jsonOutput {
 		restoreLogs := ui.SilenceDefaultLogger()
@@ -66,6 +79,7 @@ func entryAction(ctx context.Context, cmd *cli.Command) error {
 	}
 	opts := &commands.EntryOptions{
 		Delete:    cmd.Bool("delete"),
+		List:      cmd.Bool("list"),
 		Root:      cmd.Bool("root"),
 		JSON:      jsonOutput,
 		OtterPath: otterPath,

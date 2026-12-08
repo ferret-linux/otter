@@ -69,6 +69,9 @@ type EntryOptions struct {
 	All                 bool
 	Icon                string   // ignored when All=true or multiple names
 	ContainerNames      []string // ignored when All=true
+	// List prints the launchers otter owns (of ContainerNames, if any)
+	// instead of creating or deleting any.
+	List bool
 }
 
 // EntryResult carries per-container rows from an apply-mode run.
@@ -98,6 +101,17 @@ func NewEntryCommand(listCommand *ListCommand, cm containermanager.ContainerMana
 
 // Run applies the desktop entry operation and reports its result in JSON mode.
 func (c *EntryCommand) Run(ctx context.Context, w io.Writer, opts *EntryOptions) error {
+	if opts.List {
+		baseDir := opts.DesktopEntryBaseDir
+		if baseDir == "" {
+			baseDir = userenv.LoadTargetUserEnvironment(ctx).DesktopEntryBaseDir
+		}
+		rows, err := listPins(baseDir, opts.ContainerNames)
+		if err != nil {
+			return err
+		}
+		return writePinList(w, rows, opts.JSON)
+	}
 	result, err := c.Execute(ctx, opts)
 	if opts.JSON {
 		return WriteActionEnvelopeResult(w, result.Envelope("entry"), err, ActionEnvelopeScope{}, "entry failed")

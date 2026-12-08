@@ -1127,7 +1127,7 @@ func (p *cleanupPlanner) planPins() {
 			continue
 		}
 		path := filepath.Join(appsDir, name)
-		values, err := readDesktopEntrySection(path, "Desktop Entry")
+		values, err := readDesktopEntry(path)
 		if err != nil {
 			continue
 		}
@@ -1184,7 +1184,7 @@ func (p *cleanupPlanner) recheckPinRemoval(path, manager, container string, root
 	if !p.realPathInHome(path) {
 		return errors.New("pin resolves outside target home before removal")
 	}
-	values, err := readDesktopEntrySection(path, "Desktop Entry")
+	values, err := readDesktopEntry(path)
 	if err != nil {
 		return fmt.Errorf("pin metadata changed before removal: %w", err)
 	}
@@ -1241,7 +1241,10 @@ func parseCanonicalPinName(name string) (string, string, bool, bool) {
 	return manager, matches[3], matches[1] == rootfulValue, true
 }
 
-func readDesktopEntrySection(path, section string) (map[string]string, error) {
+// readDesktopEntry returns the keys of a desktop file's [Desktop Entry]
+// section; the first of a repeated key wins.
+func readDesktopEntry(path string) (map[string]string, error) {
+	const section = "Desktop Entry"
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("open desktop entry: %w", err)
@@ -1416,7 +1419,7 @@ func (p *cleanupPlanner) collectIconReferences(records []rawExportRecord) (map[s
 			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".desktop") {
 				continue
 			}
-			values, err := readDesktopEntrySection(filepath.Join(dir, entry.Name()), "Desktop Entry")
+			values, err := readDesktopEntry(filepath.Join(dir, entry.Name()))
 			if err != nil || values["Icon"] == "" {
 				continue
 			}

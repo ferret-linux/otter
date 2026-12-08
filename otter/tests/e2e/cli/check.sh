@@ -1778,6 +1778,45 @@ PY
     pass 'cleanup removes only the orphaned anchor link'
 )
 
+# pin --list reads the launchers otter owns.
+(
+    export HOME="$SCRATCH/pin-list-home"
+    export XDG_CONFIG_HOME="$SCRATCH/pin-list-config"
+    apps="$HOME/.local/share/applications"
+    mkdir -p "$apps" "$XDG_CONFIG_HOME"
+    for entry in podman-fdn4:/icons/a.png rootful-docker-fdn5:auto; do
+        printf '[Desktop Entry]\nName=x\nIcon=%s\nX-Otter-Pin=x\nType=Application\n' "${entry#*:}" \
+            > "$apps/${entry%%:*}.desktop"
+    done
+    printf '[Desktop Entry]\nName=other\nType=Application\n' > "$apps/podman-other.desktop"
+
+    expect_ok 'pin --list lists every owned launcher' '"container"' \
+        "$OTTER" --container-manager=podman pin --list --json
+    python3 - "$OUT" "$apps" <<'PY'
+import json
+import sys
+
+rows = json.load(open(sys.argv[1], encoding="utf-8"))
+apps = sys.argv[2]
+want = [
+    {"container": "fdn5", "engine": "docker", "rootful": True, "icon": "auto",
+     "path": apps + "/rootful-docker-fdn5.desktop"},
+    {"container": "fdn4", "engine": "podman", "rootful": False, "icon": "/icons/a.png",
+     "path": apps + "/podman-fdn4.desktop"},
+]
+if sorted(rows, key=lambda r: r["path"]) != sorted(want, key=lambda r: r["path"]):
+    sys.exit("pin --list rows: " + repr(rows))
+PY
+    expect_ok 'pin --list filters by name' '"fdn4"' \
+        "$OTTER" --container-manager=podman pin -l fdn4 --json
+    python3 -c 'import json, sys; rows = json.load(open(sys.argv[1])); sys.exit(len(rows) != 1 or rows[0]["container"] != "fdn4")' "$OUT" ||
+        fail 'pin --list fdn4 returned other launchers'
+    expect_ok 'pin --list table' 'ROOTFUL' "$OTTER" --container-manager=podman pin --list
+    expect_fail 'pin --list refuses --delete' '--list cannot be combined with --delete' \
+        "$OTTER" --container-manager=podman pin --list --delete
+    [[ -f "$apps/podman-fdn4.desktop" ]] || fail 'pin --list --delete removed a launcher'
+)
+
 # A symlinked data directory that still resolves inside the home must not
 # break export paths; H4 must only reject symlinks that escape the home or
 # appear as the final path component.
