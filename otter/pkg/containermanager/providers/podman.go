@@ -882,6 +882,18 @@ func (p *Podman) CheckHomeLayer(context.Context, string) error {
 	return nil
 }
 
+// RemoveHomeCopy deletes inside rootless podman's user namespace, where
+// CopyHome copied.
+func (p *Podman) RemoveHomeCopy(ctx context.Context, opts containermanager.RemoveHomeCopyOptions) error {
+	if p.root || opts.Image != "" {
+		return p.engine.RemoveHomeCopy(ctx, opts)
+	}
+	if _, err := p.run(ctx, []string{"unshare", "sh", "-c", emptyHomeScript, "sh", opts.Path}, runOptions{}); err != nil {
+		return fmt.Errorf("empty %s: %w", opts.Path, err)
+	}
+	return removeHomeCopyFolder(opts)
+}
+
 // CopyHome copies a rootless home inside podman's user namespace, so files
 // the container user's other IDs own copy with their owners.
 func (p *Podman) CopyHome(ctx context.Context, opts containermanager.CopyHomeOptions) error {

@@ -240,6 +240,15 @@ func (c Container) IsRunning() bool {
 	return strings.Contains(s, "up") || strings.Contains(s, RunningStatus)
 }
 
+// RemoveHomeCopyOptions name a folder CopyHome wrote into, and the image
+// it copied through (empty when it copied on the host). With Keep the
+// folder itself stays and only what is in it goes.
+type RemoveHomeCopyOptions struct {
+	Path  string
+	Image string
+	Keep  bool
+}
+
 // UpdateOptions are the limits modify changes on an existing container.
 // A zero field is left as it is. Swap is on top of Memory, as in
 // CreateOptions, and needs Memory.

@@ -173,6 +173,11 @@ func EnsureCustomHome(path, containerName, userHome string) error {
 		return nil
 	}
 	marker := filepath.Join(path, customHomeMarkerName)
+	// A home another box owns stays that box's: a second box using it (a
+	// clone's --reuse-home) must not take away the owner's --rm-home.
+	if owner := customHomeOwner(marker); owner != "" && owner != containerName {
+		return nil
+	}
 	// The directory is under the target user's control. Never follow a
 	// planted symlink here: a privileged create could otherwise truncate
 	// whatever that symlink points at. O_NONBLOCK also keeps a planted FIFO
@@ -190,6 +195,20 @@ func EnsureCustomHome(path, containerName, userHome string) error {
 		return fmt.Errorf("failed to mark custom home directory: %w", err)
 	}
 	return nil
+}
+
+// customHomeOwner returns the box a custom home's marker names; empty when
+// there is no regular marker file.
+func customHomeOwner(marker string) string {
+	info, err := os.Lstat(marker)
+	if err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	data, err := os.ReadFile(marker)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(data))
 }
 
 // CustomHomeRemovalAllowed reports whether --rm-home may remove path. The path

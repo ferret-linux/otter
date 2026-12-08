@@ -232,6 +232,45 @@ func (e *engine) CopyHome(ctx context.Context, opts containermanager.CopyHomeOpt
 	return nil
 }
 
+// emptyHomeScript deletes what is in "$1": find -delete never follows a
+// link, and -xdev never leaves the folder's filesystem.
+const emptyHomeScript = `find "$1" -xdev -mindepth 1 -delete`
+
+// RemoveHomeCopy deletes through a throwaway container of opts.Image as its
+// root, else on the host as you (rootful: through the escalation program),
+// as CopyHome copied.
+func (e *engine) RemoveHomeCopy(ctx context.Context, opts containermanager.RemoveHomeCopyOptions) error {
+	if opts.Image != "" {
+		if _, err := e.run(ctx, []string{
+			"run", "--rm", "--net", "none", "--user", "0:0", "--entrypoint", "/bin/sh",
+			"-v", opts.Path + ":/otter-home", opts.Image, "-c", emptyHomeScript, "sh", "/otter-home",
+		}, runOptions{}); err != nil {
+			return fmt.Errorf("empty %s through the engine: %w", opts.Path, err)
+		}
+	} else {
+		args := []string{"sh", "-c", emptyHomeScript, "sh", opts.Path}
+		if e.root {
+			args = append([]string{e.sudoCommand}, args...)
+		}
+		//nolint:gosec // the script is a constant; the path is its argument
+		if out, err := exec.CommandContext(ctx, args[0], args[1:]...).CombinedOutput(); err != nil {
+			return fmt.Errorf("empty %s: %w: %s", opts.Path, err, strings.TrimSpace(string(out)))
+		}
+	}
+	return removeHomeCopyFolder(opts)
+}
+
+// removeHomeCopyFolder removes the emptied folder unless it is kept.
+func removeHomeCopyFolder(opts containermanager.RemoveHomeCopyOptions) error {
+	if opts.Keep {
+		return nil
+	}
+	if err := os.Remove(opts.Path); err != nil {
+		return fmt.Errorf("remove %s: %w", opts.Path, err)
+	}
+	return nil
+}
+
 func (e *engine) TagImage(ctx context.Context, src, dst string) error {
 	_, err := e.run(ctx, []string{"tag", src, dst}, runOptions{})
 	return err

@@ -132,45 +132,11 @@ func NewCreateCommand(cfg *config.Values, cm containermanager.ContainerManager, 
 	}
 }
 
-//nolint:cyclop,gocognit,gocyclo,funlen // ignore complexity here, the function orchestrates multi-step container creation
+//nolint:gocognit,funlen // ignore complexity here, the function orchestrates multi-step container creation
 func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*CreateResult, error) {
 	opts.ContainerShell = c.makeContainerShell(&opts)
-
-	if err := validateShell(opts.ContainerShell); err != nil {
-		return nil, fmt.Errorf("shell validation failed: %w", err)
-	}
-
 	opts.GPU = c.makeGpu(&opts)
-
-	if err := validateGpu(opts.GPU); err != nil {
-		return nil, fmt.Errorf("gpu validation failed: %w", err)
-	}
-	if opts.GPU == gpuNvidiaToolkit && !containermanager.NvidiaToolkitAvailable() {
-		return nil, errors.New(
-			"--gpu=nvidia-toolkit requires the NVIDIA Container Toolkit to be installed " +
-				"and a CDI spec generated on the host (nvidia-ctk cdi generate); " +
-				"neither nvidia-ctk nor a CDI spec file could be found",
-		)
-	}
-	if err := validateMemory(opts.Memory); err != nil {
-		return nil, fmt.Errorf("memory validation failed: %w", err)
-	}
-	if _, err := containermanager.SwapLimit(opts.Memory, opts.Swap); err != nil {
-		return nil, fmt.Errorf("invalid swap: %w", err)
-	}
-	if err := validateCpuset(opts.Cpuset); err != nil {
-		return nil, err
-	}
-	if opts.PidsLimit < 0 {
-		return nil, fmt.Errorf("invalid --pids-limit %d, must be 0 or more", opts.PidsLimit)
-	}
-	if err := validateHomeMapping(opts, c.cfg); err != nil {
-		return nil, err
-	}
-	if err := validateCPUThreads(opts.CPUThreads); err != nil {
-		return nil, fmt.Errorf("cpu-threads validation failed: %w", err)
-	}
-	if err := validateUnshareHostFs(opts); err != nil {
+	if err := c.validate(opts); err != nil {
 		return nil, err
 	}
 
@@ -629,6 +595,52 @@ func (c *CreateCommand) makeContainerName(opts *CreateOptions, containerImage st
 	}
 
 	return containerName
+}
+
+// validate checks the option values before anything is made. clone runs it
+// on the options it will create with, before it stops or copies anything.
+func (c *CreateCommand) validate(opts CreateOptions) error {
+	if err := validateShell(c.makeContainerShell(&opts)); err != nil {
+		return fmt.Errorf("shell validation failed: %w", err)
+	}
+	gpu := c.makeGpu(&opts)
+	if err := validateGpu(gpu); err != nil {
+		return fmt.Errorf("gpu validation failed: %w", err)
+	}
+	if gpu == gpuNvidiaToolkit && !containermanager.NvidiaToolkitAvailable() {
+		return errors.New(
+			"--gpu=nvidia-toolkit requires the NVIDIA Container Toolkit to be installed " +
+				"and a CDI spec generated on the host (nvidia-ctk cdi generate); " +
+				"neither nvidia-ctk nor a CDI spec file could be found",
+		)
+	}
+	if err := validateMemory(opts.Memory); err != nil {
+		return fmt.Errorf("memory validation failed: %w", err)
+	}
+	if _, err := containermanager.SwapLimit(opts.Memory, opts.Swap); err != nil {
+		return fmt.Errorf("invalid swap: %w", err)
+	}
+	if err := validateCpuset(opts.Cpuset); err != nil {
+		return err
+	}
+	if opts.PidsLimit < 0 {
+		return fmt.Errorf("invalid --pids-limit %d, must be 0 or more", opts.PidsLimit)
+	}
+	if err := validateHomeMapping(opts, c.cfg); err != nil {
+		return err
+	}
+	if err := validateCPUThreads(opts.CPUThreads); err != nil {
+		return fmt.Errorf("cpu-threads validation failed: %w", err)
+	}
+	if err := validateUnshareHostFs(opts); err != nil {
+		return err
+	}
+	if opts.ContainerHostname != "" && !config.ValidHostname(opts.ContainerHostname) {
+		return fmt.Errorf(
+			"invalid hostname %q: use dot-separated labels of letters, digits and '-', at most %d characters",
+			opts.ContainerHostname, config.MaxHostnameLength)
+	}
+	return nil
 }
 
 // makeContainerHostname returns --hostname, else the configured default, both

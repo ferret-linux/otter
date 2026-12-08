@@ -60,6 +60,9 @@ type ContainerManager interface {
 	// CopyHome copies one home folder's contents into another, keeping
 	// owners, modes and links, with the reach remove --rm-home has.
 	CopyHome(ctx context.Context, opts CopyHomeOptions) error
+	// RemoveHomeCopy deletes what CopyHome wrote, with the reach the copy
+	// had: files the copy kept may belong to root or a sub-UID.
+	RemoveHomeCopy(ctx context.Context, opts RemoveHomeCopyOptions) error
 	Commit(ctx context.Context, containerID string, imageTag string) error
 	// SaveImage writes imageName as an uncompressed engine tar stream to
 	// archivePath. The stream is written to a pre-created file handle rather

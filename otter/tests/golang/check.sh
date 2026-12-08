@@ -8525,7 +8525,9 @@ package commands
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -8549,6 +8551,13 @@ type cloneProbeManager struct {
 	boxes      map[string]*cloneProbeBox
 	images     map[string]string
 	failCreate bool
+	// createThenFail makes the container, then fails, as a create that
+	// fails after the engine call does.
+	createThenFail bool
+	// failStart fails a start of the named box.
+	failStart string
+	// onCommit runs after the commit, as another process might.
+	onCommit func()
 	// cancel runs right after the source is stopped.
 	cancel context.CancelFunc
 }
@@ -8603,13 +8612,31 @@ func (m *cloneProbeManager) Stop(_ context.Context, names []string, _ bool) erro
 
 func (m *cloneProbeManager) Start(_ context.Context, name string) error {
 	m.call("start " + name)
+	if name == m.failStart {
+		return errors.New("probe start failure")
+	}
 	m.boxes[name].status = "running"
+	return nil
+}
+
+func (m *cloneProbeManager) RemoveHomeCopy(_ context.Context, opts containermanager.RemoveHomeCopyOptions) error {
+	m.call(fmt.Sprintf("rmhomecopy %s image=%s keep=%t", opts.Path, opts.Image, opts.Keep))
+	entries, _ := os.ReadDir(opts.Path)
+	for _, entry := range entries {
+		_ = os.RemoveAll(filepath.Join(opts.Path, entry.Name()))
+	}
+	if !opts.Keep {
+		return os.Remove(opts.Path)
+	}
 	return nil
 }
 
 func (m *cloneProbeManager) Commit(_ context.Context, id, tag string) error {
 	m.call("commit " + id + " " + tag)
 	m.images[tag] = "committed-image-id"
+	if m.onCommit != nil {
+		m.onCommit()
+	}
 	return nil
 }
 
@@ -8626,6 +8653,9 @@ func (m *cloneProbeManager) Create(_ context.Context, opts containermanager.Crea
 	m.boxes[opts.ContainerName] = &cloneProbeBox{
 		id: opts.ContainerName + "-id", status: "created", image: opts.ContainerImage,
 		private: opts.PrivateImage, home: opts.ContainerUserCustomHome, markers: map[string][]byte{},
+	}
+	if m.createThenFail {
+		return errors.New("probe failure after the container was made")
 	}
 	return nil
 }
@@ -8872,8 +8902,124 @@ func TestClonePlanProbe(t *testing.T) {
 		t.Errorf("plan = %+v", plan)
 	}
 }
+
+// A clone made before the source fails to start again is kept, and the
+// error says so.
+func TestCloneRestartFailureKeepsCloneProbe(t *testing.T) {
+	m, home := cloneProbeSetup(t, "running")
+	m.failStart = "dev"
+	result, err := cloneProbeRun(m, CloneOptions{Source: "dev", Stop: true})
+	if err == nil || !strings.Contains(err.Error(), "could not start 'dev' again") {
+		t.Fatalf("err = %v", err)
+	}
+	if result == nil || result.Name != "dev-clone" || result.RestartedSource {
+		t.Errorf("result = %+v", result)
+	}
+	if m.boxes["dev-clone"] == nil || cloneProbeIndex(m.calls, "rmi ") >= 0 || cloneProbeIndex(m.calls, "rm ") >= 0 {
+		t.Errorf("the clone was undone: calls %v", m.calls)
+	}
+	if _, err := os.Stat(filepath.Join(home, "boxes", "dev-clone")); err != nil {
+		t.Errorf("the clone's home went: %v", err)
+	}
+}
+
+// A container create made before failing is removed; a box someone else
+// made under the clone's name meanwhile is not.
+func TestCloneCreateLeftoversProbe(t *testing.T) {
+	m, _ := cloneProbeSetup(t, "exited")
+	m.createThenFail = true
+	if _, err := cloneProbeRun(m, CloneOptions{Source: "dev"}); err == nil {
+		t.Fatal("a failed create must fail the clone")
+	}
+	if m.boxes["dev-clone"] != nil || cloneProbeIndex(m.calls, "rm dev-clone") < 0 {
+		t.Errorf("the half-made clone was left: calls %v", m.calls)
+	}
+
+	m, _ = cloneProbeSetup(t, "exited")
+	m.onCommit = func() {
+		m.boxes["dev-clone"] = &cloneProbeBox{id: "other-id", status: "exited", markers: map[string][]byte{}}
+	}
+	if _, err := cloneProbeRun(m, CloneOptions{Source: "dev"}); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Fatalf("a name taken meanwhile: err = %v", err)
+	}
+	if m.boxes["dev-clone"] == nil || m.boxes["dev-clone"].id != "other-id" || cloneProbeIndex(m.calls, "rm dev-clone") >= 0 {
+		t.Errorf("the other box was removed: calls %v", m.calls)
+	}
+}
+
+// Values create would refuse are refused before the source is stopped,
+// its home copied or the box committed.
+func TestCloneValidatesFirstProbe(t *testing.T) {
+	cases := map[string]CloneOptions{
+		"memory":       {Overrides: CloneOverrides{Options: CreateOptions{Memory: "999999g"}, Set: map[string]bool{"memory": true}}},
+		"cpuset":       {Overrides: CloneOverrides{Options: CreateOptions{Cpuset: "x"}, Set: map[string]bool{"cpuset": true}}},
+		"hostname":     {Overrides: CloneOverrides{Options: CreateOptions{ContainerHostname: "bad_host"}, Set: map[string]bool{"hostname": true}}},
+		"name":         {As: "bad name"},
+		"escaping name": {As: "../x"},
+	}
+	for name, opts := range cases {
+		m, home := cloneProbeSetup(t, "running")
+		opts.Source, opts.Stop = "dev", true
+		opts.Home.Duplicate = true
+		if _, err := cloneProbeRun(m, opts); err == nil {
+			t.Errorf("%s: clone succeeded", name)
+		}
+		if mutated := cloneProbeMutated(m.calls); len(mutated) != 0 {
+			t.Errorf("%s: refused clone changed things: %v", name, mutated)
+		}
+		if _, err := os.Stat(filepath.Join(home, "x")); err == nil {
+			t.Errorf("%s: a home was made outside boxes", name)
+		}
+	}
+}
+
+// Undoing a copied home deletes it with the reach the copy had.
+func TestCloneHomeCopyRollbackProbe(t *testing.T) {
+	m, home := cloneProbeSetup(t, "exited")
+	m.failCreate = true
+	if _, err := cloneProbeRun(m, CloneOptions{Source: "dev", Home: CloneHomeChoice{Duplicate: true}}); err == nil {
+		t.Fatal("a failed create must fail the clone")
+	}
+	path := filepath.Join(home, "boxes", "dev-clone")
+	if cloneProbeIndex(m.calls, "rmhomecopy "+path+" image= keep=true") < 0 {
+		t.Errorf("the copied home was not removed through the engine: %v", m.calls)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the copied home survived: %v", err)
+	}
+}
+
+// The plan and result list every exported path, renamed for the clone.
+func TestCloneExportPathsProbe(t *testing.T) {
+	owner := ExportOwner{Container: "dev", Manager: "podman"}
+	records := []ExportRecord{
+		{Kind: exportKindBinary, Owner: owner, Path: "/h/.local/bin/rg-dev"},
+		{Kind: exportKindApp, Owner: owner, Path: "/h/.local/share/applications/podman-dev-rg-1234abcd.desktop"},
+	}
+	want := []string{"/h/.local/bin/rg-work", "/h/.local/share/applications/podman-work-rg-1234abcd.desktop"}
+	if got := cloneExportPaths(records, "work"); !slices.Equal(got, want) {
+		t.Errorf("cloneExportPaths = %q, want %q", got, want)
+	}
+	m, _ := cloneProbeSetup(t, "exited")
+	plan, err := NewCloneCommand(&config.Values{}, m, ui.NewDevNullProgress()).Plan(context.Background(), CloneOptions{Source: "dev"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := json.Marshal(plan)
+	if !strings.Contains(string(data), `"exports":[]`) {
+		t.Errorf("plan JSON = %s, want an empty list of export paths", data)
+	}
+	result, err := cloneProbeRun(m, CloneOptions{Source: "dev"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := json.Marshal(result); !strings.Contains(string(data), `"exports":[]`) {
+		t.Errorf("result JSON = %s, want an empty list of export paths", data)
+	}
+}
 EOF
-overlay_probe 'clone command' pkg/commands zz_clone_command_probe_test.go 'TestClone(Box|ImageOfClone|RunningSource|Rollback|Refusals|Plan)Probe'
+overlay_probe 'clone command' pkg/commands zz_clone_command_probe_test.go \
+    'TestClone(Box|ImageOfClone|RunningSource|Rollback|Refusals|Plan|RestartFailureKeepsClone|CreateLeftovers|ValidatesFirst|HomeCopyRollback|ExportPaths)Probe'
 
 cat > "$tmp/zz_manifest_clone_probe_test.go" <<'EOF'
 package manifest
@@ -9339,3 +9485,33 @@ func TestModifyNoApplyProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'modify command' pkg/commands zz_modify_command_probe_test.go 'TestModify'
+
+cat > "$tmp/zz_custom_home_owner_probe_test.go" <<'EOF'
+package containermanager
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// A home another box owns keeps its owner when a second box uses it (a
+// clone's --reuse-home), so the owner can still remove it with --rm-home.
+func TestEnsureCustomHomeKeepsOwnerProbe(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, "boxes", "dev")
+	if err := EnsureCustomHome(dir, "dev", home); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureCustomHome(dir, "w", home); err != nil {
+		t.Fatal(err)
+	}
+	if owner, _ := os.ReadFile(filepath.Join(dir, customHomeMarkerName)); string(owner) != "dev\n" {
+		t.Errorf("owner marker = %q, want dev", owner)
+	}
+	if !CustomHomeRemovalAllowed(dir, "dev", home) || CustomHomeRemovalAllowed(dir, "w", home) {
+		t.Error("only the owner may remove the home")
+	}
+}
+EOF
+overlay_probe 'custom home owner' pkg/containermanager zz_custom_home_owner_probe_test.go TestEnsureCustomHomeKeepsOwnerProbe

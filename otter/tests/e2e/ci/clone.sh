@@ -22,7 +22,8 @@
 #   - --include-exports makes <bin>-<clone> next to the source's <bin>-<box>
 #     (not on rootless docker/nerdctl, where exports can't reach your home);
 #   - remove deletes a clone's private image and keeps the source's home,
-#     and remove --rm-home keeps a home another box shares;
+#     remove --rm-home keeps a home another box shares, and the source
+#     can still remove its own home after;
 #   - a refused clone leaves no image behind.
 #
 # otter runs with a scratch HOME, so every home and export is a scratch
@@ -160,6 +161,7 @@ image_gone() {
 }
 owner() { printf 'owner=%s;\n' "$(stat -c %u "$1")"; }
 exists() { if [[ -e "$1" ]]; then echo exists; else echo "missing $1"; return 1; fi; }
+folder_gone() { if [[ -e "$1" ]]; then echo "still there: $1"; return 1; else echo gone; fi; }
 
 printf '==> clone | runtime=%s | mode=%s\n' "$runtime" "$mode"
 
@@ -243,6 +245,10 @@ run_step "the source's home is kept" 'exists' exists "$src_home/keep"
 expect_fail_step 'a clone named like an existing box is refused' 'already exists' \
     "${E2E_OTTER[@]}" clone "${E2E_ROOT_FLAGS[@]}" --as "$fresh" "$src"
 run_step 'the refused clone made no image' 'gone' image_gone "$(private_image "$fresh")"
+# A clone that shared the home never took it from its owner.
+run_step 'the source still owns its home' 'removed' \
+    "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force --rm-home "$src"
+run_step 'remove --rm-home deleted it' 'gone' folder_gone "$src_home"
 
 if (( ${#E2E_FAILURES[@]} > 0 )); then
     fail "failed steps: ${E2E_FAILURES[*]}"
