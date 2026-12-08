@@ -71,7 +71,12 @@ case "${1:-}" in
                 printf '%s\n' '[]'
                 ;;
             inspect)
-                printf '%s\n' '[{"Id":"imgid","Os":"linux","Architecture":"amd64","Config":{"Labels":{}}}]'
+                # A private image is its own image unless OTTER_FAKE_PRIVATE_IMAGE=used.
+                if [[ "${!#}" == localhost/otter/* && "${OTTER_FAKE_PRIVATE_IMAGE:-}" != used ]]; then
+                    printf '%s\n' '[{"Id":"privid","Os":"linux","Architecture":"amd64","Config":{"Labels":{}}}]'
+                else
+                    printf '%s\n' '[{"Id":"imgid","Os":"linux","Architecture":"amd64","Config":{"Labels":{}}}]'
+                fi
                 ;;
             *)
                 printf 'unexpected fake podman image call: %s\n' "$*" >&2
@@ -175,6 +180,10 @@ case "${1:-}" in
         fi
         if [[ "$name" == "planned-box" || "$name" == phase5-* ]]; then
             exit 1
+        fi
+        if [[ -n "${OTTER_FAKE_PRIVATE_IMAGE:-}" ]]; then
+            printf '%s\n' '[{"Id":"0123456789abcdef0123456789abcdef01234567","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"running"},"Config":{"Image":"localhost/otter/podman-otter-smoke:latest","Hostname":"otter-smoke","Labels":{"otter.private_image":"localhost/otter/podman-otter-smoke:latest"},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{}}]'
+            exit 0
         fi
         # With OTTER_FAKE_ANCHOR, the container mounts its home anchor.
         if [[ -n "${OTTER_FAKE_ANCHOR:-}" ]]; then
@@ -1763,6 +1772,21 @@ pass 'create removes the anchor of a container whose options could not be record
     [[ ! -L "$anchors/podman-otter-smoke" ]] || fail 'remove left the anchor link behind'
     [[ -f "$HOME/keep.txt" ]] || fail 'remove followed the anchor into the shared home'
     pass 'remove deletes only the anchor link of a shared home'
+
+    : > "$OTTER_FAKE_MANAGER_LOG"
+    OTTER_FAKE_ANCHOR=1 OTTER_FAKE_PRIVATE_IMAGE=own expect_ok 'remove deletes an unused private image' 'otter-smoke' \
+        "$OTTER" --container-manager=podman remove --force otter-smoke
+    grep -qx 'rmi localhost/otter/podman-otter-smoke:latest' "$OTTER_FAKE_MANAGER_LOG" ||
+        fail "remove kept an unused private image: $(grep -E '^(rm|rmi) ' "$OTTER_FAKE_MANAGER_LOG" || true)"
+    [[ "$(grep -nE '^rm ' "$OTTER_FAKE_MANAGER_LOG" | head -1 | cut -d: -f1)" -lt \
+        "$(grep -n '^rmi ' "$OTTER_FAKE_MANAGER_LOG" | cut -d: -f1)" ]] ||
+        fail 'remove deleted the private image before the container'
+    : > "$OTTER_FAKE_MANAGER_LOG"
+    OTTER_FAKE_ANCHOR=1 OTTER_FAKE_PRIVATE_IMAGE=used expect_ok 'remove keeps a private image another container uses' 'otter-smoke' \
+        "$OTTER" --container-manager=podman remove --force otter-smoke
+    if grep -q '^rmi ' "$OTTER_FAKE_MANAGER_LOG"; then
+        fail 'remove deleted a private image another container still uses'
+    fi
 
     ln -s "$HOME" "$anchors/podman-otter-smoke"
     OTTER_FAKE_ANCHOR=1 "$OTTER" --container-manager=podman remove --force --rm-home otter-smoke >"$OUT" 2>"$ERR" || true

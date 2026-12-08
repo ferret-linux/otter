@@ -7780,3 +7780,222 @@ func TestLockCommandWritesMarkerProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'lock and unlock write the lock marker' pkg/commands zz_lock_command_marker_probe_test.go TestLockCommandWritesMarkerProbe
+
+cat > "$tmp/zz_private_image_ref_probe_test.go" <<'EOF'
+package containermanager
+
+import "testing"
+
+func TestPrivateImageRefProbe(t *testing.T) {
+	for key, want := range map[string]string{
+		"podman-dev":             "localhost/otter/podman-dev:latest",
+		"rootful-docker-Dev..Box": "localhost/otter/rootful-docker-dev-box:latest",
+		"podman-a_b.c":           "localhost/otter/podman-a_b.c:latest",
+		"podman-x.":              "localhost/otter/podman-x:latest",
+		"nerdctl-a__b":           "localhost/otter/nerdctl-a__b:latest",
+		"podman-a._b":            "localhost/otter/podman-a-b:latest",
+	} {
+		got, err := PrivateImageRef(key)
+		if err != nil || got != want {
+			t.Errorf("PrivateImageRef(%q) = %q, %v; want %q", key, got, err, want)
+		}
+	}
+	for _, key := range []string{"---", "", "..", "@@"} {
+		if got, err := PrivateImageRef(key); err == nil {
+			t.Errorf("PrivateImageRef(%q) = %q, want an error", key, got)
+		}
+	}
+	if LabelPrivateImage != "otter.private_image" {
+		t.Errorf("LabelPrivateImage = %q", LabelPrivateImage)
+	}
+}
+EOF
+overlay_probe 'private image refs' pkg/containermanager zz_private_image_ref_probe_test.go TestPrivateImageRefProbe
+
+cat > "$tmp/zz_private_image_label_probe_test.go" <<'EOF'
+package providers
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+// The fake engine logs every call and answers inspect with a container that
+// carries the private image label.
+const privateImageProbeEngine = `#!/bin/sh
+printf '%s\n' "$*" >> "$PROBE_ENGINE_LOG"
+case "$1" in
+	inspect|container)
+		open='[' close=']'
+		[ "$PROBE_OBJECT" = 1 ] && open='' close=''
+		printf '%s{"Id":"cid","Name":"box","Image":"img","State":{"Status":"exited"},"Config":{"Image":"example/image","Labels":{"otter.managed_container":"1","otter.private_image":"localhost/otter/podman-box:latest"}},"HostConfig":{}}%s\n' "$open" "$close"
+		;;
+esac
+exit 0
+`
+
+func TestCreateLabelsPrivateImageProbe(t *testing.T) {
+	base := t.TempDir()
+	home := filepath.Join(base, "home")
+	scripts := filepath.Join(base, "scripts")
+	for _, dir := range []string{home, scripts} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("USER", "tester")
+	binary := filepath.Join(base, "engine")
+	if err := os.WriteFile(binary, []byte(privateImageProbeEngine), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const ref = "localhost/otter/podman-box:latest"
+	for _, name := range []string{"podman", "docker", "nerdctl"} {
+		for _, private := range []string{ref, ""} {
+			log := filepath.Join(base, name+".argv")
+			_ = os.Remove(log)
+			t.Setenv("PROBE_ENGINE_LOG", log)
+			t.Setenv("PROBE_OBJECT", map[bool]string{true: "1", false: "0"}[name == "nerdctl"])
+			var manager containermanager.ContainerManager
+			switch name {
+			case "podman":
+				manager = &Podman{command: podmanCommand("podman"), engine: engine{binary: binary}}
+			case "docker":
+				manager = &Docker{engine: engine{binary: binary}}
+			case "nerdctl":
+				manager = &Nerdctl{engine: engine{binary: binary}}
+			}
+			opts := containermanager.CreateOptions{
+				ContainerName:  "box",
+				ContainerImage: "example/image",
+				ContainerShell: "/bin/bash",
+				ImageVariant:   "generic",
+				ScriptsDir:     scripts,
+				TargetUserHome: home,
+				PrivateImage:   private,
+			}
+			if err := manager.Create(context.Background(), opts); err != nil {
+				t.Fatalf("%s Create: %v", name, err)
+			}
+			raw, err := os.ReadFile(log)
+			if err != nil {
+				t.Fatal(err)
+			}
+			labelled := strings.Contains(string(raw), "--label otter.private_image="+ref)
+			if (private != "") != labelled || strings.Contains(string(raw), "--label otter.private_image= ") {
+				t.Errorf("%s create with PrivateImage %q: labelled=%v\n%s", name, private, labelled, raw)
+			}
+		}
+		inspect, err := map[string]containermanager.ContainerManager{
+			"podman":  &Podman{command: podmanCommand("podman"), engine: engine{binary: binary}},
+			"docker":  &Docker{engine: engine{binary: binary}},
+			"nerdctl": &Nerdctl{engine: engine{binary: binary}},
+		}[name].InspectContainer(context.Background(), "box")
+		if err != nil || inspect.PrivateImage != ref {
+			t.Errorf("%s inspect PrivateImage = %+v, %v; want %q", name, inspect, err, ref)
+		}
+	}
+}
+EOF
+overlay_probe 'create labels the private image' pkg/containermanager/providers zz_private_image_label_probe_test.go TestCreateLabelsPrivateImageProbe
+
+cat > "$tmp/zz_remove_private_image_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+type privateImageProbeManager struct {
+	containermanager.ContainerManager
+	// containers maps every container to its image ID.
+	containers map[string]string
+	images     map[string]string
+	removeErr  error
+	calls      []string
+}
+
+func (m *privateImageProbeManager) ListContainers(context.Context) ([]containermanager.Container, error) {
+	var out []containermanager.Container
+	for name := range m.containers {
+		out = append(out, containermanager.Container{Name: name})
+	}
+	return out, nil
+}
+
+func (m *privateImageProbeManager) ContainerImageID(_ context.Context, name string) (string, bool) {
+	id, ok := m.containers[name]
+	return id, ok
+}
+
+func (m *privateImageProbeManager) ImageID(_ context.Context, ref string) (string, bool) {
+	id, ok := m.images[ref]
+	return id, ok
+}
+
+func (m *privateImageProbeManager) RemoveImage(_ context.Context, ref string, force bool) error {
+	if force {
+		return errors.New("a private image is never force-removed")
+	}
+	m.calls = append(m.calls, "rmi "+ref)
+	return m.removeErr
+}
+
+func TestImageInUseProbe(t *testing.T) {
+	const ref = "localhost/otter/podman-dev:latest"
+	m := &privateImageProbeManager{
+		containers: map[string]string{"a": "sha256:1111111111111111", "b": "2222222222222222"},
+		images:     map[string]string{ref: "sha256:2222222222222222"},
+	}
+	if used, err := privateImageInUse(context.Background(), m, ref); err != nil || !used {
+		t.Errorf("image used by b: used=%v err=%v", used, err)
+	}
+	m.images[ref] = "sha256:3333333333333333"
+	if used, err := privateImageInUse(context.Background(), m, ref); err != nil || used {
+		t.Errorf("image used by nobody: used=%v err=%v", used, err)
+	}
+	m.containers = map[string]string{}
+	if used, err := privateImageInUse(context.Background(), m, ref); err != nil || used {
+		t.Errorf("no containers: used=%v err=%v", used, err)
+	}
+	delete(m.images, ref)
+	if used, err := privateImageInUse(context.Background(), m, ref); err != nil || used {
+		t.Errorf("a gone image is not in use: used=%v err=%v", used, err)
+	}
+}
+
+func TestRemoveDeletesPrivateImageProbe(t *testing.T) {
+	const ref = "localhost/otter/podman-dev:latest"
+	m := &privateImageProbeManager{
+		containers: map[string]string{},
+		images:     map[string]string{ref: "sha256:2222222222222222"},
+	}
+	removePrivateImage(context.Background(), m, ref, true)
+	if len(m.calls) != 1 || m.calls[0] != "rmi "+ref {
+		t.Fatalf("unused private image: calls %v, want one rmi", m.calls)
+	}
+	m.calls = nil
+	m.containers["other"] = "sha256:2222222222222222"
+	removePrivateImage(context.Background(), m, ref, true)
+	if len(m.calls) != 0 {
+		t.Fatalf("private image still used: calls %v, want none", m.calls)
+	}
+	delete(m.containers, "other")
+	m.removeErr = errors.New("image is busy")
+	removePrivateImage(context.Background(), m, ref, true) // a warning only, never a panic or failure
+	removePrivateImage(context.Background(), m, "", true)
+	if len(m.calls) != 1 {
+		t.Fatalf("an empty ref must not remove anything: %v", m.calls)
+	}
+}
+EOF
+overlay_probe 'remove deletes a private image' pkg/commands zz_remove_private_image_probe_test.go 'TestImageInUseProbe|TestRemoveDeletesPrivateImageProbe'

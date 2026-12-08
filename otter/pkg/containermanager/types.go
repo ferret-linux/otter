@@ -77,12 +77,17 @@ type InspectResult struct {
 	UsernsNoLimit  bool
 	// Nopasswd is true when the container mounts NopasswdMountPath.
 	Nopasswd bool
+	// PrivateImage is the otter-owned image the container runs on, from
+	// LabelPrivateImage; empty for a container on a shared image.
+	PrivateImage string
 }
 
 type CreateOptions struct {
-	ContainerName           string
-	ContainerImage          string
-	ContainerClone          string
+	ContainerName  string
+	ContainerImage string
+	// PrivateImage is the otter-owned image ContainerImage names, when the
+	// container runs on one; it is recorded in LabelPrivateImage.
+	PrivateImage            string
 	ContainerUserCustomHome string
 	// TargetUserHome is the home of the user on whose behalf otter is acting.
 	// It is the base for the otter-managed custom-home marker, which must use

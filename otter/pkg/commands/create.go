@@ -39,6 +39,10 @@ type CreateCommand struct {
 type CreateOptions struct {
 	// ContainerClone name of the otter container to use as base for a new container
 	ContainerClone string
+	// PrivateImage is the otter-owned image ContainerImage names, for a
+	// restored or cloned container; remove deletes it with the last
+	// container that uses it.
+	PrivateImage string
 	// OCIImage is the registry image recorded in the oci-image marker when the
 	// engine image is a local one (a restore's scratch tag). A clone records
 	// its source's; otherwise the resolved image is recorded.
@@ -277,7 +281,7 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 		containermanager.CreateOptions{
 			ContainerName:             containerName,
 			ContainerImage:            containerImage,
-			ContainerClone:            opts.ContainerClone,
+			PrivateImage:              opts.PrivateImage,
 			ContainerUserCustomHome:   containerUserCustomHome,
 			TargetUserHome:            targetUserHome,
 			ContainerHostname:         containerHostname,

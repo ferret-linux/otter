@@ -202,6 +202,9 @@ func (n *Nerdctl) makeCreateCommand(
 	}
 
 	options = append(options, "--label", "otter.managed_container=1")
+	if opts.PrivateImage != "" {
+		options = append(options, "--label", containermanager.LabelPrivateImage+"="+opts.PrivateImage)
+	}
 	options = append(options, "--label", fmt.Sprintf("otter.unshare_groups=%d", containermanager.Btoi(unshareGroups)))
 	options = append(options, "--label", fmt.Sprintf("otter.unshare_ipc=%d", containermanager.Btoi(unshareIPC)))
 	options = append(options, "--label", fmt.Sprintf("otter.unshare_netns=%d", containermanager.Btoi(unshareNetNS)))
@@ -607,6 +610,7 @@ func (n *Nerdctl) InspectContainer(ctx context.Context, containerName string) (*
 	config.UnshareTmpfs = labels["otter.unshare_tmpfs"] == "1"
 	config.Init = labels["otter.init"] == "1"
 	config.GPU = labels["otter.gpu"]
+	config.PrivateImage = labels[containermanager.LabelPrivateImage]
 	if config.GPU == "" {
 		config.GPU = "mesa"
 	}

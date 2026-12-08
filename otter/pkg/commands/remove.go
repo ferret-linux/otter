@@ -340,6 +340,7 @@ func (c *RmCommand) removeContainer(
 	if err := c.cleanup(ctx, owner, options.Prune, options.JSON); err != nil {
 		return fmt.Errorf("failed to clean up removed container '%s': %w", container.Name, err)
 	}
+	removePrivateImage(ctx, c.containerManager, inspectOutput.PrivateImage, options.JSON)
 
 	return nil
 }
