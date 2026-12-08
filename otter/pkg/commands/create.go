@@ -597,6 +597,53 @@ func (c *CreateCommand) makeContainerName(opts *CreateOptions, containerImage st
 	return containerName
 }
 
+// cgroupControllers reports the cgroup controllers rootless containers can
+// use; a probe replaces it.
+//
+//nolint:gochecknoglobals // a seam for probes
+var cgroupControllers = containermanager.DelegatedControllers
+
+// memoryController is the cgroup controller --memory and --swap need.
+const memoryController = "memory"
+
+// limitControllers are the limits a create or modify asks for.
+type limitControllers struct {
+	Memory, Swap, Cpuset  string
+	CPUThreads, PidsLimit int
+}
+
+// checkDelegatedLimits refuses a rootless limit whose cgroup controller
+// your user's systemd doesn't delegate: the engine would fail to start the
+// box, and podman keeps a failed update's value, so a box would stop
+// starting at all.
+func checkDelegatedLimits(limits limitControllers, rootful bool) error {
+	if rootful {
+		return nil
+	}
+	have, ok := cgroupControllers()
+	if !ok {
+		return nil
+	}
+	needs := []struct {
+		flag, controller string
+		set              bool
+	}{
+		{"--memory", memoryController, limits.Memory != ""},
+		{"--swap", memoryController, limits.Swap != ""},
+		{"--cpu-threads", "cpu", limits.CPUThreads > 0},
+		{"--cpuset", "cpuset", limits.Cpuset != ""},
+		{"--pids-limit", "pids", limits.PidsLimit > 0},
+	}
+	for _, need := range needs {
+		if need.set && !have[need.controller] {
+			return fmt.Errorf("%s needs the %s cgroup controller, which systemd doesn't delegate to your user "+
+				"for rootless containers (see 'Applying Resource Limits' in the docs), or use --root",
+				need.flag, need.controller)
+		}
+	}
+	return nil
+}
+
 // validate checks the option values before anything is made. clone runs it
 // on the options it will create with, before it stops or copies anything.
 func (c *CreateCommand) validate(opts CreateOptions) error {
@@ -633,6 +680,12 @@ func (c *CreateCommand) validate(opts CreateOptions) error {
 		return fmt.Errorf("cpu-threads validation failed: %w", err)
 	}
 	if err := validateUnshareHostFs(opts); err != nil {
+		return err
+	}
+	if err := checkDelegatedLimits(limitControllers{
+		Memory: opts.Memory, Swap: opts.Swap, Cpuset: opts.Cpuset,
+		CPUThreads: opts.CPUThreads, PidsLimit: opts.PidsLimit,
+	}, opts.Rootful); err != nil {
 		return err
 	}
 	if opts.ContainerHostname != "" && !config.ValidHostname(opts.ContainerHostname) {

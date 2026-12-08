@@ -66,3 +66,15 @@ func applyResourceLimits(config *containermanager.InspectResult, memory, memoryS
 		config.PidsLimit = int(*pidsLimit)
 	}
 }
+
+// cpuThreads reads --cpus back from inspect: podman and docker record it as
+// NanoCpus, nerdctl as a CFS quota over a period.
+func cpuThreads(nanoCPUs, quota, period int64) int {
+	if nanoCPUs > 0 {
+		return int(nanoCPUs / 1e9)
+	}
+	if quota > 0 && period > 0 {
+		return int(quota / period)
+	}
+	return 0
+}

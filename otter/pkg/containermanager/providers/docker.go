@@ -85,6 +85,8 @@ type inspectOutput struct {
 		Memory     int64  `json:"Memory"`
 		MemorySwap int64  `json:"MemorySwap"`
 		NanoCpus   int64  `json:"NanoCpus"`
+		CPUQuota   int64  `json:"CpuQuota"`
+		CPUPeriod  int64  `json:"CpuPeriod"`
 		CpusetCpus string `json:"CpusetCpus"`
 		PidsLimit  *int64 `json:"PidsLimit"`
 	} `json:"HostConfig"`
@@ -866,9 +868,7 @@ func (d *Docker) InspectContainer(ctx context.Context, containerName string) (*c
 	if inspect.HostConfig.Memory > 0 {
 		config.Memory = fmt.Sprintf("%dmb", inspect.HostConfig.Memory/1024/1024)
 	}
-	if inspect.HostConfig.NanoCpus > 0 {
-		config.CPUThreads = int(inspect.HostConfig.NanoCpus / 1e9)
-	}
+	config.CPUThreads = cpuThreads(inspect.HostConfig.NanoCpus, inspect.HostConfig.CPUQuota, inspect.HostConfig.CPUPeriod)
 	applyResourceLimits(&config, inspect.HostConfig.Memory, inspect.HostConfig.MemorySwap,
 		inspect.HostConfig.CpusetCpus, inspect.HostConfig.PidsLimit)
 

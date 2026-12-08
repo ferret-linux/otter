@@ -8709,6 +8709,11 @@ func cloneProbeSetup(t *testing.T, status string) (*cloneProbeManager, string) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(base, "config"))
 	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(base, "run"))
 	t.Setenv("OTTER_REGISTRY_PROPERTIES_FILE", filepath.Join(base, "no-registry.json"))
+	restoreControllers := cgroupControllers
+	t.Cleanup(func() { cgroupControllers = restoreControllers })
+	cgroupControllers = func() (map[string]bool, bool) {
+		return map[string]bool{"cpu": true, "cpuset": true, "memory": true, "pids": true}, true
+	}
 	markers, err := containermanager.Markers{OCIImage: "docker.io/x:1"}.Files()
 	if err != nil {
 		t.Fatal(err)
@@ -9189,8 +9194,29 @@ func TestUpdateArgsProbe(t *testing.T) {
 		}
 	}
 }
+
+// nerdctl records --cpus as a CFS quota and period, never NanoCpus; podman
+// and docker record NanoCpus.
+func TestCPUThreadsProbe(t *testing.T) {
+	cases := []struct {
+		nano, quota, period int64
+		want                int
+	}{
+		{2e9, 0, 0, 2},
+		{0, 100000, 100000, 1},
+		{0, 300000, 100000, 3},
+		{0, 0, 0, 0},
+		{0, -1, 100000, 0},
+		{0, 100000, 0, 0},
+	}
+	for _, c := range cases {
+		if got := cpuThreads(c.nano, c.quota, c.period); got != c.want {
+			t.Errorf("cpuThreads(%d, %d, %d) = %d, want %d", c.nano, c.quota, c.period, got, c.want)
+		}
+	}
+}
 EOF
-overlay_probe 'engine update arguments' pkg/containermanager/providers zz_update_args_probe_test.go TestUpdateArgsProbe
+overlay_probe 'engine update arguments' pkg/containermanager/providers zz_update_args_probe_test.go 'TestUpdateArgsProbe|TestCPUThreadsProbe'
 
 cat > "$tmp/zz_modify_command_probe_test.go" <<'EOF'
 package commands
@@ -9279,6 +9305,11 @@ func modifyProbeSetup(t *testing.T) (*ModifyCommand, *modifyProbeManager, string
 	t.Setenv("HOME", home)
 	t.Setenv("USER", "tester")
 	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(base, "run"))
+	restoreControllers := cgroupControllers
+	t.Cleanup(func() { cgroupControllers = restoreControllers })
+	cgroupControllers = func() (map[string]bool, bool) {
+		return map[string]bool{"cpu": true, "cpuset": true, "memory": true, "pids": true}, true
+	}
 	anchor := containermanager.HomeAnchorPath(home, containermanager.ContainerKey("docker", false, "dev"))
 	if err := containermanager.EnsureHomeAnchor(anchor, oldHome); err != nil {
 		t.Fatal(err)
@@ -9483,6 +9514,42 @@ func TestModifyNoApplyProbe(t *testing.T) {
 		t.Errorf("human output = %q", out.String())
 	}
 }
+
+// A rootless limit whose cgroup controller isn't delegated is refused
+// before the engine is asked: podman keeps a failed update's value, and the
+// box then never starts.
+func TestModifyRootlessLimitsProbe(t *testing.T) {
+	restore := cgroupControllers
+	t.Cleanup(func() { cgroupControllers = restore })
+	cgroupControllers = func() (map[string]bool, bool) {
+		return map[string]bool{"cpu": true, "memory": true, "pids": true}, true
+	}
+	err := checkDelegatedLimits(limitControllers{Cpuset: "0"}, false)
+	if err == nil || !strings.Contains(err.Error(), "--cpuset needs the cpuset cgroup controller") {
+		t.Errorf("rootless --cpuset: %v", err)
+	}
+	if err := checkDelegatedLimits(limitControllers{Cpuset: "0"}, true); err != nil {
+		t.Errorf("rootful --cpuset: %v", err)
+	}
+	if err := checkDelegatedLimits(limitControllers{Memory: "1g", CPUThreads: 1, PidsLimit: 9}, false); err != nil {
+		t.Errorf("delegated limits: %v", err)
+	}
+	cgroupControllers = func() (map[string]bool, bool) { return nil, false }
+	if err := checkDelegatedLimits(limitControllers{Cpuset: "0"}, false); err != nil {
+		t.Errorf("unknown delegation must not refuse: %v", err)
+	}
+
+	cmd, cm, _ := modifyProbeSetup(t)
+	cgroupControllers = func() (map[string]bool, bool) { return map[string]bool{"memory": true}, true }
+	if _, err := cmd.Execute(t.Context(), ModifyOptions{Name: "dev", Cpuset: "0"}); err == nil ||
+		!strings.Contains(err.Error(), "cpuset") || len(cm.calls) != 0 {
+		t.Errorf("modify --cpuset: %v, calls %q", err, cm.calls)
+	}
+	create := NewCreateCommand(cmd.cfg, cm, nil)
+	if err := create.validate(CreateOptions{CPUThreads: 1}); err == nil || !strings.Contains(err.Error(), "--cpu-threads needs the cpu cgroup controller") {
+		t.Errorf("create --cpu-threads: %v", err)
+	}
+}
 EOF
 overlay_probe 'modify command' pkg/commands zz_modify_command_probe_test.go 'TestModify'
 
@@ -9515,3 +9582,34 @@ func TestEnsureCustomHomeKeepsOwnerProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'custom home owner' pkg/containermanager zz_custom_home_owner_probe_test.go TestEnsureCustomHomeKeepsOwnerProbe
+
+cat > "$tmp/zz_delegated_controllers_probe_test.go" <<'EOF'
+package containermanager
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// Rootless limits need their cgroup controller delegated to your user's
+// systemd service; otter reads which are.
+func TestDelegatedControllersProbe(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "user.slice", "user-1000.slice", "user@1000.service")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "cgroup.controllers"), []byte("cpu memory pids\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := delegatedControllers(root, 1000)
+	if !ok || !got["cpu"] || !got["memory"] || !got["pids"] || got["cpuset"] {
+		t.Errorf("delegatedControllers = %v, %v", got, ok)
+	}
+	if _, ok := delegatedControllers(root, 1001); ok {
+		t.Error("an unreadable delegation must be unknown, not empty")
+	}
+}
+EOF
+overlay_probe 'delegated cgroup controllers' pkg/containermanager zz_delegated_controllers_probe_test.go TestDelegatedControllersProbe

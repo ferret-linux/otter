@@ -1950,12 +1950,25 @@ PY
     [[ -f "$apps/podman-fdn4.desktop" ]] || fail 'pin --list --delete removed a launcher'
 )
 
-# --swap, --cpuset and --pids-limit reach the engine's create.
+# --swap, --cpuset and --pids-limit reach the engine's create. A rootless
+# --cpuset needs systemd to delegate the cpuset controller; otter refuses
+# it on hosts that don't.
+cli_uid="$(id -u)"
+cli_controllers="/sys/fs/cgroup/user.slice/user-$cli_uid.slice/user@$cli_uid.service/cgroup.controllers"
+if [[ -r "$cli_controllers" ]] && ! grep -qw cpuset "$cli_controllers"; then
+    expect_fail 'create refuses a cpuset systemd does not delegate' 'needs the cpuset cgroup controller' \
+        "$OTTER" --container-manager=podman create -i alpine:latest -cs 0-1 --no-entry phase5-fdn5
+    cli_cpuset=()
+    cli_cpuset_argv=''
+else
+    cli_cpuset=(-cs 0-1)
+    cli_cpuset_argv=' --cpuset-cpus 0-1'
+fi
 : > "$OTTER_FAKE_MANAGER_LOG"
 expect_ok 'create --swap --cpuset --pids-limit' 'successfully created' \
-    "$OTTER" --container-manager=podman create -i alpine:latest -m 512m -w 1g -cs 0-1 -pl 256 \
+    "$OTTER" --container-manager=podman create -i alpine:latest -m 512m -w 1g "${cli_cpuset[@]}" -pl 256 \
         --no-entry phase5-fdn5
-grep '^create ' "$OTTER_FAKE_MANAGER_LOG" | grep -q -- '--memory-swap 1610612736 --cpuset-cpus 0-1 --pids-limit 256' ||
+grep '^create ' "$OTTER_FAKE_MANAGER_LOG" | grep -q -- "--memory-swap 1610612736$cli_cpuset_argv --pids-limit 256" ||
     fail "create argv lacks the swap, cpuset and pids limits: $(grep '^create ' "$OTTER_FAKE_MANAGER_LOG")"
 pass 'create passes the swap, cpuset and pids limits'
 : > "$OTTER_FAKE_MANAGER_LOG"

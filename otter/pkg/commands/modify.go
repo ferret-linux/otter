@@ -172,6 +172,12 @@ func validateModifyOptions(opts ModifyOptions) error {
 	if opts.PidsLimit < 0 {
 		return fmt.Errorf("invalid --pids-limit %d, must be 1 or more", opts.PidsLimit)
 	}
+	if err := checkDelegatedLimits(limitControllers{
+		Memory: opts.Memory, Swap: opts.Swap, Cpuset: opts.Cpuset,
+		CPUThreads: opts.CPUThreads, PidsLimit: opts.PidsLimit,
+	}, opts.Rootful); err != nil {
+		return err
+	}
 	if opts.Home != "" && opts.SharedHome {
 		return errors.New("use --home or --shared-home, not both")
 	}
