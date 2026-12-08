@@ -9573,6 +9573,37 @@ func TestModifyRootlessLimitsProbe(t *testing.T) {
 		t.Errorf("create --cpu-threads: %v", err)
 	}
 }
+
+// A cpuset naming CPUs the host doesn't have online is refused before the
+// engine is asked: podman stores it anyway, and the box never starts.
+func TestModifyCpusetOnlineProbe(t *testing.T) {
+	cmd, cm, _ := modifyProbeSetup(t)
+	restore := onlineCPUs
+	t.Cleanup(func() { onlineCPUs = restore })
+	onlineCPUs = func() (string, bool) { return "0-3,6-7\n", true }
+	for _, bad := range []string{"0-15", "8", "4", "3-5", "0,2,5"} {
+		cm.calls = nil
+		_, err := cmd.Execute(t.Context(), ModifyOptions{Name: "dev", Cpuset: bad})
+		if err == nil || !strings.Contains(err.Error(), "not online") || len(cm.calls) != 0 {
+			t.Errorf("--cpuset %s: %v, calls %q", bad, err, cm.calls)
+		}
+		if err := checkCpusetOnline(bad); err == nil {
+			t.Errorf("checkCpusetOnline(%s) passed", bad)
+		}
+	}
+	for _, good := range []string{"0", "0-3", "0,2,6-7", "7"} {
+		if err := checkCpusetOnline(good); err != nil {
+			t.Errorf("checkCpusetOnline(%s): %v", good, err)
+		}
+	}
+	if err := NewCreateCommand(cmd.cfg, cm, nil).validate(CreateOptions{Cpuset: "9"}); err == nil || !strings.Contains(err.Error(), "not online") {
+		t.Errorf("create --cpuset 9: %v", err)
+	}
+	onlineCPUs = func() (string, bool) { return "", false }
+	if err := checkCpusetOnline("0-99"); err != nil {
+		t.Errorf("unknown online CPUs must not refuse: %v", err)
+	}
+}
 EOF
 overlay_probe 'modify command' pkg/commands zz_modify_command_probe_test.go 'TestModify'
 

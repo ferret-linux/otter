@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -783,12 +784,75 @@ func (c *CreateCommand) recordCreateOptions(
 
 var cpusetPattern = regexp.MustCompile(`^[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*$`)
 
-// validateCpuset checks --cpuset's list syntax ("0-3", "0,2", "0-1,4").
+// validateCpuset checks --cpuset's list syntax ("0-3", "0,2", "0-1,4"),
+// and that the host has those CPUs online.
 func validateCpuset(cpuset string) error {
-	if cpuset != "" && !cpusetPattern.MatchString(cpuset) {
+	if cpuset == "" {
+		return nil
+	}
+	if !cpusetPattern.MatchString(cpuset) {
 		return fmt.Errorf("invalid --cpuset %q, use CPU numbers and ranges (e.g. 0-3, 0,2)", cpuset)
 	}
+	return checkCpusetOnline(cpuset)
+}
+
+// onlineCPUs reads the host's online CPU list; a probe replaces it.
+//
+//nolint:gochecknoglobals // a seam for probes
+var onlineCPUs = func() (string, bool) {
+	data, err := os.ReadFile("/sys/devices/system/cpu/online")
+	return string(data), err == nil
+}
+
+// checkCpusetOnline refuses a cpuset naming a CPU the host doesn't have
+// online: podman stores such a value without asking the runtime, and the
+// box then never starts. An unreadable online list refuses nothing.
+func checkCpusetOnline(cpuset string) error {
+	list, ok := onlineCPUs()
+	if !ok {
+		return nil
+	}
+	online, ok := cpuRanges(strings.TrimSpace(list))
+	if !ok || len(online) == 0 {
+		return nil
+	}
+	isOnline := func(cpu int) bool {
+		return slices.ContainsFunc(online, func(r [2]int) bool { return cpu >= r[0] && cpu <= r[1] })
+	}
+	wanted, ok := cpuRanges(cpuset)
+	if !ok {
+		return fmt.Errorf("invalid --cpuset %q", cpuset)
+	}
+	highest := online[len(online)-1][1]
+	for _, r := range wanted {
+		for cpu := r[0]; cpu <= r[1]; cpu++ {
+			if cpu > highest || !isOnline(cpu) {
+				return fmt.Errorf("invalid --cpuset %q: CPU %d is not online (online: %s)", cpuset, cpu, strings.TrimSpace(list))
+			}
+		}
+	}
 	return nil
+}
+
+// cpuRanges reads a CPU list ("0-3,6") as ranges, in order.
+func cpuRanges(list string) ([][2]int, bool) {
+	var out [][2]int
+	for part := range strings.SplitSeq(list, ",") {
+		lo, hi, isRange := strings.Cut(part, "-")
+		a, err := strconv.Atoi(lo)
+		if err != nil {
+			return nil, false
+		}
+		b := a
+		if isRange {
+			if b, err = strconv.Atoi(hi); err != nil || b < a {
+				return nil, false
+			}
+		}
+		out = append(out, [2]int{a, b})
+	}
+	slices.SortFunc(out, func(x, y [2]int) int { return x[1] - y[1] })
+	return out, true
 }
 
 // validateHomeMapping checks --home-mapping and the home-mapping setting

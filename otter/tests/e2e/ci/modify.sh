@@ -155,6 +155,17 @@ run_step '--swap alone keeps the memory' 'swap: 0m → 256m (now)' modify --swap
 run_step 'the memory is kept' '1024mb' inspect_field "$box" 'j["memory"]'
 expect_fail_step 'asking for what the box has is refused' 'nothing to change' modify --memory 1g "$box"
 
+# A stopped box takes limits too; they apply when it starts. (podman's
+# inspect shows a stopped box's old limits until it starts again.)
+run_step 'stop the box' '' "${E2E_OTTER[@]}" stop "${E2E_ROOT_FLAGS[@]}" "$box"
+run_step 'change the limits of a stopped box' 'memory: 1g → 768m (now)' \
+    modify --memory 768m --pids-limit 300 "$box"
+run_step "the started box's cgroup has the memory limit" '805306368' in_box "$box" 'cat /sys/fs/cgroup/memory.max'
+run_step "the started box's cgroup has the pids limit" '300' in_box "$box" 'cat /sys/fs/cgroup/pids.max'
+run_step 'inspect shows the new memory' '768mb' inspect_field "$box" 'j["memory"]'
+run_step 'inspect shows the new pids limit' '300' inspect_field "$box" 'j["options"]["pids_limit"]'
+run_step 'the swap is kept' '256m' inspect_field "$box" 'j["options"]["swap"]'
+
 # --- home ---------------------------------------------------------------------
 run_step 'point the box at another home' '(next start)' modify --home "$home_b" "$box"
 run_step 'a running box keeps its home until it starts again' 'a' in_box "$box" 'cat ~/mark'
