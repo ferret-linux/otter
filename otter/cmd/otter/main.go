@@ -22,7 +22,8 @@ func main() {
 }
 
 func run() error {
-	if os.Getuid() == 0 {
+	// home-map is run by otter-init as container root; that is its job.
+	if os.Getuid() == 0 && (len(os.Args) < 2 || os.Args[1] != cli.HomeMapCommand) {
 		ui.DefaultLogger.Error("running as root is highly unsupported; use the per-command --root flag on supported commands")
 	}
 

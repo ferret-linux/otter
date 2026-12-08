@@ -6757,3 +6757,148 @@ func TestHomeMappingSettingProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'home mapping setting probe' pkg/config zz_home_mapping_setting_probe_test.go TestHomeMappingSettingProbe
+
+cat > "$tmp/zz_grant_acl_probe_test.go" <<'EOF'
+package homemap
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func getfacl(t *testing.T, path string) string {
+	t.Helper()
+	out, err := exec.Command("getfacl", "-n", "-p", path).CombinedOutput()
+	if err != nil {
+		t.Fatalf("getfacl %s: %v\n%s", path, err, out)
+	}
+	return string(out)
+}
+
+func wantEntries(t *testing.T, path string, entries ...string) {
+	t.Helper()
+	acl := getfacl(t, path)
+	for _, e := range entries {
+		if !strings.Contains(acl, "\n"+e+"\n") {
+			t.Fatalf("%s lacks %q:\n%s", path, e, acl)
+		}
+	}
+}
+
+func TestGrantACLProbe(t *testing.T) {
+	if os.Getenv("HOMEMAP_PROBE_CHILD") == "1" {
+		grantACLChild(t)
+		return
+	}
+	if _, err := exec.LookPath("getfacl"); err != nil {
+		t.Skip("getfacl is not installed")
+	}
+	dir := t.TempDir()
+	if skipped, err := GrantACL(dir, 4242, 4343, false); err != nil || skipped != 0 {
+		t.Fatalf("GrantACL: skipped=%d err=%v", skipped, err)
+	}
+	wantEntries(t, dir, "user:4242:rwx", "group:4343:rwx", "mask::rwx",
+		"default:user:4242:rwx", "default:group:4343:rwx", "default:user:0:rwx",
+		"default:group:0:rwx", "default:mask::rwx")
+
+	// The recursive pass runs on a tree made before any grant, so nothing
+	// in it inherits default entries.
+	dir = t.TempDir()
+	outside := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, mode := range map[string]os.FileMode{"a/f": 0o644, "a/x": 0o755} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "l")); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("setfacl", "-m", "u:4444:r", filepath.Join(dir, "a/f")).CombinedOutput(); err != nil {
+		t.Fatalf("setfacl: %v %s", err, out)
+	}
+	locked := filepath.Join(dir, "locked")
+	if err := os.Mkdir(locked, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(locked, "hidden"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+
+	skipped, err := GrantACL(dir, 4242, 4343, true)
+	if err != nil {
+		t.Fatalf("recursive GrantACL: %v", err)
+	}
+	if skipped != 1 {
+		t.Fatalf("recursive GrantACL skipped %d, want 1 (the unreadable folder)", skipped)
+	}
+	wantEntries(t, filepath.Join(dir, "a/f"), "user:4242:rw-", "group:4343:rw-", "user:4444:r--")
+	wantEntries(t, filepath.Join(dir, "a/x"), "user:4242:rwx", "group:4343:rwx")
+	wantEntries(t, filepath.Join(dir, "a"), "user:4242:rwx", "default:user:4242:rwx", "default:user:0:rwx", "default:mask::rwx")
+	if acl := getfacl(t, outside); strings.Contains(acl, "4242") {
+		t.Fatalf("the walk followed a link out of the home:\n%s", acl)
+	}
+	// A second pass changes nothing and keeps the other entry.
+	if _, err := GrantACL(dir, 4242, 4343, true); err != nil {
+		t.Fatal(err)
+	}
+	if acl := getfacl(t, filepath.Join(dir, "a/f")); strings.Count(acl, "user:4242:") != 1 {
+		t.Fatalf("a second pass duplicated entries:\n%s", acl)
+	}
+	wantEntries(t, filepath.Join(dir, "a/f"), "user:4444:r--")
+
+	// Files otter can't change, and filesystems without ACLs, need a mount
+	// namespace: run those cases as a child under unshare.
+	if err := exec.Command("unshare", "-Urm", "true").Run(); err != nil {
+		t.Skipf("unshare -Urm is unavailable: %v", err)
+	}
+	child := exec.Command("unshare", "-Urm", os.Args[0], "-test.run=^TestGrantACLProbe$", "-test.v")
+	child.Env = append(os.Environ(), "HOMEMAP_PROBE_CHILD=1")
+	if out, err := child.CombinedOutput(); err != nil {
+		t.Fatalf("child: %v\n%s", err, out)
+	}
+}
+
+func grantACLChild(t *testing.T) {
+	dir := t.TempDir()
+	foreign := filepath.Join(dir, "foreign")
+	if err := os.WriteFile(foreign, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("mount", "--bind", "/etc/hostname", foreign).CombinedOutput(); err != nil {
+		t.Skipf("bind mount: %v %s", err, out)
+	}
+	defer exec.Command("umount", foreign).Run()
+	if err := os.WriteFile(filepath.Join(dir, "mine"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	skipped, err := GrantACL(dir, 0, 0, true)
+	if err != nil || skipped != 1 {
+		t.Fatalf("a file owned by an unmapped ID: skipped=%d err=%v, want 1 and nil", skipped, err)
+	}
+	wantEntries(t, filepath.Join(dir, "mine"), "user:0:rw-")
+
+	ramfs := filepath.Join(dir, "ramfs")
+	if err := os.Mkdir(ramfs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("mount", "-t", "ramfs", "none", ramfs).CombinedOutput(); err != nil {
+		t.Skipf("ramfs: %v %s", err, out)
+	}
+	defer exec.Command("umount", ramfs).Run()
+	if _, err := GrantACL(ramfs, 0, 0, false); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("a filesystem without ACLs: err = %v, want ErrUnsupported", err)
+	}
+}
+EOF
+overlay_probe 'grant acl probe' pkg/homemap zz_grant_acl_probe_test.go TestGrantACLProbe

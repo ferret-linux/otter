@@ -1884,6 +1884,20 @@ if "otter/container.oci-image" not in names:
 PY
 pass 'podman records no home mapping choice'
 
+# The hidden home-map command otter-init runs inside a container.
+"$OTTER" --help > "$OUT" 2>&1 || true
+grep -q 'home-map' "$OUT" && fail 'otter --help lists the hidden home-map command'
+pass 'home-map is hidden'
+if command -v getfacl >/dev/null 2>&1; then
+    mkdir -p "$SCRATCH/hm-acl"
+    "$OTTER" home-map acl --uid 4242 --gid 4343 "$SCRATCH/hm-acl" > "$OUT" 2>&1 ||
+        fail "home-map acl failed: $(cat "$OUT")"
+    getfacl -n "$SCRATCH/hm-acl" 2>/dev/null | grep -qx 'default:user:4242:rwx' ||
+        fail "home-map acl set no default entry: $(getfacl -n "$SCRATCH/hm-acl" 2>&1)"
+    pass 'home-map acl sets default entries'
+fi
+expect_fail 'home-map acl needs --uid' 'uid' "$OTTER" home-map acl --gid 1 "$SCRATCH"
+
 # A symlinked data directory that still resolves inside the home must not
 # break export paths; H4 must only reject symlinks that escape the home or
 # appear as the final path component.
