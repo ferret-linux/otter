@@ -26,6 +26,37 @@ const (
 	MarkerAdditionalFlags = "container.additional-flags"
 )
 
+// Home mapping markers. MarkerHomeMapping holds the choice and is written by
+// create only where the engine can't map the container user to the host
+// user itself (rootless docker and nerdctl); an absent file means it can.
+// otter-init writes the others on every boot: the mode in use, why it fell
+// back, the path of a running FUSE layer, and the custom home its recursive
+// ACL pass ran on.
+const (
+	MarkerHomeMapping  = "container.home-mapping"
+	MarkerHomeMapped   = "container.home-mapped"
+	MarkerHomeFallback = "container.home-fallback"
+	MarkerHomeLayer    = "container.home-layer"
+	MarkerHomeACL      = "container.home-acl"
+)
+
+// The home mapping choices.
+const (
+	HomeMappingAuto  = "auto"
+	HomeMappingACL   = "acl"
+	HomeMappingFUSE  = "fuse"
+	HomeMappingChown = "chown"
+)
+
+// ValidHomeMapping reports whether v is one of the home mapping choices.
+func ValidHomeMapping(v string) error {
+	switch v {
+	case HomeMappingAuto, HomeMappingACL, HomeMappingFUSE, HomeMappingChown:
+		return nil
+	}
+	return fmt.Errorf("invalid home mapping %q: must be one of auto, acl, fuse, chown", v)
+}
+
 // MarkerBootstrapped is written by otter-init once a container's first run
 // has finished. A container without it has never been set up.
 const MarkerBootstrapped = "container.bootstrapped"
@@ -47,13 +78,20 @@ type Markers struct {
 	PreInitHooks    string
 	PostInitHooks   string
 	AdditionalFlags []string
+	// HomeMapping is the home mapping choice; empty when the engine maps
+	// users itself, and then no file is written.
+	HomeMapping string
 }
 
 // Files encodes the markers, one file per marker name. Single values are one
-// line, lists one item per line, hooks byte for byte.
+// line, lists one item per line, hooks byte for byte. An empty HomeMapping
+// writes no file.
 func (m Markers) Files() (map[string][]byte, error) {
-	files := make(map[string][]byte, 7)
+	files := make(map[string][]byte, 8)
 	single := map[string]string{MarkerPlatform: m.Platform, MarkerOCIImage: m.OCIImage}
+	if m.HomeMapping != "" {
+		single[MarkerHomeMapping] = m.HomeMapping
+	}
 	for name, value := range single {
 		if strings.Contains(value, "\n") {
 			return nil, fmt.Errorf("%s: value must be a single line", name)
@@ -84,7 +122,8 @@ func (m Markers) Files() (map[string][]byte, error) {
 	return files, nil
 }
 
-// ParseMarkers decodes marker files. Every marker must be present.
+// ParseMarkers decodes marker files. Every marker must be present, except
+// container.home-mapping, which only some engines have.
 func ParseMarkers(files map[string][]byte) (Markers, error) {
 	for _, name := range []string{
 		MarkerPlatform, MarkerVolumes, MarkerOCIImage, MarkerExtraPackages,
@@ -102,6 +141,7 @@ func ParseMarkers(files map[string][]byte) (Markers, error) {
 		PreInitHooks:    string(files[MarkerPreInitHooks]),
 		PostInitHooks:   string(files[MarkerPostInitHooks]),
 		AdditionalFlags: markerLines(files[MarkerAdditionalFlags]),
+		HomeMapping:     strings.TrimSuffix(string(files[MarkerHomeMapping]), "\n"),
 	}, nil
 }
 

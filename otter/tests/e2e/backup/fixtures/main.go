@@ -160,6 +160,7 @@ func writeArchive(path, imagePath, profile, home string) error {
 			Memory:             "2g",
 			CPUThreads:         1,
 			PostInitHooks:      "echo restored",
+			HomeMapping:        "fuse",
 		},
 		Exports: []backupfmt.ExportRecord{},
 	}

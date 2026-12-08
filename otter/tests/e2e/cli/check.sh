@@ -1669,12 +1669,16 @@ python3 - "$OUT" <<'PY'
 import json
 import sys
 
-options = json.load(open(sys.argv[1], encoding="utf-8"))["options"]
+report = json.load(open(sys.argv[1], encoding="utf-8"))
+options = report["options"]
 if options["image"] != "docker.io/library/alpine:latest" or options["volumes"] != []:
     sys.exit("unexpected inspect options: " + repr(options))
 for key in ("pre_init_hooks", "post_init_hooks", "extra_packages", "additional_flags", "unshare", "nopasswd"):
     if key not in options:
         sys.exit("inspect options lack " + key)
+# podman maps users itself: no home mapping choice, nothing in use.
+if options.get("home_mapping") != "" or report.get("home_mapping_in_use") != "":
+    sys.exit("podman inspect reports a home mapping: " + repr(report))
 PY
 expect_ok 'inspect table shows the Created with section' 'Created with' \
     "$OTTER" --container-manager=podman inspect phase5-inspect

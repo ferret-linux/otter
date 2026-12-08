@@ -39,6 +39,9 @@ type CreateRecord struct {
 	Nopasswd        bool          `json:"nopasswd"`
 	Entry           bool          `json:"entry"`
 	Unshare         RecordUnshare `json:"unshare"`
+	// HomeMapping is how the home is shared on rootless docker and nerdctl
+	// (auto, acl, fuse, chown); empty where the engine maps users itself.
+	HomeMapping string `json:"home_mapping"`
 }
 
 // RecordUnshare is the record's set of unshare options.
@@ -99,6 +102,7 @@ func readCreateRecord(
 		ExtraPackages:   nonNil(markers.ExtraPackages),
 		PreInitHooks:    markers.PreInitHooks,
 		PostInitHooks:   markers.PostInitHooks,
+		HomeMapping:     markers.HomeMapping,
 		Memory:          recordMemory(inspect.Memory),
 		Swap:            recordMemory(inspect.Swap),
 		Cpuset:          inspect.Cpuset,
@@ -147,4 +151,19 @@ func nonNil(items []string) []string {
 		return []string{}
 	}
 	return items
+}
+
+// homeMappingStatus is what otter-init did with the home at the last boot:
+// the mode in use and, after a fallback, why.
+type homeMappingStatus struct {
+	InUse    string
+	Fallback string
+}
+
+// readHomeMappingStatus reads the home mapping state from marker files.
+func readHomeMappingStatus(files map[string][]byte) homeMappingStatus {
+	return homeMappingStatus{
+		InUse:    strings.TrimSpace(string(files[containermanager.MarkerHomeMapped])),
+		Fallback: strings.TrimSpace(string(files[containermanager.MarkerHomeFallback])),
+	}
 }

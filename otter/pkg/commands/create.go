@@ -91,6 +91,10 @@ type CreateOptions struct {
 	Swap      string
 	Cpuset    string
 	PidsLimit int
+	// HomeMapping is how the home is shared where the engine can't map the
+	// container user to you (rootless docker and nerdctl): auto, acl, fuse
+	// or chown.
+	HomeMapping string
 
 	GenerateEntry bool
 	Rootful       bool

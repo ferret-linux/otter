@@ -813,6 +813,7 @@ func (c *RestoreCommand) restoreApplyLocked(
 		Cpuset:               src.Cpuset,
 		CPUThreads:           src.CPUThreads,
 		PidsLimit:            src.PidsLimit,
+		HomeMapping:          src.HomeMapping,
 		GenerateEntry:        src.GenerateEntry,
 		Rootful:              s.opts.Rootful,
 		NoFetch:              true,

@@ -183,6 +183,9 @@ type Source struct {
 	GenerateEntry      bool     `json:"generate_entry"`
 	PreInitHooks       string   `json:"pre_init_hooks"`
 	PostInitHooks      string   `json:"post_init_hooks"`
+	// HomeMapping is the source's home mapping choice; empty where its
+	// engine maps users itself.
+	HomeMapping string `json:"home_mapping"`
 }
 
 // Unshare is the complete, required unshare object inside Source.

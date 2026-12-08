@@ -54,7 +54,14 @@ func inspectHomeValue(result *containermanager.InspectResult) string {
 	return cmp.Or(result.HomeTarget, result.ContainerHome)
 }
 
-func printInspectJSON(result *containermanager.InspectResult, record *CreateRecord, state string, locked bool, opts InspectOptions) error {
+func printInspectJSON(
+	result *containermanager.InspectResult,
+	record *CreateRecord,
+	mapping homeMappingStatus,
+	state string,
+	locked bool,
+	opts InspectOptions,
+) error {
 	out := struct {
 		ID             string `json:"id"`
 		Name           string `json:"name"`
@@ -82,36 +89,42 @@ func printInspectJSON(result *containermanager.InspectResult, record *CreateReco
 		UnshareHostFs  bool   `json:"unshare_host_fs"`
 		UnshareTmpfs   bool   `json:"unshare_tmpfs"`
 		UsernsNoLimit  bool   `json:"userns_nolimit"`
+		// HomeMappingInUse is the home mapping mode of the last boot, and
+		// HomeMappingFallback why it isn't the one chosen.
+		HomeMappingInUse    string `json:"home_mapping_in_use"`
+		HomeMappingFallback string `json:"home_mapping_fallback"`
 		// Options is every option the container was created with.
 		Options *CreateRecord `json:"options"`
 	}{
-		ID:             result.ContainerID,
-		Name:           opts.ContainerName,
-		Created:        result.ContainerCreated,
-		State:          state,
-		Image:          result.ContainerImage,
-		Platform:       result.ContainerPlatform,
-		Hostname:       result.ContainerHostname,
-		Shell:          result.ContainerShell,
-		Home:           inspectHomeValue(result),
-		CustomHome:     result.ContainerCustomHomeSource != "",
-		Locked:         locked,
-		Entry:          record.Entry,
-		Rootful:        result.Rootful,
-		Manager:        opts.Manager,
-		Memory:         result.Memory,
-		CPUThreads:     result.CPUThreads,
-		Init:           result.Init,
-		GPU:            result.GPU,
-		UnshareIPC:     result.UnshareIPC,
-		UnshareNetNS:   result.UnshareNetNS,
-		UnshareProcess: result.UnshareProcess,
-		UnshareDevsys:  result.UnshareDevsys,
-		UnshareGroups:  result.UnshareGroups,
-		UnshareHostFs:  result.UnshareHostFs,
-		UnshareTmpfs:   result.UnshareTmpfs,
-		UsernsNoLimit:  result.UsernsNoLimit,
-		Options:        record,
+		ID:                  result.ContainerID,
+		Name:                opts.ContainerName,
+		Created:             result.ContainerCreated,
+		State:               state,
+		Image:               result.ContainerImage,
+		Platform:            result.ContainerPlatform,
+		Hostname:            result.ContainerHostname,
+		Shell:               result.ContainerShell,
+		Home:                inspectHomeValue(result),
+		CustomHome:          result.ContainerCustomHomeSource != "",
+		Locked:              locked,
+		Entry:               record.Entry,
+		Rootful:             result.Rootful,
+		Manager:             opts.Manager,
+		Memory:              result.Memory,
+		CPUThreads:          result.CPUThreads,
+		Init:                result.Init,
+		GPU:                 result.GPU,
+		UnshareIPC:          result.UnshareIPC,
+		UnshareNetNS:        result.UnshareNetNS,
+		UnshareProcess:      result.UnshareProcess,
+		UnshareDevsys:       result.UnshareDevsys,
+		UnshareGroups:       result.UnshareGroups,
+		UnshareHostFs:       result.UnshareHostFs,
+		UnshareTmpfs:        result.UnshareTmpfs,
+		UsernsNoLimit:       result.UsernsNoLimit,
+		HomeMappingInUse:    mapping.InUse,
+		HomeMappingFallback: mapping.Fallback,
+		Options:             record,
 	}
 
 	enc := json.NewEncoder(os.Stdout)
@@ -179,18 +192,19 @@ func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error
 		return err
 	}
 
-	record, _, err := readCreateRecord(ctx, c.containerManager, result,
+	record, markerFiles, err := readCreateRecord(ctx, c.containerManager, result,
 		opts.Manager, opts.ContainerName, result.Rootful, inspectDesktopBaseDir(ctx, opts))
 	if err != nil {
 		return err
 	}
 	state := resolveInspectState(ctx, c.containerManager, opts.ContainerName, result)
+	mapping := readHomeMappingStatus(markerFiles)
 
 	if opts.JSON {
-		return printInspectJSON(result, record, state, locked, opts)
+		return printInspectJSON(result, record, mapping, state, locked, opts)
 	}
 
-	rows := inspectRows(result, record, opts, state, locked)
+	rows := inspectRows(result, record, mapping, opts, state, locked)
 
 	t := ui.NewTable(os.Stdout, "SECTION", "KEY", "VALUE")
 	lastSection := ""
@@ -224,6 +238,7 @@ type inspectRow struct {
 func inspectRows(
 	result *containermanager.InspectResult,
 	record *CreateRecord,
+	mapping homeMappingStatus,
 	opts InspectOptions,
 	state string,
 	locked bool,
@@ -283,6 +298,16 @@ func inspectRows(
 		{"Created with", "Pre-init Hooks", inspectHook(record.PreInitHooks)},
 		{"Created with", "Post-init Hooks", inspectHook(record.PostInitHooks)},
 		{"Created with", "No Password", boolToEnabledStr(record.Nopasswd)},
+	}
+	if record.HomeMapping != "" {
+		inUse := cmp.Or(mapping.InUse, "not started yet")
+		if mapping.Fallback != "" {
+			inUse += " (" + mapping.Fallback + ")"
+		}
+		rows = append(rows,
+			inspectRow{"Created with", "Home Mapping", record.HomeMapping},
+			inspectRow{"Created with", "Home Mapping In Use", inUse},
+		)
 	}
 	return rows
 }

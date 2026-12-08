@@ -29,7 +29,7 @@ var manifestKeys = map[string][]string{
 		"init", "gpu", "unshare", "home", "home_included", "home_included_reason",
 		"volumes", "additional_flags", "extra_packages", "memory", "swap", "cpuset",
 		"cpu_threads", "pids_limit", "userns_nolimit", "nopasswd", "always_pull",
-		"generate_entry", "pre_init_hooks", "post_init_hooks",
+		"generate_entry", "pre_init_hooks", "post_init_hooks", "home_mapping",
 	},
 	".source.unshare":  {"devsys", "groups", "ipc", "netns", "process", "host_fs", "tmpfs"},
 	".exports[]":       exportRecordKeys,
@@ -286,6 +286,11 @@ func validateSource(s Source) error {
 func validateSourceOptions(s Source) error {
 	if s.PidsLimit < 0 {
 		return fmt.Errorf("source.pids_limit out of range: %d", s.PidsLimit)
+	}
+	switch s.HomeMapping {
+	case "", "auto", "acl", "fuse", "chown":
+	default:
+		return fmt.Errorf("invalid source.home_mapping %q", s.HomeMapping)
 	}
 	for field, value := range map[string]string{
 		"source.platform": s.Platform, "source.swap": s.Swap, "source.cpuset": s.Cpuset,

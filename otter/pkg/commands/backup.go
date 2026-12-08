@@ -301,6 +301,7 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 			GenerateEntry:      record.Entry,
 			PreInitHooks:       record.PreInitHooks,
 			PostInitHooks:      record.PostInitHooks,
+			HomeMapping:        record.HomeMapping,
 		},
 		Locked:  locked,
 		Exports: exports,

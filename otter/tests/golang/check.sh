@@ -6404,3 +6404,203 @@ exit 0
 }
 EOF
 overlay_probe 'nerdctl quick start covers every copy probe' pkg/containermanager/providers zz_nerdctl_quick_start_copies_probe_test.go TestNerdctlQuickStartCopiesProbe
+
+cat > "$tmp/zz_home_mapping_marker_probe_test.go" <<'EOF'
+package containermanager
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestHomeMappingMarkerProbe(t *testing.T) {
+	files, err := Markers{HomeMapping: "fuse"}.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(files[MarkerHomeMapping]); got != "fuse\n" {
+		t.Fatalf("home-mapping marker = %q, want %q", got, "fuse\n")
+	}
+	files, err = Markers{}.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := files[MarkerHomeMapping]; ok {
+		t.Fatal("an empty choice still wrote container.home-mapping")
+	}
+	parsed, err := ParseMarkers(files)
+	if err != nil {
+		t.Fatalf("the seven markers alone: %v", err)
+	}
+	if parsed.HomeMapping != "" {
+		t.Fatalf("absent home-mapping parsed as %q", parsed.HomeMapping)
+	}
+	files[MarkerHomeMapping] = []byte("acl\n")
+	if parsed, err = ParseMarkers(files); err != nil || parsed.HomeMapping != HomeMappingACL {
+		t.Fatalf("home-mapping parsed as %q (%v)", parsed.HomeMapping, err)
+	}
+	for _, v := range []string{HomeMappingAuto, HomeMappingACL, HomeMappingFUSE, HomeMappingChown} {
+		if err := ValidHomeMapping(v); err != nil {
+			t.Fatalf("ValidHomeMapping(%q): %v", v, err)
+		}
+	}
+	for _, v := range []string{"bindfs", "", "ACL"} {
+		err := ValidHomeMapping(v)
+		if err == nil || !strings.Contains(err.Error(), "auto, acl, fuse, chown") {
+			t.Fatalf("ValidHomeMapping(%q) = %v", v, err)
+		}
+	}
+	if _, err := (Markers{HomeMapping: "a\nb"}).Files(); err == nil {
+		t.Fatal("a multi-line home-mapping was accepted")
+	}
+}
+EOF
+overlay_probe 'home mapping marker probe' pkg/containermanager zz_home_mapping_marker_probe_test.go TestHomeMappingMarkerProbe
+
+cat > "$tmp/zz_home_mapping_record_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+type homeMappingRecordManager struct {
+	containermanager.ContainerManager
+	files map[string][]byte
+}
+
+func (m *homeMappingRecordManager) ReadMarkers(context.Context, string) (map[string][]byte, error) {
+	return m.files, nil
+}
+
+func TestHomeMappingRecordProbe(t *testing.T) {
+	files, err := containermanager.Markers{HomeMapping: "acl"}.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files[containermanager.MarkerHomeMapped] = []byte("fuse\n")
+	files[containermanager.MarkerHomeFallback] = []byte("acl: the filesystem has no POSIX ACLs\n")
+	mgr := &homeMappingRecordManager{files: files}
+	inspect := &containermanager.InspectResult{}
+	record, got, err := readCreateRecord(context.Background(), mgr, inspect, "nerdctl", "box", false, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record.HomeMapping != "acl" {
+		t.Fatalf("record.HomeMapping = %q", record.HomeMapping)
+	}
+	data, err := json.Marshal(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"home_mapping":"acl"`) {
+		t.Fatalf("record JSON lacks home_mapping: %s", data)
+	}
+
+	status := readHomeMappingStatus(got)
+	if status.InUse != "fuse" || status.Fallback != "acl: the filesystem has no POSIX ACLs" {
+		t.Fatalf("status = %+v", status)
+	}
+	rows := inspectRows(inspect, record, status, InspectOptions{ContainerName: "box"}, "running", false)
+	want := map[string]string{
+		"Home Mapping":        "acl",
+		"Home Mapping In Use": "fuse (acl: the filesystem has no POSIX ACLs)",
+	}
+	for _, row := range rows {
+		if value, ok := want[row.key]; ok {
+			if row.value != value {
+				t.Fatalf("row %s = %q, want %q", row.key, row.value, value)
+			}
+			delete(want, row.key)
+		}
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing rows: %v", want)
+	}
+
+	// No choice recorded: the engine maps users itself, and inspect says nothing.
+	plain, err := containermanager.Markers{}.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr.files = plain
+	record, got, err = readCreateRecord(context.Background(), mgr, inspect, "podman", "box", false, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	status = readHomeMappingStatus(got)
+	for _, row := range inspectRows(inspect, record, status, InspectOptions{ContainerName: "box"}, "running", false) {
+		if strings.HasPrefix(row.key, "Home Mapping") {
+			t.Fatalf("unexpected row %s = %q without a choice", row.key, row.value)
+		}
+	}
+}
+EOF
+overlay_probe 'home mapping record probe' pkg/commands zz_home_mapping_record_probe_test.go TestHomeMappingRecordProbe
+
+cat > "$tmp/zz_home_mapping_backup_probe_test.go" <<'EOF'
+package backupfmt
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+)
+
+func TestHomeMappingBackupProbe(t *testing.T) {
+	m := Manifest{
+		Kind: Kind, Profile: ProfileOCL, Version: Version, CreatedAt: "2026-11-29T16:00:00Z",
+		Source: Source{
+			Name: "dev", Image: "example/image:latest", Manager: "nerdctl", Hostname: "h",
+			Shell: "bash", HomeIncludedReason: "none", Volumes: []string{}, AdditionalFlags: []string{},
+			ExtraPackages: []string{}, HomeMapping: "fuse",
+		},
+		Exports: []ExportRecord{},
+	}
+	data, err := marshalStrictJSON(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := parseManifestJSON(data)
+	if err != nil {
+		t.Fatalf("valid manifest rejected: %v\n%s", err, data)
+	}
+	if got.Source.HomeMapping != "fuse" {
+		t.Fatalf("home_mapping read as %q", got.Source.HomeMapping)
+	}
+	for _, v := range []string{"", "auto", "acl", "chown"} {
+		m.Source.HomeMapping = v
+		if data, err = marshalStrictJSON(m); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := parseManifestJSON(data); err != nil {
+			t.Fatalf("home_mapping %q rejected: %v", v, err)
+		}
+	}
+	m.Source.HomeMapping = "bindfs"
+	if data, err = marshalStrictJSON(m); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parseManifestJSON(data); err == nil || !strings.Contains(err.Error(), "home_mapping") {
+		t.Fatalf("home_mapping bindfs: err = %v", err)
+	}
+	m.Source.HomeMapping = "acl"
+	if data, err = marshalStrictJSON(m); err != nil {
+		t.Fatal(err)
+	}
+	stripped := bytes.Replace(data, []byte(`"home_mapping":"acl",`), nil, 1)
+	stripped = bytes.Replace(stripped, []byte(`,"home_mapping":"acl"`), nil, 1)
+	if bytes.Equal(stripped, data) {
+		t.Fatalf("could not strip home_mapping from %s", data)
+	}
+	if _, err := parseManifestJSON(stripped); err == nil {
+		t.Fatal("a source without home_mapping was accepted")
+	}
+}
+EOF
+overlay_probe 'home mapping backup probe' pkg/backupfmt zz_home_mapping_backup_probe_test.go TestHomeMappingBackupProbe
