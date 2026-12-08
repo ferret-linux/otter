@@ -28,6 +28,7 @@ const (
 // SweepRow is one ephemeral box in a sweep.
 type SweepRow struct {
 	Name     string `json:"name"`
+	State    string `json:"state,omitempty"`
 	Policy   string `json:"policy,omitempty"`
 	Progress string `json:"progress,omitempty"`
 	Action   string `json:"action"`
@@ -206,6 +207,7 @@ func (s *Sweeper) examine(ctx context.Context, name string) *SweepRow {
 	}
 	row := &SweepRow{
 		Name:     name,
+		State:    box.facts.State,
 		Policy:   box.marker.Policy.String(),
 		Progress: ephemeral.Progress(box.marker, box.facts),
 		Action:   SweepKept,

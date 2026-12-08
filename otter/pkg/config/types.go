@@ -20,6 +20,10 @@ type SettingsConfig struct {
 	HomeMapping   string `toml:"home-mapping"`
 }
 
+type EphemeralConfig struct {
+	DefaultPolicy string `toml:"default-policy"`
+}
+
 type PreferencesConfig struct {
 	ContainerManager string `toml:"container-manager"`
 	SudoProgram      string `toml:"sudo-program"`
@@ -38,6 +42,7 @@ type FileConfig struct {
 	Images      ImagesConfig      `toml:"images"`
 	Settings    SettingsConfig    `toml:"settings"`
 	Preferences PreferencesConfig `toml:"preferences"`
+	Ephemeral   EphemeralConfig   `toml:"ephemeral"`
 }
 
 type Values struct {
@@ -52,6 +57,7 @@ type Values struct {
 	DefaultNoEntry             bool
 	DefaultUsernsNoLimit       bool
 	DefaultHomeMapping         string
+	DefaultEphemeralPolicy     string
 	ScriptsDir                 string
 	StalenessWarnThreshold     int
 	StalenessAutopullThreshold int

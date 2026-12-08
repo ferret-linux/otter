@@ -8536,6 +8536,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -9051,9 +9052,109 @@ func TestCreateEphemeralMarkerProbe(t *testing.T) {
 		t.Errorf("an ephemeral box's marker = %q", data)
 	}
 }
+
+func dipProbeRun(t *testing.T, m *cloneProbeManager, cfg *config.Values, opts DipOptions,
+	enterErr error) (int, error, []EnterOptions) {
+	t.Helper()
+	var entered []EnterOptions
+	cmd := NewDipCommand(cfg, m, ui.NewDevNullProgress())
+	cmd.enter = func(_ context.Context, o EnterOptions) error {
+		entered = append(entered, o)
+		return enterErr
+	}
+	code, err := cmd.Execute(context.Background(), opts)
+	return code, err, entered
+}
+
+// otter dip makes an ephemeral box with its own home and no entry, enters
+// it, and passes the session's exit code on.
+func TestDipProbe(t *testing.T) {
+	m, home := cloneProbeSetup(t, "exited")
+	code, err, entered := dipProbeRun(t, m, &config.Values{}, DipOptions{
+		Create: CreateOptions{ContainerImage: "docker.io/x:1", GenerateEntry: true}, Command: []string{"make", "test"},
+	}, &EnterCommandExitError{Code: 3})
+	if err != nil || code != 3 {
+		t.Fatalf("dip = %d, %v", code, err)
+	}
+	if len(entered) != 1 || !entered[0].Wait || !slices.Equal(entered[0].CustomCommand, []string{"make", "test"}) {
+		t.Fatalf("entered %+v", entered)
+	}
+	name := entered[0].ContainerName
+	if !regexp.MustCompile(`^[a-z]+-[a-z]+$`).MatchString(name) {
+		t.Errorf("generated name %q", name)
+	}
+	box := m.boxes[name]
+	wantHome := filepath.Join(home, ".local", "share", "otter", "ephemeral", name)
+	if box == nil || box.home != wantHome {
+		t.Fatalf("box %+v, want home %s", box, wantHome)
+	}
+	if owner, err := os.ReadFile(filepath.Join(wantHome, ".otter-custom-home")); err != nil || !strings.Contains(string(owner), name) {
+		t.Errorf("home owner marker = %q, %v", owner, err)
+	}
+	if marker := string(box.markers[containermanager.MarkerEphemeral]); !strings.HasPrefix(marker, "policy=exit\n") {
+		t.Errorf("marker = %q", marker)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".local", "share", "applications", "podman-"+name+".desktop")); err == nil {
+		t.Error("dip made a desktop entry")
+	}
+
+	// The setting's policy, a given name, a given home.
+	m, home = cloneProbeSetup(t, "exited")
+	own := filepath.Join(home, "scratch")
+	code, err, _ = dipProbeRun(t, m, &config.Values{DefaultEphemeralPolicy: "idle:2d"}, DipOptions{
+		Name: "quiet-reed", Create: CreateOptions{ContainerImage: "docker.io/x:1", ContainerUserCustomHome: own},
+	}, nil)
+	if err != nil || code != 0 {
+		t.Fatalf("dip = %d, %v", code, err)
+	}
+	if box := m.boxes["quiet-reed"]; box == nil || box.home != own ||
+		!strings.HasPrefix(string(box.markers[containermanager.MarkerEphemeral]), "policy=idle:2d\n") {
+		t.Errorf("box %+v", box)
+	}
+
+	// Refused before anything is made.
+	for name, opts := range map[string]DipOptions{
+		"bad policy": {Policy: "idle:5s"},
+		"taken name": {Name: "dev"},
+		"bad name":   {Name: "../x"},
+	} {
+		m, _ = cloneProbeSetup(t, "exited")
+		opts.Create.ContainerImage = "docker.io/x:1"
+		if _, err, entered := dipProbeRun(t, m, &config.Values{}, opts, nil); err == nil || len(entered) != 0 ||
+			len(cloneProbeMutated(m.calls)) != 0 {
+			t.Errorf("%s: %v, entered %v, calls %q", name, err, entered, m.calls)
+		}
+	}
+
+	// A box whose first-time setup fails is removed, with its home.
+	m, home = cloneProbeSetup(t, "exited")
+	_, err, entered = dipProbeRun(t, m, &config.Values{}, DipOptions{
+		Name: "broken-box", Create: CreateOptions{ContainerImage: "docker.io/x:1"},
+	}, BrokenError("broken-box"))
+	if err == nil || !strings.Contains(err.Error(), "broken-box") || m.boxes["broken-box"] != nil {
+		t.Errorf("setup failure: %v, box %+v", err, m.boxes["broken-box"])
+	}
+	_ = home
+
+	// --clone makes an ephemeral copy with its own home and no entry.
+	m, home = cloneProbeSetup(t, "exited")
+	_, err, entered = dipProbeRun(t, m, &config.Values{}, DipOptions{Name: "copy", Clone: "dev"}, nil)
+	if err != nil || len(entered) != 1 {
+		t.Fatalf("dip --clone: %v", err)
+	}
+	if box := m.boxes["copy"]; box == nil || box.home != filepath.Join(home, ".local", "share", "otter", "ephemeral", "copy") ||
+		!strings.HasPrefix(string(box.markers[containermanager.MarkerEphemeral]), "policy=exit\n") || box.private == "" {
+		t.Errorf("clone box %+v", box)
+	}
+	// A running box is refused without --stop.
+	m, _ = cloneProbeSetup(t, "running")
+	if _, err, entered := dipProbeRun(t, m, &config.Values{}, DipOptions{Name: "copy", Clone: "dev"}, nil); err == nil || len(entered) != 0 {
+		t.Errorf("dip --clone of a running box: %v", err)
+	}
+}
 EOF
 overlay_probe 'clone command' pkg/commands zz_clone_command_probe_test.go \
-    'TestClone(Box|ImageOfClone|RunningSource|Rollback|Refusals|Plan|RestartFailureKeepsClone|CreateLeftovers|ValidatesFirst|HomeCopyRollback|ExportPaths)Probe|TestCreateEphemeralMarkerProbe'
+    'TestClone(Box|ImageOfClone|RunningSource|Rollback|Refusals|Plan|RestartFailureKeepsClone|CreateLeftovers|ValidatesFirst|HomeCopyRollback|ExportPaths)Probe|TestCreateEphemeralMarkerProbe|TestDipProbe'
 
 cat > "$tmp/zz_manifest_clone_probe_test.go" <<'EOF'
 package manifest

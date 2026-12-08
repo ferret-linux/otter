@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/ferret-linux/otter/pkg/config"
+	"github.com/ferret-linux/otter/pkg/ephemeral"
 )
 
 // SettingsEntry is the stable machine-readable shape shared by the settings
@@ -265,6 +266,16 @@ func RunSettingsSet(w io.Writer, pairs []SettingsPair, jsonOutput bool) error {
 	}
 	for _, result := range results {
 		fmt.Fprintf(w, "%s %s=%s\n", result.Status, result.Field, result.Value)
+	}
+	return nil
+}
+
+func checkEphemeralPolicy(value string) error {
+	if value == "" {
+		return nil
+	}
+	if _, err := ephemeral.ParsePolicy(value); err != nil {
+		return fmt.Errorf("%w", err)
 	}
 	return nil
 }

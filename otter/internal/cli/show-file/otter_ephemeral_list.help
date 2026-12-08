@@ -1,0 +1,33 @@
+{2}╭────────────────────────────────────────────────╮{R}
+{2}│{R} {1}⦿  List ephemeral boxes and their progress ⦿{R}   {2}│{R}
+{2}├────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Usage:{R}                                       {2}│{R}
+{2}│{R} {5}otter dp        ls   ⟮options...⟯{R}              {2}│{R}
+{2}│{R} {5}otter dip       lst  ⟮options...⟯{R}              {2}│{R}
+{2}│{R} {5}otter ephemeral list ⟮options...⟯{R}              {2}│{R}
+{2}├────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Examples:{R}                                    {2}│{R}
+{2}│{R} {5}otter dp ls{R}                                    {2}│{R}
+{2}│{R} {5}otter dip lst -j{R}                               {2}│{R}
+{2}│{R} {5}otter ephemeral list --json{R}                    {2}│{R}
+{2}├────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Options:{R}                                     {2}│{R}
+{2}│{R} {4}--json{R} {2}╷{R} {4}-j{R}  {5}Output as JSON{R}                    {2}│{R}
+{2}├────────┴───────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Output:{R}                                      {2}│{R}
+{2}│{R} {5}NAME  STATE  POLICY  PROGRESS{R}                  {2}│{R}
+{2}├────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Extras:{R}                                      {2}│{R}
+{2}│{R} {4}--root{R} {2}╷{R} {4}-r{R}  {5}Use rootful containers{R}            {2}│{R}
+{2}│{R} {4}--help{R} {2}┆{R} {4}-h{R}  {5}Show this help message{R}            {2}│{R}
+{2}├────────┴───────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Notes:{R}                                       {2}│{R}
+{2}│{R} {5}Boxes whose policy is due are removed first.{R}   {2}│{R}
+{2}│{R} {5}A box whose marker cannot be read is listed{R}    {2}│{R}
+{2}│{R} {5}as unreadable, and never removed.{R}              {2}│{R}
+{2}├────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ See also:{R}                                    {2}│{R}
+{2}│{R} {5}See "Commands › {R}{3}ephemeral{R}{5}" in documentation.{R}   {2}│{R}
+{2}│{R} {5}See "Concepts › {R}{3}Ephemeral Containers{R}{5}" in docs.{R} {2}│{R}
+{2}│{R} {5}Run 'otter docs' to browse the docs offline.{R}   {2}│{R}
+{2}╰────────────────────────────────────────────────╯{R}

@@ -105,6 +105,8 @@ type settingsEntry struct {
 // buildSettingsEntries returns the fixed, ordered list of every section and
 // field the settings editor exposes, matching config.FileConfig's shape
 // exactly (see pkg/config/types.go).
+//
+//nolint:funlen // one table of every setting
 func buildSettingsEntries() []settingsEntry {
 	return []settingsEntry{
 		{isSection: true, section: containerValue},
@@ -181,6 +183,15 @@ func buildSettingsEntries() []settingsEntry {
 			description: "Host directory where otter's provisioned helper scripts (otter-init, otter-export, otter-host-exec) are stored.",
 			getText:     func(c *config.FileConfig) string { return c.Settings.ScriptsDir },
 			setText:     func(c *config.FileConfig, v string) { c.Settings.ScriptsDir = v },
+		},
+
+		{isSection: true, section: ephemeralValue},
+		{
+			section: ephemeralValue, field: "default-policy", kind: settingsKindText,
+			check:       checkEphemeralPolicy,
+			description: "Removal policy for otter dip without --rm-policy: exit, stop, boot, runs:N or idle:DURATION (like 2d).",
+			getText:     func(c *config.FileConfig) string { return c.Ephemeral.DefaultPolicy },
+			setText:     func(c *config.FileConfig, v string) { c.Ephemeral.DefaultPolicy = v },
 		},
 
 		{isSection: true, section: preferencesValue},

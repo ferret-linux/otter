@@ -6,6 +6,7 @@ const (
 	rootUsageRootful    = "Use rootful containers"
 
 	flagJSON                    = "json"
+	flagName                    = "name"
 	flagJSONUsage               = "Output as JSON"
 	flagNoApplyUsage            = "Plan only; make no changes"
 	flagAllManagers             = "all-managers"

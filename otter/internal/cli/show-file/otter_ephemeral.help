@@ -1,0 +1,50 @@
+{2}╭─────────────────────────────────────────────────────────────────╮{R}
+{2}│{R} {1}⦿  Throwaway boxes that remove themselves ⦿{R}                     {2}│{R}
+{2}├─────────────────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Usage:{R}                                                        {2}│{R}
+{2}│{R} {5}otter dp        ⟮options...⟯ ⟮-- command...⟯{R}                    {2}│{R}
+{2}│{R} {5}otter dip       ⟮options...⟯ ⟮-- command...⟯{R}                    {2}│{R}
+{2}│{R} {5}otter ephemeral ⟮options...⟯ ⟮-- command...⟯{R}                    {2}│{R}
+{2}├─────────────────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Examples:{R}                                                     {2}│{R}
+{2}│{R} {5}otter dp{R}                                                        {2}│{R}
+{2}│{R} {5}otter dip -i fedora -- make test{R}                                {2}│{R}
+{2}│{R} {5}otter dip --rm-policy idle:2d --name scratch{R}                    {2}│{R}
+{2}│{R} {5}otter ephemeral --clone my-box --stop{R}                           {2}│{R}
+{2}├─────────────────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Commands:{R}                                                     {2}│{R}
+{2}│{R} {0}list{R}  {2}╷{R} {0}lst{R} {2}╷{R} {0}ls{R}  {5}List ephemeral boxes and their progress{R}       {2}│{R}
+{2}│{R} {0}sweep{R} {2}╵{R} {0}swp{R} {2}╵{R} {0}sw{R}  {5}Apply every removal policy now{R}                {2}│{R}
+{2}├───────┴─────┴───────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Options:{R}                                                      {2}│{R}
+{2}│{R} {4}--from{R}           {2}╷{R} {4}-f{R}   {5}With --clone: box (its files) or image{R}  {2}│{R}
+{2}│{R} {4}--name{R}           {2}┆{R} {4}-nm{R}  {5}Name of the box; generated if not given{R} {2}│{R}
+{2}│{R} {4}--stop{R}           {2}┆{R} {4}-st{R}  {5}With --clone: stop a running box first{R}  {2}│{R}
+{2}│{R} {4}--clone{R}          {2}┆{R} {4}-cl{R}  {5}Make it a throwaway copy of this box{R}    {2}│{R}
+{2}│{R} {4}--rm-policy{R}      {2}┆{R} {4}-rp{R}  {5}When to remove it (default: exit){R}       {2}│{R}
+{2}│{R} {4}--duplicate-home{R} {2}┆{R} {4}-dh{R}  {5}With --clone: copy the box's home{R}       {2}│{R}
+{2}├──────────────────┴──────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Extras:{R}                                                       {2}│{R}
+{2}│{R} {4}--root{R}           {2}╷{R} {4}-r{R}   {5}Use rootful containers{R}                  {2}│{R}
+{2}│{R} {4}--help{R}           {2}┆{R} {4}-h{R}   {5}Show this help message{R}                  {2}│{R}
+{2}├──────────────────┴──────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Policies:{R}                                                     {2}│{R}
+{2}│{R} {5}exit    when its last open session ends{R}                         {2}│{R}
+{2}│{R} {5}stop    when it stops, for any reason{R}                           {2}│{R}
+{2}│{R} {5}boot    when the host reboots{R}                                   {2}│{R}
+{2}│{R} {5}runs:N  when its Nth session ends{R}                               {2}│{R}
+{2}│{R} {5}idle:D  after D with no session (30m, 12h, 2d){R}                  {2}│{R}
+{2}├─────────────────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Notes:{R}                                                        {2}│{R}
+{2}│{R} {5}Takes every 'otter create' option but --no-entry.{R}               {2}│{R}
+{2}│{R} {5}Its home is ~/.local/share/otter/ephemeral/⟮name⟯,{R}              {2}│{R}
+{2}│{R} {5}deleted with it; a --home of your own never is.{R}                 {2}│{R}
+{2}│{R} {5}A locked box, or one in use, is never removed.{R}                  {2}│{R}
+{2}│{R} {5}Exits with the session's exit code.{R}                             {2}│{R}
+{2}│{R} {5}Change it later: 'otter modify --ephemeral ⟮policy⟯'.{R}           {2}│{R}
+{2}├─────────────────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ See also:{R}                                                     {2}│{R}
+{2}│{R} {5}See "Commands › {R}{3}ephemeral{R}{5}" in documentation.{R}                    {2}│{R}
+{2}│{R} {5}See "Concepts › {R}{3}Ephemeral Containers{R}{5}" in docs.{R}                  {2}│{R}
+{2}│{R} {5}Run 'otter docs' to browse the docs offline.{R}                    {2}│{R}
+{2}╰─────────────────────────────────────────────────────────────────╯{R}

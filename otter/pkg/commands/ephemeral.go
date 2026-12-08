@@ -1,0 +1,279 @@
+package commands
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math/rand/v2"
+	"time"
+
+	"github.com/ferret-linux/otter/internal/userenv"
+	"github.com/ferret-linux/otter/pkg/config"
+	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/ephemeral"
+	"github.com/ferret-linux/otter/pkg/ui"
+)
+
+// DipOptions are otter dip's: a throwaway box, made, entered, and removed
+// by its policy.
+type DipOptions struct {
+	// Name is the box's name; empty for a generated one.
+	Name string
+	// Policy is --rm-policy; empty for the setting, else exit.
+	Policy string
+	// Create holds create's flags; its home is --home.
+	Create CreateOptions
+	// Clone names a box to copy instead of creating one.
+	Clone              string
+	CloneFrom          string
+	CloneStop          bool
+	CloneDuplicateHome bool
+	CloneOverrides     CloneOverrides
+	// Command runs instead of a shell.
+	Command []string
+}
+
+// DipCommand is otter dip.
+type DipCommand struct {
+	cfg      *config.Values
+	cm       containermanager.ContainerManager
+	progress *ui.Progress
+	// enter runs the session; a probe replaces it.
+	enter func(context.Context, EnterOptions) error
+	intn  func(int) int
+}
+
+// NewDipCommand returns otter dip over cm.
+func NewDipCommand(cfg *config.Values, cm containermanager.ContainerManager, progress *ui.Progress) *DipCommand {
+	return &DipCommand{
+		cfg:      cfg,
+		cm:       cm,
+		progress: progress,
+		enter: func(ctx context.Context, opts EnterOptions) error {
+			_, err := NewEnterCommand(cm).Execute(ctx, opts)
+			return err
+		},
+		intn: rand.IntN,
+	}
+}
+
+// DipPolicy is the policy a dip gets: --rm-policy, else the setting, else
+// exit.
+func DipPolicy(cfg *config.Values, flag string) (ephemeral.Policy, error) {
+	setting := ""
+	if cfg != nil {
+		setting = cfg.DefaultEphemeralPolicy
+	}
+	policy, err := ephemeral.ParsePolicy(cmp.Or(flag, setting, ephemeral.DefaultPolicy))
+	if err != nil {
+		if flag == "" {
+			return policy, fmt.Errorf("the ephemeral.default-policy setting: %w", err)
+		}
+		return policy, fmt.Errorf("--rm-policy: %w", err)
+	}
+	return policy, nil
+}
+
+// Execute makes the box, enters it, and returns the session's exit code.
+func (c *DipCommand) Execute(ctx context.Context, opts DipOptions) (int, error) {
+	policy, err := DipPolicy(c.cfg, opts.Policy)
+	if err != nil {
+		return 0, err
+	}
+	// Boxes whose policy is due go first; a name may come free.
+	if _, err := NewSweeper(c.cm).All(ctx, true); err != nil {
+		return 0, err
+	}
+	name, err := c.name(ctx, opts.Name)
+	if err != nil {
+		return 0, err
+	}
+	userHome := userenv.LoadTargetUserEnvironment(ctx).Home
+	marker := ephemeral.NewMarker(policy, time.Now(), hostBootID()).Bytes()
+	if opts.Clone != "" {
+		err = c.clone(ctx, opts, name, userHome, marker)
+	} else {
+		err = c.create(ctx, opts, name, userHome, marker)
+	}
+	if err != nil {
+		return 0, err
+	}
+
+	err = c.enter(ctx, EnterOptions{ContainerName: name, CustomCommand: opts.Command, Wait: true, JSON: opts.Create.JSON})
+	if exitErr, ok := errors.AsType[*EnterCommandExitError](err); ok {
+		return exitErr.Code, nil
+	}
+	if _, ok := errors.AsType[*BrokenBoxError](err); ok {
+		// A broken ephemeral box is of no use: it goes, with its home.
+		if rmErr := c.remove(ctx, name, userHome); rmErr != nil {
+			return 0, fmt.Errorf("%w; removing it failed too: %w", err, rmErr)
+		}
+		return 0, fmt.Errorf("%w; it was removed", err)
+	}
+	return 0, err
+}
+
+// name is the given name, checked, or a generated unused one.
+func (c *DipCommand) name(ctx context.Context, name string) (string, error) {
+	if name == "" {
+		return ephemeral.GenerateName(func(n string) bool { return c.cm.Exists(ctx, n) }, c.intn), nil
+	}
+	if !validContainerName(name) {
+		return "", fmt.Errorf("invalid --name %q", name)
+	}
+	if c.cm.Exists(ctx, name) {
+		return "", fmt.Errorf("a box named '%s' already exists", name)
+	}
+	return name, nil
+}
+
+func (c *DipCommand) create(ctx context.Context, opts DipOptions, name, userHome string, marker []byte) error {
+	create := opts.Create
+	create.ContainerName = name
+	create.GenerateEntry = false
+	create.Ephemeral = marker
+	if create.ContainerUserCustomHome == "" {
+		create.ContainerUserCustomHome = ephemeral.HomeDir(containermanager.OtterDataDir(userHome), name)
+		if err := containermanager.EnsureCustomHome(create.ContainerUserCustomHome, name, userHome); err != nil {
+			return fmt.Errorf("make the box's home: %w", err)
+		}
+	}
+	if _, err := NewCreateCommand(c.cfg, c.cm, c.progress).Execute(ctx, create); err != nil {
+		return fmt.Errorf("create '%s': %w", name, err)
+	}
+	return nil
+}
+
+func (c *DipCommand) clone(ctx context.Context, opts DipOptions, name, userHome string, marker []byte) error {
+	overrides := opts.CloneOverrides
+	if overrides.Set == nil {
+		overrides.Set = map[string]bool{}
+	}
+	overrides.Set[flagNoEntry] = true
+	overrides.Options.GenerateEntry = false
+	home := opts.Create.ContainerUserCustomHome
+	if home == "" {
+		home = ephemeral.HomeDir(containermanager.OtterDataDir(userHome), name)
+	}
+	_, err := NewCloneCommand(c.cfg, c.cm, c.progress).Execute(ctx, CloneOptions{
+		Source:    opts.Clone,
+		As:        name,
+		From:      opts.CloneFrom,
+		Stop:      opts.CloneStop,
+		Rootful:   opts.Create.Rootful,
+		JSON:      opts.Create.JSON,
+		Home:      CloneHomeChoice{Path: home, Duplicate: opts.CloneDuplicateHome},
+		Overrides: overrides,
+		Ephemeral: marker,
+	})
+	if err != nil {
+		return fmt.Errorf("clone '%s': %w", opts.Clone, err)
+	}
+	return nil
+}
+
+// remove removes a dip that failed its setup, with its home when it is an
+// ephemeral one.
+func (c *DipCommand) remove(ctx context.Context, name, userHome string) error {
+	inspect, err := c.cm.InspectContainer(ctx, name)
+	if err != nil {
+		return fmt.Errorf("inspect '%s': %w", name, err)
+	}
+	release := holdOperation(inspect.ContainerID, containermanager.StateRemoving)
+	defer release()
+	home := inspect.ContainerCustomHomeSource
+	policyHome := home != "" && ephemeral.PolicyHome(containermanager.OtterDataDir(userHome), home)
+	return NewRmCommand(c.cm).removeContainer(ctx, containermanager.Container{ID: inspect.ContainerID, Name: name},
+		RmOptions{Force: true, Prune: true, RemoveHome: policyHome, JSON: true}, userHome)
+}
+
+// DipListRow is an ephemeral box in otter dip list.
+type DipListRow struct {
+	Name     string `json:"name"`
+	State    string `json:"state"`
+	Policy   string `json:"policy"`
+	Progress string `json:"progress"`
+	Error    string `json:"error,omitempty"`
+}
+
+// RunDipList sweeps, then lists the ephemeral boxes left.
+func RunDipList(ctx context.Context, cm containermanager.ContainerManager, w io.Writer, jsonOutput bool) error {
+	rows, err := NewSweeper(cm).All(ctx, true)
+	if err != nil {
+		return err
+	}
+	out := make([]DipListRow, 0, len(rows))
+	for _, r := range rows {
+		if r.Action == SweepRemoved {
+			continue
+		}
+		out = append(out, DipListRow{Name: r.Name, State: r.State, Policy: r.Policy, Progress: r.Progress, Error: r.Error})
+	}
+	if jsonOutput {
+		return writeIndentedJSON(w, out)
+	}
+	if len(out) == 0 {
+		fmt.Fprintln(w, "No ephemeral containers.")
+		return nil
+	}
+	t := ui.NewTable(w, "NAME", "STATE", "POLICY", "PROGRESS")
+	for _, r := range out {
+		state, stateColor := formatState(r.State)
+		policy, progress := r.Policy, r.Progress
+		if r.Error != "" {
+			policy, progress = "unreadable", r.Error
+		}
+		t.AddRow([]string{r.Name, state, policy, progress}, []func(string) string{ui.Teal, stateColor, ui.Dim, ui.Dim})
+	}
+	t.Render()
+	return nil
+}
+
+// RunDipSweep applies every ephemeral box's policy now; without apply it
+// shows what it would remove.
+func RunDipSweep(ctx context.Context, cm containermanager.ContainerManager, w io.Writer, apply, jsonOutput bool) error {
+	rows, err := NewSweeper(cm).All(ctx, apply)
+	if err != nil {
+		return err
+	}
+	if rows == nil {
+		rows = []SweepRow{}
+	}
+	if jsonOutput {
+		return writeIndentedJSON(w, rows)
+	}
+	if len(rows) == 0 {
+		fmt.Fprintln(w, "No ephemeral containers.")
+		return nil
+	}
+	t := ui.NewTable(w, "NAME", "POLICY", "PROGRESS", "ACTION", "REASON")
+	for _, r := range rows {
+		reason := cmp.Or(r.Reason, r.Error)
+		t.AddRow([]string{r.Name, r.Policy, r.Progress, r.Action, reason},
+			[]func(string) string{ui.Teal, ui.Dim, ui.Dim, sweepActionColor(r.Action), ui.Dim})
+	}
+	t.Render()
+	return nil
+}
+
+func sweepActionColor(action string) func(string) string {
+	switch action {
+	case SweepRemoved, SweepWouldRemove:
+		return ui.Yellow
+	case SweepUnreadable, SweepFailed:
+		return ui.Red
+	}
+	return ui.Green
+}
+
+func writeIndentedJSON(w io.Writer, v any) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(v); err != nil {
+		return fmt.Errorf("encode JSON: %w", err)
+	}
+	return nil
+}

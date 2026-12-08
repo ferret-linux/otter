@@ -23,7 +23,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 HELP_DIR = ROOT / "internal" / "cli" / "show-file"
-EXPECTED_HELP_FILES = 38
+EXPECTED_HELP_FILES = 41
 BUILTIN_HELP_FILE = HELP_DIR / "builtin" / "otter_help.help"
 COLOR_TOKEN = re.compile(r"\{[0-5R]\}")
 

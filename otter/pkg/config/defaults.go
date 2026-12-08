@@ -40,6 +40,7 @@ func toValues(cfg FileConfig) *Values {
 		DefaultNoEntry:             cfg.Preferences.NoEntry,
 		DefaultUsernsNoLimit:       cfg.Settings.UsernsNoLimit,
 		DefaultHomeMapping:         cmp.Or(cfg.Settings.HomeMapping, "auto"),
+		DefaultEphemeralPolicy:     cfg.Ephemeral.DefaultPolicy,
 		ScriptsDir:                 resolveScriptsDir(cfg.Settings.ScriptsDir),
 		StalenessWarnThreshold:     cfg.Images.StalenessWarnThreshold,
 		StalenessAutopullThreshold: cfg.Images.StalenessAutopullThreshold,

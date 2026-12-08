@@ -1264,6 +1264,13 @@ cat > "$SCRATCH/settings-list-expected.json" <<'JSON'
     "description": "Host directory where otter's provisioned helper scripts (otter-init, otter-export, otter-host-exec) are stored."
   },
   {
+    "section": "ephemeral",
+    "field": "default-policy",
+    "kind": "text",
+    "value": "",
+    "description": "Removal policy for otter dip without --rm-policy: exit, stop, boot, runs:N or idle:DURATION (like 2d)."
+  },
+  {
     "section": "preferences",
     "field": "container-manager",
     "kind": "text",
@@ -2032,5 +2039,29 @@ if [[ -e "$XDG_DIR/otter" ]]; then
     fail 'checks unexpectedly wrote to the isolated otter config directory'
 fi
 pass 'no configuration written'
+
+# otter dip: refusals come before anything is made; list and sweep with no
+# ephemeral boxes.
+: > "$OTTER_FAKE_MANAGER_LOG"
+expect_fail 'dip refuses a bad policy' 'idle must be at least 1m' \
+    "$OTTER" --container-manager=podman dip --rm-policy idle:5s
+expect_fail 'dip refuses an unknown policy' 'invalid policy' \
+    "$OTTER" --container-manager=podman dp --rm-policy sometimes
+expect_fail 'dip refuses a bare word' "name the box with --name scratch" \
+    "$OTTER" --container-manager=podman dip scratch
+expect_fail 'dip refuses --stop without --clone' '--stop is for --clone' \
+    "$OTTER" --container-manager=podman ephemeral --stop
+expect_fail 'dip refuses a name in use' "a box named 'otter-smoke' already exists" \
+    "$OTTER" --container-manager=podman dip --name otter-smoke
+if grep -Eq '^(create|run|start|rm|stop) ' "$OTTER_FAKE_MANAGER_LOG"; then
+    fail "a refused dip changed things: $(grep -E '^(create|run|start|rm|stop) ' "$OTTER_FAKE_MANAGER_LOG")"
+fi
+pass 'a refused dip changes nothing'
+expect_ok 'dip list with no ephemeral boxes' 'No ephemeral containers.' \
+    "$OTTER" --container-manager=podman dip list
+expect_ok 'dip sweep --no-apply --json' '[]' \
+    "$OTTER" --container-manager=podman dp sw --no-apply --json
+expect_fail 'dip list takes no arguments' 'list takes no arguments' \
+    "$OTTER" --container-manager=podman dip ls extra
 
 printf 'all local CLI checks passed\n'

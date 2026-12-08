@@ -33,6 +33,9 @@ type CloneOptions struct {
 	JSON           bool
 	Home           CloneHomeChoice
 	Overrides      CloneOverrides
+	// Ephemeral is the ephemeral marker the clone starts with (otter dip
+	// --clone); a clone is otherwise never ephemeral.
+	Ephemeral []byte
 }
 
 // CloneResult is the clone otter made.
@@ -159,6 +162,7 @@ func (c *CloneCommand) Plan(ctx context.Context, opts CloneOptions) (*ClonePlan,
 	create.Rootful = opts.Rootful
 	create.JSON = opts.JSON
 	create.ClonedFrom = containermanager.CloneOrigin{Source: opts.Source, From: from}
+	create.Ephemeral = opts.Ephemeral
 
 	if from == cloneFromBox {
 		ref, err := containermanager.PrivateImageRef(containermanager.ContainerKey(c.cm.Name(), opts.Rootful, name))

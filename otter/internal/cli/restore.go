@@ -24,7 +24,7 @@ func newRestoreCommand(cfg *config.Values) *cli.Command {
 		Flags: []cli.Flag{
 			&cli.BoolFlag{Name: flagRestoreInspect, Aliases: []string{"i"}, Usage: "Inspect backup metadata without restoring"},
 			&cli.StringFlag{
-				Name:    "name",
+				Name:    flagName,
 				Aliases: []string{"n"},
 				Usage:   "Restore under a different name",
 			},
@@ -81,7 +81,7 @@ func restoreAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) er
 
 	opts := commands.RestoreOptions{
 		Archive:     args[0],
-		Name:        cmd.String("name"),
+		Name:        cmd.String(flagName),
 		Manager:     cmd.Root().String("container-manager"),
 		Replace:     cmd.Bool(flagRestoreReplace),
 		ReplaceHome: cmd.Bool("replace-home"),
@@ -101,7 +101,7 @@ func restoreAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) er
 }
 
 func restoreInspect(cmd *cli.Command, path string) error {
-	for _, flag := range []string{"name", flagRestoreReplace, "replace-home", flagNoApply, flagRoot} {
+	for _, flag := range []string{flagName, flagRestoreReplace, "replace-home", flagNoApply, flagRoot} {
 		if cmd.IsSet(flag) {
 			return fmt.Errorf("--inspect cannot be combined with --%s", flag)
 		}

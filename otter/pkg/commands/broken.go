@@ -13,9 +13,18 @@ import (
 // BrokenError is the one message otter gives for a broken container: its
 // first-time setup failed, so it can never become usable.
 func BrokenError(name string) error {
-	return fmt.Errorf(
+	return &BrokenBoxError{Name: name}
+}
+
+// BrokenBoxError is a box whose first-time setup failed.
+type BrokenBoxError struct {
+	Name string
+}
+
+func (e *BrokenBoxError) Error() string {
+	return fmt.Sprintf(
 		"container '%s' is broken: its first-time setup failed; remove and recreate it (see 'otter journal %s')",
-		name, name,
+		e.Name, e.Name,
 	)
 }
 

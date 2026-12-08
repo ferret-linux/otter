@@ -11,6 +11,7 @@ const (
 	imagesValue      = "images"
 	settingsValue    = "settings"
 	preferencesValue = "preferences"
+	ephemeralValue   = "ephemeral"
 	rootlessValue    = "rootless"
 
 	// Shell values.
