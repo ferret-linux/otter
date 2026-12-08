@@ -9613,3 +9613,219 @@ func TestDelegatedControllersProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'delegated cgroup controllers' pkg/containermanager zz_delegated_controllers_probe_test.go TestDelegatedControllersProbe
+
+cat > "$tmp/zz_ephemeral_probe_test.go" <<'EOF'
+package ephemeral
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+func TestEphemeralPolicyProbe(t *testing.T) {
+	good := map[string]Policy{
+		"exit":       {Kind: KindExit},
+		"stop":       {Kind: KindStop},
+		"boot":       {Kind: KindBoot},
+		"runs:1":     {Kind: KindRuns, Runs: 1},
+		"runs:5":     {Kind: KindRuns, Runs: 5},
+		"idle:1m":    {Kind: KindIdle, Idle: time.Minute},
+		"idle:30m":   {Kind: KindIdle, Idle: 30 * time.Minute},
+		"idle:2d":    {Kind: KindIdle, Idle: 48 * time.Hour},
+		"idle:1d12h": {Kind: KindIdle, Idle: 36 * time.Hour},
+		"idle:12h":   {Kind: KindIdle, Idle: 12 * time.Hour},
+	}
+	for in, want := range good {
+		got, err := ParsePolicy(in)
+		if err != nil || got != want {
+			t.Errorf("ParsePolicy(%q) = %+v, %v; want %+v", in, got, err, want)
+			continue
+		}
+		if again, err := ParsePolicy(got.String()); err != nil || again != got {
+			t.Errorf("%q: String() %q does not parse back: %+v, %v", in, got.String(), again, err)
+		}
+	}
+	for in, want := range map[string]string{"idle:2d": "idle:2d", "idle:1d12h": "idle:1d12h", "idle:90m": "idle:1h30m", "runs:3": "runs:3"} {
+		p, _ := ParsePolicy(in)
+		if p.String() != want {
+			t.Errorf("ParsePolicy(%q).String() = %q, want %q", in, p.String(), want)
+		}
+	}
+	for _, bad := range []string{"", "exitx", "Exit", "runs", "runs:", "runs:0", "runs:-1", "runs:x", "idle", "idle:", "idle:59s", "idle:-1h", "idle:2x", "boot:1", "stop:2d"} {
+		if p, err := ParsePolicy(bad); err == nil {
+			t.Errorf("ParsePolicy(%q) = %+v, want an error", bad, p)
+		}
+	}
+}
+
+func TestEphemeralMarkerProbe(t *testing.T) {
+	if _, ok, err := ParseMarker(nil); ok || err != nil {
+		t.Errorf("empty marker: ok %v, err %v", ok, err)
+	}
+	if _, ok, err := ParseMarker([]byte("\n")); ok || err != nil {
+		t.Errorf("blank marker: ok %v, err %v", ok, err)
+	}
+	created := time.Date(2026, 12, 8, 1, 20, 0, 0, time.FixedZone("", 19800))
+	ended := created.Add(2 * time.Hour)
+	data := []byte("policy=idle:2d\ncreated=" + created.Format(time.RFC3339) +
+		"\nboot-id=abc\nruns=2\nlast-session-end=" + ended.Format(time.RFC3339) + "\ncolor=blue\n")
+	m, ok, err := ParseMarker(data)
+	if err != nil || !ok {
+		t.Fatalf("ParseMarker: ok %v, err %v", ok, err)
+	}
+	if m.Policy.String() != "idle:2d" || !m.Created.Equal(created) || m.BootID != "abc" || m.Runs != 2 || !m.LastSessionEnd.Equal(ended) {
+		t.Errorf("parsed %+v", m)
+	}
+	m.Runs = 3
+	out := string(m.Bytes())
+	if !strings.Contains(out, "color=blue\n") || !strings.Contains(out, "runs=3\n") || !strings.HasPrefix(out, "policy=idle:2d\n") {
+		t.Errorf("rewrite lost a key: %q", out)
+	}
+	again, ok, err := ParseMarker(m.Bytes())
+	if err != nil || !ok || again.Runs != 3 || again.BootID != "abc" {
+		t.Errorf("round trip: %+v, %v, %v", again, ok, err)
+	}
+	fresh := NewMarker(Policy{Kind: KindExit}, created, "boot-1")
+	if s := string(fresh.Bytes()); strings.Contains(s, "last-session-end") || !strings.Contains(s, "runs=0\n") {
+		t.Errorf("a new marker: %q", s)
+	}
+	for _, bad := range []string{"policy=bogus\n", "runs=2\n", "policy=exit\nruns=x\n", "policy=exit\ncreated=yesterday\n", "policy=exit\nnot a pair\n"} {
+		if _, _, err := ParseMarker([]byte(bad)); err == nil {
+			t.Errorf("ParseMarker(%q) wants an error", bad)
+		}
+	}
+}
+
+func TestEphemeralDecideProbe(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	mk := func(policy string, runs int, lastEnd time.Time) Marker {
+		p, err := ParsePolicy(policy)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := NewMarker(p, now.Add(-72*time.Hour), "boot-1")
+		m.Runs, m.LastSessionEnd = runs, lastEnd
+		return m
+	}
+	running := Facts{State: containermanager.StateRunning, BootID: "boot-1", Now: now}
+	stopped := Facts{State: containermanager.StateStopped, BootID: "boot-1", Now: now}
+	with := func(f Facts, change func(*Facts)) Facts { change(&f); return f }
+	cases := []struct {
+		name   string
+		m      Marker
+		f      Facts
+		remove bool
+	}{
+		{"exit after a session ended", mk("exit", 1, now), running, true},
+		{"exit before any session", mk("exit", 0, time.Time{}), running, false},
+		{"exit with a session open", mk("exit", 1, now), with(running, func(f *Facts) { f.Sessions = 1 }), false},
+		{"exit while locked", mk("exit", 1, now), with(running, func(f *Facts) { f.Locked = true }), false},
+		{"exit while another otter removes it", mk("exit", 1, now), with(running, func(f *Facts) { f.State = containermanager.StateRemoving }), false},
+		{"exit while paused", mk("exit", 1, now), with(running, func(f *Facts) { f.State = containermanager.StatePaused }), false},
+		{"exit while setting up", mk("exit", 1, now), with(running, func(f *Facts) { f.SettingUp = true }), false},
+		{"runs:2 after one", mk("runs:2", 1, now), running, false},
+		{"runs:2 after two", mk("runs:2", 2, now), running, true},
+		{"stop when stopped", mk("stop", 0, time.Time{}), stopped, true},
+		{"stop when never started", mk("stop", 0, time.Time{}), with(stopped, func(f *Facts) { f.State = containermanager.StateCreated }), false},
+		{"stop while running", mk("stop", 3, now), running, false},
+		{"boot on the same boot", mk("boot", 0, time.Time{}), stopped, false},
+		{"boot after a reboot", mk("boot", 0, time.Time{}), with(stopped, func(f *Facts) { f.BootID = "boot-2" }), true},
+		{"idle:2d since a session 3d ago", mk("idle:2d", 1, now.Add(-72*time.Hour)), stopped, true},
+		{"idle:2d since a session 1h ago", mk("idle:2d", 1, now.Add(-time.Hour)), stopped, false},
+		{"idle:2d with no session, made 3d ago", mk("idle:2d", 0, time.Time{}), stopped, true},
+		{"idle:2d with a session open", mk("idle:2d", 1, now.Add(-72*time.Hour)), with(running, func(f *Facts) { f.Sessions = 2 }), false},
+		{"broken under any policy", mk("idle:2d", 0, now), with(stopped, func(f *Facts) { f.State = containermanager.StateBroken }), true},
+		{"broken but locked", mk("exit", 0, now), with(stopped, func(f *Facts) { f.State = containermanager.StateBroken; f.Locked = true }), false},
+	}
+	for _, c := range cases {
+		remove, reason := Decide(c.m, c.f)
+		if remove != c.remove {
+			t.Errorf("%s: remove %v (%q), want %v", c.name, remove, reason, c.remove)
+		}
+		if remove && reason == "" {
+			t.Errorf("%s: no reason", c.name)
+		}
+	}
+	progress := map[string]string{
+		"exit":    "no open session",
+		"runs:5":  "2/5 runs",
+		"idle:2d": "idle 3h of 2d",
+		"boot":    "until reboot",
+		"stop":    "until stopped",
+	}
+	for policy, want := range progress {
+		m := mk(policy, 2, now.Add(-3*time.Hour))
+		if got := Progress(m, stopped); got != want {
+			t.Errorf("Progress(%s) = %q, want %q", policy, got, want)
+		}
+	}
+	if got := Progress(mk("exit", 1, now), with(running, func(f *Facts) { f.Sessions = 2 })); got != "2 open sessions" {
+		t.Errorf("Progress with sessions = %q", got)
+	}
+	if got := Progress(mk("exit", 1, now), with(running, func(f *Facts) { f.Locked = true })); got != "paused: locked" {
+		t.Errorf("Progress locked = %q", got)
+	}
+}
+
+func TestEphemeralNamesProbe(t *testing.T) {
+	shape := regexp.MustCompile(`^[a-z]+-[a-z]+$`)
+	seq := 0
+	intn := func(n int) int { seq++; return seq % n }
+	name := GenerateName(func(string) bool { return false }, intn)
+	if !shape.MatchString(name) || len(name) > 20 {
+		t.Errorf("name %q", name)
+	}
+	calls := 0
+	name = GenerateName(func(string) bool { calls++; return calls <= 10 }, intn)
+	if !regexp.MustCompile(`^[a-z]+-[a-z]+-[0-9]+$`).MatchString(name) {
+		t.Errorf("after ten taken names: %q", name)
+	}
+	taken := map[string]bool{}
+	for range 200 {
+		n := GenerateName(func(s string) bool { return taken[s] }, intn)
+		if taken[n] {
+			t.Fatalf("GenerateName returned a taken name %q", n)
+		}
+		taken[n] = true
+	}
+}
+
+func TestEphemeralHomeProbe(t *testing.T) {
+	data := t.TempDir()
+	if got := HomeDir(data, "mossy-brook"); got != filepath.Join(data, "ephemeral", "mossy-brook") {
+		t.Errorf("HomeDir = %q", got)
+	}
+	home := HomeDir(data, "mossy-brook")
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "anchor")
+	if err := os.Symlink(home, link); err != nil {
+		t.Fatal(err)
+	}
+	outside := t.TempDir()
+	cases := map[string]bool{
+		home:                                    true,
+		link:                                    true,
+		filepath.Join(data, "ephemeral"):        false,
+		data:                                    false,
+		outside:                                 false,
+		filepath.Join(home, "sub"):              false,
+		"":                                      false,
+		"ephemeral/mossy-brook":                 false,
+		filepath.Join(data, "ephemeral", ".."):  false,
+	}
+	for path, want := range cases {
+		if got := PolicyHome(data, path); got != want {
+			t.Errorf("PolicyHome(%q) = %v, want %v", path, got, want)
+		}
+	}
+}
+EOF
+overlay_probe 'ephemeral policies, marker, decision, names and homes' pkg/ephemeral zz_ephemeral_probe_test.go 'TestEphemeral(Policy|Marker|Decide|Names|Home)Probe'
