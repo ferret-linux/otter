@@ -2,6 +2,7 @@ package homemap
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"syscall"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/hanwen/go-fuse/v2/fs"
 	"github.com/hanwen/go-fuse/v2/fuse"
+	"golang.org/x/sys/unix"
 )
 
 // ToView maps an owner ID on disk to the one the container sees: 0
@@ -173,6 +175,13 @@ func (n *mapNode) Link(ctx context.Context, target fs.InodeEmbedder, name string
 // Serve mounts raw at mountpoint with owners mapped for the container user
 // (uid, gid), and serves it until it is unmounted or ctx is done.
 func Serve(ctx context.Context, raw, mountpoint string, uid, gid uint32) error {
+	// raw is a bind of the home, which the engine mounts shared, so raw is
+	// its peer: the layer mounted on the home would appear on raw too, and
+	// serve itself. A private raw receives nothing. A raw that is no mount
+	// point (EINVAL) has no peers.
+	if err := unix.Mount("", raw, "", unix.MS_PRIVATE, ""); err != nil && !errors.Is(err, unix.EINVAL) {
+		return fmt.Errorf("make %s private: %w", raw, err)
+	}
 	root, err := fs.NewLoopbackRoot(raw)
 	if err != nil {
 		return fmt.Errorf("open %s: %w", raw, err)

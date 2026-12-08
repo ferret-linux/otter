@@ -378,7 +378,7 @@ elif home_fallback:
     if "acl:" in home_fallback:
         fixes.append("for ACLs, use a filesystem with POSIX ACLs (ZFS: zfs set acltype=posixacl)")
     if "fuse:" in home_fallback:
-        fixes.append("for FUSE, allow /dev/fuse (drop --unshare-devsys)")
+        fixes.append("for FUSE, make /dev/fuse available (on the host: modprobe fuse)")
     message = f"chose {home_choice}, using {home_mapped}: {home_fallback}"
     if fixes:
         message += "; " + "; ".join(fixes)

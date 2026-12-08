@@ -91,6 +91,7 @@ func (n *Nerdctl) Create(
 		filepath.Join(scriptsDir, "otter-redirect"),
 		filepath.Join(scriptsDir, "otter-service"),
 		filepath.Join(scriptsDir, "initialization-scripts"),
+		filepath.Join(scriptsDir, insidecontainer.HomeMapBinary),
 	)
 
 	_, err = n.run(ctx, cmd, runOptions{})
@@ -114,6 +115,7 @@ func (n *Nerdctl) makeCreateCommand(
 	otterRedirectPath string,
 	otterServicePath string,
 	initScriptsPath string,
+	homeMapPath string,
 ) []string {
 	containerName := opts.ContainerName
 	containerImage := opts.ContainerImage
@@ -256,6 +258,9 @@ func (n *Nerdctl) makeCreateCommand(
 		fmt.Sprintf("%s:%s", otterServicePath, "/usr/lib/otter/scripts/otter-service:ro"),
 	)
 	options = append(options, "--volume", fmt.Sprintf("%s:%s", otterPath, "/usr/bin/otter:ro"))
+	// The otter binary, which otter-init runs to map the home (home-map).
+	options = append(options, "--volume",
+		fmt.Sprintf("%s:/usr/lib/otter/scripts/%s:ro", homeMapPath, insidecontainer.HomeMapBinary))
 	options = append(options, "--volume", fmt.Sprintf("%s:%s%s", home.anchor, containerHome, containermanager.BindPropagation()))
 	options = append(options, "--volume", fmt.Sprintf("%s:%s:ro", home.holdDir, containermanager.HoldMountPath))
 	options = append(options, "--volume", fmt.Sprintf("%s:%s:ro", filepath.Dir(home.anchor), containermanager.AnchorMountPath))

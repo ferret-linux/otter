@@ -47,8 +47,11 @@ regression anywhere.
   the host's initial user namespace, which rootless engines lack.
 - Containers already run `--privileged`, and `/dev/fuse` is present (checked on
   rootless nerdctl, 2026-12-08). Container root can mount FUSE there.
-- The `otter` binary mounted into every container is static (`CGO_ENABLED=0`), so
-  pure-Go code in it runs in every guest distro.
+- The `otter` binary is static (`CGO_ENABLED=0`), so pure-Go code in it runs in
+  every guest distro. A container's `/usr/bin/otter` is the in-container command
+  wrapper, so create provisions a copy of the binary into `scripts-dir` as
+  `otter-home-map` and docker and nerdctl mount it at
+  `/usr/lib/otter/scripts/otter-home-map` (found in real-engine testing).
 - No backwards compatibility (pre-v1).
 
 ## Approaches considered
@@ -129,8 +132,9 @@ chown). Otherwise it tries modes in order until one works:
 - When something can fail:
   - ACL: the filesystem has no POSIX ACLs (ZFS with `acltype=off`, NFS, SMB/CIFS,
     sshfs and other FUSE filesystems).
-  - FUSE: no `/dev/fuse` (`--unshare-devsys`), no FUSE in the kernel, or a host that
-    blocks FUSE mounts.
+  - FUSE: no `/dev/fuse` (no FUSE module on the host, or the device masked), or a
+    host that blocks FUSE mounts. `--unshare-devsys` does not remove it: the
+    containers are privileged, so the engine still creates every host device.
   - chown: filesystems that store no owners (FAT/exFAT) or NFS that refuses it.
     These fail today too.
   Never a missing package: otter does both ACLs and FUSE itself (sections 3 and 4).
@@ -179,7 +183,10 @@ chown). Otherwise it tries modes in order until one works:
   exec of an init system. It runs before any setup that touches the home, so
   seeding goes through the layer. `container.ready` comes only after the mount is
   up.
-- If the mount fails (no `/dev/fuse`, e.g. `--unshare-devsys`), the next mode in
+- The engine mounts the home shared, so `home-raw`, a bind of it, is its peer: the
+  layer makes `home-raw` private before mounting, or the layer would appear on
+  `home-raw` too and serve itself (a deadlock found in real-engine testing).
+- If the mount fails (for example no `/dev/fuse`), the next mode in
   the chain is tried (section 2).
 - If the daemon dies later, the home reads "Transport endpoint is not connected".
   `otter enter` checks the layer and fails with "the home layer stopped; restart the
@@ -219,7 +226,8 @@ against its distro's repositories while building:
 
 | Distros | ACL | FUSE |
 |---|---|---|
-| alpine, wolfi, chimera | `acl` | `fuse3` |
+| alpine, wolfi | `acl` | `fuse3` |
+| chimera | `acl` | `fuse` (FUSE 3; chimera has no `fuse3`) |
 | debian, ubuntu, kali, devuan (and brew's base) | `acl` | `fuse3` |
 | fedora, rhel, rhel-family, amazon | `acl` | `fuse3` |
 | archlinux, artix, blackarch, steam | `acl` | `fuse3` |
@@ -267,7 +275,7 @@ package is there for a clean unmount and for user tools.
   - host ownership is as each mode promises;
   - your own files keep their owner;
   - `--rm-home` removes everything, including after a `chown` fallback;
-  - FUSE made unavailable (`--unshare-devsys`) falls back to `acl` and doctor says
+  - FUSE made unavailable (`/dev/fuse` masked) falls back to `acl` and doctor says
     so;
   - the podman flow is unchanged.
 - Rootless docker is not available on this machine (the docker daemon is rootful).

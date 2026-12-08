@@ -80,11 +80,14 @@ const (
 	// upgradeScript runs otter-init --upgrade as root from the container
 	// user's session: directly when already root, else through doas or sudo.
 	// One branch runs, so a failed upgrade is never retried under another tool.
-	// su-exec is not an option: it only drops privileges.
+	// su-exec is not an option: it only drops privileges. doas and sudo reset
+	// the environment, so container is passed on: on nerdctl it is how
+	// otter-init knows it runs in a container.
 	upgradeScript = "" +
 		"if [ \"$(id -u)\" -eq 0 ]; then exec /usr/lib/otter/scripts/otter-init --upgrade; " +
-		"elif command -v doas >/dev/null 2>&1; then exec doas /usr/lib/otter/scripts/otter-init --upgrade; " +
-		"else exec sudo -S /usr/lib/otter/scripts/otter-init --upgrade; fi"
+		"elif command -v doas >/dev/null 2>&1; then " +
+		"exec doas env \"container=${container:-}\" /usr/lib/otter/scripts/otter-init --upgrade; " +
+		"else exec sudo -S env \"container=${container:-}\" /usr/lib/otter/scripts/otter-init --upgrade; fi"
 )
 
 // Backup and cleanup metadata.

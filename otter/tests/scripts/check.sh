@@ -1470,7 +1470,10 @@ map_home_case() {
     : > "$hm/log"
     : > "$hm/mountinfo"
     [[ "$choice" == - ]] || printf '%s\n' "$choice" > "$hm/m/container.home-mapping"
-    [[ "$custom" == - ]] || printf '%s\n' "$custom" > "$hm/m/container.custom-home"
+    if [[ "$custom" != - ]]; then
+        printf '%s\n' "$custom" > "$hm/m/container.custom-home"
+        : > "$hm/home/.otter-custom-home"
+    fi
     env PATH="$hm/bin:$PATH" OTTER_BIN="$hm/bin/otter" OTTER_MOUNTINFO="$hm/mountinfo" HM_LOG="$hm/log" "$@" \
         sh -c '. "$1/home_mapping.sh"; map_home "$2" "$3" 1000 1000 "${UPGRADE:-0}"' sh "$helpers" "$hm/m" "$hm/home" \
         > "$hm/stdout"
@@ -1494,6 +1497,9 @@ expect_map "chown|$no_fuse; acl: acl broke" fuse /host/h STUB_SERVE=1 STUB_ACL=1
 expect_map 'chown|' chown /host/h
 grep -q '^otter' "$hm/log" && fail "the chown choice ran otter: $(cat "$hm/log")"
 grep -q '^chown -R 1000:1000 '"$hm/home"'$' "$hm/log" || fail "the chown choice ran no chown -R: $(cat "$hm/log")"
+# The ownership marker stays yours (container root), so --rm-home can read it.
+grep -q '^chown -h 0:0 '"$hm/home"'/.otter-custom-home$' "$hm/log" ||
+    fail "the chown choice gave away the ownership marker: $(cat "$hm/log")"
 expect_map 'none|' - /host/h
 [[ -s "$hm/log" ]] && fail "no choice still ran: $(cat "$hm/log")"
 pass 'otter-init home mapping follows the chain for a custom home'
@@ -1624,5 +1630,14 @@ if grep -n "rootless is not supported" tests/e2e/ci/common.sh tests/README.md; t
     fail 'the e2e flow skips a supported manager mode'
 fi
 pass 'the e2e flow runs every manager mode'
+
+# home-map runs the otter binary docker and nerdctl mount for it; the
+# container's /usr/bin/otter is the command wrapper, which has no home-map.
+hm_helper=internal/insidecontainer/assets/initialization-scripts/helpers/home_mapping.sh
+if grep -n '/usr/bin/otter' "$hm_helper" ||
+    [[ "$(grep -c 'OTTER_BIN:-/usr/lib/otter/scripts/otter-home-map}' "$hm_helper")" -ne 2 ]]; then
+    fail 'home mapping does not run the mounted otter binary'
+fi
+pass 'home mapping runs the mounted otter binary'
 
 printf 'all script regression checks passed\n'

@@ -4772,7 +4772,8 @@ func upgradeScriptProbeRun(t *testing.T, tools []string, exitCode string) (strin
 }
 
 func TestUpgradeScriptUsesOneEscalationToolProbe(t *testing.T) {
-	const initUpgrade = "/usr/lib/otter/scripts/otter-init --upgrade"
+	// doas and sudo reset the environment, so container is passed on.
+	const initUpgrade = "env container= /usr/lib/otter/scripts/otter-init --upgrade"
 	cases := []struct {
 		name     string
 		tools    []string
@@ -7290,3 +7291,300 @@ func TestHomeCleanupImageProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'home cleanup image probe' pkg/commands zz_home_cleanup_image_probe_test.go TestHomeCleanupImageProbe
+
+cat > "$tmp/zz_provision_home_map_binary_probe_test.go" <<'EOF'
+package insidecontainer
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestProvisionHomeMapBinaryProbe(t *testing.T) {
+	dir := t.TempDir()
+	if _, _, err := ProvisionScripts(dir); err != nil {
+		t.Fatalf("ProvisionScripts: %v", err)
+	}
+	dest := filepath.Join(dir, HomeMapBinary)
+	info, err := os.Stat(dest)
+	if err != nil {
+		t.Fatalf("the otter binary was not provisioned: %v", err)
+	}
+	if info.Mode().Perm() != 0o755 {
+		t.Fatalf("mode %v, want 0755", info.Mode().Perm())
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("provisioned binary differs from the running one (%d vs %d bytes)", len(got), len(want))
+	}
+	if _, updated, err := ProvisionScripts(dir); err != nil || updated {
+		t.Fatalf("second provision: updated=%v err=%v, want no update", updated, err)
+	}
+	if err := os.WriteFile(dest, []byte("stale"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, updated, err := ProvisionScripts(dir); err != nil || !updated {
+		t.Fatalf("stale binary: updated=%v err=%v, want an update", updated, err)
+	}
+	if got, _ := os.ReadFile(dest); !bytes.Equal(got, want) {
+		t.Fatal("stale binary was not replaced")
+	}
+}
+EOF
+overlay_probe 'provision home map binary' internal/insidecontainer zz_provision_home_map_binary_probe_test.go TestProvisionHomeMapBinaryProbe
+
+cat > "$tmp/zz_create_home_map_binary_probe_test.go" <<'EOF'
+package providers
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+func TestCreateCommandHomeMapBinaryProbe(t *testing.T) {
+	for _, engineName := range []string{"podman", "docker", "nerdctl"} {
+		t.Run(engineName, func(t *testing.T) {
+			base := t.TempDir()
+			home := filepath.Join(base, "home")
+			bin := filepath.Join(base, "bin")
+			for _, dir := range []string{home, bin} {
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Setenv("HOME", home)
+			t.Setenv("USER", "tester")
+			log := filepath.Join(base, "create.args")
+			stub := filepath.Join(bin, engineName)
+			script := "#!/usr/bin/env bash\nif [[ \"$1\" == create ]]; then printf '%s\\n' \"$@\" > " + log + "; fi\nexit 0\n"
+			if err := os.WriteFile(stub, []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			scripts := filepath.Join(base, "scripts")
+			opts := containermanager.CreateOptions{
+				ContainerName:  "box",
+				ContainerImage: "example/image",
+				ContainerShell: "/bin/bash",
+				TargetUserHome: home,
+				ScriptsDir:     scripts,
+			}
+			var err error
+			switch engineName {
+			case "podman":
+				err = (&Podman{engine: engine{binary: stub}, command: podmanCommandPodman}).Create(context.Background(), opts)
+			case "docker":
+				err = (&Docker{engine: engine{binary: stub}}).Create(context.Background(), opts)
+			case "nerdctl":
+				err = (&Nerdctl{engine: engine{binary: stub}}).Create(context.Background(), opts)
+			}
+			if err != nil {
+				t.Fatalf("Create: %v", err)
+			}
+			data, err := os.ReadFile(log)
+			if err != nil {
+				t.Fatalf("create was not run: %v", err)
+			}
+			args := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+			want := filepath.Join(scripts, "otter-home-map") + ":/usr/lib/otter/scripts/otter-home-map:ro"
+			found := false
+			for i := 0; i+1 < len(args); i++ {
+				if args[i] == "--volume" && args[i+1] == want {
+					found = true
+				}
+			}
+			if engineName == "podman" {
+				if found {
+					t.Fatalf("podman maps the user itself, but mounts the otter binary: %q", want)
+				}
+				return
+			}
+			if !found {
+				t.Fatalf("create does not mount the otter binary for home-map (%q) in %q", want, args)
+			}
+		})
+	}
+}
+EOF
+overlay_probe 'create mounts the home map binary' pkg/containermanager/providers zz_create_home_map_binary_probe_test.go TestCreateCommandHomeMapBinaryProbe
+
+cat > "$tmp/zz_home_map_peer_probe_test.go" <<'EOF'
+package homemap
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+// In a container the home is a shared mount, so home-raw, bound from it, is
+// its peer: the layer mounted on the home must not appear on home-raw too,
+// or the layer serves itself and every access hangs.
+func TestHomeMapServePeerProbe(t *testing.T) {
+	if os.Getenv("HOMEMAP_PEER_CHILD") == "1" {
+		peerChild(t)
+		return
+	}
+	if err := exec.Command("unshare", "--map-root-user", "--map-auto", "-m", "true").Run(); err != nil {
+		t.Skipf("unshare --map-auto is unavailable: %v", err)
+	}
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		t.Skip("no /dev/fuse")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	child := exec.CommandContext(ctx, "unshare", "--map-root-user", "--map-auto", "-m", os.Args[0],
+		"-test.run=^TestHomeMapServePeerProbe$", "-test.v")
+	child.Env = append(os.Environ(), "HOMEMAP_PEER_CHILD=1")
+	out, err := child.CombinedOutput()
+	if err != nil || bytes.Contains(out, []byte("--- SKIP")) {
+		t.Fatalf("child: %v\n%s", err, out)
+	}
+}
+
+func peerChild(t *testing.T) {
+	base := t.TempDir()
+	home, raw := filepath.Join(base, "home"), filepath.Join(base, "raw")
+	for _, dir := range []string{home, raw} {
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(home, "keep"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The home as the engine mounts it: a shared bind mount.
+	if err := unix.Mount(home, home, "", unix.MS_BIND, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.Mount("", home, "", unix.MS_SHARED, ""); err != nil {
+		t.Fatal(err)
+	}
+	// otter-init's home-raw: a bind of the home, so a peer of it.
+	if err := unix.Mount(home, raw, "", unix.MS_BIND, ""); err != nil {
+		t.Fatal(err)
+	}
+	// Runs before t.TempDir's removal: a wedged layer must not be walked.
+	t.Cleanup(func() {
+		_ = unix.Unmount(home, unix.MNT_DETACH)
+		_ = unix.Unmount(home, unix.MNT_DETACH)
+		_ = unix.Unmount(raw, unix.MNT_DETACH)
+		_ = unix.Unmount(raw, unix.MNT_DETACH)
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = Serve(ctx, raw, home, 1000, 1000) }()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		info, _ := os.ReadFile("/proc/self/mountinfo")
+		if strings.Contains(string(info), " "+home+" ") && strings.Contains(string(info), "otter-home") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the layer never mounted")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	for _, line := range strings.Split(mustRead(t, "/proc/self/mountinfo"), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) > 4 && fields[4] == raw && strings.Contains(line, "otter-home") {
+			t.Fatalf("the layer propagated onto home-raw: %s", line)
+		}
+	}
+	stat := make(chan error, 1)
+	go func() {
+		_, err := os.Stat(filepath.Join(home, "keep"))
+		stat <- err
+	}()
+	select {
+	case err := <-stat:
+		if err != nil {
+			t.Fatalf("stat through the layer: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("stat through the layer hangs")
+	}
+	cancel()
+}
+
+func mustRead(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+EOF
+overlay_probe 'home map layer on a shared home' pkg/homemap zz_home_map_peer_probe_test.go TestHomeMapServePeerProbe
+
+cat > "$tmp/zz_upgrade_keeps_container_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// nerdctl containers have neither /.dockerenv nor /run/.containerenv:
+// otter-init knows it is in a container only from $container, which doas and
+// sudo drop.
+func TestUpgradeKeepsContainerProbe(t *testing.T) {
+	for _, tool := range []string{"doas", "sudo"} {
+		t.Run(tool, func(t *testing.T) {
+			bin := t.TempDir()
+			write := func(name, body string) {
+				if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write("id", "echo 1000\n")
+			write(tool, "printf '%s\\n' \"$@\"\n")
+			if tool == "sudo" {
+				// No doas, so the script falls through to sudo.
+				if err := os.WriteFile(filepath.Join(bin, "doas"), nil, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := exec.Command("/bin/sh", "-c", upgradeScript)
+			cmd.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "container=nerdctl"}
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("upgrade script: %v\n%s", err, out)
+			}
+			if !strings.Contains(string(out), "container=nerdctl\n/usr/lib/otter/scripts/otter-init\n--upgrade") {
+				t.Fatalf("%s does not pass container to otter-init:\n%s", tool, out)
+			}
+		})
+	}
+}
+EOF
+overlay_probe 'upgrade keeps container through doas and sudo' pkg/commands zz_upgrade_keeps_container_probe_test.go TestUpgradeKeepsContainerProbe

@@ -424,7 +424,7 @@ def check_doctor_home_mapping() -> None:
          "[WARN]", "zfs set acltype=posixacl"),
         ({"container.home-mapping": "fuse\n", "container.home-mapped": "acl\n",
           "container.home-fallback": "fuse: no /dev/fuse\n"},
-         "[WARN]", "drop --unshare-devsys"),
+         "[WARN]", "modprobe fuse"),
         ({"container.home-mapping": "chown\n", "container.home-mapped": "chown\n"},
          "[OK]", "otter remove --rm-home can still delete it"),
         ({"container.home-mapping": "fuse\n", "container.home-mapped": "fuse\n",

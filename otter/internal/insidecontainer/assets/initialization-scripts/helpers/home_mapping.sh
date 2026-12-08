@@ -16,6 +16,10 @@
 #   shared home: fuse only; ACLs and chown never touch your real home.
 # It writes the mode used to container.home-mapped (acl, fuse, chown or
 # none) and, after a fallback, why to container.home-fallback.
+#
+# The ACL and FUSE work is done by the otter binary that docker and nerdctl
+# mount at /usr/lib/otter/scripts/otter-home-map; the container's own otter
+# command is the in-container wrapper.
 
 # map_home_mounted <mountpoint>: whether a FUSE file system is mounted there.
 map_home_mounted()
@@ -109,10 +113,15 @@ map_home_fuse()
 }
 
 # map_home_chown: give the custom home to the container user, as before
-# home mapping existed. Native speed; the home becomes the container's.
+# home mapping existed. Native speed; the home becomes the container's. The
+# ownership marker otter create wrote stays yours (container root), so
+# otter remove --rm-home can still read it.
 map_home_chown()
 {
 	if _mhc_out="$(chown -R "${_mh_uid}:${_mh_gid}" "${_mh_home}" 2>&1)"; then
+		if [ -e "${_mh_home}/.otter-custom-home" ]; then
+			chown -h 0:0 "${_mh_home}/.otter-custom-home" || :
+		fi
 		return 0
 	fi
 	_mh_reason="chown: $(printf '%s\n' "${_mhc_out}" | head -n 1)"
@@ -130,7 +139,7 @@ map_home()
 	_mh_home="$2"
 	_mh_uid="$3"
 	_mh_gid="$4"
-	_mh_otter="${OTTER_BIN:-/usr/bin/otter}"
+	_mh_otter="${OTTER_BIN:-/usr/lib/otter/scripts/otter-home-map}"
 	if [ "${5:-0}" -ne 0 ]; then
 		return 0
 	fi
@@ -187,7 +196,7 @@ share_new_entry()
 {
 	chown -h "$2" "$1" || :
 	if [ "$5" = acl ]; then
-		"${OTTER_BIN:-/usr/bin/otter}" home-map acl --uid "$3" --gid "$4" --recursive "$1" > /dev/null 2>&1 || :
+		"${OTTER_BIN:-/usr/lib/otter/scripts/otter-home-map}" home-map acl --uid "$3" --gid "$4" --recursive "$1" > /dev/null 2>&1 || :
 	fi
 }
 
