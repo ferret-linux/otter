@@ -14,6 +14,17 @@ import (
 // is the in-container command wrapper, not this binary.
 const HomeMapBinary = "otter-home-map"
 
+// ProvisionHomeMapBinary copies the running otter binary into scriptsDir as
+// HomeMapBinary, for the engines that mount it (docker and nerdctl), and
+// reports whether it wrote.
+func ProvisionHomeMapBinary(scriptsDir string) (bool, error) {
+	wrote, err := provisionBinary(filepath.Join(scriptsDir, HomeMapBinary))
+	if err != nil {
+		return false, fmt.Errorf("failed to provision %s: %w", HomeMapBinary, err)
+	}
+	return wrote, nil
+}
+
 // provisionBinary copies the running otter binary to dest, unless dest already
 // has its size and modification time, and reports whether it wrote.
 func provisionBinary(dest string) (bool, error) {

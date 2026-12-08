@@ -7103,6 +7103,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCheckHomeLayerProbe(t *testing.T) {
@@ -7127,6 +7128,17 @@ func TestCheckHomeLayerProbe(t *testing.T) {
 	args, _ := os.ReadFile(log)
 	if !strings.HasPrefix(string(args), "exec\nbox\nsh\n-c\n") || !strings.Contains(string(args), "container.home-layer") {
 		t.Fatalf("unexpected exec: %q", args)
+	}
+
+	// A layer that is alive but stuck never answers: the check gives up.
+	bin, _ = stub(t, "exec sleep 30")
+	start := time.Now()
+	err = (&Nerdctl{engine: engine{binary: bin, homeLayerTimeout: 300 * time.Millisecond}}).CheckHomeLayer(ctx, "box")
+	if err == nil || err.Error() != "the home layer is not responding; restart the container" {
+		t.Fatalf("a stuck layer: err = %v", err)
+	}
+	if time.Since(start) > 5*time.Second {
+		t.Fatalf("the check waited %v for a stuck layer", time.Since(start))
 	}
 
 	bin, _ = stub(t, "exit 0")
@@ -7308,6 +7320,12 @@ func TestProvisionHomeMapBinaryProbe(t *testing.T) {
 		t.Fatalf("ProvisionScripts: %v", err)
 	}
 	dest := filepath.Join(dir, HomeMapBinary)
+	if _, err := os.Stat(dest); err == nil {
+		t.Fatal("ProvisionScripts copied the otter binary; only docker and nerdctl mount it")
+	}
+	if updated, err := ProvisionHomeMapBinary(dir); err != nil || !updated {
+		t.Fatalf("ProvisionHomeMapBinary: updated=%v err=%v", updated, err)
+	}
 	info, err := os.Stat(dest)
 	if err != nil {
 		t.Fatalf("the otter binary was not provisioned: %v", err)
@@ -7330,13 +7348,13 @@ func TestProvisionHomeMapBinaryProbe(t *testing.T) {
 	if !bytes.Equal(got, want) {
 		t.Fatalf("provisioned binary differs from the running one (%d vs %d bytes)", len(got), len(want))
 	}
-	if _, updated, err := ProvisionScripts(dir); err != nil || updated {
+	if updated, err := ProvisionHomeMapBinary(dir); err != nil || updated {
 		t.Fatalf("second provision: updated=%v err=%v, want no update", updated, err)
 	}
 	if err := os.WriteFile(dest, []byte("stale"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, updated, err := ProvisionScripts(dir); err != nil || !updated {
+	if updated, err := ProvisionHomeMapBinary(dir); err != nil || !updated {
 		t.Fatalf("stale binary: updated=%v err=%v, want an update", updated, err)
 	}
 	if got, _ := os.ReadFile(dest); !bytes.Equal(got, want) {
@@ -7410,11 +7428,18 @@ func TestCreateCommandHomeMapBinaryProbe(t *testing.T) {
 					found = true
 				}
 			}
+			_, statErr := os.Stat(filepath.Join(scripts, "otter-home-map"))
 			if engineName == "podman" {
 				if found {
 					t.Fatalf("podman maps the user itself, but mounts the otter binary: %q", want)
 				}
+				if statErr == nil {
+					t.Fatal("podman create copied the otter binary it never mounts")
+				}
 				return
+			}
+			if statErr != nil {
+				t.Fatalf("create mounts the otter binary but did not provision it: %v", statErr)
 			}
 			if !found {
 				t.Fatalf("create does not mount the otter binary for home-map (%q) in %q", want, args)
@@ -7588,3 +7613,41 @@ func TestUpgradeKeepsContainerProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'upgrade keeps container through doas and sudo' pkg/commands zz_upgrade_keeps_container_probe_test.go TestUpgradeKeepsContainerProbe
+
+cat > "$tmp/zz_upgrade_provision_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// Upgrade refreshes what each engine mounts: the scripts everywhere, and the
+// otter binary for home-map only on docker and nerdctl.
+func TestUpgradeProvisionProbe(t *testing.T) {
+	for _, tc := range []struct {
+		manager string
+		binary  bool
+	}{{managerPodman, false}, {managerDocker, true}, {managerNerdctl, true}} {
+		t.Run(tc.manager, func(t *testing.T) {
+			dir := t.TempDir()
+			updated, err := provisionForUpgrade(dir, tc.manager)
+			if err != nil || !updated {
+				t.Fatalf("provisionForUpgrade: updated=%v err=%v", updated, err)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "otter-init")); err != nil {
+				t.Fatalf("scripts were not provisioned: %v", err)
+			}
+			_, err = os.Stat(filepath.Join(dir, "otter-home-map"))
+			if got := err == nil; got != tc.binary {
+				t.Fatalf("otter binary provisioned = %v, want %v", got, tc.binary)
+			}
+			if updated, err := provisionForUpgrade(dir, tc.manager); err != nil || updated {
+				t.Fatalf("second run: updated=%v err=%v, want no update", updated, err)
+			}
+		})
+	}
+}
+EOF
+overlay_probe 'upgrade provisions what the engine mounts' pkg/commands zz_upgrade_provision_probe_test.go TestUpgradeProvisionProbe

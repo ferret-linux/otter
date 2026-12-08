@@ -124,6 +124,9 @@ func (d *Docker) Create(
 	if err != nil {
 		return fmt.Errorf("failed to provision scripts: %w", err)
 	}
+	if _, err := insidecontainer.ProvisionHomeMapBinary(scriptsDir); err != nil {
+		return fmt.Errorf("failed to provision scripts: %w", err)
+	}
 
 	home, err := prepareCreateHome(ctx, opts, d.Name(), d.root)
 	if err != nil {

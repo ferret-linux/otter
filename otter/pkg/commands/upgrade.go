@@ -73,7 +73,7 @@ func (c *UpgradeCommand) Execute(ctx context.Context, opts *UpgradeOptions) (*Ba
 
 	// Scripts are bind-mounted from one host directory for every container,
 	// so provision them once for the whole batch instead of once per box.
-	if _, updated, err := insidecontainer.ProvisionScripts(c.cfg.ScriptsDir); err != nil {
+	if updated, err := provisionForUpgrade(c.cfg.ScriptsDir, c.containerManager.Name()); err != nil {
 		if !opts.JSON {
 			ui.DefaultLogger.Warn("failed to provision scripts", "err", err)
 		}
@@ -148,4 +148,22 @@ func (c *UpgradeCommand) upgradeContainer(ctx context.Context, name string, json
 	}
 
 	return nil
+}
+
+// provisionForUpgrade refreshes what manager's containers mount from the
+// scripts directory: the scripts, and on docker and nerdctl the otter binary
+// that home mapping runs. It reports whether anything changed.
+func provisionForUpgrade(scriptsDir, manager string) (bool, error) {
+	_, updated, err := insidecontainer.ProvisionScripts(scriptsDir)
+	if err != nil {
+		return false, fmt.Errorf("provision scripts: %w", err)
+	}
+	if manager != managerDocker && manager != managerNerdctl {
+		return updated, nil
+	}
+	wrote, err := insidecontainer.ProvisionHomeMapBinary(scriptsDir)
+	if err != nil {
+		return false, fmt.Errorf("provision the home mapping binary: %w", err)
+	}
+	return updated || wrote, nil
 }

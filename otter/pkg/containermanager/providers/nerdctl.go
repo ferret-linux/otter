@@ -70,6 +70,9 @@ func (n *Nerdctl) Create(
 	if err != nil {
 		return fmt.Errorf("failed to provision scripts: %w", err)
 	}
+	if _, err := insidecontainer.ProvisionHomeMapBinary(scriptsDir); err != nil {
+		return fmt.Errorf("failed to provision scripts: %w", err)
+	}
 
 	home, err := prepareCreateHome(ctx, opts, n.Name(), n.root)
 	if err != nil {

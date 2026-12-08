@@ -37,9 +37,7 @@ var subreaperScript string
 //go:embed assets/initialization-scripts
 var initScriptsFS embed.FS
 
-// ProvisionScripts ensures that all necessary scripts, and the copy of the
-// otter binary that home mapping runs (HomeMapBinary), are in the given host
-// directory.
+// ProvisionScripts ensures that all necessary scripts are created in the given host directory.
 // It returns the path to the directory where the scripts are stored, and whether any scripts were updated.
 //
 //nolint:gocognit // provisioning flow: sequential steps with explicit error handling
@@ -83,12 +81,6 @@ func ProvisionScripts(scriptsDir string) (string, bool, error) {
 		}
 		updated = true
 	}
-
-	wrote, err := provisionBinary(filepath.Join(dir, HomeMapBinary))
-	if err != nil {
-		return "", false, fmt.Errorf("failed to provision %s: %w", HomeMapBinary, err)
-	}
-	updated = updated || wrote
 
 	const initScriptsSrcDir = "assets/initialization-scripts"
 	initScriptsDestDir := filepath.Join(dir, "initialization-scripts")
