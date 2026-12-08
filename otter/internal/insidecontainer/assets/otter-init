@@ -199,7 +199,7 @@ fi
 # container tools such as `otter export --available` must not treat the shared
 # host home's applications as the container's. Rewritten on every start: the
 # home anchor may have been re-pointed since.
-record_custom_home /run/host "${OTTER_HOME_ANCHOR:-}" "${OTTER_HOST_HOME:-}" /usr/lib/otter/container.custom-home
+record_custom_home "/usr/lib/otter/anchors/${hold_key}" /run/host "${OTTER_HOST_HOME:-}" /usr/lib/otter/container.custom-home
 
 set -o errexit
 set -o nounset

@@ -59,9 +59,10 @@ fi
 custom="otter-fdn-custom-$suffix"
 shared="otter-fdn-shared-$suffix"
 quick="otter-fdn-quick-$suffix"
+isolated="otter-fdn-isolated-$suffix"
 work="$(mktemp -d)"
 project="$HOME/otter-fdn-proj-$suffix"
-names=("$custom" "$shared" "$quick")
+names=("$custom" "$shared" "$quick" "$isolated")
 
 existing="$("$runtime" ps -a --format '{{.Names}}')" || die 'could not list containers'
 for name in "${names[@]}"; do
@@ -109,6 +110,15 @@ if [[ "$runtime" != nerdctl ]]; then
     expect_fail_step 'start refuses a dangling anchor' 'home anchor' "${E2E_OTTER[@]}" start "$custom"
     run_step 'remove the custom-home container' 'removed' "${E2E_OTTER[@]}" remove --force "$custom"
     run_step 'remove deletes its anchor' 'anchor gone' check_anchor_gone "$custom"
+
+    # Without the host bridge, otter-init still reads the anchor.
+    mkdir -p "$work/home-isolated"
+    run_step 'create with a custom home and no host bridge' "$isolated" \
+        "${E2E_OTTER[@]}" create --image "$image" --home "$work/home-isolated" --unshare-host-fs \
+        "${create_flags[@]}" "$isolated"
+    run_step 'otter-init records the custom home without the host bridge' "$work/home-isolated" \
+        "${E2E_OTTER[@]}" enter "$isolated" -- cat /usr/lib/otter/container.custom-home
+    run_step 'remove the isolated container' 'removed' "${E2E_OTTER[@]}" remove --force "$isolated"
 
     # --- In a shared home, enter keeps the working directory --------------------
     mkdir -p "$project"

@@ -524,20 +524,19 @@ def check_init_custom_home_marker() -> None:
     with tempfile.TemporaryDirectory(prefix="otter-init-marker-") as scratch:
         tmp = pathlib.Path(scratch)
         host = tmp / "run-host"
-        anchors = host / "home" / "u" / ".local" / "share" / "otter" / "containers"
+        anchors = tmp / "anchors"
         for path in (anchors, host / "srv" / "box-home", host / "home" / "u"):
             path.mkdir(parents=True, exist_ok=True)
-        anchor = anchors / "podman-box"
+        link = anchors / "podman-box"
         marker = tmp / "container.custom-home"
-        anchor_path = "/home/u/.local/share/otter/containers/podman-box"
 
-        def record(target: str | None, anchor_arg: str = anchor_path) -> str | None:
-            anchor.unlink(missing_ok=True)
+        def record(target: str | None, link_arg: str = str(link), host_root: str = str(host)) -> str | None:
+            link.unlink(missing_ok=True)
             if target is not None:
-                anchor.symlink_to(target)
+                link.symlink_to(target)
             subprocess.run(
                 ["sh", "-c", f'. "{helper}"; record_custom_home "$@"', "sh",
-                 str(host), anchor_arg, "/home/u", str(marker)],
+                 link_arg, host_root, "/home/u", str(marker)],
                 check=True,
             )
             return marker.read_text(encoding="utf-8") if marker.exists() else None
@@ -551,11 +550,15 @@ def check_init_custom_home_marker() -> None:
         ):
             if (actual := record(target)) != expected:
                 raise SystemExit(f"record_custom_home, {label}: {actual!r}, want {expected!r}")
-        if record("/srv/box-home", "") is not None:
+        if record("/srv/box-home", str(anchors / "podman-")) is not None:
             raise SystemExit("record_custom_home wrote a marker without an anchor")
+        # --unshare-host-fs: no host bridge, the anchor mount alone decides.
+        if (actual := record("/srv/box-home", host_root=str(tmp / "no-bridge"))) != "/srv/box-home\n":
+            raise SystemExit(f"record_custom_home without the host bridge: {actual!r}")
     source = (CONTAINER_ASSETS / "otter-init").read_text(encoding="utf-8")
-    if 'record_custom_home /run/host "${OTTER_HOME_ANCHOR:-}"' not in source or "OTTER_CUSTOM_HOME" in source:
-        raise SystemExit("otter-init does not record the custom home from the home anchor")
+    if ('record_custom_home "/usr/lib/otter/anchors/${hold_key}" /run/host' not in source
+            or "OTTER_CUSTOM_HOME" in source or "OTTER_HOME_ANCHOR" in source):
+        raise SystemExit("otter-init does not record the custom home from the mounted anchor")
 
 
 def check_init_broken_exit_code() -> None:

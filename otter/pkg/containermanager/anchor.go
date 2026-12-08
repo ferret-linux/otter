@@ -13,6 +13,12 @@ import (
 // or out of the container (see the nerdctl quick start).
 const HoldMountPath = MarkerDir + "/hold"
 
+// AnchorMountPath is where every container sees the host's home anchors,
+// read-only. otter-init reads its own anchor there on every boot to learn
+// whether, and where, the container has a custom home; the host bridge at
+// /run/host may be unshared.
+const AnchorMountPath = MarkerDir + "/anchors"
+
 const rootfulKeyPrefix = "rootful-"
 
 // ContainerKey names a container across engines and modes: the engine, then

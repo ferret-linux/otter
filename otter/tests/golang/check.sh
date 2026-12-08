@@ -5891,8 +5891,8 @@ func TestCreateCommandHomeAnchorProbe(t *testing.T) {
 				if !hasPair("--hold-key", key) {
 					t.Errorf("no --hold-key %s in %v", key, args)
 				}
-				if !hasPair("--env", "OTTER_HOME_ANCHOR="+anchor) {
-					t.Errorf("no OTTER_HOME_ANCHOR=%s in %v", anchor, args)
+				if !hasPair("--volume", filepath.Dir(anchor)+":"+containermanager.AnchorMountPath+":ro") {
+					t.Errorf("anchors directory not mounted at %s in %v", containermanager.AnchorMountPath, args)
 				}
 				if !hasPair("--env", "HOME="+userHome) {
 					t.Errorf("HOME is not %s in %v", userHome, args)
@@ -5901,7 +5901,7 @@ func TestCreateCommandHomeAnchorProbe(t *testing.T) {
 					t.Errorf("otter-init --home is not %s in %v", userHome, args)
 				}
 				for _, arg := range args {
-					for _, banned := range []string{"OTTER_CUSTOM_HOME", "--pre-init-hooks", "--additional-packages", "/var/home"} {
+					for _, banned := range []string{"OTTER_CUSTOM_HOME", "OTTER_HOME_ANCHOR", "--pre-init-hooks", "--additional-packages", "/var/home"} {
 						if strings.Contains(arg, banned) {
 							t.Errorf("create still passes %q (%q)", banned, arg)
 						}

@@ -246,9 +246,6 @@ func (p *Podman) makeCreateCommand(
 	options = append(options, "--env", fmt.Sprintf("SHELL=%s", shellFilepath))
 	options = append(options, "--env", fmt.Sprintf("HOME=%s", containerHome))
 	options = append(options, "--env", fmt.Sprintf("OTTER_HOST_HOME=%s", hostHome))
-	// otter-init reads the anchor through /run/host on every boot to learn
-	// whether, and where, the container has a custom home.
-	options = append(options, "--env", "OTTER_HOME_ANCHOR="+home.anchor)
 	options = append(options, "--env", fmt.Sprintf("OTTER_HOST_PATH=%s", os.Getenv("PATH")))
 	options = append(options, "--env", "container=podman")
 	terminfoDirs := "/usr/share/terminfo:/run/host/usr/share/terminfo"
@@ -297,6 +294,7 @@ func (p *Podman) makeCreateCommand(
 	options = append(options, "--volume", fmt.Sprintf("%s:%s", otterPath, "/usr/bin/otter:ro"))
 	options = append(options, "--volume", fmt.Sprintf("%s:%s%s", home.anchor, containerHome, containermanager.BindPropagation()))
 	options = append(options, "--volume", fmt.Sprintf("%s:%s:ro", home.holdDir, containermanager.HoldMountPath))
+	options = append(options, "--volume", fmt.Sprintf("%s:%s:ro", filepath.Dir(home.anchor), containermanager.AnchorMountPath))
 
 	// Due to breaking change in https://github.com/opencontainers/runc/commit/d4b670fca6d0ac606777376440ffe49686ce15f4
 	// now we cannot mount /:/run/host as before, as it will try to mount RO partitions as RW thus breaking things.
