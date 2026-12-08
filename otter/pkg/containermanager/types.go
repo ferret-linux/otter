@@ -240,6 +240,17 @@ func (c Container) IsRunning() bool {
 	return strings.Contains(s, "up") || strings.Contains(s, RunningStatus)
 }
 
+// UpdateOptions are the limits modify changes on an existing container.
+// A zero field is left as it is. Swap is on top of Memory, as in
+// CreateOptions, and needs Memory.
+type UpdateOptions struct {
+	Memory     string
+	Swap       string
+	Cpuset     string
+	CPUThreads int
+	PidsLimit  int
+}
+
 // CopyHomeOptions name the home to copy, the folder to copy it into, and the
 // image of a throwaway container to copy through: set on rootless docker and
 // nerdctl, where the home may hold files owned by sub-UIDs.

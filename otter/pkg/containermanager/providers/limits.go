@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -23,6 +24,35 @@ func resourceLimitArgs(opts containermanager.CreateOptions) []string {
 		args = append(args, "--pids-limit", strconv.Itoa(opts.PidsLimit))
 	}
 	return args
+}
+
+// updateArgs returns the engine update command for opts, with the flags
+// create uses for the same limits.
+func updateArgs(name string, opts containermanager.UpdateOptions) ([]string, error) {
+	args := []string{"update"}
+	if opts.Memory != "" {
+		args = append(args, "--memory", opts.Memory)
+	}
+	swapLimit, err := containermanager.SwapLimit(opts.Memory, opts.Swap)
+	if err != nil {
+		return nil, fmt.Errorf("swap limit: %w", err)
+	}
+	if swapLimit != "" {
+		args = append(args, "--memory-swap", swapLimit)
+	}
+	if opts.CPUThreads > 0 {
+		args = append(args, "--cpus", strconv.Itoa(opts.CPUThreads))
+	}
+	if opts.Cpuset != "" {
+		args = append(args, "--cpuset-cpus", opts.Cpuset)
+	}
+	if opts.PidsLimit > 0 {
+		args = append(args, "--pids-limit", strconv.Itoa(opts.PidsLimit))
+	}
+	if len(args) == 1 {
+		return nil, errors.New("no limit to update")
+	}
+	return append(args, name), nil
 }
 
 // applyResourceLimits turns the engine's values back into create's: swap is

@@ -9004,3 +9004,44 @@ func TestExportCommandPathProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'export command path probe' pkg/commands zz_export_path_probe_test.go TestExportCommandPathProbe
+
+cat > "$tmp/zz_update_args_probe_test.go" <<'EOF'
+package providers
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+// modify changes limits through the engine's update; the flags match the
+// ones create passes, and memory with swap gives the memory-plus-swap total.
+func TestUpdateArgsProbe(t *testing.T) {
+	cases := []struct {
+		opts containermanager.UpdateOptions
+		want []string
+	}{
+		{containermanager.UpdateOptions{Memory: "2g", Swap: "1g"},
+			[]string{"update", "--memory", "2g", "--memory-swap", "3221225472", "box"}},
+		{containermanager.UpdateOptions{Memory: "512m", Swap: "0"},
+			[]string{"update", "--memory", "512m", "--memory-swap", "536870912", "box"}},
+		{containermanager.UpdateOptions{Memory: "1g"}, []string{"update", "--memory", "1g", "box"}},
+		{containermanager.UpdateOptions{CPUThreads: 4}, []string{"update", "--cpus", "4", "box"}},
+		{containermanager.UpdateOptions{Cpuset: "0-1"}, []string{"update", "--cpuset-cpus", "0-1", "box"}},
+		{containermanager.UpdateOptions{PidsLimit: 64}, []string{"update", "--pids-limit", "64", "box"}},
+	}
+	for _, c := range cases {
+		got, err := updateArgs("box", c.opts)
+		if err != nil || !slices.Equal(got, c.want) {
+			t.Errorf("updateArgs(%+v) = %q, %v; want %q", c.opts, got, err, c.want)
+		}
+	}
+	for _, bad := range []containermanager.UpdateOptions{{}, {Swap: "1g"}} {
+		if got, err := updateArgs("box", bad); err == nil {
+			t.Errorf("updateArgs(%+v) = %q, want an error", bad, got)
+		}
+	}
+}
+EOF
+overlay_probe 'engine update arguments' pkg/containermanager/providers zz_update_args_probe_test.go TestUpdateArgsProbe

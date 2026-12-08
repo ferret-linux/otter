@@ -55,6 +55,8 @@ type ContainerManager interface {
 	// TagImage points dst at the image src names, moving dst off any image
 	// it named before.
 	TagImage(ctx context.Context, src, dst string) error
+	// Update changes a container's limits, running or stopped.
+	Update(ctx context.Context, containerName string, opts UpdateOptions) error
 	// CopyHome copies one home folder's contents into another, keeping
 	// owners, modes and links, with the reach remove --rm-home has.
 	CopyHome(ctx context.Context, opts CopyHomeOptions) error

@@ -237,6 +237,15 @@ func (e *engine) TagImage(ctx context.Context, src, dst string) error {
 	return err
 }
 
+func (e *engine) Update(ctx context.Context, containerName string, opts containermanager.UpdateOptions) error {
+	args, err := updateArgs(containerName, opts)
+	if err != nil {
+		return err
+	}
+	_, err = e.run(ctx, args, runOptions{})
+	return err
+}
+
 func (e *engine) RemoveImage(ctx context.Context, imageName string, force bool) error {
 	args := []string{"rmi", imageName}
 	if force {
