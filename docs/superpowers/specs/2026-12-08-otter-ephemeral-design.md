@@ -1,7 +1,29 @@
 # otter ephemeral: throwaway containers
 
-Status: design, awaiting approval. Scope: otter (CLI, otter-init, manifests, docs).
-Holt support and moving a container's home are follow-ups (see Non-goals).
+Status: design, updated on 2026-12-09 for projects 1 to 3 (foundation,
+clone, modify), as the foundation design asks; built without further
+questions at the user's request. Scope: otter (CLI, otter-init, manifests,
+docs). Holt support is a follow-up (see Non-goals).
+
+### What changed for projects 1 to 3
+
+- **The marker** lives in the markers folder otter reads and writes as a
+  whole (`/usr/lib/otter/markers/ephemeral`), through the engine's `cp`,
+  running or stopped. otter writes it itself when it creates the box, as it
+  writes the other create markers, instead of passing `--ephemeral` to
+  otter-init: only otter ever writes it, so a box never gets it back on a
+  later boot. Every box created starts without it (an empty marker), as it
+  starts unlocked, since a copied image may carry one.
+- **make, keep and policy** move to `otter modify`: `--ephemeral <policy>`
+  makes a box ephemeral or changes its policy, keeping the counters, and
+  `--no-ephemeral` makes it normal. `otter dip` keeps `list` and `sweep`.
+- **`--clone <box>`** builds on `otter clone`: `--from`, `--stop` and
+  `--duplicate-home` pass through; the copy gets the dip's own home and
+  runs on a private image that its removal deletes.
+- **Locked** boxes: the lock is a marker now; it is read from the same
+  marker copy as the ephemeral marker.
+- **Home moves** exist now (`otter modify --home`); `keep` no longer needs
+  them.
 
 ## Why
 
@@ -34,9 +56,6 @@ otter's version fixes each of these and adds lifetimes to choose from.
 
 - Holt support (marking, a dip button, policy controls): a follow-up once the
   CLI is settled.
-- Moving a container's home to another path: a separate follow-up for all
-  containers. Verified feasible without recreation on podman: the engine
-  records a symlinked mount source as given and resolves it at each start.
 - Renaming a container when keeping it.
 - Any daemon, timer or systemd unit (see Removal).
 
@@ -113,10 +132,17 @@ the container is removed (a broken ephemeral container is useless).
 | Subcommand | Aliases | Does |
 | --- | --- | --- |
 | `list` | `lst`, `ls` | List ephemeral containers: name, state, policy, progress |
-| `policy <name> <policy>` | `pol`, `po` | Change a container's removal policy |
-| `make <name> [-rp P]` | `mak`, `mk` | Make an existing container ephemeral |
-| `keep <name>` | `kep`, `kp` | Make an ephemeral container normal |
 | `sweep [--no-apply]` | `swp`, `sw` | Apply every policy now; `--no-apply` previews |
+
+Making a box ephemeral, changing its policy and making it normal again are
+`otter modify` options:
+
+| Flag | Short | Does |
+| --- | --- | --- |
+| `--ephemeral <policy>` | `-ep` | Make the box ephemeral, or change its policy |
+| `--no-ephemeral` | `-ne` | Make an ephemeral box normal |
+
+They change the marker only, at once, running or stopped.
 
 All take `--json`. Bare `otter dip <word>` with an unknown word is an error that
 points to `--name`, so subcommands and names never clash.
@@ -126,8 +152,8 @@ points to `--name`, so subcommands and names never clash.
 
 ## The marker
 
-`/usr/lib/otter/container.ephemeral`, plain `key=value` lines (readable by
-otter-init's shell and by Go):
+`/usr/lib/otter/markers/ephemeral`, plain `key=value` lines (readable by a
+shell and by Go). An empty file means not ephemeral:
 
 ```text
 policy=idle:2d
@@ -143,33 +169,23 @@ last-session-end=2026-12-08T03:10:44+05:30
   because the kernel is shared.
 - `runs`, `last-session-end`: updated by otter when a session ends.
 
-The marker is owned by root, like otter-init's other markers. otter writes it
-as root: `exec --user root` when the container is running, the engine's `cp`
-when it is stopped.
+The marker is owned by root, like the other markers. otter writes it through
+the engine's `cp`, running or stopped, as it writes the others.
 
 Unknown keys are kept on rewrite. A marker that does not parse is treated as
 **not ephemeral** (never deleted) and reported by `list` and `sweep`.
 
 ### How a container gets the marker
 
-- **`otter dip` and manifests:** otter passes `--ephemeral <policy>` to
-  otter-init. It is a **first-run-only** input, like `--additional-packages`
-  and the hooks: otter-init writes the marker on the first boot only and
-  ignores the flag once `markers/bootstrapped` exists. That is the user's
-  `container.no-ephemeral` idea in simpler form. A container can never get its
-  marker back on a later boot, so converting to normal is just deleting the
-  marker.
-- **`otter dip make`:** otter writes the marker directly, through `exec` when
-  running and the engine's `cp` when stopped.
+- **`otter dip` and manifests:** create writes it right after the engine
+  creates the box, before the first start, with the create markers.
+- **`otter modify --ephemeral <policy>`:** writes it, with `created` and
+  `boot-id` now; on a box that is already ephemeral it rewrites `policy=`
+  and keeps the counters.
+- **`otter modify --no-ephemeral`:** empties it. A home under `ephemeral/`
+  stays where it is and still works; `otter modify --home` moves it.
 
-### Converting
-
-- **`keep`:** deletes the marker. The container is now a normal container. A
-  home under `ephemeral/` stays where it is and still works; moving it is the
-  home-move follow-up.
-- **`make`:** writes the marker with the given policy (default from settings).
-  A home outside `ephemeral/` is never deleted by a policy.
-- **`policy`:** rewrites `policy=`, keeping the counters.
+A policy never deletes a home outside `ephemeral/`.
 
 ## Policies
 
@@ -294,8 +310,8 @@ already uses (`--root`, `settings.rootful`).
 
 - Unknown policy or a duration under `1m`: usage error before anything is
   created.
-- `dip make` on a container that is already ephemeral: error pointing to
-  `dip policy`. `keep` on a normal one: error.
+- `modify --ephemeral` with the policy the box has, or `--no-ephemeral` on
+  a normal box: nothing to change, as for any modify.
 - Engine `cp` failing on a stopped container: the container is treated as not
   ephemeral for that run, and `sweep` reports it.
 - Two otter processes sweeping at once: the op lock serialises them; the
@@ -319,25 +335,27 @@ already uses (`--root`, `settings.rootful`).
   as a pure function of marker, state, sessions, lock and boot id, home
   eligibility (`ephemeral/` plus marker, never the real home or a custom
   `--home`), name generation.
-- **otter-init** (shellcheck plus e2e): `--ephemeral` writes the marker on the
-  first boot only and is ignored once bootstrapped.
+- **otter-init** (shellcheck plus e2e): `/run/otter/sessions` exists with
+  mode `1777` on every boot.
 - **e2e** (`tests/e2e/cli`): `dip -- true` removes on exit; a second session keeps
   it alive until it ends; `runs:2`; `stop`; `boot` with an injected boot id;
-  `idle` with an injected clock; `make`, `keep`, `policy`; a locked container is
-  kept; `cleanup` removes an orphaned home; a manifest with `ephemeral`.
+  `idle` with an injected clock; `modify --ephemeral`/`--no-ephemeral`;
+  a locked container is kept; `cleanup` removes an orphaned home; a manifest with `ephemeral`.
 
 ## Left to the builder
 
 - Word lists for names (short, lowercase, water and riverbank themed).
 - Exact wording of messages and help text.
-- How tests inject the boot id and clock (an environment variable read only in
-  test builds, or a seam in the sweep).
+- How tests inject the boot id and clock (seams in the sweep for Go probes;
+  real-engine checks rewrite the marker's `boot-id` and `last-session-end`).
 - Numbering of the new command doc among the 9-letter commands.
 
 ## Calls made in this design (not from the user)
 
-- `--ephemeral` as a first-run-only otter-init input instead of a second
-  `container.no-ephemeral` marker (the user agreed, if features are kept).
+- otter writes the marker at create (2026-12-09 update), replacing the
+  first-run-only otter-init input; the effect is the same.
+- `make`, `keep` and `policy` became `modify --ephemeral`/`--no-ephemeral`
+  (2026-12-09 update, from the agreed modify design).
 - Policy-driven deletion of a home only under `ephemeral/`; an explicit
   `remove --rm-home` is unchanged.
 - The `boot` and `idle` policies (the user asked for two recommendations).
