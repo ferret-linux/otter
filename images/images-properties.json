@@ -116,31 +116,6 @@
       "build_number": 629
     },
     {
-      "name": "alma-negativo17",
-      "official_image": "ghcr.io/ferret-linux/alma-otr:negativo17",
-      "family": "alma",
-      "image_variant": "negativo17",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-07T21:23:21Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 598596938,
-          "disk_size": 1840393855
-        },
-        "arm64": {
-          "compressed_size": 563002505,
-          "disk_size": 1775975568
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/almalinux:latest",
-      "build_number": 53
-    },
-    {
       "name": "ubuntu-nonfree",
       "official_image": "ghcr.io/ferret-linux/ubuntu-otr:latest-nonfree",
       "family": "ubuntu",
@@ -1427,6 +1402,31 @@
         }
       },
       "build_number": 439
+    },
+    {
+      "name": "alma-negativo17",
+      "official_image": "ghcr.io/ferret-linux/alma-otr:negativo17",
+      "family": "alma",
+      "image_variant": "negativo17",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-08T04:54:20Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 598596868,
+          "disk_size": 1840396927
+        },
+        "arm64": {
+          "compressed_size": 563002422,
+          "disk_size": 1775975569
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/almalinux:latest",
+      "build_number": 54
     }
   ]
 }
