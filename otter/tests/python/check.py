@@ -23,7 +23,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 HELP_DIR = ROOT / "internal" / "cli" / "show-file"
-EXPECTED_HELP_FILES = 37
+EXPECTED_HELP_FILES = 38
 BUILTIN_HELP_FILE = HELP_DIR / "builtin" / "otter_help.help"
 COLOR_TOKEN = re.compile(r"\{[0-5R]\}")
 
@@ -132,10 +132,10 @@ def check_hidden_flags() -> None:
                 raise SystemExit(f"removed settings bridge flag still present in {path}")
 
     settings_doc = (
-        ROOT / "pkg" / "commands" / "assets" / "docs" / "03.Commands" / "27.settings.md"
+        ROOT / "pkg" / "commands" / "assets" / "docs" / "03.Commands" / "28.settings.md"
     ).read_text(encoding="utf-8")
     if forbidden.search(settings_doc) or "former hidden GUI bridge flags have been removed" not in settings_doc:
-        raise SystemExit("27.settings.md still documents the removed settings bridge flags")
+        raise SystemExit("28.settings.md still documents the removed settings bridge flags")
 
     hidden_doc = (ROOT / "pkg" / "commands" / "assets" / "docs" / "09.Hidden APIs.md").read_text(encoding="utf-8")
     for flag in ("--sudo-command", "--container-manager"):
@@ -161,7 +161,7 @@ def check_reciprocal_links() -> None:
 
     docs = ROOT / "pkg" / "commands" / "assets" / "docs" / "03.Commands"
     backup_doc = (docs / "17.backup.md").read_text(encoding="utf-8")
-    restore_doc = (docs / "24.restore.md").read_text(encoding="utf-8")
+    restore_doc = (docs / "25.restore.md").read_text(encoding="utf-8")
     if "`otter backup`" not in restore_doc or "`otter restore`" not in backup_doc:
         raise SystemExit("backup and restore documentation pages are not reciprocal")
 

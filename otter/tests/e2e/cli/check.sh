@@ -206,6 +206,8 @@ case "${1:-}" in
         fi
         printf '%s\n' '[{"Id":"0123456789abcdef0123456789abcdef01234567","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"running"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{}}]'
         ;;
+    update)
+        ;;
     *)
         printf 'unexpected fake podman call: %s\n' "$*" >&2
         exit 1
@@ -1576,6 +1578,29 @@ tail -n 1 "$OUT" | grep -Fq '"source":"otter-smoke","from":"box","image":"localh
 grep -Eq '^container commit [0-9a-f]+ localhost/otter/podman-phase5-clone:latest$' "$OTTER_FAKE_MANAGER_LOG" ||
     fail 'clone did not copy the box to its own image'
 : > "$OTTER_FAKE_MANAGER_LOG"
+expect_ok 'modify --help shows its help file' 'Change a box without recreating it' "$OTTER" modify --help
+for alias in modify mod md; do
+    : > "$OTTER_FAKE_MANAGER_LOG"
+    OTTER_FAKE_STOPPED=1 expect_ok "$alias plans a change as JSON" \
+        '"changes":[{"option":"memory","from":"none","to":"1g","applies":"now"}]' \
+        "$OTTER" --container-manager=podman "$alias" otter-smoke --memory 1g --no-apply --json
+    if grep -Eq '^update ' "$OTTER_FAKE_MANAGER_LOG"; then
+        fail "$alias --no-apply changed the engine"
+    fi
+done
+expect_fail 'modify refuses a call that changes nothing' 'nothing to change' \
+    "$OTTER" --container-manager=podman modify otter-smoke
+expect_fail 'modify refuses two homes' '--home or --shared-home' \
+    "$OTTER" --container-manager=podman modify otter-smoke --home "$SCRATCH/modify-home" --shared-home
+OTTER_FAKE_STOPPED=1 expect_fail 'modify refuses --home-mapping where the engine maps the user' \
+    'maps the box user to you itself' \
+    "$OTTER" --container-manager=podman modify otter-smoke --home-mapping fuse
+: > "$OTTER_FAKE_MANAGER_LOG"
+OTTER_FAKE_STOPPED=1 expect_ok 'modify changes a limit' 'memory: none → 1g (now)' \
+    "$OTTER" --container-manager=podman modify otter-smoke --memory 1g
+grep -Fxq 'update --memory 1g otter-smoke' "$OTTER_FAKE_MANAGER_LOG" ||
+    fail "modify did not update the limit: $(grep '^update' "$OTTER_FAKE_MANAGER_LOG" || true)"
+
 printf '[[container]]\nname = "phase5-asm-clone"\nclone = "otter-smoke"\nclone-from = "box"\n' > "$SCRATCH/clone.toml"
 expect_fail 'assemble refuses to copy a running box' 'stop it first' \
     "$OTTER" --container-manager=podman assemble create --file "$SCRATCH/clone.toml"

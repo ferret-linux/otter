@@ -14,6 +14,7 @@
 {2}│{R} {3}▸ Management :{R}                                        {2}│{R}
 {2}│{R} {0}clone{R}      {2}╷{R} {0}pup{R} {2}╷{R} {0}pp{R}  {5}Clone existing containers{R}      {2}│{R}
 {2}│{R} {0}create{R}     {2}┆{R} {0}bld{R} {2}┆{R} {0}mk{R}  {5}Create new containers{R}          {2}│{R}
+{2}│{R} {0}modify{R}     {2}┆{R} {0}mod{R} {2}┆{R} {0}md{R}  {5}Change containers in place{R}     {2}│{R}
 {2}│{R} {0}remove{R}     {2}┆{R} {0}del{R} {2}┆{R} {0}rm{R}  {5}Remove containers{R}              {2}│{R}
 {2}│{R} {0}upgrade{R}    {2}┆{R} {0}upd{R} {2}┆{R} {0}ug{R}  {5}Upgrade packages in containers{R} {2}│{R}
 {2}│{R} {0}assemble{R}   {2}╵{R} {0}dmk{R} {2}╵{R} {0}am{R}  {5}Manage containers by manifest{R}  {2}│{R}
