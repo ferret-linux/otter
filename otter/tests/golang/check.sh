@@ -199,7 +199,6 @@ func TestProviderMarkerUsesTargetHome(t *testing.T) {
 		ContainerName:           "box",
 		ContainerImage:          "example/image",
 		ContainerUserCustomHome: custom,
-		ContainerUserHome:       "/home/box",
 		ContainerShell:          "/bin/bash",
 		ScriptsDir:              filepath.Join(base, "scripts"),
 	}

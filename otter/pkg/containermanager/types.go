@@ -91,7 +91,6 @@ type CreateOptions struct {
 	ContainerHostnameExplicit bool
 	ContainerPlatform         string
 	ContainerShell            string
-	ContainerUserHome         string
 	Nopasswd                  bool
 	UnshareDevsys             bool
 	UnshareGroups             bool
@@ -102,9 +101,6 @@ type CreateOptions struct {
 	UnshareTmpfs              bool
 	AdditionalFlags           []string
 	AdditionalVolumes         []string
-	AdditionalPackages        []string
-	ContainerPreInitHook      string
-	ContainerInitHook         string
 	Init                      bool
 	GPU                       string
 	NoUsernsLimit             bool

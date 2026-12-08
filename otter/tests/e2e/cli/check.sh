@@ -102,6 +102,18 @@ case "${1:-}" in
             printf 'engine failed to read lock marker\n' >&2
             exit 1
         fi
+        # "cp -- - name:/usr/lib/" streams the marker files in as a tar.
+        if [[ "${3:-}" == - ]]; then
+            if [[ -n "${OTTER_FAKE_CP_FAIL:-}" ]]; then
+                printf 'engine failed to copy into the container\n' >&2
+                exit 1
+            fi
+            cat > "${OTTER_FAKE_CP_TAR:-/dev/null}"
+        fi
+        # "cp -- name:/usr/lib/otter -" reads them back.
+        if [[ "${3:-}" == *:/usr/lib/otter && "${4:-}" == - ]]; then
+            cat "$OTTER_FAKE_MARKER_SOURCE"
+        fi
         ;;
     exec)
         # With OTTER_FAKE_READY_FILE set, setup is done once that file exists.
@@ -184,6 +196,31 @@ case "${1:-}" in
         ;;
 esac
 STUB
+
+# Every fake container reads back the same, complete set of marker files.
+export OTTER_FAKE_MARKER_SOURCE="$SCRATCH/fake-markers.tar"
+python3 - "$OTTER_FAKE_MARKER_SOURCE" <<'PY'
+import io
+import sys
+import tarfile
+
+markers = {
+    "container.platform": "",
+    "container.volumes": "",
+    "container.oci-image": "docker.io/library/alpine:latest\n",
+    "container.extra-packages": "",
+    "container.pre-init-hooks": "",
+    "container.post-init-hooks": "",
+    "container.additional-flags": "",
+    "container.bootstrapped": "",
+}
+with tarfile.open(sys.argv[1], "w") as archive:
+    for name, content in markers.items():
+        data = content.encode()
+        info = tarfile.TarInfo("otter/" + name)
+        info.size = len(data)
+        archive.addfile(info, io.BytesIO(data))
+PY
 chmod 0755 "$FAKE_BIN/podman"
 
 # Additional deterministic engines for `list --all-managers`. The duplicate
@@ -1616,6 +1653,54 @@ expect_ok 'inspect table exposes host bridge state' 'Host Root Bridge' \
     "$OTTER" --container-manager=podman inspect phase5-inspect
 grep -F 'Host Root Bridge' "$OUT" | grep -Fq 'disabled' ||
     fail 'inspect table did not report the host bridge as disabled'
+
+# create records the options no label holds as marker files, streamed into
+# the new container before its first start.
+: > "$OTTER_FAKE_MANAGER_LOG"
+export OTTER_FAKE_CP_TAR="$SCRATCH/markers.tar"
+expect_ok 'create records its options as markers' 'successfully created' \
+    "$OTTER" --container-manager=podman create -i alpine:latest -v /a:/b \
+        -ap "git vim" -ih "echo hi" --no-entry phase5-fdn1
+unset OTTER_FAKE_CP_TAR
+grep -q '^cp -- - phase5-fdn1:/usr/lib$' "$OTTER_FAKE_MANAGER_LOG" ||
+    fail "create did not stream markers into phase5-fdn1: $(grep '^cp' "$OTTER_FAKE_MANAGER_LOG" || true)"
+python3 - "$SCRATCH/markers.tar" <<'PY'
+import sys
+import tarfile
+
+with tarfile.open(sys.argv[1]) as archive:
+    files = {m.name: archive.extractfile(m).read().decode() for m in archive.getmembers() if m.isfile()}
+expected = {
+    "otter/container.volumes": "/a:/b\n",
+    "otter/container.extra-packages": "git\nvim\n",
+    "otter/container.pre-init-hooks": "echo hi",
+    "otter/container.post-init-hooks": "",
+    "otter/container.platform": "",
+    "otter/container.additional-flags": "",
+}
+for name, content in expected.items():
+    if files.get(name) != content:
+        sys.exit(f"{name}: got {files.get(name)!r}, want {content!r}")
+if not files.get("otter/container.oci-image", "").strip():
+    sys.exit("container.oci-image is empty")
+PY
+pass 'create markers carry the given options'
+
+: > "$OTTER_FAKE_MANAGER_LOG"
+export OTTER_FAKE_CP_FAIL=1
+expect_fail 'create fails when its options cannot be recorded' 'failed to record create options' \
+    "$OTTER" --container-manager=podman create -i alpine:latest --no-entry phase5-fdn1b
+unset OTTER_FAKE_CP_FAIL
+python3 - "$OTTER_FAKE_MANAGER_LOG" <<'PY'
+import sys
+
+lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+cp = next((i for i, line in enumerate(lines) if line.startswith("cp -- - phase5-fdn1b:")), None)
+rm = next((i for i, line in enumerate(lines) if line.startswith("rm ") and line.endswith("phase5-fdn1b")), None)
+if cp is None or rm is None or rm < cp:
+    sys.exit("the half-recorded container was not removed: " + repr(lines))
+PY
+pass 'create removes a container whose options could not be recorded'
 
 # A symlinked data directory that still resolves inside the home must not
 # break export paths; H4 must only reject symlinks that escape the home or

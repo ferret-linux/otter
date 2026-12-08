@@ -38,6 +38,10 @@ type CreateCommand struct {
 type CreateOptions struct {
 	// ContainerClone name of the otter container to use as base for a new container
 	ContainerClone string
+	// OCIImage is the registry image recorded in container.oci-image when the
+	// engine image is a local one (a restore's scratch tag). A clone records
+	// its source's; otherwise the resolved image is recorded.
+	OCIImage string
 	// ContainerImage image to use for the container
 	ContainerImage string
 	// ContainerName name of the otter container
@@ -187,11 +191,17 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 	// Prepare the clone early so validation failures cannot leave a commit
 	// tag behind, but do not commit until every other check has passed.
 	var cloneSourceID string
+	ociImage := opts.OCIImage
 	if opts.ContainerClone != "" {
 		cloneImage, sourceID, err := c.prepareClone(ctx, opts.ContainerClone)
 		if err != nil {
 			return nil, fmt.Errorf("failed to clone container %s: %w", opts.ContainerClone, err)
 		}
+		source, err := c.readMarkers(ctx, opts.ContainerClone)
+		if err != nil {
+			return nil, fmt.Errorf("failed to clone container %s: %w", opts.ContainerClone, err)
+		}
+		ociImage = source.OCIImage
 		cloneSourceID = sourceID
 		containerImage = cloneImage
 		// A clone deliberately overrides any inherited variant identity.
@@ -256,9 +266,6 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 			UnshareTmpfs:              opts.UnshareTmpfs,
 			AdditionalFlags:           opts.AdditionalFlags,
 			AdditionalVolumes:         opts.AdditionalVolumes,
-			AdditionalPackages:        opts.AdditionalPackages,
-			ContainerPreInitHook:      opts.ContainerPreInitHook,
-			ContainerInitHook:         opts.ContainerInitHook,
 			Init:                      opts.Init,
 			GPU:                       opts.GPU,
 			NoUsernsLimit:             opts.NoUsernsLimit,
@@ -278,6 +285,15 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 			}
 		}
 		return nil, fmt.Errorf("failed to create container: %w", err)
+	}
+
+	if err := c.recordCreateOptions(ctx, containerName, opts, cmp.Or(ociImage, containerImage)); err != nil {
+		c.progress.Fail()
+		// A container without its markers can't be read back: don't keep it.
+		if rmErr := c.containerManager.Remove(ctx, containerName, containermanager.RmOptions{Force: true}); rmErr != nil {
+			ui.DefaultLogger.Warn("could not remove the container after a failed create", "container", containerName, "error", rmErr)
+		}
+		return nil, fmt.Errorf("failed to record create options: %w", err)
 	}
 
 	c.progress.Done()
@@ -677,4 +693,42 @@ func (c *CreateCommand) prepareClone(ctx context.Context, containerName string) 
 	commitTag := fmt.Sprintf("%s:%s", strings.ToLower(containerName), time.Now().UTC().Format("20060102T150405.000000000"))
 
 	return commitTag, i.ContainerID, nil
+}
+
+// recordCreateOptions writes the marker files that keep the create options
+// no label or engine value records.
+func (c *CreateCommand) recordCreateOptions(ctx context.Context, name string, opts CreateOptions, ociImage string) error {
+	var packages []string
+	for _, entry := range opts.AdditionalPackages {
+		packages = append(packages, strings.Fields(entry)...)
+	}
+	files, err := containermanager.Markers{
+		Platform:        opts.ContainerPlatform,
+		Volumes:         opts.AdditionalVolumes,
+		OCIImage:        ociImage,
+		ExtraPackages:   packages,
+		PreInitHooks:    opts.ContainerPreInitHook,
+		PostInitHooks:   opts.ContainerInitHook,
+		AdditionalFlags: opts.AdditionalFlags,
+	}.Files()
+	if err != nil {
+		return fmt.Errorf("encode markers: %w", err)
+	}
+	if err := c.containerManager.WriteMarkers(ctx, name, files); err != nil {
+		return fmt.Errorf("write markers: %w", err)
+	}
+	return nil
+}
+
+// readMarkers reads and decodes a container's marker files.
+func (c *CreateCommand) readMarkers(ctx context.Context, name string) (containermanager.Markers, error) {
+	files, err := c.containerManager.ReadMarkers(ctx, name)
+	if err != nil {
+		return containermanager.Markers{}, fmt.Errorf("read markers: %w", err)
+	}
+	markers, err := containermanager.ParseMarkers(files)
+	if err != nil {
+		return containermanager.Markers{}, fmt.Errorf("read markers of %s: %w", name, err)
+	}
+	return markers, nil
 }
