@@ -17,10 +17,10 @@
 #   - in a shared home, enter keeps the working directory;
 #   - on rootless nerdctl, reading a stopped container's markers starts and
 #     stops it without changing its exit code, and a broken one stays broken.
-# The home checks run on podman and docker: rootless nerdctl has no keep-id
-# user namespace, so the container user is a sub-UID that can't own a host
-# home. The nerdctl container gets a custom home in a scratch directory, never
-# the real one. Every container is named otter-fdn-*, and removed on exit.
+# The home checks run on podman and docker; on rootless nerdctl the container
+# user is a sub-UID and the home is shared by home mapping, which
+# home_mapping.sh covers. The nerdctl container gets a custom home in a
+# scratch directory, never the real one. Every container is named otter-fdn-*, and removed on exit.
 
 set -euo pipefail
 
@@ -78,8 +78,8 @@ cleanup() {
         "${E2E_OTTER[@]}" remove --force "$name" >/dev/null 2>&1 || true
     done
     if [[ "$runtime" == nerdctl ]]; then
-        # otter-init gave the custom home to the container user, a sub-UID;
-        # root in the engine's user namespace can remove it.
+        # Files the container user made in the custom home belong to a
+        # sub-UID; root in the engine's user namespace can remove them.
         nerdctl run --rm --net none -v "$work:/w" "$image" sh -c 'rm -rf /w/*' >/dev/null 2>&1 || true
     fi
     rm -rf "$work" "$project"
@@ -131,7 +131,7 @@ if [[ "$runtime" != nerdctl ]]; then
     run_step 'enter keeps the working directory' "/home/$USER/otter-fdn-proj-$suffix" enter_from_project
     run_step 'stopped container can be inspected' '"options"' inspect_stopped
 else
-    skip 'home checks: rootless nerdctl maps the container user to a sub-UID'
+    skip 'home checks: rootless nerdctl home mapping is covered by home_mapping.sh'
 fi
 
 # --- Rootless nerdctl: the quick start keeps the exit code -----------------

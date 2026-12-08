@@ -54,9 +54,9 @@ bash otter/tests/e2e/ci/alpine.sh podman rootless
 ```
 
 Runtimes are `podman`, `docker` and `nerdctl`; modes are `rootless` and
-`rootful`. Invalid values exit 2. Unsupported combinations, missing runtimes,
-a missing `otter` binary and distro/architecture mismatches print an explicit
-`SKIP` line and exit 0. nerdctl rootless is not supported.
+`rootful`; all six combinations are supported. Invalid values exit 2. Missing
+runtimes, a missing `otter` binary and distro/architecture mismatches print an
+explicit `SKIP` line and exit 0.
 Docker rootless runs require a rootless daemon selected by the active Docker
 context or `DOCKER_HOST`. The harness skips if the selected daemon is rootful.
 

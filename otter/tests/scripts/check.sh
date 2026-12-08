@@ -1619,4 +1619,10 @@ check(scripts / "setup_apk.sh", "fuse")  # chimera's FUSE 3
 PY
 pass 'every image and setup script installs acl and fuse3 in length order'
 
+# All six manager modes are supported: the e2e flow skips none of them.
+if grep -n "rootless is not supported" tests/e2e/ci/common.sh tests/README.md; then
+    fail 'the e2e flow skips a supported manager mode'
+fi
+pass 'the e2e flow runs every manager mode'
+
 printf 'all script regression checks passed\n'

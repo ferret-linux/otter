@@ -243,10 +243,6 @@ run_distro_e2e() {
         skip "OTTER_E2E_SKIP_REASON: $OTTER_E2E_SKIP_REASON"
         return 0
     fi
-    if [[ "$runtime" == "nerdctl" && "$mode" == "rootless" ]]; then
-        skip 'nerdctl rootless is not supported'
-        return 0
-    fi
     if ! command -v "$runtime" >/dev/null 2>&1; then
         skip "$runtime is not installed"
         return 0
