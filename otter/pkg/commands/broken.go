@@ -3,8 +3,11 @@ package commands
 import (
 	"context"
 	"fmt"
+	"os"
 
+	"github.com/ferret-linux/otter/internal/userenv"
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/oplock"
 )
 
 // BrokenError is the one message otter gives for a broken container: its
@@ -44,8 +47,24 @@ func isBroken(ctx context.Context, cm containermanager.ContainerManager, name st
 // before starting when its last exit already says so, and after a failed
 // start when otter-init has just found or recorded the broken marker.
 func startContainer(ctx context.Context, cm containermanager.ContainerManager, name string) error {
-	if inspect, err := cm.InspectContainer(ctx, name); err == nil && isBroken(ctx, cm, name, inspect) {
-		return BrokenError(name)
+	if inspect, err := cm.InspectContainer(ctx, name); err == nil {
+		if isBroken(ctx, cm, name, inspect) {
+			return BrokenError(name)
+		}
+		// A quick start copying markers holds the lock; let it finish.
+		if err := oplock.Wait(inspect.ContainerID); err != nil {
+			return fmt.Errorf("cannot start container '%s': %w", name, err)
+		}
+		if err := containermanager.CheckHomeAnchor(inspect); err != nil {
+			return fmt.Errorf("cannot start container '%s': %w", name, err)
+		}
+	}
+	// The hold directory is mounted into every container; the engine
+	// refuses to start one whose mount source is gone.
+	holdDir := containermanager.HoldDir(userenv.LoadTargetUserEnvironment(ctx).Home)
+	//nolint:gosec // 0755: mounted read-only into containers
+	if err := os.MkdirAll(holdDir, 0o755); err != nil {
+		return fmt.Errorf("create hold directory: %w", err)
 	}
 	if err := cm.Start(ctx, name); err != nil {
 		if inspect, inspectErr := cm.InspectContainer(ctx, name); inspectErr == nil && isBroken(ctx, cm, name, inspect) {

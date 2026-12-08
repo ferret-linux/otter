@@ -159,7 +159,7 @@ case "${1:-}" in
             if [[ -n "${OTTER_FAKE_LOCK_PROBE_FAIL:-}" ]]; then
                 printf 'engine failed to read lock marker\n' >&2
                 exit 1
-            elif [[ "${2:-}" == "otter-smoke" ]]; then
+            elif [[ "${2:-}" == "otter-smoke" && -z "${OTTER_FAKE_ANCHOR:-}" ]]; then
                 printf 'OTTER_FILE_PRESENT\n'
             else
                 printf 'OTTER_FILE_ABSENT\n'
@@ -183,6 +183,14 @@ case "${1:-}" in
         fi
         if [[ "$name" == "planned-box" || "$name" == phase5-* ]]; then
             exit 1
+        fi
+        # With OTTER_FAKE_ANCHOR, the container mounts its home anchor.
+        if [[ -n "${OTTER_FAKE_ANCHOR:-}" ]]; then
+            status=running
+            [[ -n "${OTTER_FAKE_STOPPED:-}" ]] && status=exited
+            printf '[{"Id":"0123456789abcdef0123456789abcdef01234567","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"%s"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{},"Mounts":[{"Source":"%s","Destination":"/home/otter-smoke"}]}]\n' \
+                "$status" "$HOME/.local/share/otter/containers/podman-$name"
+            exit 0
         fi
         if [[ -n "${OTTER_FAKE_STOPPED:-}" ]]; then
             printf '%s\n' '[{"Id":"0123456789abcdef0123456789abcdef01234567","Image":"imgid","State":{"Status":"exited"},"Config":{"Image":"alpine","Hostname":"otter-smoke"},"HostConfig":{}}]'
@@ -1716,6 +1724,59 @@ if cp is None or rm is None or rm < cp:
     sys.exit("the half-recorded container was not removed: " + repr(lines))
 PY
 pass 'create removes a container whose options could not be recorded'
+
+# The home anchor: remove deletes the link only, start and enter refuse a
+# dangling one, and cleanup removes links whose container is gone.
+(
+    export HOME="$SCRATCH/anchor-home"
+    export XDG_CONFIG_HOME="$SCRATCH/anchor-config"
+    anchors="$HOME/.local/share/otter/containers"
+    mkdir -p "$anchors" "$XDG_CONFIG_HOME"
+    printf 'keep\n' > "$HOME/keep.txt"
+
+    ln -s "$HOME" "$anchors/podman-otter-smoke"
+    OTTER_FAKE_ANCHOR=1 expect_ok 'remove deletes the anchor link' 'otter-smoke' \
+        "$OTTER" --container-manager=podman remove --force otter-smoke
+    [[ ! -L "$anchors/podman-otter-smoke" ]] || fail 'remove left the anchor link behind'
+    [[ -f "$HOME/keep.txt" ]] || fail 'remove followed the anchor into the shared home'
+    pass 'remove deletes only the anchor link of a shared home'
+
+    ln -s "$HOME" "$anchors/podman-otter-smoke"
+    OTTER_FAKE_ANCHOR=1 "$OTTER" --container-manager=podman remove --force --rm-home otter-smoke >"$OUT" 2>"$ERR" || true
+    [[ -f "$HOME/keep.txt" ]] || fail 'remove --rm-home deleted the shared home'
+    [[ ! -L "$anchors/podman-otter-smoke" ]] || fail 'remove --rm-home left the anchor link behind'
+    pass 'remove --rm-home keeps a shared home'
+
+    ln -s "$HOME/nowhere" "$anchors/podman-otter-smoke"
+    OTTER_FAKE_ANCHOR=1 OTTER_FAKE_STOPPED=1 expect_fail 'enter refuses a dangling home anchor' 'home anchor' \
+        "$OTTER" --container-manager=podman enter otter-smoke
+    grep -Fq "$anchors/podman-otter-smoke" "$ERR" || fail 'the dangling anchor error does not name the anchor'
+    if grep -Eq '^start ' "$OTTER_FAKE_MANAGER_LOG"; then
+        fail 'enter started a container whose home anchor dangles'
+    fi
+    rm "$anchors/podman-otter-smoke"
+
+    ln -s "$HOME" "$anchors/podman-otter-smoke"
+    ln -s "$HOME" "$anchors/podman-gone"
+    expect_ok 'cleanup plans an orphaned anchor' '"anchor"' \
+        "$OTTER" --container-manager=podman cleanup --no-apply --json
+    python3 - "$OUT" "$anchors" <<'PY'
+import json
+import sys
+
+items = json.load(open(sys.argv[1], encoding="utf-8"))["items"]
+anchors = [item["path"] for item in items if item["category"] == "anchor"]
+if anchors != [sys.argv[2] + "/podman-gone"]:
+    sys.exit("cleanup planned anchors " + repr(anchors))
+PY
+    [[ -L "$anchors/podman-gone" ]] || fail 'cleanup --no-apply removed an anchor'
+    expect_ok 'cleanup removes an orphaned anchor' '"anchor"' \
+        "$OTTER" --container-manager=podman cleanup --json
+    [[ ! -L "$anchors/podman-gone" ]] || fail 'cleanup left the orphaned anchor'
+    [[ -L "$anchors/podman-otter-smoke" ]] || fail 'cleanup removed the anchor of a live container'
+    [[ -f "$HOME/keep.txt" ]] || fail 'cleanup followed an anchor'
+    pass 'cleanup removes only the orphaned anchor link'
+)
 
 # A symlinked data directory that still resolves inside the home must not
 # break export paths; H4 must only reject symlinks that escape the home or

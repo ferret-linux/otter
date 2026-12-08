@@ -170,6 +170,7 @@ func (c *CleanupCommand) Execute(ctx context.Context, opts CleanupOptions) (*Cle
 	planner.protectReferencedIcons()
 	planner.planExports()
 	planner.planPins()
+	planner.planAnchors()
 	planner.planIcons()
 	planner.planImages()
 

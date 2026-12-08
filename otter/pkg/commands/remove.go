@@ -346,6 +346,13 @@ func (c *RmCommand) cleanup(ctx context.Context, owner ExportOwner, prune, jsonO
 	if err != nil {
 		err = fmt.Errorf("failed to clean exports: %w", err)
 	}
+	// The anchor path comes from the container's key, not from the engine's
+	// mount list, and only the link itself is removed.
+	anchor := containermanager.HomeAnchorPath(userenv.LoadTargetUserEnvironment(ctx).Home,
+		containermanager.ContainerKey(owner.Manager, owner.Rootful, owner.Container))
+	if anchorErr := containermanager.RemoveHomeAnchor(anchor); anchorErr != nil {
+		err = errors.Join(err, anchorErr)
+	}
 
 	_, entryErr := c.entryCmd.Execute(
 		ctx,

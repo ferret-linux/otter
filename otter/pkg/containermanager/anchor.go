@@ -104,3 +104,14 @@ func RemoveHomeAnchor(anchor string) error {
 	}
 	return nil
 }
+
+// CheckHomeAnchor fails, naming the anchor, when the container mounts a home
+// anchor that is missing or dangling: the engine would fail the start with a
+// mount error instead.
+func CheckHomeAnchor(inspect *InspectResult) error {
+	if inspect == nil || inspect.HomeAnchor == "" {
+		return nil
+	}
+	_, err := ResolveHomeAnchor(inspect.HomeAnchor)
+	return err
+}

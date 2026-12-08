@@ -51,6 +51,10 @@ func (n *Nerdctl) withQuickStart(ctx context.Context, containerName string, copy
 		return copyFiles()
 	}
 
+	if err := containermanager.CheckHomeAnchor(inspect); err != nil {
+		return fmt.Errorf("cannot start %s for copying: %w", containerName, err)
+	}
+
 	release, err := oplock.Hold(inspect.ContainerID, containermanager.StateCopying)
 	if err != nil {
 		return fmt.Errorf("lock %s for copying: %w", containerName, err)
