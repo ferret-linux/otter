@@ -99,5 +99,6 @@ while Go's own version is reported at runtime.
 [`ci-tests.yml`](../../.github/workflows/ci-tests.yml) runs on pushes and pull
 requests. It builds the Go application for amd64 and arm64, runs the
 `make tests` suite and a security scan, and calls the end-to-end workflows.
-The end-to-end matrix includes rootful and rootless jobs for Podman and
-Docker, and rootful jobs for nerdctl.
+The end-to-end matrix includes rootful and rootless jobs for Podman, Docker
+and nerdctl. Rootless nerdctl jobs install the full nerdctl bundle and set up
+rootless containerd; on alpine they also run `home_mapping.sh`.

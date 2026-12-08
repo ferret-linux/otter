@@ -24,41 +24,49 @@ jobs:
           - { distro: ubuntu,     runtime: podman,  mode: rootful  }
           - { distro: ubuntu,     runtime: docker,  mode: rootless }
           - { distro: ubuntu,     runtime: docker,  mode: rootful  }
+          - { distro: ubuntu,     runtime: nerdctl, mode: rootless }
           - { distro: ubuntu,     runtime: nerdctl, mode: rootful  }
           - { distro: fedora,     runtime: podman,  mode: rootless }
           - { distro: fedora,     runtime: podman,  mode: rootful  }
           - { distro: fedora,     runtime: docker,  mode: rootless }
           - { distro: fedora,     runtime: docker,  mode: rootful  }
+          - { distro: fedora,     runtime: nerdctl, mode: rootless }
           - { distro: fedora,     runtime: nerdctl, mode: rootful  }
           - { distro: alpine,     runtime: podman,  mode: rootless }
           - { distro: alpine,     runtime: podman,  mode: rootful  }
           - { distro: alpine,     runtime: docker,  mode: rootless }
           - { distro: alpine,     runtime: docker,  mode: rootful  }
+          - { distro: alpine,     runtime: nerdctl, mode: rootless }
           - { distro: alpine,     runtime: nerdctl, mode: rootful  }
           - { distro: rocky,      runtime: podman,  mode: rootless }
           - { distro: rocky,      runtime: podman,  mode: rootful  }
           - { distro: rocky,      runtime: docker,  mode: rootless }
           - { distro: rocky,      runtime: docker,  mode: rootful  }
+          - { distro: rocky,      runtime: nerdctl, mode: rootless }
           - { distro: rocky,      runtime: nerdctl, mode: rootful  }
           - { distro: gentoo,     runtime: podman,  mode: rootless }
           - { distro: gentoo,     runtime: podman,  mode: rootful  }
           - { distro: gentoo,     runtime: docker,  mode: rootless }
           - { distro: gentoo,     runtime: docker,  mode: rootful  }
+          - { distro: gentoo,     runtime: nerdctl, mode: rootless }
           - { distro: gentoo,     runtime: nerdctl, mode: rootful  }
           - { distro: void,       runtime: podman,  mode: rootless }
           - { distro: void,       runtime: podman,  mode: rootful  }
           - { distro: void,       runtime: docker,  mode: rootless }
           - { distro: void,       runtime: docker,  mode: rootful  }
+          - { distro: void,       runtime: nerdctl, mode: rootless }
           - { distro: void,       runtime: nerdctl, mode: rootful  }
           - { distro: tumbleweed, runtime: podman,  mode: rootless }
           - { distro: tumbleweed, runtime: podman,  mode: rootful  }
           - { distro: tumbleweed, runtime: docker,  mode: rootless }
           - { distro: tumbleweed, runtime: docker,  mode: rootful  }
+          - { distro: tumbleweed, runtime: nerdctl, mode: rootless }
           - { distro: tumbleweed, runtime: nerdctl, mode: rootful  }
           - { distro: leap,       runtime: podman,  mode: rootless }
           - { distro: leap,       runtime: podman,  mode: rootful  }
           - { distro: leap,       runtime: docker,  mode: rootless }
           - { distro: leap,       runtime: docker,  mode: rootful  }
+          - { distro: leap,       runtime: nerdctl, mode: rootless }
           - { distro: leap,       runtime: nerdctl, mode: rootful  }
 
     steps:
@@ -75,10 +83,32 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Install nerdctl
-        if: matrix.runtime == 'nerdctl'
+        if: matrix.runtime == 'nerdctl' && matrix.mode == 'rootful'
         run: |
           curl -fsSL https://github.com/containerd/nerdctl/releases/download/v${{ steps.nerdctl_version.outputs.version }}/nerdctl-${{ steps.nerdctl_version.outputs.version }}-linux-arm64.tar.gz \
             | sudo tar -xz -C /usr/local/bin nerdctl
+
+      # Rootless nerdctl runs its own containerd under RootlessKit, so it
+      # needs the full bundle (containerd, RootlessKit, CNI plugins), sub-ID
+      # helpers, and unprivileged user namespaces, which Ubuntu's AppArmor
+      # restricts by default.
+      - name: Install rootless nerdctl
+        if: matrix.runtime == 'nerdctl' && matrix.mode == 'rootless'
+        run: |
+          set -eu
+          sudo apt-get update
+          sudo apt-get install -y uidmap
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          curl -fsSL https://github.com/containerd/nerdctl/releases/download/v${{ steps.nerdctl_version.outputs.version }}/nerdctl-full-${{ steps.nerdctl_version.outputs.version }}-linux-arm64.tar.gz \
+            | sudo tar -xz -C /usr/local
+          sudo loginctl enable-linger "$(id -un)"
+          XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export XDG_RUNTIME_DIR
+          echo "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR}" >> "$GITHUB_ENV"
+          containerd-rootless-setuptool.sh install
+          nerdctl info
 
       - name: Download otter
         uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
@@ -106,3 +136,9 @@ jobs:
                 otter/tests/e2e/ci/tumbleweed.sh > "${script}"
           fi
           bash "${script}" "${{ matrix.runtime }}" "${{ matrix.mode }}"
+
+      - name: Run home mapping e2e
+        if: matrix.runtime == 'nerdctl' && matrix.mode == 'rootless' && matrix.distro == 'alpine'
+        env:
+          OTTER_E2E_MUTATE: '1'
+        run: bash otter/tests/e2e/ci/home_mapping.sh nerdctl rootless

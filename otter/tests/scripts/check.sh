@@ -1640,4 +1640,24 @@ if grep -n '/usr/bin/otter' "$hm_helper" ||
 fi
 pass 'home mapping runs the mounted otter binary'
 
+# CI runs rootless nerdctl beside rootful for every distro, sets it up, and
+# runs the home mapping checks on it.
+python3 - "$ROOT_DIR/../.github/workflows" <<'PY' || fail 'CI does not run rootless nerdctl'
+import pathlib
+import re
+import sys
+
+for name in (".tests.x64.yml", ".tests.arm.yml"):
+    text = (pathlib.Path(sys.argv[1]) / name).read_text(encoding="utf-8")
+    rows = re.findall(r"distro: (\w+),\s+runtime: (\w+),\s+mode: (\w+)", text)
+    rootful = {d for d, r, m in rows if r == "nerdctl" and m == "rootful"}
+    rootless = {d for d, r, m in rows if r == "nerdctl" and m == "rootless"}
+    if not rootful or rootful != rootless:
+        sys.exit(f"{name}: rootless nerdctl is missing for {sorted(rootful - rootless)}")
+    for needle in ("containerd-rootless-setuptool.sh install", "home_mapping.sh nerdctl rootless"):
+        if needle not in text:
+            sys.exit(f"{name}: no {needle}")
+PY
+pass 'CI runs rootless nerdctl for every distro'
+
 printf 'all script regression checks passed\n'
