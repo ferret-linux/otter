@@ -5891,6 +5891,9 @@ func TestCreateCommandHomeAnchorProbe(t *testing.T) {
 				if !hasPair("--hold-key", key) {
 					t.Errorf("no --hold-key %s in %v", key, args)
 				}
+				if !hasPair("--env", "OTTER_HOME_ANCHOR="+anchor) {
+					t.Errorf("no OTTER_HOME_ANCHOR=%s in %v", anchor, args)
+				}
 				if !hasPair("--env", "HOME="+userHome) {
 					t.Errorf("HOME is not %s in %v", userHome, args)
 				}

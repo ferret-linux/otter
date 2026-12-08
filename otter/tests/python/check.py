@@ -270,13 +270,11 @@ def check_host_exec_working_directory() -> None:
 
     source = (CONTAINER_ASSETS / "otter-host-exec").read_text(encoding="utf-8")
     tree = ast.parse(source)
-    func = next(
-        (node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "host_working_directory"),
-        None,
-    )
-    if func is None:
+    wanted = ("custom_home_host_path", "host_working_directory")
+    funcs = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in wanted]
+    if len(funcs) != len(wanted):
         raise SystemExit("otter-host-exec does not translate the container cwd for host-spawn")
-    module = ast.Module(body=[func], type_ignores=[])
+    module = ast.Module(body=funcs, type_ignores=[])
     with tempfile.TemporaryDirectory(prefix="otter-host-exec-") as scratch:
         tmp = pathlib.Path(scratch)
         host_root = tmp / "run-host"
@@ -291,7 +289,9 @@ def check_host_exec_working_directory() -> None:
             path.mkdir(parents=True)
         namespace = {"os": os, "sys": sys, "HOST_ROOT": str(host_root)}
         exec(compile(module, "otter-host-exec", "exec"), namespace)
-        saved_env = {key: os.environ.get(key) for key in ("HOME", "OTTER_HOST_HOME", "OTTER_CUSTOM_HOME")}
+        marker = tmp / "container.custom-home"
+        namespace["CUSTOM_HOME_MARKER"] = str(marker)
+        saved_env = {key: os.environ.get(key) for key in ("HOME", "OTTER_HOST_HOME")}
         saved_cwd = os.getcwd()
         cases = [
             ("bridge path", host_root / "var" / "home" / "user" / "proj", "", "/var/home/user/proj"),
@@ -303,7 +303,10 @@ def check_host_exec_working_directory() -> None:
             os.environ["HOME"] = str(container_home)
             os.environ["OTTER_HOST_HOME"] = "/var/home/user"
             for label, cwd, custom_home, expected in cases:
-                os.environ["OTTER_CUSTOM_HOME"] = custom_home
+                if custom_home:
+                    marker.write_text(custom_home + "\n", encoding="utf-8")
+                else:
+                    marker.unlink(missing_ok=True)
                 os.chdir(cwd)
                 actual = namespace["host_working_directory"]()
                 if actual != expected:
@@ -378,25 +381,39 @@ def check_redirect_install() -> None:
             raise SystemExit(f"otter-redirect left staging files: {leftovers}")
 
 
+def doctor_with_marker(scratch: str, host_path: str) -> pathlib.Path:
+    """A copy of otter-doctor whose container.custom-home marker holds host_path."""
+    source = (CONTAINER_ASSETS / "otter-doctor").read_text(encoding="utf-8")
+    if "/usr/lib/otter/container.custom-home" not in source:
+        raise SystemExit("otter-doctor does not read /usr/lib/otter/container.custom-home")
+    marker = pathlib.Path(scratch) / "container.custom-home"
+    if host_path:
+        marker.write_text(host_path + "\n", encoding="utf-8")
+    script = pathlib.Path(scratch) / "otter-doctor"
+    script.write_text(source.replace("/usr/lib/otter/container.custom-home", str(marker)), encoding="utf-8")
+    return script
+
+
 def check_doctor_custom_home() -> None:
     """doctor checks the mounted custom home, not the host-side source path."""
 
-    def custom_home_line(home: str) -> str:
+    def custom_home_line(script: pathlib.Path, home: str) -> str:
         env = {
             "PATH": os.environ.get("PATH", ""), "NO_COLOR": "1", "USER": "probe", "HOME": home,
-            "OTTER_CUSTOM_HOME": "/host/only/source", "OTTER_HOST_UID": str(os.getuid()),
+            "OTTER_HOST_UID": str(os.getuid()),
         }
         result = subprocess.run(
-            [sys.executable, "-I", str(CONTAINER_ASSETS / "otter-doctor")],
+            [sys.executable, "-I", str(script)],
             capture_output=True, text=True, env=env, check=False,
         )
         return next((line for line in result.stdout.splitlines() if "custom-home:" in line), "")
 
     with tempfile.TemporaryDirectory(prefix="otter-doctor-") as scratch:
-        mounted = custom_home_line(scratch)
+        script = doctor_with_marker(scratch, "/host/only/source")
+        mounted = custom_home_line(script, scratch)
         if "[OK]" not in mounted:
             raise SystemExit(f"doctor custom-home with the home mounted: {mounted!r}")
-        missing = custom_home_line(os.path.join(scratch, "missing"))
+        missing = custom_home_line(script, os.path.join(scratch, "missing"))
         if "[FAIL]" not in missing:
             raise SystemExit(f"doctor custom-home with the home missing: {missing!r}")
 
@@ -408,10 +425,10 @@ def check_doctor_json() -> None:
     with tempfile.TemporaryDirectory(prefix="otter-doctor-json-") as scratch:
         env = {
             "PATH": os.environ.get("PATH", ""), "USER": "probe", "HOME": scratch,
-            "OTTER_CUSTOM_HOME": "/host/only/source", "OTTER_HOST_UID": str(os.getuid()),
+            "OTTER_HOST_UID": str(os.getuid()),
         }
         result = subprocess.run(
-            [sys.executable, "-I", str(CONTAINER_ASSETS / "otter-doctor"), "--json"],
+            [sys.executable, "-I", str(doctor_with_marker(scratch, "/host/only/source")), "--json"],
             capture_output=True, text=True, env=env, check=False,
         )
     try:
@@ -502,19 +519,43 @@ def check_export_available() -> None:
 
 
 def check_init_custom_home_marker() -> None:
-    """otter-init writes container.custom-home exactly when OTTER_CUSTOM_HOME is set."""
-    source = (CONTAINER_ASSETS / "otter-init").read_text(encoding="utf-8")
-    match = re.search(r'^if \[ -n "\$\{OTTER_CUSTOM_HOME-\}" \]; then\n.*?^fi$', source, re.MULTILINE | re.DOTALL)
-    if not match or "container.custom-home" not in match.group(0):
-        raise SystemExit("otter-init has no container.custom-home marker block")
+    """record_custom_home writes the custom home's host path from the anchor link."""
+    helper = CONTAINER_ASSETS / "initialization-scripts" / "helpers" / "markers.sh"
     with tempfile.TemporaryDirectory(prefix="otter-init-marker-") as scratch:
-        block = match.group(0).replace("/usr/lib/otter", scratch)
-        marker = pathlib.Path(scratch) / "container.custom-home"
-        for value, expected in (("/srv/box-home", True), ("", False), ("/srv/box-home", True)):
-            env = {"PATH": os.environ.get("PATH", ""), "OTTER_CUSTOM_HOME": value}
-            subprocess.run(["sh", "-c", block], env=env, check=True)
-            if marker.exists() is not expected:
-                raise SystemExit(f"otter-init marker with OTTER_CUSTOM_HOME={value!r}: exists={marker.exists()}")
+        tmp = pathlib.Path(scratch)
+        host = tmp / "run-host"
+        anchors = host / "home" / "u" / ".local" / "share" / "otter" / "containers"
+        for path in (anchors, host / "srv" / "box-home", host / "home" / "u"):
+            path.mkdir(parents=True, exist_ok=True)
+        anchor = anchors / "podman-box"
+        marker = tmp / "container.custom-home"
+        anchor_path = "/home/u/.local/share/otter/containers/podman-box"
+
+        def record(target: str | None, anchor_arg: str = anchor_path) -> str | None:
+            anchor.unlink(missing_ok=True)
+            if target is not None:
+                anchor.symlink_to(target)
+            subprocess.run(
+                ["sh", "-c", f'. "{helper}"; record_custom_home "$@"', "sh",
+                 str(host), anchor_arg, "/home/u", str(marker)],
+                check=True,
+            )
+            return marker.read_text(encoding="utf-8") if marker.exists() else None
+
+        for label, target, expected in (
+            ("custom home", "/srv/box-home", "/srv/box-home\n"),
+            ("shared home", "/home/u", None),
+            ("re-pointed to custom", "/srv/box-home", "/srv/box-home\n"),
+            ("missing anchor", None, None),
+            ("relative link", "srv/box-home", None),
+        ):
+            if (actual := record(target)) != expected:
+                raise SystemExit(f"record_custom_home, {label}: {actual!r}, want {expected!r}")
+        if record("/srv/box-home", "") is not None:
+            raise SystemExit("record_custom_home wrote a marker without an anchor")
+    source = (CONTAINER_ASSETS / "otter-init").read_text(encoding="utf-8")
+    if 'record_custom_home /run/host "${OTTER_HOME_ANCHOR:-}"' not in source or "OTTER_CUSTOM_HOME" in source:
+        raise SystemExit("otter-init does not record the custom home from the home anchor")
 
 
 def check_init_broken_exit_code() -> None:
@@ -841,7 +882,7 @@ def main() -> int:
     check_init_custom_home_marker()
     check_init_broken_exit_code()
     print("ok   otter-init exits 70 when setup fails or the container is broken")
-    print("ok   otter-init records container.custom-home from OTTER_CUSTOM_HOME")
+    print("ok   otter-init records container.custom-home from the home anchor")
     check_redirect_install()
     print("ok   otter-redirect installs wrappers into root-owned directories")
     check_doctor_custom_home()

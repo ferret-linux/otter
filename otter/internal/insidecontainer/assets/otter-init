@@ -195,14 +195,11 @@ else
 	rm -f /usr/lib/otter/container.rootful
 fi
 
-# Record whether this container has its own home. In-container tools such as
-# `otter export --available` must not treat the shared host home's
-# applications as the container's. Rewritten on every start.
-if [ -n "${OTTER_CUSTOM_HOME-}" ]; then
-	touch /usr/lib/otter/container.custom-home
-else
-	rm -f /usr/lib/otter/container.custom-home
-fi
+# Record whether this container has its own home, and its host path. In-
+# container tools such as `otter export --available` must not treat the shared
+# host home's applications as the container's. Rewritten on every start: the
+# home anchor may have been re-pointed since.
+record_custom_home /run/host "${OTTER_HOME_ANCHOR:-}" "${OTTER_HOST_HOME:-}" /usr/lib/otter/container.custom-home
 
 set -o errexit
 set -o nounset
@@ -937,7 +934,7 @@ setup_user
 link_host_home "${OTTER_HOST_HOME:-}" "${container_user_home}"
 
 ###############################################################################
-if [ -n "${OTTER_CUSTOM_HOME-}" ] && [ -d "/etc/skel" ]; then
+if [ -s /usr/lib/otter/container.custom-home ] && [ -d "/etc/skel" ]; then
 	printf "otter: Setting up skel...\n"
 
 	# If we do not have profile files in the home, we should copy the
@@ -969,7 +966,7 @@ fi
 # A fresh custom home has none of the standard XDG user directories
 # (Documents, Downloads, etc.) that a real host home would already have.
 # Seed them here, custom-home only, matching the skel-seeding logic above.
-if [ -n "${OTTER_CUSTOM_HOME-}" ] && command -v xdg-user-dirs-update > /dev/null 2>&1; then
+if [ -s /usr/lib/otter/container.custom-home ] && command -v xdg-user-dirs-update > /dev/null 2>&1; then
 	printf "otter: Setting up XDG user dirs...\n"
 
 	# A recursive chown (rather than a hardcoded English directory-name list) is

@@ -309,10 +309,13 @@ else:
     else:
         fail("init-system", f"{initsystem} unhealthy: {status_detail}")
 
-# 12. Custom home correctness (only when OTTER_CUSTOM_HOME set)
-custom_home = os.environ.get("OTTER_CUSTOM_HOME")
+# 12. Custom home correctness (only for a custom home)
+try:
+    custom_home = Path("/usr/lib/otter/container.custom-home").read_text(encoding="utf-8").strip()
+except OSError:
+    custom_home = ""
 if custom_home:
-    # OTTER_CUSTOM_HOME is the host-side source; inside the container it is
+    # The marker holds the host-side path; inside the container it is
     # mounted as the user's home, so check that mount, not the host path.
     home_path = Path(os.environ.get("HOME") or os.path.expanduser("~"))
     if not home_path.is_dir():

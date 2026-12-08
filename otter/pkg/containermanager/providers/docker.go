@@ -279,6 +279,9 @@ func (d *Docker) makeCreateCommand(
 	options = append(options, "--env", fmt.Sprintf("SHELL=%s", shellFilepath))
 	options = append(options, "--env", fmt.Sprintf("HOME=%s", containerHome))
 	options = append(options, "--env", fmt.Sprintf("OTTER_HOST_HOME=%s", hostHome))
+	// otter-init reads the anchor through /run/host on every boot to learn
+	// whether, and where, the container has a custom home.
+	options = append(options, "--env", "OTTER_HOME_ANCHOR="+home.anchor)
 	options = append(options, "--env", fmt.Sprintf("OTTER_HOST_PATH=%s", os.Getenv("PATH")))
 	options = append(options, "--env", fmt.Sprintf("container=%s", containerManager))
 	terminfoDirs := "/usr/share/terminfo:/run/host/usr/share/terminfo"

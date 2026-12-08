@@ -41,3 +41,29 @@ link_host_home()
 	fi
 	mkdir -p "$(dirname "$1")" && ln -s "$2" "$1"
 }
+
+# record_custom_home <host_root> <anchor> <host_home> <marker>
+# Writes the host path of the container's custom home to <marker>, or removes
+# <marker> for a shared home. <anchor> is the host link otter mounts as the
+# home and re-points (otter modify), so it is read through the host bridge
+# on every boot. Without the bridge, or an anchor, no marker is written.
+record_custom_home() {
+	_rch_root="$1"
+	_rch_anchor="$2"
+	_rch_host_home="$3"
+	_rch_marker="$4"
+	rm -f "${_rch_marker}"
+	if [ -z "${_rch_anchor}" ] || [ ! -L "${_rch_root}${_rch_anchor}" ]; then
+		return 0
+	fi
+	_rch_target="$(readlink "${_rch_root}${_rch_anchor}")" || return 0
+	case "${_rch_target}" in
+		/*) ;;
+		*) return 0 ;;
+	esac
+	if [ "${_rch_target}" = "${_rch_host_home}" ] ||
+		[ "${_rch_root}${_rch_target}" -ef "${_rch_root}${_rch_host_home}" ]; then
+		return 0
+	fi
+	printf '%s\n' "${_rch_target}" > "${_rch_marker}"
+}

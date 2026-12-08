@@ -283,6 +283,16 @@ dbus_path = dbus.split("=", 1)[-1]
 os.environ["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path=/run/host/{dbus_path}"
 
 HOST_ROOT = "/run/host"
+# Host path of the container's custom home, written by otter-init at boot.
+CUSTOM_HOME_MARKER = "/usr/lib/otter/container.custom-home"
+
+
+def custom_home_host_path():
+    try:
+        with open(CUSTOM_HOME_MARKER, encoding="utf-8") as marker:
+            return marker.read().strip().rstrip("/")
+    except OSError:
+        return ""
 
 
 def host_working_directory():
@@ -297,7 +307,7 @@ def host_working_directory():
     except OSError:
         cwd = ""
     host_home = os.environ.get("OTTER_HOST_HOME", "").rstrip("/")
-    custom_home = os.environ.get("OTTER_CUSTOM_HOME", "").rstrip("/")
+    custom_home = custom_home_host_path()
     container_home = os.environ.get("HOME", "").rstrip("/")
 
     candidate = cwd
