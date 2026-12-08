@@ -33,7 +33,7 @@ func newHomeMapCommand(_ *config.Values) *cli.Command {
 		Name:     HomeMapCommand,
 		Usage:    "Share a home with the container user (run by otter-init)",
 		Hidden:   true,
-		Commands: []*cli.Command{newHomeMapACLCommand()},
+		Commands: []*cli.Command{newHomeMapACLCommand(), newHomeMapServeCommand()},
 	}
 }
 
@@ -60,6 +60,24 @@ func newHomeMapACLCommand() *cli.Command {
 			}
 			if skipped > 0 {
 				fmt.Fprintf(os.Stdout, "skipped %d\n", skipped)
+			}
+			return nil
+		},
+	}
+}
+
+func newHomeMapServeCommand() *cli.Command {
+	return &cli.Command{
+		Name:      "serve",
+		Usage:     "Serve a home layer that shows your files as the container user's",
+		ArgsUsage: "<raw> <mountpoint>",
+		Flags:     homeMapIDFlags(),
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			if cmd.Args().Len() != 2 {
+				return errors.New("home-map serve takes the raw home and the mountpoint")
+			}
+			if err := homemap.Serve(ctx, cmd.Args().Get(0), cmd.Args().Get(1), cmd.Uint32("uid"), cmd.Uint32("gid")); err != nil {
+				return fmt.Errorf("home-map serve: %w", err)
 			}
 			return nil
 		},

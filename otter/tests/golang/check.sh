@@ -6902,3 +6902,169 @@ func grantACLChild(t *testing.T) {
 }
 EOF
 overlay_probe 'grant acl probe' pkg/homemap zz_grant_acl_probe_test.go TestGrantACLProbe
+
+cat > "$tmp/zz_home_map_fuse_probe_test.go" <<'EOF'
+package homemap
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/hanwen/go-fuse/v2/fuse"
+)
+
+func TestHomeMapIDsProbe(t *testing.T) {
+	for _, tc := range []struct{ id, view uint32 }{{0, 1000}, {1000, 0}, {65534, 65534}, {5, 5}} {
+		if got := ToView(tc.id, 1000); got != tc.view {
+			t.Fatalf("ToView(%d) = %d, want %d", tc.id, got, tc.view)
+		}
+		if got := ToDisk(tc.view, 1000); got != tc.id {
+			t.Fatalf("ToDisk(%d) = %d, want %d", tc.view, got, tc.id)
+		}
+	}
+	in := &fuse.SetAttrIn{}
+	in.Valid = fuse.FATTR_UID | fuse.FATTR_GID
+	in.Uid, in.Gid = 1000, 1001
+	uid, gid, setUID, setGID := DiskOwner(in, 1000, 1001)
+	if uid != 0 || gid != 0 || !setUID || !setGID {
+		t.Fatalf("DiskOwner(1000:1001) = %d:%d %v %v", uid, gid, setUID, setGID)
+	}
+	in.Valid = fuse.FATTR_GID
+	in.Gid = 0
+	if _, gid, setUID, setGID := DiskOwner(in, 1000, 1001); setUID || !setGID || gid != 1001 {
+		t.Fatalf("DiskOwner(gid 0 only) = gid %d %v %v", gid, setUID, setGID)
+	}
+}
+
+// The layer itself, mounted for real as root of a user namespace that also
+// maps a container user (1000), as in a rootless docker or nerdctl container.
+func TestHomeMapServeProbe(t *testing.T) {
+	if os.Getenv("HOMEMAP_SERVE_CHILD") == "1" {
+		serveChild(t)
+		return
+	}
+	if err := exec.Command("unshare", "--map-root-user", "--map-auto", "-m", "true").Run(); err != nil {
+		t.Skipf("unshare --map-auto is unavailable: %v", err)
+	}
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		t.Skip("no /dev/fuse")
+	}
+	child := exec.Command("unshare", "--map-root-user", "--map-auto", "-m", os.Args[0],
+		"-test.run=^TestHomeMapServeProbe$", "-test.v")
+	child.Env = append(os.Environ(), "HOMEMAP_SERVE_CHILD=1")
+	out, err := child.CombinedOutput()
+	if err != nil || bytes.Contains(out, []byte("--- SKIP")) {
+		t.Fatalf("child: %v\n%s", err, out)
+	}
+}
+
+func serveChild(t *testing.T) {
+	base := t.TempDir()
+	if err := os.Chmod(filepath.Dir(base), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	raw, mnt := filepath.Join(base, "raw"), filepath.Join(base, "home")
+	for _, dir := range []string{raw, mnt} {
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(base, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(raw, "mine"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(raw, "other"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Lchown(filepath.Join(raw, "other"), 5, 5); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- Serve(ctx, raw, mnt, 1000, 1000) }()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		info, _ := os.ReadFile("/proc/self/mountinfo")
+		if strings.Contains(string(info), " "+mnt+" ") {
+			break
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("Serve returned before mounting: %v", err)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the layer never mounted")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	owner := func(path string) (uint32, uint32) {
+		t.Helper()
+		var st syscall.Stat_t
+		if err := syscall.Lstat(path, &st); err != nil {
+			t.Fatal(err)
+		}
+		return st.Uid, st.Gid
+	}
+	asUser := func(name string, args ...string) {
+		t.Helper()
+		cmd := exec.Command(name, args...)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: 1000, Gid: 1000}}
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s %v as the container user: %v %s", name, args, err, out)
+		}
+	}
+
+	if uid, gid := owner(filepath.Join(mnt, "mine")); uid != 1000 || gid != 1000 {
+		t.Fatalf("your file shows as %d:%d, want 1000:1000", uid, gid)
+	}
+	if uid, _ := owner(filepath.Join(mnt, "other")); uid != 5 {
+		t.Fatalf("another ID shows as %d, want 5", uid)
+	}
+	asUser("sh", "-c", "echo y >> "+filepath.Join(mnt, "mine"))
+	asUser("touch", filepath.Join(mnt, "new"))
+	asUser("mkdir", filepath.Join(mnt, "dir"))
+	asUser("ln", "-s", "mine", filepath.Join(mnt, "link"))
+	for _, name := range []string{"new", "dir", "link"} {
+		if uid, gid := owner(filepath.Join(raw, name)); uid != 0 || gid != 0 {
+			t.Fatalf("%s the user made is %d:%d on disk, want 0:0 (you)", name, uid, gid)
+		}
+		if uid, _ := owner(filepath.Join(mnt, name)); uid != 1000 {
+			t.Fatalf("%s shows as %d, want 1000", name, uid)
+		}
+	}
+	// Container root setting an owner: root (0) is stored as the user's ID.
+	if err := os.Lchown(filepath.Join(mnt, "new"), 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if uid, _ := owner(filepath.Join(raw, "new")); uid != 1000 {
+		t.Fatalf("chown to root stored %d on disk, want 1000", uid)
+	}
+
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Serve: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Serve did not return after cancel")
+	}
+	if info, _ := os.ReadFile("/proc/self/mountinfo"); strings.Contains(string(info), " "+mnt+" ") {
+		t.Fatal("the layer is still mounted after cancel")
+	}
+}
+EOF
+overlay_probe 'home map ids probe' pkg/homemap zz_home_map_fuse_probe_test.go TestHomeMapIDsProbe
+overlay_probe 'home map serve probe' pkg/homemap zz_home_map_fuse_probe_test.go TestHomeMapServeProbe
