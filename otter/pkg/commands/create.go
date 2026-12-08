@@ -39,6 +39,9 @@ type CreateCommand struct {
 type CreateOptions struct {
 	// ContainerClone name of the otter container to use as base for a new container
 	ContainerClone string
+	// ClonedFrom records what a clone was made from; zero for any other
+	// container.
+	ClonedFrom containermanager.CloneOrigin
 	// PrivateImage is the otter-owned image ContainerImage names, for a
 	// restored or cloned container; remove deletes it with the last
 	// container that uses it.
@@ -767,6 +770,7 @@ func (c *CreateCommand) recordCreateOptions(
 		PostInitHooks:   opts.ContainerInitHook,
 		AdditionalFlags: opts.AdditionalFlags,
 		HomeMapping:     homeMapping,
+		ClonedFrom:      opts.ClonedFrom,
 	}.Files()
 	if err != nil {
 		return fmt.Errorf("encode markers: %w", err)

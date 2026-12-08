@@ -35,7 +35,16 @@ const (
 	MarkerPreInitHooks    = "pre-init-hooks"
 	MarkerPostInitHooks   = "post-init-hooks"
 	MarkerAdditionalFlags = "additional-flags"
+	MarkerClonedFrom      = "cloned-from"
 )
+
+// CloneOrigin is what a container was cloned from: the source container and
+// whether its filesystem ("box") or its image ("image") was copied. The zero
+// value means the container is not a clone.
+type CloneOrigin struct {
+	Source string `json:"source"`
+	From   string `json:"from"`
+}
 
 // Home mapping markers. MarkerHomeMapping holds the choice and is written by
 // create only where the engine can't map the container user to the host
@@ -117,6 +126,7 @@ type Markers struct {
 	// HomeMapping is the home mapping choice; empty when the engine maps
 	// users itself, and then no file is written.
 	HomeMapping string
+	ClonedFrom  CloneOrigin
 }
 
 // Files encodes the markers, one file per marker name. Single values are one
@@ -155,7 +165,23 @@ func (m Markers) Files() (map[string][]byte, error) {
 	}
 	files[MarkerPreInitHooks] = []byte(m.PreInitHooks)
 	files[MarkerPostInitHooks] = []byte(m.PostInitHooks)
+	origin, err := m.ClonedFrom.file()
+	if err != nil {
+		return nil, err
+	}
+	files[MarkerClonedFrom] = origin
 	return files, nil
+}
+
+// file encodes the origin as "<source>\n<from>\n", or nothing.
+func (o CloneOrigin) file() ([]byte, error) {
+	if o == (CloneOrigin{}) {
+		return []byte{}, nil
+	}
+	if o.Source == "" || strings.Contains(o.Source, "\n") || (o.From != "box" && o.From != "image") {
+		return nil, fmt.Errorf("%s: invalid origin %q from %q", MarkerClonedFrom, o.Source, o.From)
+	}
+	return []byte(o.Source + "\n" + o.From + "\n"), nil
 }
 
 // ParseMarkers decodes marker files. Every marker must be present, except
@@ -163,13 +189,21 @@ func (m Markers) Files() (map[string][]byte, error) {
 func ParseMarkers(files map[string][]byte) (Markers, error) {
 	for _, name := range []string{
 		MarkerPlatform, MarkerVolumes, MarkerOCIImage, MarkerExtraPackages,
-		MarkerPreInitHooks, MarkerPostInitHooks, MarkerAdditionalFlags,
+		MarkerPreInitHooks, MarkerPostInitHooks, MarkerAdditionalFlags, MarkerClonedFrom,
 	} {
 		if _, ok := files[name]; !ok {
 			return Markers{}, fmt.Errorf("marker %s/%s is missing", MarkerDir, name)
 		}
 	}
+	var origin CloneOrigin
+	if lines := markerLines(files[MarkerClonedFrom]); len(lines) > 0 {
+		if len(lines) != 2 {
+			return Markers{}, fmt.Errorf("marker %s/%s: want a source and box or image", MarkerDir, MarkerClonedFrom)
+		}
+		origin = CloneOrigin{Source: lines[0], From: lines[1]}
+	}
 	return Markers{
+		ClonedFrom:      origin,
 		Platform:        strings.TrimSuffix(string(files[MarkerPlatform]), "\n"),
 		Volumes:         markerLines(files[MarkerVolumes]),
 		OCIImage:        strings.TrimSuffix(string(files[MarkerOCIImage]), "\n"),

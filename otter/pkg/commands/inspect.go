@@ -299,6 +299,9 @@ func inspectRows(
 		{"Created with", "Post-init Hooks", inspectHook(record.PostInitHooks)},
 		{"Created with", "No Password", boolToEnabledStr(record.Nopasswd)},
 	}
+	if origin := record.ClonedFrom; origin != nil {
+		rows = append(rows, inspectRow{"Created with", "Cloned from", origin.Source + " (" + origin.From + ")"})
+	}
 	if record.HomeMapping != "" {
 		inUse := cmp.Or(mapping.InUse, "not started yet")
 		if mapping.Fallback != "" {

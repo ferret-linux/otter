@@ -299,6 +299,7 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 			PreInitHooks:       record.PreInitHooks,
 			PostInitHooks:      record.PostInitHooks,
 			HomeMapping:        record.HomeMapping,
+			ClonedFrom:         backupCloneOrigin(record.ClonedFrom),
 		},
 		Locked:  locked,
 		Exports: exports,
@@ -932,4 +933,11 @@ func backupNameValue(value, fallback string) string {
 // and half-restored containers behind. The timeout still bounds the cleanup.
 func archiveCleanupContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.WithoutCancel(ctx), archiveCleanupTimeout)
+}
+
+func backupCloneOrigin(origin *containermanager.CloneOrigin) *backupfmt.CloneOrigin {
+	if origin == nil {
+		return nil
+	}
+	return &backupfmt.CloneOrigin{Source: origin.Source, From: origin.From}
 }

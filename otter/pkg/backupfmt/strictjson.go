@@ -19,21 +19,29 @@ const (
 	jsonKeyKind      = "kind"
 	jsonKeyRootful   = "rootful"
 	jsonKeyVersion   = "version"
+	jsonKeySource    = "source"
+)
+
+// A clone copies its source's filesystem (box) or its image.
+const (
+	cloneFromBox   = "box"
+	cloneFromImage = "image"
 )
 
 //nolint:gochecknoglobals // immutable JSON schema tables shared by the strict decoder
 var manifestKeys = map[string][]string{
-	"": {jsonKeyKind, "profile", jsonKeyVersion, jsonKeyCreatedAt, "source", "locked", "exports"},
+	"": {jsonKeyKind, "profile", jsonKeyVersion, jsonKeyCreatedAt, jsonKeySource, "locked", "exports"},
 	".source": {
 		"name", "image", jsonKeyManager, jsonKeyRootful, "hostname", "platform", "shell",
 		"init", "gpu", "unshare", "home", "home_included", "home_included_reason",
 		"volumes", "additional_flags", "extra_packages", "memory", "swap", "cpuset",
 		"cpu_threads", "pids_limit", "userns_nolimit", "nopasswd", "always_pull",
-		"generate_entry", "pre_init_hooks", "post_init_hooks", "home_mapping",
+		"generate_entry", "pre_init_hooks", "post_init_hooks", "home_mapping", "cloned_from",
 	},
-	".source.unshare":  {"devsys", "groups", "ipc", "netns", "process", "host_fs", "tmpfs"},
-	".exports[]":       exportRecordKeys,
-	".exports[].owner": exportOwnerKeys,
+	".source.cloned_from": {jsonKeySource, "from"},
+	".source.unshare":     {"devsys", "groups", "ipc", "netns", "process", "host_fs", "tmpfs"},
+	".exports[]":          exportRecordKeys,
+	".exports[].owner":    exportOwnerKeys,
 }
 
 //nolint:gochecknoglobals // immutable JSON schema tables shared by the strict decoder
@@ -54,7 +62,7 @@ var footerKeys = map[string][]string{
 
 //nolint:gochecknoglobals // immutable JSON schema tables shared by the strict decoder
 var exportRecordKeys = []string{
-	jsonKeyVersion, jsonKeyKind, "path", "source", "icon", "requested", "original_name",
+	jsonKeyVersion, jsonKeyKind, "path", jsonKeySource, "icon", "requested", "original_name",
 	"export_label", "export_path", "exported_as", "sudo", "enter_flags",
 	"extra_flags", "skip_ask", jsonKeyCreatedAt, "updated_at", "owner",
 }
@@ -313,6 +321,14 @@ func validateSourceOptions(s Source) error {
 	}
 	if err := validHooks("source.post_init_hooks", s.PostInitHooks); err != nil {
 		return err
+	}
+	if origin := s.ClonedFrom; origin != nil {
+		if err := checkText("source.cloned_from.source", origin.Source, 1, maxNameBytes, true); err != nil {
+			return err
+		}
+		if origin.From != cloneFromBox && origin.From != cloneFromImage {
+			return fmt.Errorf("invalid source.cloned_from.from %q", origin.From)
+		}
 	}
 	return nil
 }

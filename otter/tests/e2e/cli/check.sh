@@ -120,6 +120,8 @@ case "${1:-}" in
             fi
             if [[ "${3%%:*}" == otter-smoke && -z "${OTTER_FAKE_ANCHOR:-}" ]]; then
                 cat "${OTTER_FAKE_MARKER_SOURCE%.tar}-locked.tar"
+            elif [[ "${3%%:*}" == phase5-inspect ]]; then
+                cat "${OTTER_FAKE_MARKER_SOURCE%.tar}-clone.tar"
             else
                 cat "$OTTER_FAKE_MARKER_SOURCE"
             fi
@@ -223,9 +225,12 @@ markers = {
     "additional-flags": "",
     "bootstrapped": "",
     "lock": "",
+    "cloned-from": "",
 }
-for path, lock in ((sys.argv[1], ""), (sys.argv[1].removesuffix(".tar") + "-locked.tar", "locked\n")):
-    markers["lock"] = lock
+base = sys.argv[1].removesuffix(".tar")
+for path, lock, origin in ((sys.argv[1], "", ""), (base + "-locked.tar", "locked\n", ""),
+                           (base + "-clone.tar", "", "dev\nimage\n")):
+    markers["lock"], markers["cloned-from"] = lock, origin
     with tarfile.open(path, "w") as archive:
         for name, content in markers.items():
             data = content.encode()
@@ -1696,8 +1701,21 @@ for key in ("pre_init_hooks", "post_init_hooks", "extra_packages", "additional_f
 if options.get("home_mapping") != "" or report.get("home_mapping_in_use") != "":
     sys.exit("podman inspect reports a home mapping: " + repr(report))
 PY
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+origin = json.load(open(sys.argv[1], encoding="utf-8"))["options"].get("cloned_from")
+if origin != {"source": "dev", "from": "image"}:
+    sys.exit("inspect options.cloned_from = " + repr(origin))
+PY
+pass 'inspect JSON reports what the container was cloned from'
+expect_ok 'inspect JSON reports no clone origin for a box that is not a clone' '"cloned_from": null' \
+    "$OTTER" --container-manager=podman inspect otter-smoke --json
 expect_ok 'inspect table shows the Created with section' 'Created with' \
     "$OTTER" --container-manager=podman inspect phase5-inspect
+grep -F 'Cloned from' "$OUT" | grep -Fq 'dev (image)' ||
+    fail "inspect table does not show the clone origin: $(grep -F 'Cloned' "$OUT" || true)"
 expect_ok 'inspect table exposes host bridge state' 'Host Root Bridge' \
     "$OTTER" --container-manager=podman inspect phase5-inspect
 grep -F 'Host Root Bridge' "$OUT" | grep -Fq 'disabled' ||
@@ -1727,6 +1745,7 @@ expected = {
     "otter/markers/platform": "",
     "otter/markers/additional-flags": "",
     "otter/markers/lock": "",
+    "otter/markers/cloned-from": "",
 }
 for name, content in expected.items():
     if files.get(name) != content:

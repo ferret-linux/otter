@@ -161,6 +161,7 @@ func writeArchive(path, imagePath, profile, home string) error {
 			CPUThreads:         1,
 			PostInitHooks:      "echo restored",
 			HomeMapping:        "fuse",
+			ClonedFrom:         &backupfmt.CloneOrigin{Source: "dev", From: "box"},
 		},
 		Exports: []backupfmt.ExportRecord{},
 	}

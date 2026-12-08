@@ -864,6 +864,7 @@ func (c *RestoreCommand) restoreApplyLocked(
 		PidsLimit:            src.PidsLimit,
 		HomeMapping:          src.HomeMapping,
 		GenerateEntry:        src.GenerateEntry,
+		ClonedFrom:           restoreCloneOrigin(src.ClonedFrom),
 		Rootful:              s.opts.Rootful,
 		NoFetch:              true,
 		JSON:                 true,
@@ -1397,4 +1398,11 @@ func fromBackupExportRecord(record backupfmt.ExportRecord) ExportRecord {
 		CreatedAt:    record.CreatedAt,
 		UpdatedAt:    record.UpdatedAt,
 	}
+}
+
+func restoreCloneOrigin(origin *backupfmt.CloneOrigin) containermanager.CloneOrigin {
+	if origin == nil {
+		return containermanager.CloneOrigin{}
+	}
+	return containermanager.CloneOrigin{Source: origin.Source, From: origin.From}
 }

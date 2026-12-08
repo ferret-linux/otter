@@ -211,7 +211,8 @@ import tarfile
 
 prefix, never_started = sys.argv[1], sys.argv[2]
 files = {n: b"" for n in (
-    "platform", "volumes", "extra-packages", "pre-init-hooks", "post-init-hooks", "additional-flags")}
+    "platform", "volumes", "extra-packages", "pre-init-hooks", "post-init-hooks", "additional-flags",
+    "cloned-from")}
 files["oci-image"] = b"example/image:latest\n"
 for stored in sorted(glob.glob(glob.escape(prefix) + ".*.tar")):
     with tarfile.open(stored) as archive:
@@ -450,6 +451,7 @@ expected = {
     "otter/markers/extra-packages": "git\n",
     "otter/markers/post-init-hooks": "echo restored",
     "otter/markers/oci-image": "example/image:latest\n",
+    "otter/markers/cloned-from": "dev\nbox\n",
 }
 for name, content in expected.items():
     if files.get(name) != content:

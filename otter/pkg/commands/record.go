@@ -42,6 +42,9 @@ type CreateRecord struct {
 	// HomeMapping is how the home is shared on rootless docker and nerdctl
 	// (auto, acl, fuse, chown); empty where the engine maps users itself.
 	HomeMapping string `json:"home_mapping"`
+	// ClonedFrom is what the container was cloned from; null when it is not
+	// a clone.
+	ClonedFrom *containermanager.CloneOrigin `json:"cloned_from"`
 }
 
 // RecordUnshare is the record's set of unshare options.
@@ -90,7 +93,12 @@ func readCreateRecord(
 	if err != nil {
 		return nil, nil, fmt.Errorf("read the create options of %s: %w", name, err)
 	}
+	var origin *containermanager.CloneOrigin
+	if markers.ClonedFrom != (containermanager.CloneOrigin{}) {
+		origin = &markers.ClonedFrom
+	}
 	return &CreateRecord{
+		ClonedFrom:      origin,
 		Image:           markers.OCIImage,
 		Hostname:        inspect.ContainerHostname,
 		Platform:        markers.Platform,

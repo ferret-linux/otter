@@ -5748,6 +5748,10 @@ func TestMarkerCodecProbe(t *testing.T) {
 		PreInitHooks:    "echo 'a b'\nprintf \"%s\" x",
 		PostInitHooks:   "echo post",
 		AdditionalFlags: []string{"--env=A=b c", "--label", "x=y"},
+		ClonedFrom:      CloneOrigin{Source: "dev", From: "box"},
+	}
+	if files, _ := full.Files(); string(files[MarkerClonedFrom]) != "dev\nbox\n" {
+		t.Fatalf("cloned-from marker = %q, want %q", files[MarkerClonedFrom], "dev\nbox\n")
 	}
 	if got := roundTrip(t, full); !reflect.DeepEqual(got, full) {
 		t.Fatalf("round trip:\n got %#v\nwant %#v", got, full)
@@ -5758,8 +5762,8 @@ func TestMarkerCodecProbe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) != 7 {
-		t.Fatalf("empty markers: %d files, want 7", len(files))
+	if len(files) != 8 {
+		t.Fatalf("empty markers: %d files, want 8", len(files))
 	}
 	for name, data := range files {
 		if len(data) != 0 {
@@ -5781,6 +5785,14 @@ func TestMarkerCodecProbe(t *testing.T) {
 	delete(missing, MarkerVolumes)
 	if _, err := ParseMarkers(missing); err == nil || !strings.Contains(err.Error(), "volumes") {
 		t.Fatalf("missing volumes marker: err = %v", err)
+	}
+	missing, _ = full.Files()
+	delete(missing, MarkerClonedFrom)
+	if _, err := ParseMarkers(missing); err == nil || !strings.Contains(err.Error(), "cloned-from") {
+		t.Fatalf("missing cloned-from marker: err = %v", err)
+	}
+	if _, err := (Markers{ClonedFrom: CloneOrigin{Source: "a\nb", From: "box"}}).Files(); err == nil {
+		t.Fatal("a clone source containing a newline must be refused")
 	}
 
 	var buf bytes.Buffer

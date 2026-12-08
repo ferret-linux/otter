@@ -186,6 +186,16 @@ type Source struct {
 	// HomeMapping is the source's home mapping choice; empty where its
 	// engine maps users itself.
 	HomeMapping string `json:"home_mapping"`
+	// ClonedFrom is what the source was cloned from; null when it is not a
+	// clone.
+	ClonedFrom *CloneOrigin `json:"cloned_from"`
+}
+
+// CloneOrigin is the source container a clone was made from, and whether its
+// filesystem ("box") or its image ("image") was copied.
+type CloneOrigin struct {
+	Source string `json:"source"`
+	From   string `json:"from"`
 }
 
 // Unshare is the complete, required unshare object inside Source.
