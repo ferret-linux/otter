@@ -243,6 +243,7 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		withUsageErrorHandler,
 		withRootRootful,
 		withContainerManager,
+		withSweep,
 		withContainerNameCompletion,
 	}
 	planRootfulContainerNameOpts := []func(*config.Values, *cli.Command) *cli.Command{
@@ -518,6 +519,31 @@ func withContainerManager(_ *config.Values, cmd *cli.Command) *cli.Command {
 			return nil, err
 		}
 		return context.WithValue(ctx, containerManagerKey, cm), nil
+	}
+	return cmd
+}
+
+// withSweep applies the named box's ephemeral policy before the command
+// runs: a box that is due is removed, and the command says so instead of
+// running. enter sweeps itself; remove removes anyway.
+func withSweep(_ *config.Values, cmd *cli.Command) *cli.Command {
+	prev := cmd.Before
+	cmd.Before = func(ctx context.Context, c *cli.Command) (context.Context, error) {
+		if prev != nil {
+			var err error
+			if ctx, err = prev(ctx, c); err != nil {
+				return nil, err
+			}
+		}
+		cm, ok := ctx.Value(containerManagerKey).(containermanager.ContainerManager)
+		name := firstName(c.Args().Slice())
+		if !ok || strings.Contains(name, ",") {
+			return ctx, nil
+		}
+		if err := commands.SweepNamed(ctx, cm, name); err != nil {
+			return nil, err //nolint:wrapcheck // the sweep's own message
+		}
+		return ctx, nil
 	}
 	return cmd
 }

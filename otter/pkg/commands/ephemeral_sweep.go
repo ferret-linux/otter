@@ -1,0 +1,304 @@
+package commands
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
+
+	"golang.org/x/sync/errgroup"
+
+	"github.com/ferret-linux/otter/internal/userenv"
+	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/ephemeral"
+	"github.com/ferret-linux/otter/pkg/oplock"
+)
+
+// What a sweep did with an ephemeral box.
+const (
+	SweepKept        = "kept"
+	SweepRemoved     = "removed"
+	SweepWouldRemove = "would remove"
+	SweepUnreadable  = "unreadable"
+	SweepFailed      = "failed"
+)
+
+// SweepRow is one ephemeral box in a sweep.
+type SweepRow struct {
+	Name     string `json:"name"`
+	Policy   string `json:"policy,omitempty"`
+	Progress string `json:"progress,omitempty"`
+	Action   string `json:"action"`
+	Reason   string `json:"reason,omitempty"`
+	Error    string `json:"error,omitempty"`
+}
+
+// SweepResult is what a sweep found for one box.
+type SweepResult struct {
+	Ephemeral bool
+	Removed   bool
+	Reason    string
+}
+
+// Sweeper applies ephemeral boxes' removal policies. There is no daemon:
+// otter sweeps before it shows or touches boxes, and when a session ends.
+type Sweeper struct {
+	cm       containermanager.ContainerManager
+	now      func() time.Time
+	bootID   func() string
+	out      io.Writer
+	userHome string
+}
+
+// NewSweeper returns a sweeper over cm's boxes that reports removals on
+// stderr.
+func NewSweeper(cm containermanager.ContainerManager) *Sweeper {
+	return &Sweeper{cm: cm, now: time.Now, bootID: hostBootID, out: os.Stderr}
+}
+
+// hostBootID is the kernel's boot id, the same in and out of a box.
+func hostBootID() string {
+	data, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(data))
+}
+
+func (s *Sweeper) home(ctx context.Context) string {
+	if s.userHome != "" {
+		return s.userHome
+	}
+	return userenv.LoadTargetUserEnvironment(ctx).Home
+}
+
+// sweptBox is what a sweep read about one box.
+type sweptBox struct {
+	inspect   *containermanager.InspectResult
+	marker    ephemeral.Marker
+	ephemeral bool
+	facts     ephemeral.Facts
+	// unreadable says why the marker could not be read or parsed; such a
+	// box is never removed.
+	unreadable error
+}
+
+// read reads a box's marker and facts. ownLock skips the op lock, which
+// this process holds while it removes the box.
+func (s *Sweeper) read(ctx context.Context, name string, ownLock bool) (sweptBox, error) {
+	var box sweptBox
+	inspect, err := s.cm.InspectContainer(ctx, name)
+	if err != nil {
+		return box, fmt.Errorf("inspect '%s': %w", name, err)
+	}
+	box.inspect = inspect
+	files, err := s.cm.ReadMarkers(ctx, name)
+	if err != nil {
+		box.unreadable = fmt.Errorf("read its markers: %w", err)
+		return box, nil
+	}
+	marker, ok, err := ephemeral.ParseMarker(files[containermanager.MarkerEphemeral])
+	if err != nil {
+		box.unreadable = err
+		return box, nil //nolint:nilerr // reported in the box, which is then never removed
+	}
+	if !ok {
+		return box, nil
+	}
+	box.marker, box.ephemeral = marker, true
+
+	engineState, _ := containermanager.ParseEngineStatus(inspect.ContainerStatus)
+	exitCode := -1
+	if engineState == containermanager.StateStopped {
+		exitCode = inspect.ContainerExitCode
+	}
+	op, held := "", false
+	if !ownLock {
+		op, held = oplock.Current(inspect.ContainerID)
+	}
+	state := ResolveState(engineState, exitCode, op, held, func() (bool, bool) { return readyCheck(ctx, s.cm, name) })
+	box.facts = ephemeral.Facts{
+		State:  state,
+		Locked: containermanager.Locked(files),
+		BootID: s.bootID(),
+		Now:    s.now(),
+	}
+	if state == containermanager.StateRunning {
+		sessions, err := s.cm.OpenSessions(ctx, name)
+		if err != nil {
+			// Unknown sessions might be open: never remove for it.
+			sessions = 1
+		}
+		box.facts.Sessions = sessions
+	}
+	return box, nil
+}
+
+// One applies a box's policy. A box that is gone, normal or unreadable is
+// left alone.
+func (s *Sweeper) One(ctx context.Context, name string) (SweepResult, error) {
+	box, err := s.read(ctx, name, false)
+	if err != nil || box.unreadable != nil || !box.ephemeral {
+		return SweepResult{}, nil //nolint:nilerr // a box that can't be read is never removed
+	}
+	result := SweepResult{Ephemeral: true}
+	if due, _ := ephemeral.Decide(box.marker, box.facts); !due {
+		return result, nil
+	}
+	result.Removed, result.Reason, err = s.remove(ctx, name, box.inspect.ContainerID)
+	return result, err
+}
+
+// All sweeps every otter box. Without apply it only reports what it would
+// remove.
+func (s *Sweeper) All(ctx context.Context, apply bool) ([]SweepRow, error) {
+	containers, err := s.cm.ListContainers(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list containers: %w", err)
+	}
+	rows := make([]*SweepRow, len(containers))
+	var group errgroup.Group
+	group.SetLimit(readyConcurrency)
+	for i, c := range containers {
+		if !c.IsOtterContainer() {
+			continue
+		}
+		group.Go(func() error {
+			rows[i] = s.examine(ctx, c.Name)
+			return nil
+		})
+	}
+	_ = group.Wait()
+
+	var out []SweepRow
+	for _, row := range rows {
+		if row == nil {
+			continue
+		}
+		if row.Action == SweepWouldRemove && apply {
+			removed, reason, err := s.remove(ctx, row.Name, "")
+			switch {
+			case err != nil:
+				row.Action, row.Error = SweepFailed, err.Error()
+			case removed:
+				row.Action, row.Reason = SweepRemoved, reason
+			default:
+				row.Action, row.Reason = SweepKept, ""
+			}
+		}
+		out = append(out, *row)
+	}
+	return out, nil
+}
+
+// examine reads one box for a sweep: nil for a box that is not ephemeral.
+func (s *Sweeper) examine(ctx context.Context, name string) *SweepRow {
+	box, err := s.read(ctx, name, false)
+	switch {
+	case err != nil:
+		return nil
+	case box.unreadable != nil:
+		return &SweepRow{Name: name, Action: SweepUnreadable, Error: box.unreadable.Error()}
+	case !box.ephemeral:
+		return nil
+	}
+	row := &SweepRow{
+		Name:     name,
+		Policy:   box.marker.Policy.String(),
+		Progress: ephemeral.Progress(box.marker, box.facts),
+		Action:   SweepKept,
+	}
+	if due, reason := ephemeral.Decide(box.marker, box.facts); due {
+		row.Action, row.Reason = SweepWouldRemove, reason
+	}
+	return row
+}
+
+// remove removes a due box under its op lock, after reading it again: a
+// session may have opened, or another otter removed it, meanwhile.
+func (s *Sweeper) remove(ctx context.Context, name, id string) (bool, string, error) {
+	if id == "" {
+		inspect, err := s.cm.InspectContainer(ctx, name)
+		if err != nil {
+			return false, "", nil // already gone
+		}
+		id = inspect.ContainerID
+	}
+	release := holdOperation(id, containermanager.StateRemoving)
+	defer release()
+	box, err := s.read(ctx, name, true)
+	if err != nil || box.unreadable != nil || !box.ephemeral {
+		return false, "", nil // gone, or no longer ephemeral
+	}
+	due, reason := ephemeral.Decide(box.marker, box.facts)
+	if !due {
+		return false, "", nil
+	}
+	if engineState, _ := containermanager.ParseEngineStatus(box.inspect.ContainerStatus); engineState == containermanager.StateRunning {
+		if err := s.cm.Stop(ctx, []string{name}, false); err != nil {
+			return false, "", fmt.Errorf("stop '%s': %w", name, err)
+		}
+	}
+	userHome := s.home(ctx)
+	home := box.inspect.ContainerCustomHomeSource
+	policyHome := home != "" && ephemeral.PolicyHome(containermanager.OtterDataDir(userHome), home)
+	err = NewRmCommand(s.cm).removeContainer(ctx, containermanager.Container{ID: id, Name: name},
+		RmOptions{Force: true, Prune: true, RemoveHome: policyHome, JSON: true}, userHome)
+	if err != nil {
+		return false, "", fmt.Errorf("remove '%s': %w", name, err)
+	}
+	fmt.Fprintf(s.out, "%s removed: %s\n", name, reason)
+	if home != "" && !policyHome {
+		fmt.Fprintf(s.out, "%s's home is kept, as it is not an ephemeral home: %s\n", name, home)
+	}
+	return true, reason, nil
+}
+
+// SessionEnded counts a finished session in an ephemeral box, then applies
+// its policy.
+func (s *Sweeper) SessionEnded(ctx context.Context, name string) (SweepResult, error) {
+	files, err := s.cm.ReadMarkers(ctx, name)
+	if err != nil {
+		return SweepResult{}, fmt.Errorf("read the markers of '%s': %w", name, err)
+	}
+	marker, ok, err := ephemeral.ParseMarker(files[containermanager.MarkerEphemeral])
+	if err != nil || !ok {
+		return SweepResult{}, nil //nolint:nilerr // an unreadable marker keeps the box as it is
+	}
+	marker.Runs++
+	marker.LastSessionEnd = s.now()
+	if err := s.cm.WriteMarkers(ctx, name, map[string][]byte{
+		containermanager.MarkerEphemeral: marker.Bytes(),
+	}); err != nil {
+		return SweepResult{Ephemeral: true}, fmt.Errorf("count the session in '%s': %w", name, err)
+	}
+	return s.One(ctx, name)
+}
+
+// RemovedError is returned for a box a sweep removed before the command
+// that named it could run.
+type RemovedError struct {
+	Name, Reason string
+}
+
+func (e *RemovedError) Error() string {
+	return fmt.Sprintf("'%s' was removed: %s", e.Name, e.Reason)
+}
+
+// SweepNamed sweeps the box a command names, and reports a removal as an
+// error so the command doesn't run on a box that is gone.
+func SweepNamed(ctx context.Context, cm containermanager.ContainerManager, name string) error {
+	if name == "" {
+		return nil
+	}
+	result, err := NewSweeper(cm).One(ctx, name)
+	if err != nil {
+		return err
+	}
+	if result.Removed {
+		return &RemovedError{Name: name, Reason: result.Reason}
+	}
+	return nil
+}

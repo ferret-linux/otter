@@ -4851,7 +4851,9 @@ func TestBuildCommandArgsUnshareGroupsPTYProbe(t *testing.T) {
 func TestBuildCommandArgsSharedGroupsProbe(t *testing.T) {
 	command := []string{"echo", "hi"}
 	for _, tty := range []bool{true, false} {
-		if got := BuildCommandArgs(command, "alice", tty, false); !slices.Equal(got, command) {
+		// Only the session's registration comes before it.
+		got := BuildCommandArgs(command, "alice", tty, false)
+		if len(got) != 6 || got[2] != sessionRegister || !slices.Equal(got[4:], command) {
 			t.Fatalf("tty=%v: command must pass through unchanged, got %q", tty, got)
 		}
 	}
@@ -7366,6 +7368,10 @@ func (m *homeLayerEnterManager) FileExistsInContainer(context.Context, string, s
 	return false, nil
 }
 func (m *homeLayerEnterManager) IsSetupDone(context.Context, string) bool { return true }
+// A normal box: no ephemeral marker.
+func (m *homeLayerEnterManager) ReadMarkers(context.Context, string) (map[string][]byte, error) {
+	return map[string][]byte{}, nil
+}
 func (m *homeLayerEnterManager) CheckHomeLayer(context.Context, string) error {
 	return m.layerErr
 }
@@ -9958,3 +9964,340 @@ func TestOpenSessionsScriptProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'sessions' pkg/containermanager zz_sessions_probe_test.go 'TestBuildCommandArgsSessionProbe|TestOpenSessionsScriptProbe'
+
+cat > "$tmp/zz_ephemeral_sweep_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/ephemeral"
+)
+
+type sweepProbeBox struct {
+	status      string
+	markers     map[string][]byte
+	sessions    int
+	readErr     error
+	sessionsErr error
+	home        string
+}
+
+type sweepProbeManager struct {
+	containermanager.ContainerManager
+	boxes map[string]*sweepProbeBox
+	calls []string
+}
+
+func (m *sweepProbeManager) Name() string { return "podman" }
+func (m *sweepProbeManager) call(c string) { m.calls = append(m.calls, c) }
+
+func (m *sweepProbeManager) ListContainers(context.Context) ([]containermanager.Container, error) {
+	var out []containermanager.Container
+	for name, b := range m.boxes {
+		out = append(out, containermanager.Container{ID: name + "-id", Name: name, Status: b.status,
+			Labels: map[string]string{"otter.managed_container": "1"}})
+	}
+	slices.SortFunc(out, func(a, b containermanager.Container) int { return strings.Compare(a.Name, b.Name) })
+	return out, nil
+}
+
+func (m *sweepProbeManager) Exists(_ context.Context, name string) bool { return m.boxes[name] != nil }
+
+func (m *sweepProbeManager) InspectContainer(_ context.Context, name string) (*containermanager.InspectResult, error) {
+	b := m.boxes[name]
+	if b == nil {
+		return nil, containermanager.ErrContainerNotFound
+	}
+	return &containermanager.InspectResult{ContainerID: name + "-id", ContainerStatus: b.status, ContainerCustomHomeSource: b.home}, nil
+}
+
+func (m *sweepProbeManager) ReadMarkers(_ context.Context, name string) (map[string][]byte, error) {
+	b := m.boxes[name]
+	if b.readErr != nil {
+		return nil, b.readErr
+	}
+	return maps_clone(b.markers), nil
+}
+
+func maps_clone(in map[string][]byte) map[string][]byte {
+	out := map[string][]byte{}
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
+}
+
+func (m *sweepProbeManager) WriteMarkers(_ context.Context, name string, files map[string][]byte) error {
+	m.call("markers " + name)
+	for k, v := range files {
+		m.boxes[name].markers[k] = v
+	}
+	return nil
+}
+
+func (m *sweepProbeManager) OpenSessions(_ context.Context, name string) (int, error) {
+	b := m.boxes[name]
+	return b.sessions, b.sessionsErr
+}
+
+func (m *sweepProbeManager) IsSetupDone(context.Context, string) bool { return true }
+
+func (m *sweepProbeManager) NeedsHomeMapping(context.Context) (bool, error) { return false, nil }
+
+func (m *sweepProbeManager) FileExistsInContainer(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+
+func (m *sweepProbeManager) Stop(_ context.Context, names []string, _ bool) error {
+	for _, n := range names {
+		m.call("stop " + n)
+		m.boxes[n].status = "exited"
+	}
+	return nil
+}
+
+func (m *sweepProbeManager) Remove(_ context.Context, name string, opts containermanager.RmOptions) error {
+	m.call("rm " + name)
+	if opts.RemoveHome {
+		m.call("rmhome " + opts.ContainerHome)
+		_ = os.RemoveAll(opts.ContainerHome)
+	}
+	delete(m.boxes, name)
+	return nil
+}
+
+type sweepProbeEnv struct {
+	m      *sweepProbeManager
+	s      *Sweeper
+	out    *bytes.Buffer
+	home   string
+	data   string
+	now    time.Time
+	bootID string
+}
+
+func sweepProbeSetup(t *testing.T) *sweepProbeEnv {
+	t.Helper()
+	base := t.TempDir()
+	home := filepath.Join(base, "home")
+	for _, dir := range []string{home, filepath.Join(base, "run"), filepath.Join(base, "config")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(base, "run"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(base, "config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	e := &sweepProbeEnv{
+		m:      &sweepProbeManager{boxes: map[string]*sweepProbeBox{}},
+		out:    &bytes.Buffer{},
+		home:   home,
+		data:   containermanager.OtterDataDir(home),
+		now:    time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC),
+		bootID: "boot-1",
+	}
+	e.s = NewSweeper(e.m)
+	e.s.now = func() time.Time { return e.now }
+	e.s.bootID = func() string { return e.bootID }
+	e.s.out = e.out
+	e.s.userHome = home
+	return e
+}
+
+// box adds an ephemeral box with its own home under ephemeral/.
+func (e *sweepProbeEnv) box(t *testing.T, name, status, policy string, runs int) *sweepProbeBox {
+	t.Helper()
+	home := ephemeral.HomeDir(e.data, name)
+	if err := containermanager.EnsureCustomHome(home, name, e.home); err != nil {
+		t.Fatal(err)
+	}
+	marker := []byte{}
+	if policy != "" {
+		p, err := ephemeral.ParsePolicy(policy)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := ephemeral.NewMarker(p, e.now.Add(-time.Hour), "boot-1")
+		m.Runs = runs
+		marker = m.Bytes()
+	}
+	b := &sweepProbeBox{status: status, home: home, markers: map[string][]byte{
+		containermanager.MarkerEphemeral: marker, containermanager.MarkerLock: {},
+	}}
+	e.m.boxes[name] = b
+	return b
+}
+
+func TestSweepOneProbe(t *testing.T) {
+	e := sweepProbeSetup(t)
+	b := e.box(t, "mossy-brook", "running", "exit", 1)
+	res, err := e.s.One(t.Context(), "mossy-brook")
+	if err != nil || !res.Removed || !res.Ephemeral {
+		t.Fatalf("One = %+v, %v", res, err)
+	}
+	want := []string{"stop mossy-brook", "rm mossy-brook", "rmhome " + b.home}
+	if !slices.Equal(e.m.calls, want) {
+		t.Errorf("calls = %q, want %q", e.m.calls, want)
+	}
+	if _, err := os.Stat(b.home); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the ephemeral home survived: %v", err)
+	}
+	if !strings.Contains(e.out.String(), "mossy-brook removed: its last session ended") {
+		t.Errorf("stderr = %q", e.out.String())
+	}
+
+	// Kept: a session open, locked, a normal box, a box never entered.
+	e = sweepProbeSetup(t)
+	e.box(t, "open", "running", "exit", 1).sessions = 1
+	e.box(t, "locked", "exited", "exit", 1).markers[containermanager.MarkerLock] = []byte("locked\n")
+	e.box(t, "normal", "exited", "", 0)
+	e.box(t, "fresh", "running", "exit", 0)
+	e.box(t, "unknown", "running", "exit", 1).sessionsErr = errors.New("exec failed")
+	for _, name := range []string{"open", "locked", "normal", "fresh", "unknown"} {
+		res, err := e.s.One(t.Context(), name)
+		if res.Removed {
+			t.Errorf("%s removed (%v)", name, err)
+		}
+		if name == "normal" && res.Ephemeral {
+			t.Errorf("a normal box reads as ephemeral")
+		}
+	}
+	if len(e.m.calls) != 0 {
+		t.Errorf("kept boxes were changed: %q", e.m.calls)
+	}
+
+	// A home outside ephemeral/ is kept, and otter says so.
+	e = sweepProbeSetup(t)
+	b = e.box(t, "own-home", "exited", "stop", 0)
+	own := filepath.Join(e.home, "projects", "own-home")
+	if err := containermanager.EnsureCustomHome(own, "own-home", e.home); err != nil {
+		t.Fatal(err)
+	}
+	b.home = own
+	if res, err := e.s.One(t.Context(), "own-home"); err != nil || !res.Removed {
+		t.Fatalf("own-home: %+v, %v", res, err)
+	}
+	if _, err := os.Stat(own); err != nil {
+		t.Errorf("a home outside ephemeral/ was deleted: %v", err)
+	}
+	if slices.ContainsFunc(e.m.calls, func(c string) bool { return strings.HasPrefix(c, "rmhome") }) {
+		t.Errorf("calls = %q", e.m.calls)
+	}
+	if !strings.Contains(e.out.String(), "kept") {
+		t.Errorf("no note about the kept home: %q", e.out.String())
+	}
+}
+
+func TestSweepAllProbe(t *testing.T) {
+	e := sweepProbeSetup(t)
+	e.box(t, "a-broken-read", "exited", "stop", 0).readErr = errors.New("cp failed")
+	e.box(t, "b-bad-marker", "exited", "stop", 0).markers[containermanager.MarkerEphemeral] = []byte("policy=bogus\n")
+	e.box(t, "c-due", "exited", "stop", 0)
+	e.box(t, "d-idle", "exited", "idle:2d", 0)
+	e.box(t, "e-normal", "exited", "", 0)
+
+	rows, err := e.s.All(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(e.m.calls) != 0 {
+		t.Errorf("--no-apply changed things: %q", e.m.calls)
+	}
+	got := map[string]SweepRow{}
+	for _, r := range rows {
+		got[r.Name] = r
+	}
+	if _, ok := got["e-normal"]; ok || len(rows) != 4 {
+		t.Errorf("rows = %+v", rows)
+	}
+	if got["a-broken-read"].Action != SweepUnreadable || got["b-bad-marker"].Action != SweepUnreadable ||
+		got["c-due"].Action != SweepWouldRemove || got["d-idle"].Action != SweepKept ||
+		got["d-idle"].Progress != "idle 1h of 2d" || got["c-due"].Policy != "stop" {
+		t.Errorf("rows = %+v", rows)
+	}
+
+	rows, err = e.s.All(t.Context(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := e.m.boxes["c-due"]; ok {
+		t.Error("the due box was kept")
+	}
+	for _, name := range []string{"a-broken-read", "b-bad-marker", "d-idle", "e-normal"} {
+		if _, ok := e.m.boxes[name]; !ok {
+			t.Errorf("%s was removed", name)
+		}
+	}
+	if !slices.ContainsFunc(rows, func(r SweepRow) bool { return r.Name == "c-due" && r.Action == SweepRemoved }) {
+		t.Errorf("rows = %+v", rows)
+	}
+
+	// boot and idle, through the seams.
+	e.bootID = "boot-2"
+	e.box(t, "f-boot", "exited", "boot", 0)
+	e.now = e.now.Add(72 * time.Hour)
+	if _, err := e.s.All(t.Context(), true); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"d-idle", "f-boot"} {
+		if _, ok := e.m.boxes[name]; ok {
+			t.Errorf("%s was kept", name)
+		}
+	}
+}
+
+func TestSweepSessionEndedProbe(t *testing.T) {
+	e := sweepProbeSetup(t)
+	b := e.box(t, "runs", "running", "runs:3", 0)
+	res, err := e.s.SessionEnded(t.Context(), "runs")
+	if err != nil || res.Removed {
+		t.Fatalf("SessionEnded = %+v, %v", res, err)
+	}
+	m, ok, err := ephemeral.ParseMarker(b.markers[containermanager.MarkerEphemeral])
+	if err != nil || !ok || m.Runs != 1 || !m.LastSessionEnd.Equal(e.now) {
+		t.Errorf("marker after a session = %+v, %v, %v", m, ok, err)
+	}
+	b.markers[containermanager.MarkerEphemeral] = func() []byte { m.Runs = 2; return m.Bytes() }()
+	if res, err := e.s.SessionEnded(t.Context(), "runs"); err != nil || !res.Removed {
+		t.Errorf("the third run: %+v, %v", res, err)
+	}
+
+	// A second session still open keeps an exit box.
+	e = sweepProbeSetup(t)
+	e.box(t, "two", "running", "exit", 0).sessions = 1
+	if res, err := e.s.SessionEnded(t.Context(), "two"); err != nil || res.Removed {
+		t.Errorf("with a session open: %+v, %v", res, err)
+	}
+	// A normal box is not touched.
+	e.box(t, "normal", "running", "", 0)
+	e.m.calls = nil
+	if res, err := e.s.SessionEnded(t.Context(), "normal"); err != nil || res.Ephemeral || len(e.m.calls) != 0 {
+		t.Errorf("normal box: %+v, %v, %q", res, err, e.m.calls)
+	}
+}
+
+// enter on a box that is due removes it and says so instead of entering.
+func TestSweepEnterProbe(t *testing.T) {
+	e := sweepProbeSetup(t)
+	e.box(t, "gone", "exited", "stop", 0)
+	_, err := NewEnterCommand(e.m).Execute(t.Context(), EnterOptions{ContainerName: "gone"})
+	if err == nil || !strings.Contains(err.Error(), "'gone' was removed: it stopped") {
+		t.Errorf("enter = %v", err)
+	}
+	if _, ok := e.m.boxes["gone"]; ok {
+		t.Error("the box is still there")
+	}
+}
+EOF
+overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|SessionEnded|Enter)Probe'

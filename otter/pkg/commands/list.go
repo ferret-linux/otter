@@ -37,6 +37,10 @@ func NewListCommand(cm containermanager.ContainerManager) *ListCommand {
 
 // Run lists containers in the selected format.
 func (c *ListCommand) Run(ctx context.Context, jsonOutput bool) error {
+	// Boxes whose policy is due go before they are listed.
+	if _, err := NewSweeper(c.containerManager).All(ctx, true); err != nil {
+		return fmt.Errorf("failed to sweep ephemeral containers: %w", err)
+	}
 	result, err := c.Execute(ctx, ListOptions{})
 	if err != nil {
 		return fmt.Errorf("failed to execute list command: %w", err)

@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/ui"
@@ -78,6 +80,16 @@ func (c *EnterCommand) Execute(ctx context.Context, opts EnterOptions) (*EnterRe
 		return nil, errors.New("enter only accepts a single container name")
 	}
 
+	// A box whose policy is due is removed instead of entered.
+	sweeper := NewSweeper(c.containerManager)
+	swept, err := sweeper.One(ctx, opts.ContainerName)
+	if err != nil {
+		return nil, err
+	}
+	if swept.Removed {
+		return nil, &RemovedError{Name: opts.ContainerName, Reason: swept.Reason}
+	}
+
 	inspectResult, err := c.containerManager.InspectContainer(ctx, opts.ContainerName)
 	if err != nil {
 		return nil, fmt.Errorf("container '%s' not found", opts.ContainerName)
@@ -117,19 +129,49 @@ func (c *EnterCommand) Execute(ctx context.Context, opts EnterOptions) (*EnterRe
 		ui.DefaultLogger.Info("entering...", containerValue, opts.ContainerName)
 	}
 
-	err = c.containerManager.Enter(ctx, cmdOpts)
+	removed := false
+	if swept.Ephemeral && !opts.Background {
+		removed, err = c.enterEphemeral(ctx, sweeper, cmdOpts, opts.JSON)
+	} else {
+		err = c.containerManager.Enter(ctx, cmdOpts)
+	}
+	// A removed box's removal was reported; there is no box left to mention.
+	return finishEnter(err, opts.ContainerName, opts.Background, opts.JSON || removed)
+}
+
+// finishEnter turns the session's end into enter's result.
+func finishEnter(err error, name string, background, quiet bool) (*EnterResult, error) {
 	if err != nil {
-		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok && !opts.Background && exitErr.ExitCode() > 0 {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok && !background && exitErr.ExitCode() > 0 {
 			return nil, &EnterCommandExitError{Code: exitErr.ExitCode()}
 		}
 		return nil, fmt.Errorf("failed to enter the container: %w", err)
 	}
-
-	if !opts.Background && !opts.JSON {
+	if !background && !quiet {
 		// stderr, like the log line: stdout belongs to the entered command.
 		fmt.Fprintln(os.Stderr)
-		ui.DefaultLogger.Info("container still running — use 'otter stop' to stop it", containerValue, opts.ContainerName)
+		ui.DefaultLogger.Info("container still running — use 'otter stop' to stop it", containerValue, name)
 	}
-
 	return &EnterResult{}, nil
+}
+
+// enterEphemeral runs a session in an ephemeral box and counts it when it
+// ends, even if the terminal closes (SIGHUP) or otter is asked to stop
+// (SIGTERM): the session ends with it, and otter outlives it to apply the
+// policy. A background session runs on detached; a sweep catches its end.
+func (c *EnterCommand) enterEphemeral(
+	ctx context.Context,
+	sweeper *Sweeper,
+	cmdOpts containermanager.EnterOptions,
+	quiet bool,
+) (bool, error) {
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, syscall.SIGHUP, syscall.SIGTERM)
+	defer signal.Stop(signals)
+	err := c.containerManager.Enter(ctx, cmdOpts)
+	ended, endErr := sweeper.SessionEnded(context.WithoutCancel(ctx), cmdOpts.ContainerName)
+	if endErr != nil && !quiet {
+		ui.DefaultLogger.Warn("could not count the session", containerValue, cmdOpts.ContainerName, "error", endErr)
+	}
+	return ended.Removed, err //nolint:wrapcheck // the caller wraps the session's error
 }
