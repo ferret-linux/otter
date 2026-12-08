@@ -100,5 +100,8 @@ while Go's own version is reported at runtime.
 requests. It builds the Go application for amd64 and arm64, runs the
 `make tests` suite and a security scan, and calls the end-to-end workflows.
 The end-to-end matrix includes rootful and rootless jobs for Podman, Docker
-and nerdctl. Rootless nerdctl jobs install the full nerdctl bundle and set up
-rootless containerd; on alpine they also run `home_mapping.sh`.
+and nerdctl. The runner's Docker is rootful, so rootless Docker jobs install
+Docker's rootless daemon and point `DOCKER_HOST` at it; rootless nerdctl jobs
+install the full nerdctl bundle and set up rootless containerd. On alpine,
+both also run `home_mapping.sh`. In CI, a job whose engine or mode isn't
+available fails instead of skipping, so none can pass having tested nothing.

@@ -110,6 +110,27 @@ jobs:
           containerd-rootless-setuptool.sh install
           nerdctl info
 
+      # Docker on the runner is rootful. Rootless jobs install Docker's own
+      # rootless daemon beside it and point docker at it; the e2e fails in CI
+      # if docker would still reach the rootful one.
+      - name: Install rootless docker
+        if: matrix.runtime == 'docker' && matrix.mode == 'rootless'
+        run: |
+          set -eu
+          sudo apt-get update
+          sudo apt-get install -y uidmap
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          sudo loginctl enable-linger "$(id -un)"
+          XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export XDG_RUNTIME_DIR
+          curl -fsSL https://get.docker.com/rootless | FORCE_ROOTLESS_INSTALL=1 sh
+          echo "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR}" >> "$GITHUB_ENV"
+          echo "DOCKER_HOST=unix://${XDG_RUNTIME_DIR}/docker.sock" >> "$GITHUB_ENV"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          DOCKER_HOST="unix://${XDG_RUNTIME_DIR}/docker.sock" "$HOME/bin/docker" info
+
       - name: Download otter
         uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
         with:
@@ -137,8 +158,8 @@ jobs:
           fi
           bash "${script}" "${{ matrix.runtime }}" "${{ matrix.mode }}"
 
+      # Rootless docker and nerdctl can't map the container user to you;
+      # these check every home mapping mode on them.
       - name: Run home mapping e2e
-        if: matrix.runtime == 'nerdctl' && matrix.mode == 'rootless' && matrix.distro == 'alpine'
-        env:
-          OTTER_E2E_MUTATE: '1'
-        run: bash otter/tests/e2e/ci/home_mapping.sh nerdctl rootless
+        if: matrix.runtime != 'podman' && matrix.mode == 'rootless' && matrix.distro == 'alpine'
+        run: bash otter/tests/e2e/ci/home_mapping.sh ${{ matrix.runtime }} rootless

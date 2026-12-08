@@ -1658,11 +1658,16 @@ for name in (".tests.x64.yml", ".tests.arm.yml"):
     rootless = {d for d, r, m in rows if r == "nerdctl" and m == "rootless"}
     if not rootful or rootful != rootless:
         sys.exit(f"{name}: rootless nerdctl is missing for {sorted(rootful - rootless)}")
-    for needle in ("containerd-rootless-setuptool.sh install", "home_mapping.sh nerdctl rootless"):
+    rootless_docker = {d for d, r, m in rows if r == "docker" and m == "rootless"}
+    if not rootless_docker:
+        sys.exit(f"{name}: no rootless docker jobs")
+    for needle in ("containerd-rootless-setuptool.sh install", "get.docker.com/rootless",
+                   "DOCKER_HOST=unix://", "matrix.runtime != 'podman' && matrix.mode == 'rootless'",
+                   "home_mapping.sh ${{ matrix.runtime }} rootless"):
         if needle not in text:
             sys.exit(f"{name}: no {needle}")
 PY
-pass 'CI runs rootless nerdctl for every distro'
+pass 'CI runs real rootless docker and nerdctl, with the home mapping checks'
 
 # Nothing big lives in /usr/lib/otter: otter reads markers by copying that
 # whole folder out of the container, so the raw home and the otter binary
@@ -1680,5 +1685,13 @@ if grep -rnE '/usr/lib/otter/container\.(platform|volumes|oci-image|extra-packag
     fail 'a marker otter reads is outside /usr/lib/otter/markers'
 fi
 pass 'markers otter reads stay in /usr/lib/otter/markers'
+
+# In CI an e2e that can't run fails: a job never passes having tested nothing.
+for script in common.sh foundation.sh home_mapping.sh; do
+    grep -q 'skip .*is not installed\|skip .*Docker daemon is rootful' "$ROOT_DIR/tests/e2e/ci/$script" &&
+        fail "$script skips, instead of failing in CI, when its engine is missing"
+done
+grep -q 'if is_truthy "${CI:-}"; then' "$ROOT_DIR/tests/e2e/ci/common.sh" || fail 'unavailable does not fail in CI'
+pass 'e2e jobs fail in CI when they cannot run'
 
 printf 'all script regression checks passed\n'

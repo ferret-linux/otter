@@ -33,6 +33,33 @@ fail() { printf 'FAIL %s\n' "$1" >&2; }
 skip() { printf 'SKIP %s\n' "$1"; }
 die() { fail "$1"; exit 2; }
 
+# unavailable: this machine can't run the checks. Locally that is a skip; in
+# CI it fails the job, so a job can never pass having tested nothing.
+unavailable() {
+    if is_truthy "${CI:-}"; then
+        die "$1"
+    fi
+    skip "$1"
+}
+
+# rootless_engine_ready <runtime>: the runtime and otter are on PATH and, for
+# docker, the selected daemon is rootless. Reports and returns 1 otherwise.
+rootless_engine_ready() {
+    if ! command -v "$1" >/dev/null 2>&1; then
+        unavailable "$1 is not installed"
+        return 1
+    fi
+    if ! command -v otter >/dev/null 2>&1; then
+        unavailable 'otter is not on PATH; build it with make build and add otter/bin to PATH'
+        return 1
+    fi
+    if [[ "$1" == docker ]] &&
+        ! docker info --format '{{range .SecurityOptions}}{{println .}}{{end}}' | grep -Fxq 'name=rootless'; then
+        unavailable 'the selected Docker daemon is rootful; select a rootless context or socket'
+        return 1
+    fi
+}
+
 is_truthy() {
     case "${1,,}" in
         1 | true | yes | on) return 0 ;;
@@ -218,7 +245,7 @@ run_distro_e2e() {
             fi
         done
         if [[ -z "$escalator" ]]; then
-            skip 'rootful mode needs a privilege escalation program; install sudo, sudo-rs, doas, run0 or pkexec'
+            unavailable 'rootful mode needs a privilege escalation program; install sudo, sudo-rs, doas, run0 or pkexec'
             return 0
         fi
         E2E_OTTER+=(--sudo-command="$escalator")
@@ -227,7 +254,7 @@ run_distro_e2e() {
         case "$(basename "$escalator")" in
             sudo | sudo-rs)
                 if ! "$escalator" -n true >/dev/null 2>&1; then
-                    skip "UNVERIFIED: $(basename "$escalator") cannot elevate non-interactively"
+                    unavailable "UNVERIFIED: $(basename "$escalator") cannot elevate non-interactively"
                     return 0
                 fi
                 ;;
@@ -243,23 +270,11 @@ run_distro_e2e() {
         skip "OTTER_E2E_SKIP_REASON: $OTTER_E2E_SKIP_REASON"
         return 0
     fi
-    if ! command -v "$runtime" >/dev/null 2>&1; then
-        skip "$runtime is not installed"
+    if [[ "$mode" == rootless ]]; then
+        rootless_engine_ready "$runtime" || return 0
+    elif ! command -v "$runtime" >/dev/null 2>&1 || ! command -v otter >/dev/null 2>&1; then
+        unavailable "$runtime or otter is not on PATH"
         return 0
-    fi
-    if ! command -v otter >/dev/null 2>&1; then
-        skip 'otter is not on PATH; build it with make build and add otter/bin to PATH'
-        return 0
-    fi
-    if [[ "$runtime" == docker && "$mode" == rootless ]]; then
-        local security_options
-        if ! security_options="$(docker info --format '{{range .SecurityOptions}}{{println .}}{{end}}')"; then
-            die 'could not determine whether the Docker daemon is rootless'
-        fi
-        if ! grep -Fxq 'name=rootless' <<< "$security_options"; then
-            skip 'the selected Docker daemon is rootful; select a rootless context or socket'
-            return 0
-        fi
     fi
 
     local mutate=0

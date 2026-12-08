@@ -34,14 +34,11 @@ case "$runtime" in
     *) die "invalid runtime '$runtime' (expected podman, docker or nerdctl)" ;;
 esac
 [[ "$mode" == rootless ]] || die 'foundation checks run rootless only'
-is_truthy "${OTTER_E2E_MUTATE:-}" || { skip 'set OTTER_E2E_MUTATE=1 to run the container-mutating checks'; exit 0; }
-command -v "$runtime" >/dev/null 2>&1 || { skip "$runtime is not installed"; exit 0; }
-command -v otter >/dev/null 2>&1 || { skip 'otter is not on PATH'; exit 0; }
-if [[ "$runtime" == docker ]] &&
-    ! docker info --format '{{range .SecurityOptions}}{{println .}}{{end}}' | grep -Fxq 'name=rootless'; then
-    skip 'the selected Docker daemon is rootful; select a rootless context or socket'
+if ! is_truthy "${OTTER_E2E_MUTATE:-}" && ! is_truthy "${CI:-}"; then
+    skip 'set OTTER_E2E_MUTATE=1 to run the container-mutating checks (CI enables them)'
     exit 0
 fi
+rootless_engine_ready "$runtime" || exit 0
 
 suffix="${OTTER_E2E_ID:-$$}"
 [[ "$suffix" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,23}$ ]] || die "invalid OTTER_E2E_ID '$suffix'"
