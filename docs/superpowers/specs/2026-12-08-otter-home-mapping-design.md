@@ -1,0 +1,223 @@
+# otter home mapping: home ownership on rootless docker and nerdctl
+
+## Why
+
+podman runs every container with keep-id: the container user is your host UID,
+so what it writes is yours. Rootless docker and rootless nerdctl have no keep-id.
+Inside their containers, **container root (UID 0) is you** on the host, and the
+**container user (UID 1000) is a host sub-UID** (100999 here). The container user
+can't write a folder you own, and what it writes belongs to the sub-UID.
+
+otter-init covers this up with `chown -R` over the whole custom home after seeding
+the XDG folders. That hands everything to the sub-UID, your own files and the
+folder included, and you can no longer delete them normally. On podman and the
+rootful engines the chown changes nothing, which is why nobody noticed.
+
+All six manager modes are supported: podman, docker and nerdctl, each rootful and
+rootless. This design makes homes right on the two modes without keep-id, with no
+regression anywhere.
+
+## Goals
+
+- otter never takes ownership of anything already in a home, in any mode.
+- On rootless docker and nerdctl the container user can write its home (custom
+  and shared), and you keep control of your files.
+- The user chooses between exact ownership (FUSE) and native speed (ACL).
+- podman and every rootful engine behave exactly as today.
+
+## Non-goals
+
+- Changing how podman maps users.
+- Root-owned or other users' files in a home: they pass through unchanged.
+
+## Anti-goals
+
+- Any recursive change of owner.
+- Touching your real home's permissions. ACLs are never applied to a shared home.
+- Silent fallbacks that leave a home taken over or unwritable without saying so.
+
+## Constraints
+
+- 100% correct ownership at native speed is impossible on these two modes. Only an
+  engine-level user namespace mapping (keep-id) gives it, and neither engine offers
+  one (nerdctl's `--userns` accepts only `host`). Idmapped mounts need privilege in
+  the host's initial user namespace, which rootless engines lack.
+- Containers already run `--privileged`, and `/dev/fuse` is present (checked on
+  rootless nerdctl, 2026-12-08). Container root can mount FUSE there.
+- The `otter` binary mounted into every container is static (`CGO_ENABLED=0`), so
+  pure-Go code in it runs in every guest distro.
+- No backwards compatibility (pre-v1).
+
+## Approaches considered
+
+| Approach | Ownership on host | Container user writes | Speed | Verdict |
+|---|---|---|---|---|
+| Keep-id in the engine | exact | yes | native | impossible here |
+| Run the user as container root | exact | yes | native | rejected: sudo is meaningless and tools that refuse root break |
+| ACLs | container-written files stay sub-UID owned, you keep access | yes | native | **option `acl`** |
+| FUSE ownership mapping | exact | yes | slower | **option `fuse`** |
+| `bindfs` package | exact | yes | slower | rejected: not packaged everywhere (Alpine); built into otter instead |
+
+Measured with `bindfs` on rootless nerdctl, btrfs, 2026-12-08: creating 2000 files
+1.7× slower, stat 4–5×, reading 512 MB 3×, writing 512 MB about 13× (2.3 s against
+0.17 s). The ACL gap was also measured: in a folder created with an explicit mode
+0755 the inherited ACL mask drops to `r-x`, so your `rm -rf` fails there.
+
+The user chose to offer both: some prefer 100% correct, some prefer speed with a
+1% miss.
+
+## Design
+
+### 1. The choice
+
+- `otter create --home-mapping auto|acl|fuse`. The default comes from the new
+  `home-mapping` setting in `otter.conf`, and the setting defaults to `auto`.
+- Manifests take `home-mapping` the same way.
+- create writes the choice to the marker `/usr/lib/otter/container.home-mapping`,
+  **only on rootless docker and rootless nerdctl**. Absent marker = the engine maps
+  users itself, nothing to do. The marker joins the create record: `inspect` shows
+  it (Created with; `options.home_mapping`), backup and restore and clone carry it,
+  and `otter modify` (project 3) can switch it.
+- Engine detection on the Go side:
+  - nerdctl: the existing rootless flag.
+  - docker: the daemon is rootless when `docker info` lists `name=rootless` in its
+    security options. A rootless otter talking to a rootful daemon (docker group)
+    maps users like rootful and gets no marker.
+- On every other mode, `--home-mapping` is accepted and recorded nowhere; create
+  says it has no effect there.
+
+### 2. Resolving the mode at boot
+
+otter-init reads the marker on every boot, after `record_custom_home`:
+
+- no marker → nothing (today's behaviour minus the chown).
+- `acl` → ACL mode for a custom home; for a shared home, nothing (ACLs never go on
+  your real home) and doctor says the container user can't write it.
+- `fuse` → FUSE mode, custom or shared.
+- `auto` → `acl` for a custom home, `fuse` for a shared home. Today a shared home on
+  these modes isn't writable at all, so FUSE costs no speed anyone had.
+
+### 3. ACL mode
+
+- On every boot, otter-init (container root, the folder's owner) sets on the home
+  folder: access and default entries `u:<uid>:rwx` and `g:<gid>:rwx` for the
+  container user, default entries `u:0:rwx` and `g:0:rwx` for you, and a default
+  mask of `rwx`.
+- The first time it meets a home folder, it applies the same recursively to the
+  existing content: rwX for the container user, and default entries on folders.
+  This adds permissions only; it never changes an owner, and `setfacl -Rb` undoes
+  it. The marker `container.home-acl` holds the host path it was applied to, so a
+  re-pointed home gets its own pass.
+- If `setfacl` fails because the filesystem has no ACLs, otter-init changes nothing
+  and writes `container.home-unmapped` with the reason. doctor reports it with the
+  fix: use `fuse`, or a filesystem with ACLs.
+- The known 1% miss: in a folder a program creates with an explicit 0755, you can't
+  delete files yourself. `otter remove --rm-home` still can (section 6).
+
+### 4. FUSE mode
+
+- A hidden internal command in the `otter` binary serves an ownership-mapping
+  loopback filesystem, built on the pure-Go `github.com/hanwen/go-fuse/v2`
+  (new dependency). It is not listed in help.
+- Mapping: UID 0 ↔ the container user's UID, and GID 0 ↔ its GID. Files owned by
+  container root (you, on the host) show as the user's; what the user creates,
+  chowns or sets is stored as container root. Every other ID passes through.
+- Mount: otter-init bind-mounts the engine's `/home/<user>` to
+  `/usr/lib/otter/home-raw`, then mounts the FUSE layer over `/home/<user>` with
+  `allow_other` and `default_permissions`, as a daemon that outlives otter-init's
+  exec of an init system. It runs before any setup that touches the home, so
+  seeding goes through the layer. `container.ready` comes only after the mount is
+  up.
+- If the mount fails (no `/dev/fuse`, e.g. `--unshare-devsys`), otter-init leaves
+  the home as it is and writes `container.home-unmapped` with the reason.
+- If the daemon dies later, the home reads "Transport endpoint is not connected".
+  `otter enter` checks the layer and fails with "the home layer stopped; restart the
+  container", and doctor reports it.
+- Hold mode (the nerdctl quick start) mounts nothing.
+
+### 5. Seeding without takeover, every mode
+
+- The `chown -R` of the home goes.
+- otter-init gives each entry it creates (skel files, the new XDG folders,
+  `user-dirs.dirs` and `user-dirs.locale`) the owner of the home folder. Existing
+  entries are never touched.
+- On podman and rootful engines the home folder's owner is the user, so nothing
+  changes. In FUSE mode the folder shows as the user's. In ACL mode the folder is
+  yours, and the ACLs give the container user access.
+
+### 6. Removing a home
+
+On rootless docker and nerdctl, `otter remove --rm-home` deletes the custom home's
+content through the engine's user namespace: a throwaway container from the
+container's own image, no network, container root, the home mounted. It deletes
+only after the existing marker checks pass, never follows a link out of the home,
+and then removes the empty folder on the host.
+
+### 7. Packages
+
+`acl` (setfacl/getfacl) and `fuse3` (fusermount3, `/etc/fuse.conf`) join the base
+packages:
+
+- every `images/*.Containerfile`, through `pkg-validator.sh` as today;
+- every `setup_*.sh` base dependency list, so non-otter images get them too.
+
+House rule: package lists are in length order. Expected names, each confirmed
+against its distro's repositories while building:
+
+| Distros | ACL | FUSE |
+|---|---|---|
+| alpine, wolfi, chimera | `acl` | `fuse3` |
+| debian, ubuntu, kali, devuan (and brew's base) | `acl` | `fuse3` |
+| fedora, rhel, rhel-family, amazon | `acl` | `fuse3` |
+| archlinux, artix, blackarch, steam | `acl` | `fuse3` |
+| opensuse | `acl` | `fuse3` |
+| void | `acl-progs` | `fuse3` |
+| gentoo | `sys-apps/acl` | `sys-fs/fuse` |
+| slackware | `acl` | `fuse3` |
+| guix | `acl` | `fuse` |
+
+FUSE mode mounts directly as container root and doesn't need `fusermount3`; the
+package is there for a clean unmount and for user tools.
+
+### 8. doctor and docs
+
+- doctor: the mode in use, the FUSE layer's health, and `container.home-unmapped`
+  with its fix.
+- Docs:
+  - `Custom Home` and `Rootful vs Rootless` explain the three modes and the trade-off;
+  - `create` gets `--home-mapping`;
+  - `Configuration` gets the setting;
+  - `Compatibility` lists all six modes as supported;
+  - the "rootless nerdctl is not supported" text goes, and `tests/e2e/ci/common.sh`
+    stops skipping that mode.
+
+## Tests
+
+- Go probes:
+  - option and setting resolution and validation;
+  - the marker written only on the two modes, including docker daemon detection;
+  - record, inspect and backup round-trip;
+  - the FUSE mapper's ownership translation (Getattr, Create, Mkdir, Chown, Setattr)
+    against a fake backing directory;
+  - the `--rm-home` path through the engine.
+- Script tests:
+  - the ACL and seeding helpers: only new entries chowned, existing ones untouched;
+  - ACL commands as expected;
+  - the unsupported-filesystem fallback.
+- Real engine, rootless nerdctl, with `auto`, `acl` and `fuse`, custom and shared
+  home:
+  - the container user writes its home;
+  - host ownership is as each mode promises;
+  - your own files keep their owner;
+  - `--rm-home` removes everything;
+  - the podman flow is unchanged.
+- Rootless docker is not available on this machine (the docker daemon is rootful).
+  Setting one up changes the system, so it waits for the user's go-ahead.
+
+## Left to the builder
+
+- The hidden command's name, and go-fuse mount options beyond those named
+  (writeback cache, max write size). Pick by measurement against the bindfs
+  numbers above.
+- How otter-init starts and supervises the daemon in initless and init-system
+  containers, within section 4's guarantees.
