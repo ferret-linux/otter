@@ -181,6 +181,11 @@ case "${1:-}" in
             printf 'Error: "/usr/lib/otter/container.lock" could not be found on container %s: no such file or directory\n' "${3%%:*}" >&2
             exit 1
         fi
+        # create streams the new container's marker files in as a tar.
+        if [[ "${2:-}" == -- && "${3:-}" == - && "${4:-}" == *:/usr/lib ]]; then
+            cat > /dev/null
+            exit 0
+        fi
         printf 'unexpected fake podman copy: %s\n' "$*" >&2
         exit 1
         ;;
