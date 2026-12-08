@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/ui"
@@ -68,17 +67,8 @@ func (c *LockCommand) lockOne(ctx context.Context, name string, jsonOutput bool)
 		return fmt.Errorf("'%s' %w", name, ErrAlreadyLocked)
 	}
 
-	f, err := os.CreateTemp("", "otter-lock-*")
-	if err != nil {
-		return fmt.Errorf("failed to create lock file: %w", err)
-	}
-	defer os.Remove(f.Name())
-	if err := f.Close(); err != nil {
-		return fmt.Errorf("failed to close temp lock file: %w", err)
-	}
-
-	if err := c.containerManager.WriteToContainer(ctx, name, f.Name(), lockFilePath); err != nil {
-		return fmt.Errorf("failed to write lock file into '%s': %w", name, err)
+	if err := c.containerManager.WriteMarkers(ctx, name, containermanager.LockMarker(true)); err != nil {
+		return fmt.Errorf("failed to lock '%s': %w", name, err)
 	}
 
 	if !jsonOutput {
@@ -88,9 +78,9 @@ func (c *LockCommand) lockOne(ctx context.Context, name string, jsonOutput bool)
 }
 
 func readLockState(ctx context.Context, cm containermanager.ContainerManager, containerName string) (bool, error) {
-	locked, err := cm.FileExistsInContainer(ctx, containerName, lockFilePath)
+	files, err := cm.ReadMarkers(ctx, containerName)
 	if err != nil {
 		return false, fmt.Errorf("could not verify lock state for %q: %w", containerName, err)
 	}
-	return locked, nil
+	return containermanager.Locked(files), nil
 }

@@ -75,7 +75,6 @@ const (
 	assembleCleanupTimeout   = 30 * time.Second
 	archiveCleanupTimeout    = 2 * time.Minute
 	containerIDDisplayLength = 12
-	lockFilePath             = "/usr/lib/otter/container.lock"
 	lockActionName           = "lock"
 	// upgradeScript runs otter-init --upgrade as root from the container
 	// user's session: directly when already root, else through doas or sudo.

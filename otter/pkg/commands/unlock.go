@@ -67,8 +67,8 @@ func (c *UnlockCommand) unlockOne(ctx context.Context, name string, jsonOutput b
 		return fmt.Errorf("'%s' %w", name, ErrNotLocked)
 	}
 
-	if err := c.containerManager.DeleteFromContainer(ctx, name, lockFilePath); err != nil {
-		return fmt.Errorf("failed to remove lock file from '%s': %w", name, err)
+	if err := c.containerManager.WriteMarkers(ctx, name, containermanager.LockMarker(false)); err != nil {
+		return fmt.Errorf("failed to unlock '%s': %w", name, err)
 	}
 
 	if !jsonOutput {

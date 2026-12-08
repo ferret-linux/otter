@@ -582,7 +582,7 @@ printf 'OTTER_FILE_PRESENT\n'
 `)
 	t.Setenv("PROBE_ENGINE_LOG", engineLog)
 
-	ok, err := ProbeFileExistsInContainer(context.Background(), engine, false, "", "demo", "/usr/lib/otter/container.lock")
+	ok, err := ProbeFileExistsInContainer(context.Background(), engine, false, "", "demo", "/usr/lib/otter/container.borked")
 	if err != nil || !ok {
 		t.Fatalf("probe failed: ok=%v err=%v", ok, err)
 	}
@@ -591,7 +591,7 @@ printf 'OTTER_FILE_PRESENT\n'
 		t.Fatal(err)
 	}
 	got := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
-	want := []string{"exec", "demo", "sh", "-c", containerFileExistsScript, "sh", "/usr/lib/otter/container.lock"}
+	want := []string{"exec", "demo", "sh", "-c", containerFileExistsScript, "sh", "/usr/lib/otter/container.borked"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("argv mismatch:\ngot:  %q\nwant: %q", got, want)
 	}
@@ -612,7 +612,7 @@ exec "$@"
 	t.Setenv("PROBE_ENGINE_LOG", engineLog)
 	t.Setenv("PROBE_SUDO_LOG", sudoLog)
 
-	ok, err := ProbeFileExistsInContainer(context.Background(), engine, true, sudo, "demo", "/usr/lib/otter/container.lock")
+	ok, err := ProbeFileExistsInContainer(context.Background(), engine, true, sudo, "demo", "/usr/lib/otter/container.borked")
 	if err != nil || ok {
 		t.Fatalf("probe failed: ok=%v err=%v", ok, err)
 	}
@@ -621,7 +621,7 @@ exec "$@"
 		t.Fatal(err)
 	}
 	gotEngine := strings.Split(strings.TrimSuffix(string(engineRaw), "\n"), "\n")
-	wantEngine := []string{"exec", "demo", "sh", "-c", containerFileExistsScript, "sh", "/usr/lib/otter/container.lock"}
+	wantEngine := []string{"exec", "demo", "sh", "-c", containerFileExistsScript, "sh", "/usr/lib/otter/container.borked"}
 	if !reflect.DeepEqual(gotEngine, wantEngine) {
 		t.Fatalf("stripped argv mismatch:\ngot:  %q\nwant: %q", gotEngine, wantEngine)
 	}
@@ -641,14 +641,14 @@ func TestFileExistsInContainerProbeNonzeroOverridesSentinel(t *testing.T) {
 	writeProbeEngine(t, engine, `printf 'OTTER_FILE_PRESENT\n'
 exit 7
 `)
-	ok, err := ProbeFileExistsInContainer(context.Background(), engine, false, "", "demo", "/usr/lib/otter/container.lock")
+	ok, err := ProbeFileExistsInContainer(context.Background(), engine, false, "", "demo", "/usr/lib/otter/container.borked")
 	if err == nil || ok {
 		t.Fatalf("nonzero exit must override sentinel: ok=%v err=%v", ok, err)
 	}
 }
 
 func TestFileExistsInContainerProbeStopped(t *testing.T) {
-	const path = "/usr/lib/otter/container.lock"
+	const path = "/usr/lib/otter/container.borked"
 	dir := t.TempDir()
 	archive := filepath.Join(dir, "lock.tar")
 	var contents bytes.Buffer
@@ -670,7 +670,7 @@ exec)
     exit 1
     ;;
 cp)
-    [ "$#" -eq 4 ] && [ "$2" = -- ] && [ "$3" = "demo:/usr/lib/otter/container.lock" ] && [ "$4" = - ] || exit 2
+    [ "$#" -eq 4 ] && [ "$2" = -- ] && [ "$3" = "demo:/usr/lib/otter/container.borked" ] && [ "$4" = - ] || exit 2
     if [ -z "$PROBE_COPY_ERROR" ]; then
         cat "$PROBE_ARCHIVE"
     else
@@ -682,9 +682,9 @@ cp)
 esac`)
 	cases := []struct{ name, stopped, missing string }{
 		{"podman", "Error: can only create exec sessions on running containers: container state improper",
-			`Error: "/usr/lib/otter/container.lock" could not be found on container demo: no such file or directory`},
+			`Error: "/usr/lib/otter/container.borked" could not be found on container demo: no such file or directory`},
 		{"docker", "Error response from daemon: container abc is not running",
-			"Error response from daemon: Could not find the file /usr/lib/otter/container.lock in container demo"},
+			"Error response from daemon: Could not find the file /usr/lib/otter/container.borked in container demo"},
 		{"nerdctl", `time="2026-12-06T00:00:00Z" level=fatal msg="cannot exec in a stopped state"`,
 			`level=fatal msg="unable to copy: source does not exist"`},
 		// nerdctl reports a never-started (created) container differently.
@@ -929,12 +929,12 @@ func TestPlanReaderSurfaceIsNarrow(t *testing.T) {
 	want := []string{
 		"ContainerImageID",
 		"Exists",
-		"FileExistsInContainer",
 		"ImageExists",
 		"InspectContainer",
 		"InspectImage",
 		"ListContainers",
 		"ListImages",
+		"Locked",
 		"Name",
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -3878,11 +3878,17 @@ func (m *restoreProbeManager) NeedsHomeMapping(context.Context) (bool, error) { 
 
 func (m *restoreProbeManager) CheckHomeLayer(context.Context, string) error { return nil }
 
+// WriteMarkers merges, as an engine's cp into the container does.
 func (m *restoreProbeManager) WriteMarkers(_ context.Context, name string, files map[string][]byte) error {
 	if m.markers == nil {
 		m.markers = map[string]map[string][]byte{}
 	}
-	m.markers[name] = files
+	if m.markers[name] == nil {
+		m.markers[name] = map[string][]byte{}
+	}
+	for file, data := range files {
+		m.markers[name][file] = data
+	}
 	return nil
 }
 
@@ -3895,6 +3901,9 @@ func (m *restoreProbeManager) ReadMarkers(_ context.Context, name string) (map[s
 		return nil, err
 	}
 	files["bootstrapped"] = nil
+	for file, data := range containermanager.LockMarker(m.lock) {
+		files[file] = data
+	}
 	return files, nil
 }
 
@@ -4310,14 +4319,8 @@ func TestRestoreReplaceHomeSuccessProbe(t *testing.T) {
 	if len(mgr.created) != 1 || mgr.created[0].ContainerUserCustomHome != finalHome {
 		t.Errorf("create did not use the final home path: %+v", mgr.created)
 	}
-	deleted := false
-	for _, path := range mgr.deleted {
-		if path == lockFilePath {
-			deleted = true
-		}
-	}
-	if !deleted {
-		t.Errorf("inherited lock marker was not cleared: %v", mgr.deleted)
+	if lock, ok := mgr.markers["dev"][containermanager.MarkerLock]; !ok || len(lock) != 0 {
+		t.Errorf("restored lock marker = %q (written %v), want empty", lock, ok)
 	}
 }
 
@@ -6386,10 +6389,10 @@ func TestNerdctlQuickStartCopiesProbe(t *testing.T) {
 			return n.CopyFromContainer(context.Background(), "box", "/etc/os-release", filepath.Join(dir, "os-release"))
 		},
 		"copy to": func(n *Nerdctl, dir string) error {
-			return n.WriteToContainer(context.Background(), "box", filepath.Join(dir, "lock"), "/usr/lib/otter/container.lock")
+			return n.WriteToContainer(context.Background(), "box", filepath.Join(dir, "lock"), "/usr/lib/otter/container.borked")
 		},
 		"file exists": func(n *Nerdctl, _ string) error {
-			exists, err := n.FileExistsInContainer(context.Background(), "box", "/usr/lib/otter/container.lock")
+			exists, err := n.FileExistsInContainer(context.Background(), "box", "/usr/lib/otter/container.borked")
 			if err == nil && !exists {
 				t.Error("FileExistsInContainer reported the file absent")
 			}
@@ -7693,3 +7696,87 @@ func TestUpgradeProvisionProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'upgrade provisions what the engine mounts' pkg/commands zz_upgrade_provision_probe_test.go TestUpgradeProvisionProbe
+
+cat > "$tmp/zz_lock_marker_probe_test.go" <<'EOF'
+package containermanager
+
+import "testing"
+
+func TestLockMarkerProbe(t *testing.T) {
+	if !Locked(LockMarker(true)) {
+		t.Fatal("LockMarker(true) does not read back as locked")
+	}
+	if string(LockMarker(true)[MarkerLock]) != "locked\n" {
+		t.Fatalf("locked marker = %q, want %q", LockMarker(true)[MarkerLock], "locked\n")
+	}
+	if Locked(LockMarker(false)) || string(LockMarker(false)[MarkerLock]) != "" {
+		t.Fatal("LockMarker(false) must be an empty marker that reads as unlocked")
+	}
+	if Locked(map[string][]byte{}) {
+		t.Fatal("a missing lock marker reads as locked")
+	}
+	if !Locked(map[string][]byte{MarkerLock: []byte("locked")}) {
+		t.Fatal("a lock marker without a newline must still read as locked")
+	}
+}
+EOF
+overlay_probe 'lock marker probe' pkg/containermanager zz_lock_marker_probe_test.go TestLockMarkerProbe
+
+cat > "$tmp/zz_lock_command_marker_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+type lockMarkerProbeManager struct {
+	containermanager.ContainerManager
+	markers map[string][]byte
+	writes  []map[string][]byte
+}
+
+func (m *lockMarkerProbeManager) Exists(context.Context, string) bool { return true }
+
+func (m *lockMarkerProbeManager) ReadMarkers(context.Context, string) (map[string][]byte, error) {
+	return m.markers, nil
+}
+
+func (m *lockMarkerProbeManager) WriteMarkers(_ context.Context, _ string, files map[string][]byte) error {
+	m.writes = append(m.writes, files)
+	for name, data := range files {
+		m.markers[name] = data
+	}
+	return nil
+}
+
+func (m *lockMarkerProbeManager) DeleteFromContainer(context.Context, string, string) error {
+	return errors.New("lock and unlock must not delete files")
+}
+
+func TestLockCommandWritesMarkerProbe(t *testing.T) {
+	m := &lockMarkerProbeManager{markers: map[string][]byte{containermanager.MarkerLock: nil}}
+	if err := (&LockCommand{containerManager: m}).lockOne(context.Background(), "dev", true); err != nil {
+		t.Fatalf("lock: %v", err)
+	}
+	if len(m.writes) != 1 || len(m.writes[0]) != 1 || string(m.writes[0][containermanager.MarkerLock]) != "locked\n" {
+		t.Fatalf("lock wrote %v, want only lock=locked", m.writes)
+	}
+	if err := (&LockCommand{containerManager: m}).lockOne(context.Background(), "dev", true); !errors.Is(err, ErrAlreadyLocked) {
+		t.Fatalf("locking a locked box: %v, want ErrAlreadyLocked", err)
+	}
+	if err := (&UnlockCommand{containerManager: m}).unlockOne(context.Background(), "dev", true); err != nil {
+		t.Fatalf("unlock: %v", err)
+	}
+	if len(m.writes) != 2 || string(m.writes[1][containermanager.MarkerLock]) != "" {
+		t.Fatalf("unlock wrote %v, want lock emptied", m.writes)
+	}
+	if locked, err := readLockState(context.Background(), m, "dev"); err != nil || locked {
+		t.Fatalf("after unlock: locked=%v err=%v", locked, err)
+	}
+}
+EOF
+overlay_probe 'lock and unlock write the lock marker' pkg/commands zz_lock_command_marker_probe_test.go TestLockCommandWritesMarkerProbe

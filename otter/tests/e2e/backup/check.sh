@@ -171,10 +171,6 @@ case "${1:-}" in
         forget_container "$OTTER_FAKE_STARTED" "${!#}"
         ;;
     exec)
-        if [[ "${3:-} ${4:-}" == "sh -c" && "${7:-}" == /usr/lib/otter/container.lock ]]; then
-            printf 'Error: can only create exec sessions on running containers: container state improper\n' >&2
-            exit 1
-        fi
         # Readiness polls stat the setup marker (GNU stat -c, BSD stat -f,
         # through sh -c); report it written now.
         if [[ "${3:-} ${4:-}" == "sh -c" && "${5:-}" == *"stat -c %Y"* && "${5:-}" == *"stat -f %m"* ]]; then
@@ -182,27 +178,23 @@ case "${1:-}" in
         fi
         ;;
     cp)
-        if [[ "${2:-}" == -- && "${3:-}" == *:/usr/lib/otter/container.lock && "${4:-}" == - ]]; then
-            printf 'Error: "/usr/lib/otter/container.lock" could not be found on container %s: no such file or directory\n' "${3%%:*}" >&2
-            exit 1
-        fi
         # create streams the new container's marker files in as a tar.
         if [[ "${2:-}" == -- && "${3:-}" == - && "${4:-}" == *:/usr/lib ]]; then
-            cat > "$OTTER_FAKE_MARKERS/${4%%:*}.tar"
+            cat > "$OTTER_FAKE_MARKERS/${4%%:*}.$(date +%s%N).tar"
             exit 0
         fi
         if [[ "${2:-}" == -- && "${3:-}" == *:/usr/lib/otter/markers && "${4:-}" == - ]]; then
-            python3 - "$OTTER_FAKE_MARKERS/${3%%:*}.tar" "${OTTER_FAKE_NEVER_STARTED:-}" <<'PY'
+            python3 - "$OTTER_FAKE_MARKERS/${3%%:*}" "${OTTER_FAKE_NEVER_STARTED:-}" <<'PY'
+import glob
 import io
-import os
 import sys
 import tarfile
 
-stored, never_started = sys.argv[1], sys.argv[2]
+prefix, never_started = sys.argv[1], sys.argv[2]
 files = {n: b"" for n in (
     "platform", "volumes", "extra-packages", "pre-init-hooks", "post-init-hooks", "additional-flags")}
 files["oci-image"] = b"example/image:latest\n"
-if os.path.exists(stored):
+for stored in sorted(glob.glob(glob.escape(prefix) + ".*.tar")):
     with tarfile.open(stored) as archive:
         for member in archive.getmembers():
             if member.isfile():
@@ -425,12 +417,15 @@ if ! python3 -c 'import json, sys; sys.exit(json.load(sys.stdin)["results"][0]["
     exit 1
 fi
 pass 'restore apply completes with the fake manager'
-python3 - "$OTTER_FAKE_MARKERS/otter-backup-target.tar" <<'PY'
+python3 - "$OTTER_FAKE_MARKERS/otter-backup-target" <<'PY'
+import glob
 import sys
 import tarfile
 
-with tarfile.open(sys.argv[1]) as archive:
-    files = {m.name: archive.extractfile(m).read().decode() for m in archive.getmembers() if m.isfile()}
+files = {}
+for stored in sorted(glob.glob(glob.escape(sys.argv[1]) + ".*.tar")):
+    with tarfile.open(stored) as archive:
+        files.update({m.name: archive.extractfile(m).read().decode() for m in archive.getmembers() if m.isfile()})
 expected = {
     "otter/markers/volumes": "/a:/b\n",
     "otter/markers/extra-packages": "git\n",

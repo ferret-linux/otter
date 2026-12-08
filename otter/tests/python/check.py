@@ -402,22 +402,23 @@ def doctor_with_marker(scratch: str, host_path: str, markers: dict | None = None
     return script
 
 
+def doctor_line(markers: dict, check: str) -> str:
+    """Run otter-doctor over the given markers and return its line for check."""
+    with tempfile.TemporaryDirectory(prefix="otter-doctor-hm-") as scratch:
+        script = doctor_with_marker(scratch, "", markers)
+        env = {
+            "PATH": os.environ.get("PATH", ""), "NO_COLOR": "1", "USER": "probe", "HOME": scratch,
+            "OTTER_HOST_UID": str(os.getuid()),
+        }
+        result = subprocess.run(
+            [sys.executable, "-I", str(script)], capture_output=True, text=True, env=env, check=False,
+        )
+    return next((line for line in result.stdout.splitlines() if check in line), "")
+
+
 def check_doctor_home_mapping() -> None:
     """doctor reports the home mapping in use, every fallback with its fix,
     and a stopped FUSE layer."""
-
-    def mapping_line(markers: dict) -> str:
-        with tempfile.TemporaryDirectory(prefix="otter-doctor-hm-") as scratch:
-            script = doctor_with_marker(scratch, "", markers)
-            env = {
-                "PATH": os.environ.get("PATH", ""), "NO_COLOR": "1", "USER": "probe", "HOME": scratch,
-                "OTTER_HOST_UID": str(os.getuid()),
-            }
-            result = subprocess.run(
-                [sys.executable, "-I", str(script)], capture_output=True, text=True, env=env, check=False,
-            )
-        return next((line for line in result.stdout.splitlines() if "home-mapping:" in line), "")
-
     cases = [
         ({"home-mapping": "acl\n", "home-mapped": "acl\n"}, "[OK]", "acl"),
         ({"home-mapping": "acl\n", "home-mapped": "fuse\n",
@@ -434,9 +435,21 @@ def check_doctor_home_mapping() -> None:
         ({}, "[OK]", "the engine maps the container user to you"),
     ]
     for markers, status, text in cases:
-        line = mapping_line(markers)
+        line = doctor_line(markers, "home-mapping:")
         if status not in line or text not in line:
             raise SystemExit(f"doctor home-mapping with {markers}: {line!r}, want {status} and {text!r}")
+
+
+def check_doctor_lock() -> None:
+    """doctor reads the lock from its marker: locked only when it says so."""
+    for markers, status, text in [
+        ({"lock": "locked\n"}, "[WARN]", "container is locked"),
+        ({"lock": ""}, "[OK]", "container is not locked"),
+        ({}, "[OK]", "container is not locked"),
+    ]:
+        line = doctor_line(markers, "lock:")
+        if status not in line or text not in line:
+            raise SystemExit(f"doctor lock with {markers}: {line!r}, want {status} and {text!r}")
 
 
 def check_doctor_custom_home() -> None:
@@ -935,6 +948,7 @@ def main() -> int:
     print("ok   otter-redirect installs wrappers into root-owned directories")
     check_doctor_custom_home()
     check_doctor_home_mapping()
+    check_doctor_lock()
     print("ok   otter-doctor checks the mounted custom home")
     check_doctor_json()
     print("ok   otter-doctor --json emits one JSON report")

@@ -788,7 +788,7 @@ func planAssembleLock(
 	candidate preparedAssembleItem,
 	result ActionResult,
 ) *ActionResult {
-	locked, err := reader.FileExistsInContainer(ctx, candidate.rootful, candidate.name, lockFilePath)
+	locked, err := reader.Locked(ctx, candidate.rootful, candidate.name)
 	switch {
 	case err != nil && candidate.rootful:
 		result.Status = ActionFailed

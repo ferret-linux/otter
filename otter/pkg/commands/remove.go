@@ -482,7 +482,7 @@ func PlanRemove(ctx context.Context, reader PlanReader, opts RmOptions) (ActionE
 
 		result.Rootful = inspect.Rootful || opts.Root
 		if !opts.BypassLock {
-			locked, err := reader.FileExistsInContainer(ctx, opts.Root, name, lockFilePath)
+			locked, err := reader.Locked(ctx, opts.Root, name)
 			switch {
 			case err != nil && opts.Root:
 				result.Status = ActionFailed

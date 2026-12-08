@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -766,6 +767,8 @@ func (c *CreateCommand) recordCreateOptions(
 	if err != nil {
 		return fmt.Errorf("encode markers: %w", err)
 	}
+	// Every container starts unlocked: a copied image may carry a lock.
+	maps.Copy(files, containermanager.LockMarker(false))
 	if err := c.containerManager.WriteMarkers(ctx, name, files); err != nil {
 		return fmt.Errorf("write markers: %w", err)
 	}

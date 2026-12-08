@@ -18,7 +18,8 @@ type PlanReader interface {
 	InspectImage(ctx context.Context, rootful bool, image string) (containermanager.ImageInfo, bool)
 	ContainerImageID(ctx context.Context, rootful bool, name string) (string, bool)
 	InspectContainer(ctx context.Context, rootful bool, name string) (*containermanager.InspectResult, error)
-	FileExistsInContainer(ctx context.Context, rootful bool, name string, path string) (bool, error)
+	// Locked reports the container's lock marker.
+	Locked(ctx context.Context, rootful bool, name string) (bool, error)
 }
 
 // PlanReadManager adapts one rootless and one optional rootful provider to the
@@ -97,11 +98,7 @@ func (r *PlanReadManager) InspectContainer(ctx context.Context, rootful bool, na
 	return inspect, nil
 }
 
-// FileExistsInContainer probes a file with the read-only container primitive.
-func (r *PlanReadManager) FileExistsInContainer(ctx context.Context, rootful bool, name string, path string) (bool, error) {
-	exists, err := r.manager(rootful).FileExistsInContainer(ctx, name, path)
-	if err != nil {
-		return false, fmt.Errorf("failed to probe file in container: %w", err)
-	}
-	return exists, nil
+// Locked reads the container's lock marker with the read-only marker copy.
+func (r *PlanReadManager) Locked(ctx context.Context, rootful bool, name string) (bool, error) {
+	return readLockState(ctx, r.manager(rootful), name)
 }

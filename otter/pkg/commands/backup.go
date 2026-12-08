@@ -148,10 +148,7 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 		return fail(StatusCodeManagerError, cause.Error(), cause)
 	}
 
-	locked, lockErr := readLockState(ctx, c.containerManager, opts.Name)
-	if lockErr != nil {
-		return fail(StatusCodeLockStateUnknown, lockErr.Error(), lockErr)
-	}
+	locked := containermanager.Locked(markerFiles)
 
 	customHome := backupCustomHome(inspect)
 	homeDir, sourceHome, homeReason, homeIncluded, homeErr := backupHomePolicy(opts, customHome)

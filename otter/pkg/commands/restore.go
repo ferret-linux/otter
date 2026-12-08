@@ -613,7 +613,7 @@ func (c *RestoreCommand) restorePreflight(
 			return restoreErr(StatusCodeInvalidState,
 				fmt.Errorf("target container '%s' must be stopped before restore", s.target))
 		}
-		locked, err := c.cm.FileExistsInContainer(ctx, s.target, lockFilePath)
+		locked, err := readLockState(ctx, c.cm, s.target)
 		if err != nil {
 			return restoreErr(StatusCodeManagerError, "failed to read target lock state: %v", err)
 		}
@@ -949,25 +949,10 @@ func (s *restoreRun) stageHomeAtFinalPath() error {
 }
 
 func (s *restoreRun) restoreLockMarker(ctx context.Context, locked bool) error {
-	if !locked {
-		if err := s.cm.DeleteFromContainer(ctx, s.target, lockFilePath); err != nil {
-			return restoreErr(StatusCodeManagerError, "failed to clear lock marker: %v", err)
-		}
-		return nil
-	}
-	file, err := os.CreateTemp("", "otter-restore-lock-*")
-	if err != nil {
-		return restoreErr(StatusCodeManagerError, "failed to create lock marker: %v", err)
-	}
-	path := file.Name()
-	defer os.Remove(path)
-	if err := file.Close(); err != nil {
-		return restoreErr(StatusCodeManagerError, "failed to close lock marker: %v", err)
-	}
-	if err := s.cm.WriteToContainer(ctx, s.target, path, lockFilePath); err != nil {
+	if err := s.cm.WriteMarkers(ctx, s.target, containermanager.LockMarker(locked)); err != nil {
 		return restoreErr(StatusCodeManagerError, "failed to restore lock marker: %v", err)
 	}
-	s.lockWritten = true
+	s.lockWritten = locked
 	return nil
 }
 
@@ -1100,11 +1085,11 @@ func restoreArchiveText(values ...string) string {
 func (s *restoreRun) rollback(ctx context.Context, paths *exportPaths) error {
 	var problems []error
 
-	// The lock marker lives inside the container, so clear it while the
-	// container is still running and before either container is removed.
-	if s.lockWritten && s.startedForExport {
-		if err := s.cm.DeleteFromContainer(ctx, s.target, lockFilePath); err != nil {
-			problems = append(problems, fmt.Errorf("remove lock marker: %w", err))
+	// Clear a restored lock before the container is removed, so a failed
+	// rollback never leaves a locked half-restored container.
+	if s.lockWritten {
+		if err := s.cm.WriteMarkers(ctx, s.target, containermanager.LockMarker(false)); err != nil {
+			problems = append(problems, fmt.Errorf("clear lock marker: %w", err))
 		}
 		s.lockWritten = false
 	}

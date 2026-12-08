@@ -437,7 +437,7 @@ else:
                 report("user-settings", "ok", f"{user_name} resolves correctly (uid {container_user_uid})")
 
 # 14. Locked status (informational only, never affects exit code)
-if Path(f"{OTTER_DIR}/container.lock").is_file():
+if Path(f"{MARKERS_DIR}/lock").is_file() and Path(f"{MARKERS_DIR}/lock").read_text(errors="replace").strip() == "locked":
     report("lock", "warn", "container is locked")
 else:
     report("lock", "ok", "container is not locked")

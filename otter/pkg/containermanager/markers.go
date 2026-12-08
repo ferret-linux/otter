@@ -12,7 +12,7 @@ import (
 
 // LibDir is otter's directory in a container: the scripts, the helpers the
 // images bake in, the hold and anchor mounts, and the container's own flags
-// (container.ready, container.lock and the like).
+// (container.ready, container.official and the like).
 const LibDir = "/usr/lib/otter"
 
 // MarkerDir holds the marker files: what otter records about a container and
@@ -76,6 +76,26 @@ func ValidHomeMapping(v string) error {
 // MarkerBootstrapped is written by otter-init once a container's first run
 // has finished. A container without it has never been set up.
 const MarkerBootstrapped = "bootstrapped"
+
+// MarkerLock holds "locked" while the container is locked, and is empty
+// otherwise. otter can write a file into a stopped container but never
+// delete one, so the lock is a marker's content, never its presence.
+const MarkerLock = "lock"
+
+// LockMarker returns the lock marker for the given state, ready for
+// WriteMarkers.
+func LockMarker(locked bool) map[string][]byte {
+	if locked {
+		return map[string][]byte{MarkerLock: []byte("locked\n")}
+	}
+	return map[string][]byte{MarkerLock: {}}
+}
+
+// Locked reports whether marker files read back from a container hold the
+// lock.
+func Locked(files map[string][]byte) bool {
+	return strings.TrimSpace(string(files[MarkerLock])) == "locked"
+}
 
 // NopasswdMountPath is mounted (from /dev/null) to tell otter-init that the
 // user needs no password for sudo.

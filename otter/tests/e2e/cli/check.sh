@@ -98,10 +98,6 @@ case "${1:-}" in
         fi
         ;;
     cp)
-        if [[ -n "${OTTER_FAKE_LOCK_PROBE_FAIL:-}" && "${3:-}" == *:/usr/lib/otter/container.lock ]]; then
-            printf 'engine failed to read lock marker\n' >&2
-            exit 1
-        fi
         # "cp -- - name:/usr/lib/" streams the marker files in as a tar.
         if [[ "${3:-}" == - ]]; then
             if [[ -n "${OTTER_FAKE_CP_FAIL:-}" ]]; then
@@ -110,9 +106,18 @@ case "${1:-}" in
             fi
             cat > "${OTTER_FAKE_CP_TAR:-/dev/null}"
         fi
-        # "cp -- name:/usr/lib/otter/markers -" reads them back.
+        # "cp -- name:/usr/lib/otter/markers -" reads them back; otter-smoke
+        # is locked unless OTTER_FAKE_ANCHOR is set.
         if [[ "${3:-}" == *:/usr/lib/otter/markers && "${4:-}" == - ]]; then
-            cat "$OTTER_FAKE_MARKER_SOURCE"
+            if [[ -n "${OTTER_FAKE_LOCK_PROBE_FAIL:-}" && "${3%%:*}" == @(otter-smoke|phase5-inspect) ]]; then
+                printf 'engine failed to read markers\n' >&2
+                exit 1
+            fi
+            if [[ "${3%%:*}" == otter-smoke && -z "${OTTER_FAKE_ANCHOR:-}" ]]; then
+                cat "${OTTER_FAKE_MARKER_SOURCE%.tar}-locked.tar"
+            else
+                cat "$OTTER_FAKE_MARKER_SOURCE"
+            fi
         fi
         ;;
     exec)
@@ -153,21 +158,8 @@ case "${1:-}" in
         if [[ "${4:-}" == "sh" && "${5:-}" == "-c" ]]; then
             exit 0
         fi
-        if [[ ( "${2:-}" == "otter-smoke" || "${2:-}" == "phase5-inspect" ) &&
-              "${3:-}" == "sh" && "${4:-}" == "-c" && "${6:-}" == "sh" &&
-              "${7:-}" == "/usr/lib/otter/container.lock" ]]; then
-            if [[ -n "${OTTER_FAKE_LOCK_PROBE_FAIL:-}" ]]; then
-                printf 'engine failed to read lock marker\n' >&2
-                exit 1
-            elif [[ "${2:-}" == "otter-smoke" && -z "${OTTER_FAKE_ANCHOR:-}" ]]; then
-                printf 'OTTER_FILE_PRESENT\n'
-            else
-                printf 'OTTER_FILE_ABSENT\n'
-            fi
-        else
-            printf 'unexpected fake podman exec call: %s\n' "$*" >&2
-            exit 1
-        fi
+        printf 'unexpected fake podman exec call: %s\n' "$*" >&2
+        exit 1
         ;;
     logs)
         ;;
@@ -221,13 +213,16 @@ markers = {
     "post-init-hooks": "",
     "additional-flags": "",
     "bootstrapped": "",
+    "lock": "",
 }
-with tarfile.open(sys.argv[1], "w") as archive:
-    for name, content in markers.items():
-        data = content.encode()
-        info = tarfile.TarInfo("markers/" + name)
-        info.size = len(data)
-        archive.addfile(info, io.BytesIO(data))
+for path, lock in ((sys.argv[1], ""), (sys.argv[1].removesuffix(".tar") + "-locked.tar", "locked\n")):
+    markers["lock"] = lock
+    with tarfile.open(path, "w") as archive:
+        for name, content in markers.items():
+            data = content.encode()
+            info = tarfile.TarInfo("markers/" + name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
 PY
 chmod 0755 "$FAKE_BIN/podman"
 
@@ -477,13 +472,10 @@ import sys
 log = open(sys.argv[1], encoding="utf-8").read().splitlines()
 for line in log:
     verb = line.split(" ", 1)[0]
-    if verb not in {"ps", "image", "inspect", "exec"}:
+    if verb not in {"ps", "image", "inspect", "cp"}:
         sys.exit("forbidden manager call in plan mode: " + line)
-    if verb == "exec" and not (
-        line.startswith('exec otter-smoke sh -c if [ -f "$1" ]; then printf')
-        and line.endswith("sh /usr/lib/otter/container.lock")
-    ):
-        sys.exit("unexpected exec body in plan mode: " + line)
+    if verb == "cp" and not line.endswith(":/usr/lib/otter/markers -"):
+        sys.exit("plan mode copied something other than the markers out: " + line)
 PY
     pass "$name"
 }
@@ -793,10 +785,12 @@ for command in lock unlock upgrade; do
 done
 OTTER_FAKE_LOCK_PROBE_FAIL=1 expect_fail 'inspect with unreadable lock state' \
     'could not verify lock state' "$OTTER" --container-manager=podman inspect --json otter-smoke
-OTTER_FAKE_LOCK_PROBE_FAIL=1 OTTER_FAKE_STOPPED=1 expect_failed_apply_json 'backup with unreadable lock state' \
+# The lock is one of the markers backup reads for its record, in one copy.
+OTTER_FAKE_LOCK_PROBE_FAIL=1 OTTER_FAKE_STOPPED=1 expect_failed_apply_json 'backup with unreadable markers' \
     "$OTTER" --container-manager=podman backup --json --no-home --output "$SCRATCH/locked.ocb" otter-smoke
-grep -Fq '"status_code": "lock_state_unknown"' "$OUT" ||
-    fail 'backup did not report the unreadable lock state'
+if ! grep -Fq '"status_code": "manager_error"' "$OUT" || ! grep -Fq 'read markers' "$OUT"; then
+    fail 'backup did not report the unreadable markers'
+fi
 [[ ! -e "$SCRATCH/locked.ocb" ]] || fail 'backup wrote an archive with unreadable lock state'
 
 # enter -- COMMAND keeps stdout to the command's own output and exits with
@@ -1723,6 +1717,7 @@ expected = {
     "otter/markers/post-init-hooks": "",
     "otter/markers/platform": "",
     "otter/markers/additional-flags": "",
+    "otter/markers/lock": "",
 }
 for name, content in expected.items():
     if files.get(name) != content:
