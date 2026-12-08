@@ -36,6 +36,9 @@ type CreateCommand struct {
 }
 
 type CreateOptions struct {
+	// Ephemeral is the ephemeral marker the box starts with (see
+	// pkg/ephemeral); nil for a normal box.
+	Ephemeral []byte
 	// ClonedFrom records what a clone was made from; zero for any other
 	// container.
 	ClonedFrom containermanager.CloneOrigin
@@ -768,8 +771,10 @@ func (c *CreateCommand) recordCreateOptions(
 	if err != nil {
 		return fmt.Errorf("encode markers: %w", err)
 	}
-	// Every container starts unlocked: a copied image may carry a lock.
+	// Every container starts unlocked and not ephemeral, unless made so: a
+	// copied image may carry either marker.
 	maps.Copy(files, containermanager.LockMarker(false))
+	files[containermanager.MarkerEphemeral] = opts.Ephemeral
 	if err := c.containerManager.WriteMarkers(ctx, name, files); err != nil {
 		return fmt.Errorf("write markers: %w", err)
 	}

@@ -9022,9 +9022,32 @@ func TestCloneExportPathsProbe(t *testing.T) {
 		t.Errorf("result JSON = %s, want an empty list of export paths", data)
 	}
 }
+
+// Every box starts not ephemeral, as it starts unlocked: a copied image
+// may carry the marker. A box made ephemeral gets the marker it was given.
+func TestCreateEphemeralMarkerProbe(t *testing.T) {
+	m, _ := cloneProbeSetup(t, "exited")
+	m.boxes["dev"].markers[containermanager.MarkerEphemeral] = []byte("policy=exit\n")
+	if _, err := cloneProbeRun(m, CloneOptions{Source: "dev"}); err != nil {
+		t.Fatal(err)
+	}
+	if data, ok := m.boxes["dev-clone"].markers[containermanager.MarkerEphemeral]; !ok || len(data) != 0 {
+		t.Errorf("a clone's ephemeral marker = %q (written %v), want empty", data, ok)
+	}
+	created, err := NewCreateCommand(&config.Values{}, m, ui.NewDevNullProgress()).Execute(context.Background(), CreateOptions{
+		ContainerName: "eph", ContainerImage: "docker.io/x:1",
+		Ephemeral: []byte("policy=runs:2\n"),
+	})
+	if err != nil || created == nil {
+		t.Fatalf("create: %v", err)
+	}
+	if data := string(m.boxes["eph"].markers[containermanager.MarkerEphemeral]); data != "policy=runs:2\n" {
+		t.Errorf("an ephemeral box's marker = %q", data)
+	}
+}
 EOF
 overlay_probe 'clone command' pkg/commands zz_clone_command_probe_test.go \
-    'TestClone(Box|ImageOfClone|RunningSource|Rollback|Refusals|Plan|RestartFailureKeepsClone|CreateLeftovers|ValidatesFirst|HomeCopyRollback|ExportPaths)Probe'
+    'TestClone(Box|ImageOfClone|RunningSource|Rollback|Refusals|Plan|RestartFailureKeepsClone|CreateLeftovers|ValidatesFirst|HomeCopyRollback|ExportPaths)Probe|TestCreateEphemeralMarkerProbe'
 
 cat > "$tmp/zz_manifest_clone_probe_test.go" <<'EOF'
 package manifest
@@ -9829,3 +9852,78 @@ func TestEphemeralHomeProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'ephemeral policies, marker, decision, names and homes' pkg/ephemeral zz_ephemeral_probe_test.go 'TestEphemeral(Policy|Marker|Decide|Names|Home)Probe'
+
+cat > "$tmp/zz_sessions_probe_test.go" <<'EOF'
+package containermanager
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// Enter registers each session by pid before it runs the user's command;
+// a missing sessions folder never blocks a session.
+func TestBuildCommandArgsSessionProbe(t *testing.T) {
+	args := BuildCommandArgs([]string{"ls", "-l"}, "me", false, false)
+	if len(args) < 6 || args[0] != "/bin/sh" || args[1] != "-c" || args[2] != sessionRegister ||
+		!slices.Equal(args[len(args)-2:], []string{"ls", "-l"}) {
+		t.Fatalf("args = %q", args)
+	}
+	su := BuildCommandArgs([]string{"ls"}, "me", true, true)
+	if su[2] != sessionRegister || !slices.Contains(su, "/usr/lib/otter/scripts/otter-subreaper") || su[len(su)-1] != "ls" {
+		t.Errorf("unshare-groups args = %q", su)
+	}
+
+	dir := t.TempDir()
+	script := strings.ReplaceAll(sessionRegister, SessionsDir, dir)
+	out, err := exec.Command("/bin/sh", "-c", script, "otter-session", "sh", "-c", "echo $$").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid := strings.TrimSpace(string(out))
+	if _, err := os.Stat(filepath.Join(dir, pid)); err != nil {
+		t.Errorf("session %s not registered: %v", pid, err)
+	}
+	missing := strings.ReplaceAll(sessionRegister, SessionsDir, filepath.Join(dir, "missing"))
+	out, err = exec.Command("/bin/sh", "-c", missing, "otter-session", "echo", "ran").CombinedOutput()
+	if err != nil || string(out) != "ran\n" {
+		t.Errorf("without a sessions folder: %q, %v", out, err)
+	}
+}
+
+// Open sessions are live pids; dead ones are pruned as they are counted.
+func TestOpenSessionsScriptProbe(t *testing.T) {
+	dir := t.TempDir()
+	live := filepath.Join(dir, strconv.Itoa(os.Getpid()))
+	dead := filepath.Join(dir, "999999999")
+	for _, f := range []string{live, dead} {
+		if err := os.WriteFile(f, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script := strings.ReplaceAll(OpenSessionsScript, SessionsDir, dir)
+	out, err := exec.Command("/bin/sh", "-c", script).Output()
+	if err != nil || strings.TrimSpace(string(out)) != "1" {
+		t.Errorf("count = %q, %v", out, err)
+	}
+	if _, err := os.Stat(dead); !os.IsNotExist(err) {
+		t.Errorf("a dead session was kept: %v", err)
+	}
+	empty := strings.ReplaceAll(OpenSessionsScript, SessionsDir, filepath.Join(dir, "none"))
+	if out, err := exec.Command("/bin/sh", "-c", empty).Output(); err != nil || strings.TrimSpace(string(out)) != "0" {
+		t.Errorf("no folder: %q, %v", out, err)
+	}
+	if n, err := ParseOpenSessions("3\n"); n != 3 || err != nil {
+		t.Errorf("ParseOpenSessions = %d, %v", n, err)
+	}
+	if _, err := ParseOpenSessions("oops"); err == nil {
+		t.Error("ParseOpenSessions accepted junk")
+	}
+}
+EOF
+overlay_probe 'sessions' pkg/containermanager zz_sessions_probe_test.go 'TestBuildCommandArgsSessionProbe|TestOpenSessionsScriptProbe'

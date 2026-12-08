@@ -428,6 +428,34 @@ func GetWorkDir(hostHome, containerHome string, noWorkDir, unshareHostFs bool) (
 	return "/run/host" + workDir, nil
 }
 
+// SessionsDir is where each session otter starts in a box registers its
+// pid; otter-init empties it on every boot.
+const SessionsDir = "/run/otter/sessions"
+
+// sessionRegister writes the session's pid, then becomes the session. A
+// box without the folder (a non-otter image) still enters: true is a
+// regular builtin, and a failed redirection on one doesn't end a POSIX
+// shell, as it would on ':'.
+const sessionRegister = `true 2>/dev/null >"` + SessionsDir + `/$$"; exec "$@"`
+
+// OpenSessionsScript prints how many registered sessions are still alive,
+// deleting the files of those that are not. It runs as root in the box.
+const OpenSessionsScript = `n=0
+for f in "` + SessionsDir + `"/*; do
+	[ -e "$f" ] || continue
+	if [ -d "/proc/${f##*/}" ]; then n=$((n + 1)); else rm -f "$f"; fi
+done
+echo "$n"`
+
+// ParseOpenSessions reads OpenSessionsScript's output.
+func ParseOpenSessions(out string) (int, error) {
+	n, err := strconv.Atoi(strings.TrimSpace(out))
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("unexpected session count %q", strings.TrimSpace(out))
+	}
+	return n, nil
+}
+
 // BuildCommandArgs returns the in-container command for enter. tty reports
 // whether the exec gets a terminal (not --background, and stdin and stdout are
 // both terminals); it must match the exec's own --tty decision.
@@ -460,10 +488,15 @@ func BuildCommandArgs(customCommand []string, user string, tty bool, unshareGrou
 		}
 		unshareArgs = append(unshareArgs, "-s", "/bin/sh", "-c", `"$0" "$@"`, "--", user)
 		unshareArgs = append(unshareArgs, args...)
-		return unshareArgs
+		return withSession(unshareArgs)
 	}
 
-	return args
+	return withSession(args)
+}
+
+// withSession runs a session's command through sessionRegister.
+func withSession(args []string) []string {
+	return append([]string{"/bin/sh", "-c", sessionRegister, "otter-session"}, args...)
 }
 
 // InitShutdownCommand runs, as root inside an init container, the init's own

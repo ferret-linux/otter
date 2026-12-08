@@ -127,6 +127,14 @@ fi
 # But its kept as a fallback for non-official otter images
 mkdir -p /usr/lib/otter
 
+# Each session otter starts registers its pid here, so ephemeral boxes know
+# when none is open. Emptied on every boot: a pid from before is not a
+# session now. Sessions run as the user and /run is root's, so the folder
+# is world-writable and sticky, like /tmp.
+rm -rf /run/otter/sessions
+mkdir -p /run/otter/sessions
+chmod 1777 /run/otter/sessions
+
 # Warn if this container was not built from an official otter image.
 # Only warn once per container lifetime, tracked via container.user-warned.
 if [ ! -f /usr/lib/otter/container.official ] && [ ! -f /usr/lib/otter/container.user-warned ]; then

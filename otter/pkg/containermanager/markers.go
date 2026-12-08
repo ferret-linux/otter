@@ -91,6 +91,10 @@ const MarkerBootstrapped = "bootstrapped"
 // delete one, so the lock is a marker's content, never its presence.
 const MarkerLock = "lock"
 
+// MarkerEphemeral makes a box ephemeral (see pkg/ephemeral); empty means it
+// is not.
+const MarkerEphemeral = "ephemeral"
+
 // LockMarker returns the lock marker for the given state, ready for
 // WriteMarkers.
 func LockMarker(locked bool) map[string][]byte {

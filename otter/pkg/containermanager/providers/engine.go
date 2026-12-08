@@ -105,6 +105,19 @@ func (e *engine) FileExistsInContainer(ctx context.Context, containerName string
 	return exists, nil
 }
 
+func (e *engine) OpenSessions(ctx context.Context, containerName string) (int, error) {
+	out, err := e.run(ctx, []string{"exec", "--user", "root", containerName, "sh", "-c",
+		containermanager.OpenSessionsScript}, runOptions{})
+	if err != nil {
+		return 0, fmt.Errorf("count the sessions in '%s': %w", containerName, err)
+	}
+	n, err := containermanager.ParseOpenSessions(out)
+	if err != nil {
+		return 0, fmt.Errorf("count the sessions in '%s': %w", containerName, err)
+	}
+	return n, nil
+}
+
 func (e *engine) IsSetupDone(ctx context.Context, containerName string) bool {
 	// A borked container must never be reported as ready, even if a stale
 	// ready marker survived a failed marker removal during init.

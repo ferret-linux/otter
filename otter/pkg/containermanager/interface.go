@@ -85,6 +85,9 @@ type ContainerManager interface {
 	// ReadMarkers returns the marker files in containermanager.MarkerDir, by
 	// name, from a running or stopped container.
 	ReadMarkers(ctx context.Context, containerName string) (map[string][]byte, error)
+	// OpenSessions counts the sessions open in a running box (see
+	// SessionsDir).
+	OpenSessions(ctx context.Context, containerName string) (int, error)
 	// WriteMarkers writes marker files into containermanager.MarkerDir of a
 	// running or stopped container.
 	WriteMarkers(ctx context.Context, containerName string, files map[string][]byte) error
