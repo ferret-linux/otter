@@ -71,19 +71,21 @@ type Isolation struct {
 // StartNow and ForcePull are *bool for the same reason as the Settings
 // booleans above.
 type Item struct {
-	Name       string     `toml:"name"`
-	Image      string     `toml:"image"`
-	Clone      string     `toml:"clone"`
-	Home       string     `toml:"home"`
-	StartNow   *bool      `toml:"start-now"`
-	ForcePull  *bool      `toml:"force-pull"`
-	Include    string     `toml:"include"`
-	Additional Additional `toml:"additional"`
-	Exported   Exported   `toml:"exported"`
-	Hooks      Hooks      `toml:"hooks"`
-	Settings   Settings   `toml:"settings"`
-	Hardware   Hardware   `toml:"hardware"`
-	Isolation  Isolation  `toml:"isolation"`
+	Name  string `toml:"name"`
+	Image string `toml:"image"`
+	Clone string `toml:"clone"`
+	Home  string `toml:"home"`
+	// HomeMapping is create's --home-mapping (auto, acl, fuse or chown).
+	HomeMapping string     `toml:"home-mapping"`
+	StartNow    *bool      `toml:"start-now"`
+	ForcePull   *bool      `toml:"force-pull"`
+	Include     string     `toml:"include"`
+	Additional  Additional `toml:"additional"`
+	Exported    Exported   `toml:"exported"`
+	Hooks       Hooks      `toml:"hooks"`
+	Settings    Settings   `toml:"settings"`
+	Hardware    Hardware   `toml:"hardware"`
+	Isolation   Isolation  `toml:"isolation"`
 }
 
 // manifest is the top-level TOML structure.

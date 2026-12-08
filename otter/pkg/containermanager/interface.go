@@ -77,6 +77,10 @@ type ContainerManager interface {
 	// WriteMarkers writes marker files into containermanager.MarkerDir of a
 	// running or stopped container.
 	WriteMarkers(ctx context.Context, containerName string, files map[string][]byte) error
+	// NeedsHomeMapping reports whether the engine runs the container user
+	// as a host sub-UID rather than as you (rootless docker and nerdctl,
+	// which have no keep-id), so a home needs otter's home mapping.
+	NeedsHomeMapping(ctx context.Context) (bool, error)
 	// IsSetupDone returns true if the container has completed its initial setup.
 	IsSetupDone(ctx context.Context, containerName string) bool
 

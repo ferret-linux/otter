@@ -17,7 +17,8 @@
 {2}│{R} {4}--image{R}               {2}┆{R} {4}-i{R}   {5}Image to use for the container{R}                          {2}│{R}
 {2}│{R} {4}--clone{R}               {2}┆{R} {4}-c{R}   {5}Use an existing container as base{R}                       {2}│{R}
 {2}│{R} {4}--shell{R}               {2}┆{R} {4}-s{R}   {5}Shell to use inside the container{R}                       {2}│{R}
-{2}│{R} {4}--hostname{R}            {2}╵{R} {4}-n{R}   {5}Hostname for the container{R}                              {2}│{R}
+{2}│{R} {4}--hostname{R}            {2}┆{R} {4}-n{R}   {5}Hostname for the container{R}                              {2}│{R}
+{2}│{R} {4}--home-mapping{R}        {2}╵{R} {4}-hm{R}  {5}Home sharing on rootless docker/nerdctl{R}                 {2}│{R}
 {2}│{R} {3}▸ Resources:{R}                                                                         {2}│{R}
 {2}│{R} {4}--gpu{R}                 {2}╷{R} {4}-g{R}   {5}GPU mode: mesa, nvidia, or nvidia-toolkit{R}               {2}│{R}
 {2}│{R} {4}--swap{R}                {2}┆{R} {4}-w{R}   {5}Swap on top of --memory (e.g. 0, 512m, 2g){R}              {2}│{R}
@@ -66,6 +67,9 @@
 {2}│{R} {5}{R}                                                                                     {2}│{R}
 {2}│{R} {4}--clone{R}{5}  Creates a renameable copy of an existing container environment. The target{R}  {2}│{R}
 {2}│{R} {5}         container it clones is used as the base image for the new container.{R}        {2}│{R}
+{2}│{R} {5}{R}                                                                                     {2}│{R}
+{2}│{R} {4}--home-mapping{R}{5}  auto (default), acl, fuse or chown. Podman and rootful{R}               {2}│{R}
+{2}│{R} {5}                engines map the user themselves, so it has no effect there.{R}          {2}│{R}
 {2}│{R} {5}{R}                                                                                     {2}│{R}
 {2}│{R} {4}--initsystem{R}{5}  Hides host processes; it assumes --unshare-process,{R}                    {2}│{R}
 {2}│{R} {5}              --unshare-groups and --unshare-tmpfs by default, this is needed{R}        {2}│{R}

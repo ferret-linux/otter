@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 )
@@ -38,6 +39,7 @@ func toValues(cfg FileConfig) *Values {
 		DefaultRootful:             cfg.Settings.Rootful,
 		DefaultNoEntry:             cfg.Preferences.NoEntry,
 		DefaultUsernsNoLimit:       cfg.Settings.UsernsNoLimit,
+		DefaultHomeMapping:         cmp.Or(cfg.Settings.HomeMapping, "auto"),
 		ScriptsDir:                 resolveScriptsDir(cfg.Settings.ScriptsDir),
 		StalenessWarnThreshold:     cfg.Images.StalenessWarnThreshold,
 		StalenessAutopullThreshold: cfg.Images.StalenessAutopullThreshold,

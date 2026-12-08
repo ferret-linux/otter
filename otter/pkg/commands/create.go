@@ -159,6 +159,9 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 	if opts.PidsLimit < 0 {
 		return nil, fmt.Errorf("invalid --pids-limit %d, must be 0 or more", opts.PidsLimit)
 	}
+	if err := validateHomeMapping(opts, c.cfg); err != nil {
+		return nil, err
+	}
 	if err := validateCPUThreads(opts.CPUThreads); err != nil {
 		return nil, fmt.Errorf("cpu-threads validation failed: %w", err)
 	}
@@ -208,7 +211,7 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 
 	// Prepare the clone early so validation failures cannot leave a commit
 	// tag behind, but do not commit until every other check has passed.
-	var cloneSourceID string
+	var cloneSourceID, cloneHomeMapping string
 	ociImage := opts.OCIImage
 	if opts.ContainerClone != "" {
 		cloneImage, sourceID, err := c.prepareClone(ctx, opts.ContainerClone)
@@ -220,6 +223,7 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 			return nil, fmt.Errorf("failed to clone container %s: %w", opts.ContainerClone, err)
 		}
 		ociImage = source.OCIImage
+		cloneHomeMapping = source.HomeMapping
 		cloneSourceID = sourceID
 		containerImage = cloneImage
 		// A clone deliberately overrides any inherited variant identity.
@@ -227,6 +231,11 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 		imageResolution.Family = ""
 		imageResolution.Ours = false
 		imageResolution.Props = nil
+	}
+
+	homeMapping, err := c.homeMappingFor(ctx, opts, cloneHomeMapping)
+	if err != nil {
+		return nil, err
 	}
 
 	// A clone's image is produced locally by the deferred commit below, and a
@@ -308,7 +317,7 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 		return nil, fmt.Errorf("failed to create container: %w", err)
 	}
 
-	if err := c.recordCreateOptions(ctx, containerName, opts, cmp.Or(ociImage, containerImage)); err != nil {
+	if err := c.recordCreateOptions(ctx, containerName, opts, cmp.Or(ociImage, containerImage), homeMapping); err != nil {
 		c.progress.Fail()
 		c.discardUnrecorded(ctx, containerName, opts, containerImage)
 		return nil, fmt.Errorf("failed to record create options: %w", err)
@@ -734,7 +743,12 @@ func (c *CreateCommand) discardUnrecorded(ctx context.Context, name string, opts
 
 // recordCreateOptions writes the marker files that keep the create options
 // no label or engine value records.
-func (c *CreateCommand) recordCreateOptions(ctx context.Context, name string, opts CreateOptions, ociImage string) error {
+func (c *CreateCommand) recordCreateOptions(
+	ctx context.Context,
+	name string,
+	opts CreateOptions,
+	ociImage, homeMapping string,
+) error {
 	var packages []string
 	for _, entry := range opts.AdditionalPackages {
 		packages = append(packages, strings.Fields(entry)...)
@@ -747,6 +761,7 @@ func (c *CreateCommand) recordCreateOptions(ctx context.Context, name string, op
 		PreInitHooks:    opts.ContainerPreInitHook,
 		PostInitHooks:   opts.ContainerInitHook,
 		AdditionalFlags: opts.AdditionalFlags,
+		HomeMapping:     homeMapping,
 	}.Files()
 	if err != nil {
 		return fmt.Errorf("encode markers: %w", err)
@@ -778,4 +793,39 @@ func validateCpuset(cpuset string) error {
 		return fmt.Errorf("invalid --cpuset %q, use CPU numbers and ranges (e.g. 0-3, 0,2)", cpuset)
 	}
 	return nil
+}
+
+// validateHomeMapping checks --home-mapping and the home-mapping setting
+// before any engine call.
+func validateHomeMapping(opts CreateOptions, cfg *config.Values) error {
+	if opts.HomeMapping != "" {
+		if err := containermanager.ValidHomeMapping(opts.HomeMapping); err != nil {
+			return fmt.Errorf("--home-mapping: %w", err)
+		}
+	}
+	if cfg.DefaultHomeMapping != "" {
+		if err := containermanager.ValidHomeMapping(cfg.DefaultHomeMapping); err != nil {
+			return fmt.Errorf("settings.home-mapping: %w", err)
+		}
+	}
+	return nil
+}
+
+// homeMappingFor returns the home mapping choice to record: the flag, else
+// the clone source's, else the setting. It is empty where the engine maps
+// the container user to you itself, which needs no choice.
+func (c *CreateCommand) homeMappingFor(ctx context.Context, opts CreateOptions, cloneChoice string) (string, error) {
+	needs, err := c.containerManager.NeedsHomeMapping(ctx)
+	if err != nil {
+		return "", fmt.Errorf("choose the home mapping: %w", err)
+	}
+	if !needs {
+		if opts.HomeMapping != "" && !opts.JSON {
+			ui.DefaultLogger.Info(fmt.Sprintf(
+				"--home-mapping has no effect with %s: it maps the container user to you itself",
+				c.containerManager.Name()))
+		}
+		return "", nil
+	}
+	return cmp.Or(opts.HomeMapping, cloneChoice, c.cfg.DefaultHomeMapping, containermanager.HomeMappingAuto), nil
 }

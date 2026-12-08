@@ -1229,6 +1229,19 @@ cat > "$SCRATCH/settings-list-expected.json" <<'JSON'
   },
   {
     "section": "settings",
+    "field": "home-mapping",
+    "kind": "text",
+    "value": "",
+    "description": "How a home is shared on rootless docker/nerdctl: auto, acl (fast), fuse (exact ownership) or chown.",
+    "options": [
+      "auto",
+      "acl",
+      "fuse",
+      "chown"
+    ]
+  },
+  {
+    "section": "settings",
     "field": "scripts-dir",
     "kind": "text",
     "value": "",
@@ -1846,6 +1859,30 @@ expect_fail 'create --swap needs --memory' '--swap needs --memory' \
     "$OTTER" --container-manager=podman create -i alpine:latest -w 1g --no-entry phase5-fdn6
 grep -q '^create ' "$OTTER_FAKE_MANAGER_LOG" && fail 'create ran the engine for --swap without --memory'
 pass 'create refuses --swap without --memory before the engine'
+
+# --home-mapping is checked before the engine; podman maps the user itself,
+# so it records no choice and says the flag has no effect.
+: > "$OTTER_FAKE_MANAGER_LOG"
+expect_fail 'create rejects an unknown --home-mapping' 'auto, acl, fuse, chown' \
+    "$OTTER" --container-manager=podman create -i alpine:latest -hm bindfs --no-entry phase5-hm1
+grep -q '^create ' "$OTTER_FAKE_MANAGER_LOG" && fail 'create ran the engine for an unknown --home-mapping'
+pass 'create refuses an unknown --home-mapping before the engine'
+export OTTER_FAKE_CP_TAR="$SCRATCH/hm-markers.tar"
+expect_ok 'create --home-mapping on podman' 'has no effect with podman' \
+    "$OTTER" --container-manager=podman create -i alpine:latest --home-mapping acl --no-entry phase5-hm2
+unset OTTER_FAKE_CP_TAR
+python3 - "$SCRATCH/hm-markers.tar" <<'PY'
+import sys
+import tarfile
+
+with tarfile.open(sys.argv[1]) as archive:
+    names = [m.name for m in archive.getmembers()]
+if "otter/container.home-mapping" in names:
+    sys.exit("podman recorded a home mapping choice")
+if "otter/container.oci-image" not in names:
+    sys.exit("no markers were captured: " + repr(names))
+PY
+pass 'podman records no home mapping choice'
 
 # A symlinked data directory that still resolves inside the home must not
 # break export paths; H4 must only reject symlinks that escape the home or

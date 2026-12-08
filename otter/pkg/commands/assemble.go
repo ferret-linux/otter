@@ -376,6 +376,7 @@ func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item, j
 		ContainerPreInitHook:    ac.joinHooks(item.Hooks.PreInit),
 		ContainerInitHook:       ac.joinHooks(item.Hooks.PostInit),
 		ContainerUserCustomHome: item.Home,
+		HomeMapping:             item.HomeMapping,
 		Init:                    initSystem,
 		GPU:                     *item.Hardware.GPU,
 		NoUsernsLimit:           *item.Isolation.UsernsNoLimit || ac.cfg.DefaultUsernsNoLimit,

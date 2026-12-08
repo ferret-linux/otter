@@ -440,6 +440,9 @@ expected = {
 for name, content in expected.items():
     if files.get(name) != content:
         sys.exit(f"restore recorded {name} as {files.get(name)!r}, want {content!r}")
+# The archive's home_mapping is fuse, but podman maps the user itself.
+if "otter/container.home-mapping" in files:
+    sys.exit("restore onto podman recorded a home mapping choice")
 PY
 pass 'restore recreates the recorded create options'
 

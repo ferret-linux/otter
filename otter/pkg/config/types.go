@@ -17,6 +17,7 @@ type SettingsConfig struct {
 	Rootful       bool   `toml:"rootful"`
 	UsernsNoLimit bool   `toml:"userns-nolimit"`
 	ScriptsDir    string `toml:"scripts-dir"`
+	HomeMapping   string `toml:"home-mapping"`
 }
 
 type PreferencesConfig struct {
@@ -50,6 +51,7 @@ type Values struct {
 	DefaultRootful             bool
 	DefaultNoEntry             bool
 	DefaultUsernsNoLimit       bool
+	DefaultHomeMapping         string
 	ScriptsDir                 string
 	StalenessWarnThreshold     int
 	StalenessAutopullThreshold int

@@ -983,3 +983,22 @@ func (d *Docker) Start(ctx context.Context, containerName string) error {
 func (d *Docker) WaitForSetup(ctx context.Context, containerName string) error {
 	return waitForRunningSetup(ctx, d, containerName)
 }
+
+// NeedsHomeMapping is true when the daemon itself is rootless: it has no
+// keep-id, so the container user is a host sub-UID. A rootless otter
+// talking to a rootful daemon (the docker group) maps users like rootful.
+func (d *Docker) NeedsHomeMapping(ctx context.Context) (bool, error) {
+	if d.root {
+		return false, nil
+	}
+	out, err := d.run(ctx, []string{"info", "--format", "{{range .SecurityOptions}}{{println .}}{{end}}"}, runOptions{})
+	if err != nil {
+		return false, fmt.Errorf("could not tell whether the docker daemon is rootless: %w", err)
+	}
+	for line := range strings.Lines(out) {
+		if strings.TrimSpace(line) == "name=rootless" {
+			return true, nil
+		}
+	}
+	return false, nil
+}

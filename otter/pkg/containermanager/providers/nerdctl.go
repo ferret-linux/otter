@@ -638,3 +638,9 @@ func (n *Nerdctl) Start(ctx context.Context, containerName string) error {
 func (n *Nerdctl) WaitForSetup(ctx context.Context, containerName string) error {
 	return waitForRunningSetup(ctx, n, containerName)
 }
+
+// NeedsHomeMapping is true when rootless: nerdctl has no keep-id, so the
+// container user is a host sub-UID.
+func (n *Nerdctl) NeedsHomeMapping(context.Context) (bool, error) {
+	return !n.root, nil
+}

@@ -3874,6 +3874,8 @@ type restoreProbeManager struct {
 
 func (m *restoreProbeManager) Name() string { return m.name }
 
+func (m *restoreProbeManager) NeedsHomeMapping(context.Context) (bool, error) { return false, nil }
+
 func (m *restoreProbeManager) WriteMarkers(_ context.Context, name string, files map[string][]byte) error {
 	if m.markers == nil {
 		m.markers = map[string]map[string][]byte{}
@@ -6604,3 +6606,154 @@ func TestHomeMappingBackupProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'home mapping backup probe' pkg/backupfmt zz_home_mapping_backup_probe_test.go TestHomeMappingBackupProbe
+
+cat > "$tmp/zz_needs_home_mapping_probe_test.go" <<'EOF'
+package providers
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestNeedsHomeMappingProbe(t *testing.T) {
+	stub := func(t *testing.T, name, info string, status int) string {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), name)
+		script := "#!/usr/bin/env bash\nif [[ \"$1\" == info ]]; then printf '" + info + "'; exit " +
+			string(rune('0'+status)) + "; fi\nexit 0\n"
+		if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	ctx := context.Background()
+	check := func(t *testing.T, label string, got bool, err error, want bool) {
+		t.Helper()
+		if err != nil || got != want {
+			t.Fatalf("%s: NeedsHomeMapping = %v, %v; want %v", label, got, err, want)
+		}
+	}
+
+	got, err := (&Podman{engine: engine{binary: stub(t, "podman", "", 0)}, command: podmanCommandPodman}).NeedsHomeMapping(ctx)
+	check(t, "podman", got, err, false)
+
+	got, err = (&Nerdctl{engine: engine{binary: stub(t, "nerdctl", "", 0)}}).NeedsHomeMapping(ctx)
+	check(t, "rootless nerdctl", got, err, true)
+	got, err = (&Nerdctl{engine: engine{binary: stub(t, "nerdctl", "", 0), root: true, sudoCommand: "sudo"}}).NeedsHomeMapping(ctx)
+	check(t, "rootful nerdctl", got, err, false)
+
+	rootless := stub(t, "docker", `name=seccomp,profile=builtin\nname=rootless\nname=cgroupns\n`, 0)
+	got, err = (&Docker{engine: engine{binary: rootless}}).NeedsHomeMapping(ctx)
+	check(t, "rootless docker daemon", got, err, true)
+
+	rootfulDaemon := stub(t, "docker", `name=seccomp,profile=builtin\nname=cgroupns\n`, 0)
+	got, err = (&Docker{engine: engine{binary: rootfulDaemon}}).NeedsHomeMapping(ctx)
+	check(t, "rootful docker daemon", got, err, false)
+
+	got, err = (&Docker{engine: engine{binary: rootless, root: true, sudoCommand: "sudo"}}).NeedsHomeMapping(ctx)
+	check(t, "docker --root", got, err, false)
+
+	broken := stub(t, "docker", "", 1)
+	if _, err := (&Docker{engine: engine{binary: broken}}).NeedsHomeMapping(ctx); err == nil {
+		t.Fatal("a failing docker info gave no error")
+	}
+}
+EOF
+overlay_probe 'needs home mapping probe' pkg/containermanager/providers zz_needs_home_mapping_probe_test.go TestNeedsHomeMappingProbe
+
+cat > "$tmp/zz_create_home_mapping_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/config"
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+type homeMappingCreateManager struct {
+	containermanager.ContainerManager
+	needs bool
+	err   error
+	calls int
+}
+
+func (m *homeMappingCreateManager) Name() string { return "nerdctl" }
+
+func (m *homeMappingCreateManager) NeedsHomeMapping(context.Context) (bool, error) {
+	m.calls++
+	return m.needs, m.err
+}
+
+func TestCreateHomeMappingProbe(t *testing.T) {
+	ctx := context.Background()
+	choose := func(t *testing.T, needs bool, flag, clone, setting string) string {
+		t.Helper()
+		mgr := &homeMappingCreateManager{needs: needs}
+		c := &CreateCommand{cfg: &config.Values{DefaultHomeMapping: setting}, containerManager: mgr}
+		got, err := c.homeMappingFor(ctx, CreateOptions{HomeMapping: flag, JSON: true}, clone)
+		if err != nil {
+			t.Fatalf("homeMappingFor: %v", err)
+		}
+		return got
+	}
+	for _, tc := range []struct {
+		needs                bool
+		flag, clone, setting string
+		want                 string
+	}{
+		{true, "acl", "", "auto", "acl"},
+		{true, "", "fuse", "auto", "fuse"},
+		{true, "chown", "fuse", "auto", "chown"},
+		{true, "", "", "fuse", "fuse"},
+		{true, "", "", "", "auto"},
+		{false, "acl", "", "auto", ""},
+		{false, "", "fuse", "auto", ""},
+	} {
+		if got := choose(t, tc.needs, tc.flag, tc.clone, tc.setting); got != tc.want {
+			t.Fatalf("needs=%v flag=%q clone=%q setting=%q: got %q, want %q",
+				tc.needs, tc.flag, tc.clone, tc.setting, got, tc.want)
+		}
+	}
+
+	mgr := &homeMappingCreateManager{err: errors.New("daemon down")}
+	c := &CreateCommand{cfg: &config.Values{DefaultHomeMapping: "auto"}, containerManager: mgr}
+	if _, err := c.homeMappingFor(ctx, CreateOptions{}, ""); err == nil || !strings.Contains(err.Error(), "daemon down") {
+		t.Fatalf("a failing engine query: err = %v", err)
+	}
+
+	for _, tc := range []struct{ flag, setting string }{{"bogus", "auto"}, {"", "bogus"}} {
+		err := validateHomeMapping(CreateOptions{HomeMapping: tc.flag}, &config.Values{DefaultHomeMapping: tc.setting})
+		if err == nil || !strings.Contains(err.Error(), "auto, acl, fuse, chown") {
+			t.Fatalf("flag=%q setting=%q: err = %v", tc.flag, tc.setting, err)
+		}
+	}
+	if err := validateHomeMapping(CreateOptions{}, &config.Values{}); err != nil {
+		t.Fatalf("no flag, no setting: %v", err)
+	}
+}
+EOF
+overlay_probe 'create home mapping probe' pkg/commands zz_create_home_mapping_probe_test.go TestCreateHomeMappingProbe
+
+cat > "$tmp/zz_home_mapping_setting_probe_test.go" <<'EOF'
+package config
+
+import "testing"
+
+func TestHomeMappingSettingProbe(t *testing.T) {
+	if got := toValues(FileConfig{}).DefaultHomeMapping; got != "auto" {
+		t.Fatalf("empty setting resolves to %q, want auto", got)
+	}
+	cfg := FileConfig{}
+	cfg.Settings.HomeMapping = "fuse"
+	if got := toValues(cfg).DefaultHomeMapping; got != "fuse" {
+		t.Fatalf("setting fuse resolves to %q", got)
+	}
+}
+EOF
+overlay_probe 'home mapping setting probe' pkg/config zz_home_mapping_setting_probe_test.go TestHomeMappingSettingProbe

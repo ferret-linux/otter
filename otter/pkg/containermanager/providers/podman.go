@@ -865,3 +865,9 @@ func (p *Podman) Start(ctx context.Context, containerName string) error {
 func (p *Podman) WaitForSetup(ctx context.Context, containerName string) error {
 	return waitForRunningSetup(ctx, p, containerName)
 }
+
+// NeedsHomeMapping is false: podman maps the container user to you itself
+// (keep-id when rootless).
+func (p *Podman) NeedsHomeMapping(context.Context) (bool, error) {
+	return false, nil
+}

@@ -170,6 +170,9 @@ func mergeItems(base, item Item) Item {
 	if item.Home == "" {
 		item.Home = base.Home
 	}
+	if item.HomeMapping == "" {
+		item.HomeMapping = base.HomeMapping
+	}
 	if item.StartNow == nil {
 		item.StartNow = base.StartNow
 	}

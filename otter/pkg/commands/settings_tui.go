@@ -14,6 +14,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/ferret-linux/otter/pkg/config"
+	"github.com/ferret-linux/otter/pkg/containermanager"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -166,6 +167,13 @@ func buildSettingsEntries() []settingsEntry {
 			description: "Disable the rootless uid/gid range limit for user namespaces by default.",
 			getBool:     func(c *config.FileConfig) bool { return c.Settings.UsernsNoLimit },
 			setBool:     func(c *config.FileConfig, v bool) { c.Settings.UsernsNoLimit = v },
+		},
+		{
+			section: settingsValue, field: "home-mapping", kind: settingsKindText,
+			options:     containermanager.HomeMappings(),
+			description: "How a home is shared on rootless docker/nerdctl: auto, acl (fast), fuse (exact ownership) or chown.",
+			getText:     func(c *config.FileConfig) string { return c.Settings.HomeMapping },
+			setText:     func(c *config.FileConfig, v string) { c.Settings.HomeMapping = v },
 		},
 		{
 			section: settingsValue, field: "scripts-dir", kind: settingsKindText,

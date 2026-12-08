@@ -48,6 +48,11 @@ const (
 	HomeMappingChown = "chown"
 )
 
+// HomeMappings lists the home mapping choices.
+func HomeMappings() []string {
+	return []string{HomeMappingAuto, HomeMappingACL, HomeMappingFUSE, HomeMappingChown}
+}
+
 // ValidHomeMapping reports whether v is one of the home mapping choices.
 func ValidHomeMapping(v string) error {
 	switch v {

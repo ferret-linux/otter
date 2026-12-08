@@ -52,6 +52,11 @@ func newCreateCommand(cfg *config.Values) *cli.Command {
 				Aliases: []string{"o"},
 				Usage:   "Custom HOME directory for the container",
 			},
+			&cli.StringFlag{
+				Name:    "home-mapping",
+				Aliases: []string{"hm"},
+				Usage:   "How the home is shared on rootless docker/nerdctl: auto, acl, fuse or chown",
+			},
 			&cli.StringSliceFlag{
 				Name:    "volume",
 				Aliases: []string{"v"},
@@ -223,6 +228,7 @@ func createAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) err
 		Swap:                    cmd.String("swap"),
 		Cpuset:                  cmd.String("cpuset"),
 		PidsLimit:               cmd.Int("pids-limit"),
+		HomeMapping:             cmd.String("home-mapping"),
 		ContainerInitHook:       cmd.String("post-init-hooks"),
 		ContainerPreInitHook:    cmd.String("pre-init-hooks"),
 		ContainerShell:          cmd.String("shell"),
