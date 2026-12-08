@@ -527,18 +527,12 @@ func PlanRemove(ctx context.Context, reader PlanReader, opts RmOptions) (ActionE
 
 func staleDesktopEntryExists(desktopDir, manager, name string, rootful bool) bool {
 	filename := manager + "-" + name + ".desktop"
-	legacy := name + ".desktop"
 	if rootful {
 		filename = exportRootfulPrefix + filename
-		legacy = exportRootfulPrefix + legacy
 	}
-	for _, candidate := range []string{filename, legacy} {
-		if candidate == "" || strings.ContainsAny(candidate, `/\`) {
-			continue
-		}
-		if _, err := os.Lstat(filepath.Join(desktopDir, candidate)); err == nil {
-			return true
-		}
+	if strings.ContainsAny(filename, `/\`) {
+		return false
 	}
-	return false
+	_, err := os.Lstat(filepath.Join(desktopDir, filename))
+	return err == nil
 }

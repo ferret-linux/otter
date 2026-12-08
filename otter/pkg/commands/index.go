@@ -323,7 +323,6 @@ func (p *exportPaths) writeRecord(record ExportRecord) error {
 	return writeFileAtomic(recordPath, data, 0o644)
 }
 
-//nolint:gocognit // stale-record cleanup: explicit canonical and legacy branches
 func (p *exportPaths) removeRecord(owner ExportOwner, exportPath string) error {
 	recordPath, err := p.safePath(p.recordFile(owner, exportPath))
 	if err != nil {
@@ -331,47 +330,6 @@ func (p *exportPaths) removeRecord(owner ExportOwner, exportPath string) error {
 	}
 	if err := os.Remove(recordPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("remove export record: %w", err)
-	}
-
-	// Older writers used non-canonical record filenames. Those records still
-	// load, so remove them here too instead of leaving stale index entries.
-	ownerDir, err := p.safePath(p.ownerDir(owner))
-	if err != nil {
-		return err
-	}
-	canonical := filepath.Base(recordPath)
-	entries, err := os.ReadDir(ownerDir)
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
-		return fmt.Errorf("read export index: %w", err)
-	}
-	for _, entry := range entries {
-		if entry.IsDir() || entry.Name() == canonical || !strings.HasSuffix(entry.Name(), ".json") {
-			continue
-		}
-		filePath, err := p.safePath(filepath.Join(ownerDir, entry.Name()))
-		if err != nil {
-			continue
-		}
-		data, err := os.ReadFile(filePath)
-		if err != nil {
-			continue
-		}
-		var record ExportRecord
-		if err := json.Unmarshal(data, &record); err != nil || !sameExportOwner(record.Owner, owner) {
-			continue
-		}
-		if !filepath.IsAbs(record.Path) {
-			record.Path = filepath.Join(p.home, record.Path)
-		}
-		if safe, err := p.safePath(record.Path); err != nil || safe != p.cleanExportPath(exportPath) {
-			continue
-		}
-		if err := os.Remove(filePath); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("remove stale export record: %w", err)
-		}
 	}
 	return nil
 }

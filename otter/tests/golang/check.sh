@@ -5294,7 +5294,7 @@ EOF
 run 'manifest entry nil sentinel probe' go test -overlay="$tmp/manifest-entry-overlay.json" ./pkg/manifest -run TestManifestEntryNilSentinelProbe -count=1
 
 # inspect --json reports whether the container's pinned desktop entry
-# exists, under either the owner-qualified or the legacy file name.
+# exists, under its owner-qualified file name only.
 cat > "$tmp/zz_desktop_entry_probe_test.go" <<'EOF'
 package commands
 
@@ -5325,8 +5325,8 @@ func TestDesktopEntryExistsProbe(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(apps, "legacy.desktop"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if !desktopEntryExists(base, "podman", "legacy", false) {
-		t.Fatal("legacy entry not found")
+	if desktopEntryExists(base, "podman", "legacy", false) {
+		t.Fatal("a bare <name>.desktop was taken for the container's entry")
 	}
 }
 EOF

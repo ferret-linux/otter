@@ -260,20 +260,6 @@ func (c *EntryCommand) deleteEntry(containerName string, desktopEntryBaseDir str
 	} else {
 		removed = true
 	}
-	// Remove the pre-ownership filename as well. Old exports are unmanaged
-	// from the export index's point of view, but their pinned entry is still
-	// ours to clean up.
-	legacyPath, err := c.getLegacyEntryFilePath(desktopEntryAppsDir, containerName, root)
-	if err != nil {
-		return false, err
-	}
-	if err := os.Remove(legacyPath); err != nil {
-		if !errors.Is(err, fs.ErrNotExist) {
-			return false, fmt.Errorf("failed to delete legacy desktop entry for container %s: %w", containerName, err)
-		}
-	} else {
-		removed = true
-	}
 	return removed, nil
 }
 
@@ -304,14 +290,6 @@ func (c *EntryCommand) createEntry(
 	)
 	if err := c.writeDesktopEntryFile(entryFilePath, data); err != nil {
 		return fmt.Errorf("failed to write desktop entry file for container %s: %w", containerName, err)
-	}
-
-	legacyPath, err := c.getLegacyEntryFilePath(desktopEntryAppsDir, containerName, root)
-	if err != nil {
-		return err
-	}
-	if err := os.Remove(legacyPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		ui.DefaultLogger.Warn("failed to remove legacy desktop entry", "path", legacyPath, "err", err)
 	}
 
 	return nil
@@ -412,24 +390,15 @@ func (c *EntryCommand) getEntryFilePath(desktopEntryDir, manager, containerName 
 }
 
 // desktopEntryExists reports whether a container's pinned desktop entry is
-// present under desktopEntryBaseDir/applications, by its owner-qualified
-// name or by the pre-ownership legacy name.
+// present under desktopEntryBaseDir/applications.
 func desktopEntryExists(desktopEntryBaseDir, manager, containerName string, root bool) bool {
 	c := &EntryCommand{}
-	appsDir := filepath.Join(desktopEntryBaseDir, "applications")
-	for _, pathFor := range []func() (string, error){
-		func() (string, error) { return c.getEntryFilePath(appsDir, manager, containerName, root) },
-		func() (string, error) { return c.getLegacyEntryFilePath(appsDir, containerName, root) },
-	} {
-		path, err := pathFor()
-		if err != nil {
-			continue
-		}
-		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
-			return true
-		}
+	path, err := c.getEntryFilePath(filepath.Join(desktopEntryBaseDir, "applications"), manager, containerName, root)
+	if err != nil {
+		return false
 	}
-	return false
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
 }
 
 func validContainerName(name string) bool {
@@ -465,21 +434,6 @@ func sanitizeTempPrefix(value string) string {
 		prefix = prefix[:32]
 	}
 	return prefix
-}
-
-func (c *EntryCommand) getLegacyEntryFilePath(desktopEntryDir, containerName string, root bool) (string, error) {
-	if !validContainerName(containerName) {
-		return "", fmt.Errorf("invalid container name %q", containerName)
-	}
-	filename := containerName + ".desktop"
-	if root {
-		filename = exportRootfulPrefix + filename
-	}
-	path := filepath.Join(desktopEntryDir, filename)
-	if !pathWithin(desktopEntryDir, path) {
-		return "", fmt.Errorf("invalid legacy desktop entry path for container %q", containerName)
-	}
-	return path, nil
 }
 
 func (c *EntryCommand) managerName() string {

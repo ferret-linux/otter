@@ -801,9 +801,6 @@ def check_destination_conflict(dest_container, source, owner):
         return "destination exists and is not a regular file"
     kind, metadata = read_owner_metadata(dest_container)
     if kind != "binary":
-        text = read_text(dest_container)
-        if "# name:" in text:
-            return "destination is a legacy otter export; use --as to export under a new name"
         return "destination exists and was not created by otter; use --as to export under a new name"
     if not same_owner(metadata, owner):
         return f"destination is owned by {owner_label(metadata)}"

@@ -1727,6 +1727,7 @@ pass 'create removes a container whose options could not be recorded'
 
 # The home anchor: remove deletes the link only, start and enter refuse a
 # dangling one, and cleanup removes links whose container is gone.
+# shellcheck disable=SC2030,SC2031 # each subshell isolates its own HOME
 (
     export HOME="$SCRATCH/anchor-home"
     export XDG_CONFIG_HOME="$SCRATCH/anchor-config"
@@ -1779,6 +1780,7 @@ PY
 )
 
 # pin --list reads the launchers otter owns.
+# shellcheck disable=SC2030,SC2031 # each subshell isolates its own HOME
 (
     export HOME="$SCRATCH/pin-list-home"
     export XDG_CONFIG_HOME="$SCRATCH/pin-list-config"
@@ -1837,6 +1839,7 @@ pass 'create refuses --swap without --memory before the engine'
 SYMLINK_HOME="$SCRATCH/symlink-home"
 mkdir -p "$SYMLINK_HOME/.data" "$SYMLINK_HOME/.local"
 ln -s "$SYMLINK_HOME/.data" "$SYMLINK_HOME/.local/share"
+# shellcheck disable=SC2030,SC2031 # each subshell isolates its own HOME
 (
     export HOME="$SYMLINK_HOME"
     export XDG_CONFIG_HOME="$SYMLINK_HOME/.config"

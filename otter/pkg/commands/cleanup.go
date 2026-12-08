@@ -1141,7 +1141,6 @@ func (p *cleanupPlanner) planPins() {
 
 		manager, container, root, ok := parseCanonicalPinName(name)
 		if !ok {
-			p.note("pin", managerHost, path, "legacy unmarked launcher reported only")
 			continue
 		}
 		marker, hasMarker := values[cleanupPinMarkerKey]
