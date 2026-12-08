@@ -21,6 +21,8 @@ E2E_CLONE=''
 E2E_RESTORE=''
 E2E_BACKUP_DIR=''
 E2E_BACKUP_ARCHIVE=''
+E2E_VOLUME_DIR=''
+E2E_ANCHOR_DIR="${HOME}/.local/share/otter/containers"
 E2E_FAILURES=()
 # Package installed with --additional-packages; distro scripts may override
 # it where the short name is ambiguous (Portage needs a category).
@@ -63,7 +65,60 @@ cleanup_containers() {
     if [[ -n "$E2E_BACKUP_DIR" ]]; then
         rm -rf "$E2E_BACKUP_DIR"
     fi
+    if [[ -n "$E2E_VOLUME_DIR" ]]; then
+        rm -rf "$E2E_VOLUME_DIR"
+    fi
     "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force "$E2E_CONTAINER" >/dev/null 2>&1 || true
+}
+
+# anchor_path <name>: the container's home anchor on the host.
+anchor_path() {
+    local key="${E2E_OTTER[1]#--container-manager=}-$1"
+    if (( ${#E2E_ROOT_FLAGS[@]} )); then
+        key="rootful-$key"
+    fi
+    printf '%s/%s' "$E2E_ANCHOR_DIR" "$key"
+}
+
+check_anchor_resolves() {
+    local anchor
+    anchor="$(anchor_path "$1")"
+    [[ -L "$anchor" && -d "$anchor" ]] || { printf 'anchor %s is missing or dangling\n' "$anchor" >&2; return 1; }
+    printf 'anchor %s -> %s\n' "$anchor" "$(readlink "$anchor")"
+}
+
+check_anchor_gone() {
+    local anchor
+    anchor="$(anchor_path "$1")"
+    [[ ! -L "$anchor" ]] || { printf 'anchor %s was left behind\n' "$anchor" >&2; return 1; }
+    printf 'anchor gone\n'
+}
+
+# check_options <name> <volume> <package>: inspect --json records them.
+check_options() {
+    "${E2E_OTTER[@]}" inspect "${E2E_ROOT_FLAGS[@]}" --json "$1" | python3 -c '
+import json, sys
+options = json.load(sys.stdin)["options"]
+volume, package = sys.argv[1:3]
+if options["volumes"] != [volume] or options["extra_packages"] != [package]:
+    sys.exit(f"options do not record the volume and package: {options!r}")
+print("options recorded")
+' "$2" "$3"
+}
+
+# same_options <a> <b>: both containers were created with the same options.
+same_options() {
+    local a b
+    a="$("${E2E_OTTER[@]}" inspect "${E2E_ROOT_FLAGS[@]}" --json "$1")" || return 1
+    b="$("${E2E_OTTER[@]}" inspect "${E2E_ROOT_FLAGS[@]}" --json "$2")" || return 1
+    python3 -c '
+import json, sys
+a, b = (json.loads(text)["options"] for text in sys.argv[1:3])
+if a != b:
+    diff = {k: (a.get(k), b.get(k)) for k in a.keys() | b.keys() if a.get(k) != b.get(k)}
+    sys.exit(f"options differ: {diff!r}")
+print("options match")
+' "$a" "$b"
 }
 
 show_output() {
@@ -228,6 +283,7 @@ run_distro_e2e() {
         # backup appends the format suffix unless --output already ends with
         # it, so give the archive an explicit .ocb name in a private directory.
         E2E_BACKUP_DIR="$(mktemp -d)"
+        E2E_VOLUME_DIR="$(mktemp -d)"
         E2E_BACKUP_ARCHIVE="$E2E_BACKUP_DIR/$E2E_CONTAINER.ocb"
         trap cleanup_containers EXIT
     else
@@ -245,9 +301,13 @@ run_distro_e2e() {
         # never the registry display name, so only its exit status is checked;
         # the create step below proves the image is usable.
         run_step 'registry pull' '' "${E2E_OTTER[@]}" registry pull "${E2E_ROOT_FLAGS[@]}" "$image"
+        local volume="$E2E_VOLUME_DIR:/mnt/otter-e2e"
         run_step 'create' "$E2E_CONTAINER" \
             "${E2E_OTTER[@]}" create "${E2E_ROOT_FLAGS[@]}" --image "$image" --initsystem \
-            --additional-packages "$E2E_EXTRA_PACKAGE" --shell bash "$E2E_CONTAINER"
+            --additional-packages "$E2E_EXTRA_PACKAGE" --volume "$volume" --shell bash "$E2E_CONTAINER"
+        run_step 'create records its options' 'options recorded' \
+            check_options "$E2E_CONTAINER" "$volume" "$E2E_EXTRA_PACKAGE"
+        run_step 'home anchor resolves' 'anchor' check_anchor_resolves "$E2E_CONTAINER"
         run_step 'start' '' "${E2E_OTTER[@]}" start "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER"
         run_step 'list created container' "\"name\": \"$E2E_CONTAINER\"" \
             "${E2E_OTTER[@]}" list "${E2E_ROOT_FLAGS[@]}" --json
@@ -273,10 +333,13 @@ run_distro_e2e() {
             "${E2E_OTTER[@]}" restore "${E2E_ROOT_FLAGS[@]}" --name "$E2E_RESTORE" "$E2E_BACKUP_ARCHIVE"
         run_step 'inspect restored container' "\"name\": \"$E2E_RESTORE\"" \
             "${E2E_OTTER[@]}" inspect "${E2E_ROOT_FLAGS[@]}" --json "$E2E_RESTORE"
+        run_step 'restore keeps every option' 'options match' \
+            same_options "$E2E_CONTAINER" "$E2E_RESTORE"
         run_step 'remove restored container' 'removed' \
             "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force "$E2E_RESTORE"
         run_step 'remove' 'removed' \
             "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force "$E2E_CONTAINER"
+        run_step 'remove deletes the home anchor' 'anchor gone' check_anchor_gone "$E2E_CONTAINER"
     fi
 
     if (( ${#E2E_FAILURES[@]} > 0 )); then
