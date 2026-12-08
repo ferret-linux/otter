@@ -216,31 +216,6 @@
       "build_number": 615
     },
     {
-      "name": "alma-nonfree",
-      "official_image": "ghcr.io/ferret-linux/alma-otr:nonfree",
-      "family": "alma",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-08T03:53:36Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 597013062,
-          "disk_size": 1826653268
-        },
-        "arm64": {
-          "compressed_size": 544837771,
-          "disk_size": 1675235937
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/almalinux:latest",
-      "build_number": 51
-    },
-    {
       "name": "kali-edge-nonfree",
       "official_image": "ghcr.io/ferret-linux/kali-otr:edge-nonfree",
       "family": "kali",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/archlinux:latest",
       "build_number": 614
+    },
+    {
+      "name": "alma-nonfree",
+      "official_image": "ghcr.io/ferret-linux/alma-otr:nonfree",
+      "family": "alma",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-08T08:14:28Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 597011229,
+          "disk_size": 1826650193
+        },
+        "arm64": {
+          "compressed_size": 544836522,
+          "disk_size": 1675234406
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/almalinux:latest",
+      "build_number": 52
     }
   ]
 }
