@@ -305,31 +305,6 @@
       "build_number": 614
     },
     {
-      "name": "kali",
-      "official_image": "ghcr.io/ferret-linux/kali-otr:rolling",
-      "family": "kali",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-08T08:17:04Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 643262230,
-          "disk_size": 1753655051
-        },
-        "arm64": {
-          "compressed_size": 621474407,
-          "disk_size": 1759481097
-        }
-      },
-      "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
-      "build_number": 616
-    },
-    {
       "name": "slackware",
       "official_image": "ghcr.io/ferret-linux/slackware-otr:stable",
       "family": "slackware",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
       "build_number": 55
+    },
+    {
+      "name": "kali",
+      "official_image": "ghcr.io/ferret-linux/kali-otr:rolling",
+      "family": "kali",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-08T14:34:37Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 654269732,
+          "disk_size": 1778631432
+        },
+        "arm64": {
+          "compressed_size": 631740027,
+          "disk_size": 1795175174
+        }
+      },
+      "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
+      "build_number": 617
     }
   ]
 }
