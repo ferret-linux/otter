@@ -27,7 +27,14 @@ type engine struct {
 	binary      string
 	root        bool
 	sudoCommand string
+	// homeLayerTimeout bounds CheckHomeLayer; zero means
+	// defaultHomeLayerTimeout.
+	homeLayerTimeout time.Duration
 }
+
+// defaultHomeLayerTimeout is how long CheckHomeLayer waits for the home
+// layer to answer before it calls the layer stuck.
+const defaultHomeLayerTimeout = 10 * time.Second
 
 // provider is the per-engine surface the shared lifecycle helpers below use.
 type provider interface {
@@ -627,10 +634,18 @@ func (e *engine) WriteMarkers(ctx context.Context, containerName string, files m
 const homeLayerCheck = `p="$(cat ` + containermanager.MarkerDir + "/" + containermanager.MarkerHomeLayer +
 	` 2>/dev/null)" || exit 0; [ -z "$p" ] || stat "$p" >/dev/null 2>&1 || echo stopped`
 
-// CheckHomeLayer runs the check inside the container.
+// CheckHomeLayer runs the check inside the container. A layer that is
+// alive but stuck never answers, and a process waiting on it can't be
+// killed inside the container, so the wait is bounded here instead.
 func (e *engine) CheckHomeLayer(ctx context.Context, containerName string) error {
-	out, err := e.run(ctx, []string{"exec", containerName, "sh", "-c", homeLayerCheck}, runOptions{})
-	if err == nil && strings.TrimSpace(out) == "stopped" {
+	timeout := cmp.Or(e.homeLayerTimeout, defaultHomeLayerTimeout)
+	checkCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	out, err := e.run(checkCtx, []string{"exec", containerName, "sh", "-c", homeLayerCheck}, runOptions{})
+	switch {
+	case errors.Is(checkCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil:
+		return errors.New("the home layer is not responding; restart the container")
+	case err == nil && strings.TrimSpace(out) == "stopped":
 		return errors.New("the home layer stopped; restart the container")
 	}
 	return nil
