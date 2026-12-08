@@ -1544,6 +1544,12 @@ grep -Eq '^untag (otter-smoke:[0-9T.]+) \1$' "$OTTER_FAKE_MANAGER_LOG" ||
     fail 'failed clone create left its commit tag behind'
 grep -Fq "creating 'phase5-clone-fail' as a clone of 'otter-smoke'" "$ERR" ||
     fail 'clone progress named an image instead of the clone source'
+: > "$OTTER_FAKE_MANAGER_LOG"
+OTTER_FAKE_STOPPED=1 OTTER_FAKE_CP_FAIL=1 expect_fail 'clone whose options cannot be recorded' \
+    'failed to record create options' \
+    "$OTTER" --container-manager=podman create --clone otter-smoke --no-entry phase5-clone-unrecorded
+grep -Eq '^untag (otter-smoke:[0-9T.]+) \1$' "$OTTER_FAKE_MANAGER_LOG" ||
+    fail 'a clone whose options could not be recorded left its commit tag behind'
 
 # A hand-edited relative scripts-dir must not scatter scripts into the
 # working directory or reach the engine as a bind mount source.
@@ -1724,6 +1730,10 @@ if cp is None or rm is None or rm < cp:
     sys.exit("the half-recorded container was not removed: " + repr(lines))
 PY
 pass 'create removes a container whose options could not be recorded'
+if [[ -L "$HOME/.local/share/otter/containers/podman-phase5-fdn1b" ]]; then
+    fail 'create left the home anchor of a container whose options could not be recorded'
+fi
+pass 'create removes the anchor of a container whose options could not be recorded'
 
 # The home anchor: remove deletes the link only, start and enter refuse a
 # dangling one, and cleanup removes links whose container is gone.

@@ -306,10 +306,7 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 
 	if err := c.recordCreateOptions(ctx, containerName, opts, cmp.Or(ociImage, containerImage)); err != nil {
 		c.progress.Fail()
-		// A container without its markers can't be read back: don't keep it.
-		if rmErr := c.containerManager.Remove(ctx, containerName, containermanager.RmOptions{Force: true}); rmErr != nil {
-			ui.DefaultLogger.Warn("could not remove the container after a failed create", "container", containerName, "error", rmErr)
-		}
+		c.discardUnrecorded(ctx, containerName, opts, containerImage)
 		return nil, fmt.Errorf("failed to record create options: %w", err)
 	}
 
@@ -710,6 +707,25 @@ func (c *CreateCommand) prepareClone(ctx context.Context, containerName string) 
 	commitTag := fmt.Sprintf("%s:%s", strings.ToLower(containerName), time.Now().UTC().Format("20060102T150405.000000000"))
 
 	return commitTag, i.ContainerID, nil
+}
+
+// discardUnrecorded removes a container whose create options could not be
+// recorded, since it can't be read back: the container, its home anchor and,
+// for a clone, the commit tag it was created from.
+func (c *CreateCommand) discardUnrecorded(ctx context.Context, name string, opts CreateOptions, image string) {
+	if err := c.containerManager.Remove(ctx, name, containermanager.RmOptions{Force: true}); err != nil {
+		ui.DefaultLogger.Warn("could not remove the container after a failed create", "container", name, "error", err)
+	}
+	anchor := containermanager.HomeAnchorPath(userenv.LoadTargetUserEnvironment(ctx).Home,
+		containermanager.ContainerKey(c.containerManager.Name(), opts.Rootful, name))
+	if err := containermanager.RemoveHomeAnchor(anchor); err != nil {
+		ui.DefaultLogger.Warn("could not remove the home anchor after a failed create", "anchor", anchor, "error", err)
+	}
+	if opts.ContainerClone != "" {
+		if err := c.containerManager.UntagImage(ctx, image); err != nil {
+			ui.DefaultLogger.Warn("could not remove the clone's image tag", "image", image, "error", err)
+		}
+	}
 }
 
 // recordCreateOptions writes the marker files that keep the create options
