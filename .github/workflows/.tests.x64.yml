@@ -156,3 +156,9 @@ jobs:
       - name: Run clone e2e
         if: matrix.distro == 'alpine'
         run: bash otter/tests/e2e/ci/clone.sh ${{ matrix.runtime }} ${{ matrix.mode }}
+
+      # otter modify in every engine and mode: live limits, the home at the
+      # next start or with --restart, and the home mapping switch.
+      - name: Run modify e2e
+        if: matrix.distro == 'alpine'
+        run: bash otter/tests/e2e/ci/modify.sh ${{ matrix.runtime }} ${{ matrix.mode }}

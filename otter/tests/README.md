@@ -103,6 +103,6 @@ The end-to-end matrix includes rootful and rootless jobs for Podman, Docker
 and nerdctl. The runner's Docker is rootful, so rootless Docker jobs install
 Docker's rootless daemon and point `DOCKER_HOST` at it; rootless nerdctl jobs
 install the full nerdctl bundle and set up rootless containerd. On alpine,
-both also run `home_mapping.sh`. Every alpine job also runs `clone.sh`, in its
-own engine and mode. In CI, a job whose engine or mode isn't
+both also run `home_mapping.sh`. Every alpine job also runs `clone.sh` and
+`modify.sh`, in its own engine and mode. In CI, a job whose engine or mode isn't
 available fails instead of skipping, so none can pass having tested nothing.
