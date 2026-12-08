@@ -44,6 +44,8 @@ func path(containerID string) (string, error) {
 
 // held tracks the locks this process holds, so a nested Hold on the same
 // container (a copy inside a remove, say) does not wait on its own flock.
+//
+//nolint:gochecknoglobals // process-wide: a flock belongs to the process
 var (
 	heldMu sync.Mutex
 	held   = map[string]*heldLock{}
