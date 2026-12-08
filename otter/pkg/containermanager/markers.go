@@ -10,20 +10,31 @@ import (
 	"strings"
 )
 
-// MarkerDir is where otter keeps a container's marker files.
-const MarkerDir = "/usr/lib/otter"
+// LibDir is otter's directory in a container: the scripts, the helpers the
+// images bake in, the hold and anchor mounts, and the container's own flags
+// (container.ready, container.lock and the like).
+const LibDir = "/usr/lib/otter"
+
+// MarkerDir holds the marker files: what otter records about a container and
+// reads back from the host. otter copies this directory out whole, so it holds
+// only these small files, never a mount or anything large.
+const MarkerDir = LibDir + "/markers"
+
+// markerParent is where WriteMarkers extracts its archive. Every image has
+// it, so the engine creates the directories down to MarkerDir.
+const markerParent = "/usr/lib"
 
 // Marker files recording the create options that no label or engine value
 // holds. otter writes all of them right after the engine creates the
 // container; an option that was not given leaves its marker empty.
 const (
-	MarkerPlatform        = "container.platform"
-	MarkerVolumes         = "container.volumes"
-	MarkerOCIImage        = "container.oci-image"
-	MarkerExtraPackages   = "container.extra-packages"
-	MarkerPreInitHooks    = "container.pre-init-hooks"
-	MarkerPostInitHooks   = "container.post-init-hooks"
-	MarkerAdditionalFlags = "container.additional-flags"
+	MarkerPlatform        = "platform"
+	MarkerVolumes         = "volumes"
+	MarkerOCIImage        = "oci-image"
+	MarkerExtraPackages   = "extra-packages"
+	MarkerPreInitHooks    = "pre-init-hooks"
+	MarkerPostInitHooks   = "post-init-hooks"
+	MarkerAdditionalFlags = "additional-flags"
 )
 
 // Home mapping markers. MarkerHomeMapping holds the choice and is written by
@@ -33,11 +44,11 @@ const (
 // back, the path of a running FUSE layer, and the custom home its recursive
 // ACL pass ran on.
 const (
-	MarkerHomeMapping  = "container.home-mapping"
-	MarkerHomeMapped   = "container.home-mapped"
-	MarkerHomeFallback = "container.home-fallback"
-	MarkerHomeLayer    = "container.home-layer"
-	MarkerHomeACL      = "container.home-acl"
+	MarkerHomeMapping  = "home-mapping"
+	MarkerHomeMapped   = "home-mapped"
+	MarkerHomeFallback = "home-fallback"
+	MarkerHomeLayer    = "home-layer"
+	MarkerHomeACL      = "home-acl"
 )
 
 // The home mapping choices.
@@ -64,7 +75,7 @@ func ValidHomeMapping(v string) error {
 
 // MarkerBootstrapped is written by otter-init once a container's first run
 // has finished. A container without it has never been set up.
-const MarkerBootstrapped = "container.bootstrapped"
+const MarkerBootstrapped = "bootstrapped"
 
 // NopasswdMountPath is mounted (from /dev/null) to tell otter-init that the
 // user needs no password for sudo.
@@ -72,7 +83,7 @@ const NopasswdMountPath = "/run/.nopasswd"
 
 // markerArchiveRoot is the top directory of a marker tar stream: the base
 // name of MarkerDir, as the engines' "cp" archives it.
-const markerArchiveRoot = "otter"
+const markerArchiveRoot = "markers"
 
 // Markers are the create options kept in marker files.
 type Markers struct {
@@ -128,7 +139,7 @@ func (m Markers) Files() (map[string][]byte, error) {
 }
 
 // ParseMarkers decodes marker files. Every marker must be present, except
-// container.home-mapping, which only some engines have.
+// the home-mapping marker, which only some engines have.
 func ParseMarkers(files map[string][]byte) (Markers, error) {
 	for _, name := range []string{
 		MarkerPlatform, MarkerVolumes, MarkerOCIImage, MarkerExtraPackages,
@@ -158,21 +169,27 @@ func markerLines(data []byte) []string {
 	return strings.Split(text, "\n")
 }
 
-// WriteMarkerTar writes files as a tar stream of "otter/<name>" entries, ready
-// to be extracted into MarkerDir's parent by an engine's "cp - name:/usr/lib/".
+// MarkerWriteDest is where an engine's "cp - name:<dest>" extracts the
+// stream WriteMarkerTar writes.
+const MarkerWriteDest = markerParent
+
+// WriteMarkerTar writes files as a tar stream of "otter/markers/<name>"
+// entries, with their directories, ready to be extracted into
+// MarkerWriteDest by an engine's "cp".
 func WriteMarkerTar(w io.Writer, files map[string][]byte) error {
 	tw := tar.NewWriter(w)
-	if err := tw.WriteHeader(&tar.Header{
-		Name: markerArchiveRoot + "/", Mode: 0o755, Typeflag: tar.TypeDir,
-	}); err != nil {
-		return fmt.Errorf("write marker archive: %w", err)
+	root := strings.TrimPrefix(MarkerDir, markerParent+"/")
+	for _, dir := range []string{path.Dir(root), root} {
+		if err := tw.WriteHeader(&tar.Header{Name: dir + "/", Mode: 0o755, Typeflag: tar.TypeDir}); err != nil {
+			return fmt.Errorf("write marker archive: %w", err)
+		}
 	}
 	for name, data := range files {
 		if name == "" || strings.ContainsAny(name, "/\\") {
 			return fmt.Errorf("invalid marker name %q", name)
 		}
 		if err := tw.WriteHeader(&tar.Header{
-			Name: markerArchiveRoot + "/" + name, Mode: 0o644, Size: int64(len(data)), Typeflag: tar.TypeReg,
+			Name: root + "/" + name, Mode: 0o644, Size: int64(len(data)), Typeflag: tar.TypeReg,
 		}); err != nil {
 			return fmt.Errorf("write marker archive: %w", err)
 		}
@@ -186,9 +203,9 @@ func WriteMarkerTar(w io.Writer, files map[string][]byte) error {
 	return nil
 }
 
-// ReadMarkerTar reads an engine's "cp name:/usr/lib/otter -" stream and
-// returns the regular files directly under the archived directory, keyed by
-// name. Subdirectories (the scripts and hold mounts) are skipped.
+// ReadMarkerTar reads an engine's "cp name:/usr/lib/otter/markers -" stream
+// and returns the regular files directly under the archived directory, keyed
+// by name. Anything else is skipped.
 func ReadMarkerTar(r io.Reader) (map[string][]byte, error) {
 	files := map[string][]byte{}
 	tr := tar.NewReader(r)

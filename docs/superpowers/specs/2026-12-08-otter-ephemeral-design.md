@@ -57,7 +57,7 @@ otter's version fixes each of these and adds lifetimes to choose from.
    and drifts from it; otter's container facts already live in the container.
 3. **Marker file inside the container** (chosen, the user's design). otter-init
    already keeps its markers in `/usr/lib/otter/` (`container.borked`,
-   `container.bootstrapped`, `container.ready`, `container.rootful`,
+   `markers/bootstrapped`, `container.ready`, `container.rootful`,
    `container.manager`). The marker is writable at any time, running or
    stopped, through the engine's `cp` (`CopyToContainer`/`CopyFromContainer`
    already exist), so policy changes and conversions need no recreation.
@@ -152,7 +152,7 @@ Unknown keys are kept on rewrite. A marker that does not parse is treated as
 - **`otter dip` and manifests:** otter passes `--ephemeral <policy>` to
   otter-init. It is a **first-run-only** input, like `--additional-packages`
   and the hooks: otter-init writes the marker on the first boot only and
-  ignores the flag once `container.bootstrapped` exists. That is the user's
+  ignores the flag once `markers/bootstrapped` exists. That is the user's
   `container.no-ephemeral` idea in simpler form. A container can never get its
   marker back on a later boot, so converting to normal is just deleting the
   marker.

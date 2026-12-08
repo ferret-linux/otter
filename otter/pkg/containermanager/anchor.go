@@ -11,13 +11,13 @@ import (
 // HoldMountPath is where every container sees the host's hold directory.
 // otter-init waits there, doing nothing else, while otter copies files into
 // or out of the container (see the nerdctl quick start).
-const HoldMountPath = MarkerDir + "/hold"
+const HoldMountPath = LibDir + "/hold"
 
 // AnchorMountPath is where every container sees the host's home anchors,
 // read-only. otter-init reads its own anchor there on every boot to learn
 // whether, and where, the container has a custom home; the host bridge at
 // /run/host may be unshared.
-const AnchorMountPath = MarkerDir + "/anchors"
+const AnchorMountPath = LibDir + "/anchors"
 
 const rootfulKeyPrefix = "rootful-"
 

@@ -782,7 +782,7 @@ func (c *RestoreCommand) restoreApplyLocked(
 	}
 
 	// Every recorded option is recreated. The hooks and packages only land in
-	// the new markers: the image already carries container.bootstrapped (backup
+	// the new markers: the image already carries the bootstrapped marker (backup
 	// refuses a container that never ran), so otter-init does not run them.
 	src := manifest.Source
 	s.createOpts = CreateOptions{

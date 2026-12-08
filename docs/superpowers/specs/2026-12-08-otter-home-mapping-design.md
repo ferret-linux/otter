@@ -95,7 +95,7 @@ The user chose to offer all three: some prefer 100% correct, some prefer speed.
 - `otter create --home-mapping auto|acl|fuse|chown`. The default comes from the new
   `home-mapping` setting in `otter.conf`, and the setting defaults to `auto`.
 - Manifests take `home-mapping` the same way.
-- create writes the choice to the marker `/usr/lib/otter/container.home-mapping`,
+- create writes the choice to the marker `/usr/lib/otter/markers/home-mapping`,
   **only on rootless docker and rootless nerdctl**. Absent marker = the engine maps
   users itself, nothing to do. The marker joins the create record: `inspect` shows
   it (Created with; `options.home_mapping`), backup and restore and clone carry it,
@@ -142,9 +142,9 @@ chown). Otherwise it tries modes in order until one works:
     These fail today too.
   Never a missing package: otter does both ACLs and FUSE itself (sections 3 and 4).
 - A start never fails because of the mapping.
-- Each boot writes the mode actually used to `container.home-mapped` (`acl`,
+- Each boot writes the mode actually used to `markers/home-mapped` (`acl`,
   `fuse`, `chown` or `none`), and on a fallback writes why to
-  `container.home-fallback`.
+  `markers/home-fallback`.
   - `inspect` shows the mode in use next to the chosen one.
   - doctor warns on every fallback, naming the cause and the fix (e.g. "ZFS
     acltype=off; using FUSE. For native speed: `zfs set acltype=posixacl`"), and
@@ -164,7 +164,7 @@ chown). Otherwise it tries modes in order until one works:
 - The first time it meets a home folder, it applies the same recursively to the
   existing content: rwX for the container user, and default entries on folders.
   This adds permissions only; it never changes an owner, and `setfacl -Rb` undoes
-  it. The marker `container.home-acl` holds the host path it was applied to, so a
+  it. The marker `markers/home-acl` holds the host path it was applied to, so a
   re-pointed home gets its own pass.
 - If the filesystem has no ACLs (`EOPNOTSUPP`), the next mode in the chain is
   tried (section 2).
@@ -269,8 +269,8 @@ package is there for a clean unmount and for user tools.
 - Script tests:
   - the seeding helper: only new entries chowned, existing ones untouched;
   - the fallback chain for every choice, custom and shared, with each mode made to
-    fail, including `chown` as the last resort and `container.home-mapped` and
-    `container.home-fallback` contents.
+    fail, including `chown` as the last resort and `markers/home-mapped` and
+    `markers/home-fallback` contents.
 - Go probes for the ACL writer: the xattr encoding matches `getfacl` output, and
   `EOPNOTSUPP` is reported as unsupported.
 - Real engine, rootless nerdctl, with `auto`, `acl`, `fuse` and `chown`, custom and

@@ -605,7 +605,7 @@ EOF
 	systemctl start user-integration@${container_user_uid}.timer && \
 	{ loginctl enable-linger ${container_user_uid} || :; } && \
 	touch /usr/lib/otter/container.ready && \
-	touch /usr/lib/otter/container.bootstrapped && \
+	touch /usr/lib/otter/markers/bootstrapped && \
 	echo container_setup_done || :" &
 
 	[ -e /usr/lib/systemd/systemd ] && exec /usr/lib/systemd/systemd --system --log-target=console --unit=multi-user.target
@@ -661,7 +661,7 @@ wait_for_sysvinit_runlevel()
 	done && [ \"\${timeout}\" -gt 0 ] && \
 	{ [ ! -e /lib/init/bootclean.sh ] || touch /run/.tmpfs /run/lock/.tmpfs 2> /dev/null || :; } && \
 	touch /usr/lib/otter/container.ready && \
-	touch /usr/lib/otter/container.bootstrapped && \
+	touch /usr/lib/otter/markers/bootstrapped && \
 	echo container_setup_done || :" &
 }
 
@@ -1025,7 +1025,7 @@ EOF
 		echo 'waiting for openrc to come up...\n' && sleep 1 && timeout=\$(( timeout -1 )); \
 	done && [ \"\${timeout}\" -gt 0 ] && \
 	touch /usr/lib/otter/container.ready && \
-	touch /usr/lib/otter/container.bootstrapped && \
+	touch /usr/lib/otter/markers/bootstrapped && \
 	echo container_setup_done || :" &
 
 	# openrc-init runs under its own name, which `otter stop` goes by
@@ -1133,7 +1133,7 @@ EOF
 		echo 'waiting for runit services to come up...\n' && sleep 1 && timeout=\$(( timeout -1 )); \
 	done && [ \"\${timeout}\" -gt 0 ] && \
 	touch /usr/lib/otter/container.ready && \
-	touch /usr/lib/otter/container.bootstrapped && \
+	touch /usr/lib/otter/markers/bootstrapped && \
 	echo container_setup_done || :" &
 
 	if [ -e /usr/bin/runit ]; then
@@ -1258,7 +1258,7 @@ EOF
 		echo 'waiting for dinit to come up...\n' && sleep 1 && timeout=\$(( timeout -1 )); \
 	done && [ \"\${timeout}\" -gt 0 ] && \
 	touch /usr/lib/otter/container.ready && \
-	touch /usr/lib/otter/container.bootstrapped && \
+	touch /usr/lib/otter/markers/bootstrapped && \
 	echo container_setup_done || :" &
 
 	if [ -e /usr/bin/dinit ]; then
@@ -1286,7 +1286,7 @@ EOF
 setup_init_generic()
 {
 	touch /usr/lib/otter/container.ready
-	touch /usr/lib/otter/container.bootstrapped
+	touch /usr/lib/otter/markers/bootstrapped
 	printf "container_setup_done\n"
 
 	# Fallback to standard init path for any init system not specifically

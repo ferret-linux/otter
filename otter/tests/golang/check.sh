@@ -3894,7 +3894,7 @@ func (m *restoreProbeManager) ReadMarkers(_ context.Context, name string) (map[s
 	if err != nil {
 		return nil, err
 	}
-	files["container.bootstrapped"] = nil
+	files["bootstrapped"] = nil
 	return files, nil
 }
 
@@ -5542,10 +5542,52 @@ package containermanager
 import (
 	"archive/tar"
 	"bytes"
+	"errors"
+	"io"
 	"reflect"
 	"strings"
 	"testing"
 )
+
+// engineCopy stands in for the engine: the written stream is extracted into
+// /usr/lib, then /usr/lib/otter/markers is copied back out, so its entries
+// come back rooted at "markers/".
+func engineCopy(t *testing.T, written *bytes.Buffer) *bytes.Buffer {
+	t.Helper()
+	var out bytes.Buffer
+	tr, tw := tar.NewReader(written), tar.NewWriter(&out)
+	var dirs []string
+	for {
+		hdr, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hdr.Typeflag == tar.TypeDir {
+			dirs = append(dirs, hdr.Name)
+			continue
+		}
+		if !strings.HasPrefix(hdr.Name, "otter/markers/") {
+			t.Fatalf("marker %q is not written under otter/markers", hdr.Name)
+		}
+		hdr.Name = strings.TrimPrefix(hdr.Name, "otter/")
+		if err := tw.WriteHeader(hdr); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.Copy(tw, tr); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !reflect.DeepEqual(dirs, []string{"otter/", "otter/markers/"}) {
+		t.Fatalf("marker stream directories = %v, want otter/ and otter/markers/", dirs)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return &out
+}
 
 func TestMarkerCodecProbe(t *testing.T) {
 	roundTrip := func(t *testing.T, in Markers) Markers {
@@ -5558,7 +5600,7 @@ func TestMarkerCodecProbe(t *testing.T) {
 		if err := WriteMarkerTar(&buf, files); err != nil {
 			t.Fatalf("WriteMarkerTar: %v", err)
 		}
-		read, err := ReadMarkerTar(&buf)
+		read, err := ReadMarkerTar(engineCopy(t, &buf))
 		if err != nil {
 			t.Fatalf("ReadMarkerTar: %v", err)
 		}
@@ -5608,13 +5650,13 @@ func TestMarkerCodecProbe(t *testing.T) {
 
 	missing, _ := full.Files()
 	delete(missing, MarkerVolumes)
-	if _, err := ParseMarkers(missing); err == nil || !strings.Contains(err.Error(), "container.volumes") {
+	if _, err := ParseMarkers(missing); err == nil || !strings.Contains(err.Error(), "volumes") {
 		t.Fatalf("missing volumes marker: err = %v", err)
 	}
 
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
-	for _, name := range []string{"otter/scripts/otter-init", "otter/hold/podman-x", "otter/container.platform"} {
+	for _, name := range []string{"markers/nested/platform", "other/platform", "markers/platform"} {
 		data := []byte("x\n")
 		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(data)), Typeflag: tar.TypeReg}); err != nil {
 			t.Fatal(err)
@@ -5630,7 +5672,7 @@ func TestMarkerCodecProbe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(read) != 1 || string(read["container.platform"]) != "x\n" {
+	if len(read) != 1 || string(read["platform"]) != "x\n" {
 		t.Fatalf("nested entries must be skipped: %v", read)
 	}
 }
@@ -6161,7 +6203,7 @@ func TestReadCreateRecordProbe(t *testing.T) {
 
 	delete(mgr.files, containermanager.MarkerPlatform)
 	if _, err := ReadCreateRecord(context.Background(), mgr, "podman", "box", false, desktop); err == nil ||
-		!strings.Contains(err.Error(), "container.platform") {
+		!strings.Contains(err.Error(), "platform") {
 		t.Fatalf("missing marker: err = %v", err)
 	}
 }
@@ -6431,7 +6473,7 @@ func TestHomeMappingMarkerProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, ok := files[MarkerHomeMapping]; ok {
-		t.Fatal("an empty choice still wrote container.home-mapping")
+		t.Fatal("an empty choice still wrote the home-mapping marker")
 	}
 	parsed, err := ParseMarkers(files)
 	if err != nil {
@@ -7126,7 +7168,7 @@ func TestCheckHomeLayerProbe(t *testing.T) {
 		t.Fatalf("a dead layer: err = %v", err)
 	}
 	args, _ := os.ReadFile(log)
-	if !strings.HasPrefix(string(args), "exec\nbox\nsh\n-c\n") || !strings.Contains(string(args), "container.home-layer") {
+	if !strings.HasPrefix(string(args), "exec\nbox\nsh\n-c\n") || !strings.Contains(string(args), "/usr/lib/otter/markers/home-layer") {
 		t.Fatalf("unexpected exec: %q", args)
 	}
 

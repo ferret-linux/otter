@@ -387,16 +387,17 @@ def doctor_with_marker(scratch: str, host_path: str, markers: dict | None = None
     source = (CONTAINER_ASSETS / "otter-doctor").read_text(encoding="utf-8")
     if "/usr/lib/otter/container.custom-home" not in source:
         raise SystemExit("otter-doctor does not read /usr/lib/otter/container.custom-home")
-    if 'MARKERS_DIR = "/usr/lib/otter"' not in source:
-        raise SystemExit("otter-doctor has no MARKERS_DIR")
+    if 'OTTER_DIR = "/usr/lib/otter"' not in source or 'MARKERS_DIR = f"{OTTER_DIR}/markers"' not in source:
+        raise SystemExit("otter-doctor does not read its markers from /usr/lib/otter/markers")
     marker = pathlib.Path(scratch) / "container.custom-home"
     if host_path:
         marker.write_text(host_path + "\n", encoding="utf-8")
+    (pathlib.Path(scratch) / "markers").mkdir()
     for name, content in (markers or {}).items():
-        (pathlib.Path(scratch) / name).write_text(content, encoding="utf-8")
+        (pathlib.Path(scratch) / "markers" / name).write_text(content, encoding="utf-8")
     script = pathlib.Path(scratch) / "otter-doctor"
     source = source.replace("/usr/lib/otter/container.custom-home", str(marker))
-    source = source.replace('MARKERS_DIR = "/usr/lib/otter"', f"MARKERS_DIR = {scratch!r}")
+    source = source.replace('OTTER_DIR = "/usr/lib/otter"', f"OTTER_DIR = {scratch!r}")
     script.write_text(source, encoding="utf-8")
     return script
 
@@ -418,17 +419,17 @@ def check_doctor_home_mapping() -> None:
         return next((line for line in result.stdout.splitlines() if "home-mapping:" in line), "")
 
     cases = [
-        ({"container.home-mapping": "acl\n", "container.home-mapped": "acl\n"}, "[OK]", "acl"),
-        ({"container.home-mapping": "acl\n", "container.home-mapped": "fuse\n",
-          "container.home-fallback": "acl: the filesystem has no POSIX ACLs\n"},
+        ({"home-mapping": "acl\n", "home-mapped": "acl\n"}, "[OK]", "acl"),
+        ({"home-mapping": "acl\n", "home-mapped": "fuse\n",
+          "home-fallback": "acl: the filesystem has no POSIX ACLs\n"},
          "[WARN]", "zfs set acltype=posixacl"),
-        ({"container.home-mapping": "fuse\n", "container.home-mapped": "acl\n",
-          "container.home-fallback": "fuse: no /dev/fuse\n"},
+        ({"home-mapping": "fuse\n", "home-mapped": "acl\n",
+          "home-fallback": "fuse: no /dev/fuse\n"},
          "[WARN]", "modprobe fuse"),
-        ({"container.home-mapping": "chown\n", "container.home-mapped": "chown\n"},
+        ({"home-mapping": "chown\n", "home-mapped": "chown\n"},
          "[OK]", "otter remove --rm-home can still delete it"),
-        ({"container.home-mapping": "fuse\n", "container.home-mapped": "fuse\n",
-          "container.home-layer": "/nonexistent/otter-home-layer\n"},
+        ({"home-mapping": "fuse\n", "home-mapped": "fuse\n",
+          "home-layer": "/nonexistent/otter-home-layer\n"},
          "[FAIL]", "the home layer stopped; restart the container"),
         ({}, "[OK]", "the engine maps the container user to you"),
     ]

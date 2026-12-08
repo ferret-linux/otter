@@ -495,7 +495,7 @@ patch_guard_asset() {
     local source="$1" destination="$2"
     sed \
         -e "s|NO_HOST_FS_MARKER = \"/usr/lib/otter/container.no-host-fs\"|NO_HOST_FS_MARKER = \"$marker\"|" \
-        -e "s|MARKERS_DIR = \"/usr/lib/otter\"|MARKERS_DIR = \"$tmp/doctor-markers\"|" \
+        -e "s|OTTER_DIR = \"/usr/lib/otter\"|OTTER_DIR = \"$tmp/doctor-markers\"|" \
         -e "s|SCRIPTS_DIR = \"/usr/lib/otter/scripts\"|SCRIPTS_DIR = \"$guard_assets\"|" \
         -e "s|REDIRECT_DIR = \"/usr/local/bin\"|REDIRECT_DIR = \"$tmp/redirect-bin\"|" \
         "$source" > "$destination"
@@ -652,7 +652,7 @@ init_expr="${init_expr//\/proc\//$fake_proc/}"
 init_probe="$tmp/doctor-init-probe.py"
 {
     printf '%s\n' 'import glob, os, subprocess, sys' 'from pathlib import Path'
-    printf '%s\n' "MARKERS_DIR = '$tmp/fake-markers'"
+    printf '%s\n' "OTTER_DIR = '$tmp/fake-markers'" "MARKERS_DIR = OTTER_DIR + '/markers'"
     printf '%s\n' 'results = []'
     printf '%s\n' 'def report(label, status, message): results.append((status, message))'
     printf '%s\n' 'def fail(label, message): report(label, "fail", message)'
@@ -1405,9 +1405,9 @@ pass 'otter-init hold mode waits and keeps the exit code'
 # First-run hooks and packages come from the marker files.
 marker_dir="$tmp/markers"
 mkdir -p "$marker_dir"
-printf 'git\nvim\n' > "$marker_dir/container.extra-packages"
-printf 'echo pre' > "$marker_dir/container.pre-init-hooks"
-printf "echo 'post x'" > "$marker_dir/container.post-init-hooks"
+printf 'git\nvim\n' > "$marker_dir/extra-packages"
+printf 'echo pre' > "$marker_dir/pre-init-hooks"
+printf "echo 'post x'" > "$marker_dir/post-init-hooks"
 output="$(sh -c '. "$1/markers.sh"; read_first_run_markers "$2"; printf "%s|%s|%s" "$container_additional_packages" "$pre_init_hook" "$init_hook"' sh "$helpers" "$marker_dir")"
 [[ "$output" == "git vim|echo pre|echo 'post x'" ]] || fail "first-run markers read as: $output"
 output="$(sh -c '. "$1/markers.sh"; read_first_run_markers "$2"; printf "[%s|%s|%s]" "$container_additional_packages" "$pre_init_hook" "$init_hook"' sh "$helpers" "$tmp/no-markers")"
@@ -1469,15 +1469,19 @@ map_home_case() {
     mkdir -p "$hm/m" "$hm/home"
     : > "$hm/log"
     : > "$hm/mountinfo"
-    [[ "$choice" == - ]] || printf '%s\n' "$choice" > "$hm/m/container.home-mapping"
+    [[ "$choice" == - ]] || printf '%s\n' "$choice" > "$hm/m/home-mapping"
     if [[ "$custom" != - ]]; then
-        printf '%s\n' "$custom" > "$hm/m/container.custom-home"
         : > "$hm/home/.otter-custom-home"
+    else
+        custom=""
     fi
     env PATH="$hm/bin:$PATH" OTTER_BIN="$hm/bin/otter" OTTER_HOME_RAW="$hm/raw" OTTER_MOUNTINFO="$hm/mountinfo" HM_LOG="$hm/log" "$@" \
-        sh -c '. "$1/home_mapping.sh"; map_home "$2" "$3" 1000 1000 "${UPGRADE:-0}"' sh "$helpers" "$hm/m" "$hm/home" \
+        sh -c '. "$1/home_mapping.sh"; map_home "$2" "$3" "$4" 1000 1000 "${UPGRADE:-0}"' sh "$helpers" "$hm/m" "$custom" "$hm/home" \
         > "$hm/stdout"
-    printf '%s|%s' "$(cat "$hm/m/container.home-mapped" 2>/dev/null)" "$(cat "$hm/m/container.home-fallback" 2>/dev/null)"
+    # The layer logs beside the raw home, never in the marker folder.
+    [[ -z "$(find "$hm/m" -mindepth 1 ! -name 'home-*')" && ! -e "$hm/m/home-layer.log" ]] ||
+        fail "map_home left other files in the marker folder: $(ls "$hm/m")"
+    printf '%s|%s' "$(cat "$hm/m/home-mapped" 2>/dev/null)" "$(cat "$hm/m/home-fallback" 2>/dev/null)"
 }
 expect_map() { # expect_map <want> <choice> <custom> [env...]
     local want="$1" got
@@ -1515,36 +1519,35 @@ expect_map 'fuse|' fuse /host/h
 grep -q "^mount --bind $hm/home $hm/raw\$" "$hm/log" || fail "fuse mode did not bind the raw home: $(cat "$hm/log")"
 grep -q "^otter home-map serve --uid 1000 --gid 1000 $hm/raw $hm/home\$" "$hm/log" ||
     fail "fuse mode served the wrong paths: $(cat "$hm/log")"
-[[ "$(cat "$hm/m/container.home-layer")" == "$hm/home" ]] || fail 'fuse mode did not record the layer'
+[[ "$(cat "$hm/m/home-layer")" == "$hm/home" ]] || fail 'fuse mode did not record the layer'
 expect_map "acl|$no_fuse" fuse /host/h STUB_SERVE=1
 grep -q "^umount $hm/raw\$" "$hm/log" || fail "a failed layer left the raw bind: $(cat "$hm/log")"
-[[ -e "$hm/m/container.home-layer" ]] && fail 'a failed layer was recorded'
+[[ -e "$hm/m/home-layer" ]] && fail 'a failed layer was recorded'
 pass 'otter-init fuse mode binds, serves and cleans up'
 
 # Upgrade re-runs otter-init in the running container: nothing is redone.
 rm -rf "$hm/m" && mkdir -p "$hm/m" && : > "$hm/log"
-printf 'fuse\n' > "$hm/m/container.home-mapping"
-printf 'fuse\n' > "$hm/m/container.home-mapped"
-printf '%s\n' "$hm/home" > "$hm/m/container.home-layer"
+printf 'fuse\n' > "$hm/m/home-mapping"
+printf 'fuse\n' > "$hm/m/home-mapped"
+printf '%s\n' "$hm/home" > "$hm/m/home-layer"
 env PATH="$hm/bin:$PATH" OTTER_BIN="$hm/bin/otter" HM_LOG="$hm/log" \
-    sh -c '. "$1/home_mapping.sh"; map_home "$2" "$3" 1000 1000 1' sh "$helpers" "$hm/m" "$hm/home"
+    sh -c '. "$1/home_mapping.sh"; map_home "$2" "" "$3" 1000 1000 1' sh "$helpers" "$hm/m" "$hm/home"
 [[ -s "$hm/log" ]] && fail "upgrade redid the mapping: $(cat "$hm/log")"
-[[ "$(cat "$hm/m/container.home-mapped")|$(cat "$hm/m/container.home-layer")" == "fuse|$hm/home" ]] ||
+[[ "$(cat "$hm/m/home-mapped")|$(cat "$hm/m/home-layer")" == "fuse|$hm/home" ]] ||
     fail 'upgrade changed the mapping markers'
 pass 'otter-init upgrade leaves the home mapping alone'
 
 # The recursive ACL pass runs once per custom home path.
 acl_recursive() { # acl_recursive <home-acl content|-> <custom home>
     rm -rf "$hm/m" && mkdir -p "$hm/m" "$hm/home" && : > "$hm/log"
-    printf 'acl\n' > "$hm/m/container.home-mapping"
-    printf '%s\n' "$2" > "$hm/m/container.custom-home"
-    [[ "$1" == - ]] || printf '%s\n' "$1" > "$hm/m/container.home-acl"
+    printf 'acl\n' > "$hm/m/home-mapping"
+    [[ "$1" == - ]] || printf '%s\n' "$1" > "$hm/m/home-acl"
     env PATH="$hm/bin:$PATH" OTTER_BIN="$hm/bin/otter" HM_LOG="$hm/log" \
-        sh -c '. "$1/home_mapping.sh"; map_home "$2" "$3" 1000 1000 0' sh "$helpers" "$hm/m" "$hm/home"
+        sh -c '. "$1/home_mapping.sh"; map_home "$2" "$3" "$4" 1000 1000 0' sh "$helpers" "$hm/m" "$2" "$hm/home"
     grep -c -- '--recursive' "$hm/log" || :
 }
 [[ "$(acl_recursive - /new)" == 1 ]] || fail 'a new home got no recursive ACL pass'
-[[ "$(cat "$hm/m/container.home-acl")" == /new ]] || fail 'the recursive pass was not recorded'
+[[ "$(cat "$hm/m/home-acl")" == /new ]] || fail 'the recursive pass was not recorded'
 [[ "$(acl_recursive /old /new)" == 1 ]] || fail 'a re-pointed home got no recursive ACL pass'
 [[ "$(acl_recursive /new /new)" == 0 ]] || fail 'the same home got a second recursive ACL pass'
 pass 'otter-init runs the recursive ACL pass once per home'
@@ -1580,7 +1583,8 @@ pass 'otter-init seeding gives only new entries the home folder owner'
 # No takeover is left: the only recursive chown is the chown mode itself.
 init_asset="$ROOT_DIR/internal/insidecontainer/assets/otter-init"
 grep -n 'chown -R' "$init_asset" && fail 'otter-init still takes over the home with chown -R'
-grep -q 'map_home /usr/lib/otter "${container_user_home}"' "$init_asset" || fail 'otter-init does not map the home'
+grep -q 'map_home /usr/lib/otter/markers "$(cat /usr/lib/otter/container.custom-home 2> /dev/null || :)" "${container_user_home}"' "$init_asset" ||
+    fail 'otter-init does not map the home with its custom home'
 pass 'otter-init has no chown -R takeover'
 
 # Every image and every setup script's base list installs an ACL package
@@ -1668,5 +1672,13 @@ if grep -n 'home-raw' "$hm_helper" | grep -v 'OTTER_HOME_RAW:-/var/lib/otter/hom
 fi
 grep -q 'OTTER_HOME_RAW:-/var/lib/otter/home-raw}' "$hm_helper" || fail 'the raw home is not at /var/lib/otter/home-raw'
 pass 'the raw home and the otter binary stay out of the marker folder'
+
+# What otter reads back lives in /usr/lib/otter/markers, never beside the
+# scripts and helpers in /usr/lib/otter: otter copies the folder out whole.
+if grep -rnE '/usr/lib/otter/container\.(platform|volumes|oci-image|extra-packages|pre-init-hooks|post-init-hooks|additional-flags|home-mapping|home-mapped|home-fallback|home-layer|home-acl|bootstrapped)\b' \
+    "$ROOT_DIR/internal/insidecontainer/assets" "$ROOT_DIR/pkg" "$ROOT_DIR/../images"; then
+    fail 'a marker otter reads is outside /usr/lib/otter/markers'
+fi
+pass 'markers otter reads stay in /usr/lib/otter/markers'
 
 printf 'all script regression checks passed\n'

@@ -86,25 +86,25 @@ Every `otter create` option, and where its value is read back from:
 | --- | --- |
 | `--gpu` | label `otter.gpu` |
 | `--home` | the anchor link (section 2) |
-| `--image` | marker `container.oci-image` |
+| `--image` | marker `markers/oci-image` |
 | `--root` | label `otter.rootful` |
 | `--swap` | engine (`HostConfig.MemorySwap` minus `Memory`) |
 | `--shell` | engine env `SHELL` |
 | `--cpuset` | engine (`HostConfig.CpusetCpus`) |
 | `--memory` | engine (`HostConfig.Memory`) |
-| `--volume` | marker `container.volumes` |
+| `--volume` | marker `markers/volumes` |
 | `--hostname` | engine (`Config.Hostname`) |
 | `--no-entry` | whether a desktop entry exists (`otter pin --list`) |
-| `--platform` | marker `container.platform` |
+| `--platform` | marker `markers/platform` |
 | `--initsystem` | label `otter.init` |
 | `--pids-limit` | engine (`HostConfig.PidsLimit`) |
 | `--cpu-threads` | engine (`HostConfig.NanoCpus`) |
 | `--unshare-*` | labels `otter.unshare_*` |
-| `--pre-init-hooks` | marker `container.pre-init-hooks` |
+| `--pre-init-hooks` | marker `markers/pre-init-hooks` |
 | `--no-userns-limit` | label `otter.userns_nolimit` |
-| `--post-init-hooks` | marker `container.post-init-hooks` |
-| `--additional-flags` | marker `container.additional-flags` |
-| `--additional-packages` | marker `container.extra-packages` |
+| `--post-init-hooks` | marker `markers/post-init-hooks` |
+| `--additional-flags` | marker `markers/additional-flags` |
+| `--additional-packages` | marker `markers/extra-packages` |
 | `--disable-root-password-…` | engine mount `/run/.nopasswd` |
 
 Not container properties, so not recorded: `--clone`, `--always-pull`, `--json`.
@@ -115,22 +115,22 @@ the record follows.
 
 ### The new markers
 
-All in `/usr/lib/otter/`, owned by root, UTF-8, written for every container
+All in `/usr/lib/otter/markers/`, owned by root, UTF-8, written for every container
 (empty when the option wasn't given):
 
 | Marker | Content |
 | --- | --- |
-| `container.platform` | One line, e.g. `linux/arm64` |
-| `container.volumes` | One `--volume` value per line, exactly as given |
-| `container.oci-image` | One line: the image reference create resolved and pulled |
-| `container.extra-packages` | One package per line |
-| `container.pre-init-hooks` | The hook text, byte for byte (may span lines) |
-| `container.post-init-hooks` | The hook text, byte for byte |
-| `container.additional-flags` | One flag per line, each argument as received |
+| `markers/platform` | One line, e.g. `linux/arm64` |
+| `markers/volumes` | One `--volume` value per line, exactly as given |
+| `markers/oci-image` | One line: the image reference create resolved and pulled |
+| `markers/extra-packages` | One package per line |
+| `markers/pre-init-hooks` | The hook text, byte for byte (may span lines) |
+| `markers/post-init-hooks` | The hook text, byte for byte |
+| `markers/additional-flags` | One flag per line, each argument as received |
 
-`container.oci-image` holds the registry image, never a commit or restore
+`markers/oci-image` holds the registry image, never a commit or restore
 scratch tag. For a container made by `--clone` or `restore`, it is the
-source's `container.oci-image`.
+source's `markers/oci-image`.
 
 GPU stays in the `otter.gpu` label: it is fixed at creation, and the label
 already records it.
@@ -143,9 +143,9 @@ start, with one copy of a directory holding all seven files into
 copy goes through a quick start (section 3).
 
 otter-init no longer takes `--pre-init-hooks`, `--additional-packages` or the
-`--` post-init hook. On its first run it reads `container.pre-init-hooks`,
-`container.extra-packages` and `container.post-init-hooks` instead. These stay
-first-run-only: once `container.bootstrapped` exists they are not run again.
+`--` post-init hook. On its first run it reads `markers/pre-init-hooks`,
+`markers/extra-packages` and `markers/post-init-hooks` instead. These stay
+first-run-only: once `markers/bootstrapped` exists they are not run again.
 
 ### Who reads them
 
@@ -160,7 +160,7 @@ func ReadCreateOptions(ctx context.Context, m ContainerManager, name string) (*C
 `[]string`, the hooks as `string`, resource values in create's own units).
 `ReadCreateOptions` takes the labels and engine values from the inspect otter
 already runs, the home from the anchor, the entry from the pin lookup, and the
-markers from **one** copy of `/usr/lib/otter` out of the container (a tar
+markers from **one** copy of `/usr/lib/otter/markers` out of the container (a tar
 stream; `scripts/` and `hold/` are skipped). It is an error, not a default,
 when a marker is missing.
 
@@ -381,7 +381,7 @@ Things the builder should check deliberately:
   change without recreation.
 - otter writes the markers (one copy after create); otter-init reads hooks and
   packages from them and loses those arguments.
-- `container.oci-image` stores the resolved reference, not a digest.
+- `markers/oci-image` stores the resolved reference, not a digest.
 - Anchor path `containers/<engine>-<name>` (with the rootful prefix), not
   `containers/<name>`.
 - Homes are always at `/home/<user>`; otter-init links the host home path on

@@ -110,8 +110,8 @@ case "${1:-}" in
             fi
             cat > "${OTTER_FAKE_CP_TAR:-/dev/null}"
         fi
-        # "cp -- name:/usr/lib/otter -" reads them back.
-        if [[ "${3:-}" == *:/usr/lib/otter && "${4:-}" == - ]]; then
+        # "cp -- name:/usr/lib/otter/markers -" reads them back.
+        if [[ "${3:-}" == *:/usr/lib/otter/markers && "${4:-}" == - ]]; then
             cat "$OTTER_FAKE_MARKER_SOURCE"
         fi
         ;;
@@ -213,19 +213,19 @@ import sys
 import tarfile
 
 markers = {
-    "container.platform": "",
-    "container.volumes": "",
-    "container.oci-image": "docker.io/library/alpine:latest\n",
-    "container.extra-packages": "",
-    "container.pre-init-hooks": "",
-    "container.post-init-hooks": "",
-    "container.additional-flags": "",
-    "container.bootstrapped": "",
+    "platform": "",
+    "volumes": "",
+    "oci-image": "docker.io/library/alpine:latest\n",
+    "extra-packages": "",
+    "pre-init-hooks": "",
+    "post-init-hooks": "",
+    "additional-flags": "",
+    "bootstrapped": "",
 }
 with tarfile.open(sys.argv[1], "w") as archive:
     for name, content in markers.items():
         data = content.encode()
-        info = tarfile.TarInfo("otter/" + name)
+        info = tarfile.TarInfo("markers/" + name)
         info.size = len(data)
         archive.addfile(info, io.BytesIO(data))
 PY
@@ -1717,18 +1717,18 @@ import tarfile
 with tarfile.open(sys.argv[1]) as archive:
     files = {m.name: archive.extractfile(m).read().decode() for m in archive.getmembers() if m.isfile()}
 expected = {
-    "otter/container.volumes": "/a:/b\n",
-    "otter/container.extra-packages": "git\nvim\n",
-    "otter/container.pre-init-hooks": "echo hi",
-    "otter/container.post-init-hooks": "",
-    "otter/container.platform": "",
-    "otter/container.additional-flags": "",
+    "otter/markers/volumes": "/a:/b\n",
+    "otter/markers/extra-packages": "git\nvim\n",
+    "otter/markers/pre-init-hooks": "echo hi",
+    "otter/markers/post-init-hooks": "",
+    "otter/markers/platform": "",
+    "otter/markers/additional-flags": "",
 }
 for name, content in expected.items():
     if files.get(name) != content:
         sys.exit(f"{name}: got {files.get(name)!r}, want {content!r}")
-if not files.get("otter/container.oci-image", "").strip():
-    sys.exit("container.oci-image is empty")
+if not files.get("otter/markers/oci-image", "").strip():
+    sys.exit("the oci-image marker is empty")
 PY
 pass 'create markers carry the given options'
 
@@ -1877,9 +1877,9 @@ import tarfile
 
 with tarfile.open(sys.argv[1]) as archive:
     names = [m.name for m in archive.getmembers()]
-if "otter/container.home-mapping" in names:
+if "otter/markers/home-mapping" in names:
     sys.exit("podman recorded a home mapping choice")
-if "otter/container.oci-image" not in names:
+if "otter/markers/oci-image" not in names:
     sys.exit("no markers were captured: " + repr(names))
 PY
 pass 'podman records no home mapping choice'

@@ -7,15 +7,15 @@
 
 # Home mapping on rootless docker and nerdctl, where the container user is
 # one of the host user's sub-UIDs and the host user is container root. otter
-# records the choice (auto, acl, fuse or chown) in container.home-mapping;
+# records the choice (auto, acl, fuse or chown) in home-mapping;
 # without that file the engine maps users itself and nothing is done.
 #
 # Each boot tries modes in order until one works, and never fails the boot:
 #   custom home: auto/acl: acl, fuse, chown; fuse: fuse, acl, chown;
 #                chown: chown
 #   shared home: fuse only; ACLs and chown never touch your real home.
-# It writes the mode used to container.home-mapped (acl, fuse, chown or
-# none) and, after a fallback, why to container.home-fallback.
+# It writes the mode used to home-mapped (acl, fuse, chown or
+# none) and, after a fallback, why to home-fallback.
 #
 # The ACL and FUSE work is done by the otter binary that docker and nerdctl
 # mount at /usr/libexec/otter-home-map; the container's own otter command is
@@ -39,9 +39,9 @@ map_home_mounted()
 # recursive pass over existing content runs once per home path.
 map_home_acl()
 {
-	_mha_path="$(cat "${_mh_dir}/container.custom-home")"
+	_mha_path="${_mh_custom}"
 	_mha_recursive=""
-	if [ "$(cat "${_mh_dir}/container.home-acl" 2> /dev/null || :)" != "${_mha_path}" ]; then
+	if [ "$(cat "${_mh_dir}/home-acl" 2> /dev/null || :)" != "${_mha_path}" ]; then
 		_mha_recursive=1
 	fi
 	if [ -n "${_mha_recursive}" ]; then
@@ -52,7 +52,7 @@ map_home_acl()
 			_mha_status=0 || _mha_status=$?
 	fi
 	if [ "${_mha_status}" -eq 0 ]; then
-		printf '%s\n' "${_mha_path}" > "${_mh_dir}/container.home-acl"
+		printf '%s\n' "${_mha_path}" > "${_mh_dir}/home-acl"
 		if [ -n "${_mha_out}" ]; then
 			printf 'otter: home ACLs: %s\n' "${_mha_out}"
 		fi
@@ -72,7 +72,7 @@ map_home_acl()
 map_home_fuse()
 {
 	_mhf_raw="${OTTER_HOME_RAW:-/var/lib/otter/home-raw}"
-	_mhf_log="${_mh_dir}/home-layer.log"
+	_mhf_log="${_mhf_raw%/*}/home-layer.log"
 	mkdir -p "${_mhf_raw}" || :
 	if ! _mhf_out="$(mount --bind "${_mh_home}" "${_mhf_raw}" 2>&1)"; then
 		_mh_reason="fuse: $(printf '%s\n' "${_mhf_out}" | head -n 1)"
@@ -90,7 +90,7 @@ map_home_fuse()
 	_mhf_waited=0
 	while [ "${_mhf_waited}" -lt 100 ]; do
 		if map_home_mounted "${_mh_home}"; then
-			printf '%s\n' "${_mh_home}" > "${_mh_dir}/container.home-layer"
+			printf '%s\n' "${_mh_home}" > "${_mh_dir}/home-layer"
 			return 0
 		fi
 		if ! kill -0 "${_mhf_pid}" 2> /dev/null; then
@@ -104,7 +104,7 @@ map_home_fuse()
 		fi
 	done
 	if map_home_mounted "${_mh_home}"; then
-		printf '%s\n' "${_mh_home}" > "${_mh_dir}/container.home-layer"
+		printf '%s\n' "${_mh_home}" > "${_mh_dir}/home-layer"
 		return 0
 	fi
 	kill "${_mhf_pid}" 2> /dev/null || :
@@ -130,28 +130,30 @@ map_home_chown()
 	return 1
 }
 
-# map_home <marker_dir> <home> <uid> <gid> <upgrade>
+# map_home <marker_dir> <custom_home> <home> <uid> <gid> <upgrade>
 # Shares the home with the container user (uid, gid) as chosen in
-# <marker_dir>/container.home-mapping. With <upgrade> non-zero (otter upgrade
+# <marker_dir>/home-mapping. <custom_home> is the custom home's host path,
+# empty for a home shared with the host. With <upgrade> non-zero (otter upgrade
 # re-running otter-init in a running container) it does nothing: the mapping
 # of this boot stays in place.
 map_home()
 {
 	_mh_dir="$1"
-	_mh_home="$2"
-	_mh_uid="$3"
-	_mh_gid="$4"
+	_mh_custom="$2"
+	_mh_home="$3"
+	_mh_uid="$4"
+	_mh_gid="$5"
 	_mh_otter="${OTTER_BIN:-/usr/libexec/otter-home-map}"
-	if [ "${5:-0}" -ne 0 ]; then
+	if [ "${6:-0}" -ne 0 ]; then
 		return 0
 	fi
-	rm -f "${_mh_dir}/container.home-fallback" "${_mh_dir}/container.home-layer"
-	if [ ! -s "${_mh_dir}/container.home-mapping" ]; then
-		printf 'none\n' > "${_mh_dir}/container.home-mapped"
+	rm -f "${_mh_dir}/home-fallback" "${_mh_dir}/home-layer"
+	if [ ! -s "${_mh_dir}/home-mapping" ]; then
+		printf 'none\n' > "${_mh_dir}/home-mapped"
 		return 0
 	fi
-	_mh_choice="$(cat "${_mh_dir}/container.home-mapping")"
-	if [ -s "${_mh_dir}/container.custom-home" ]; then
+	_mh_choice="$(cat "${_mh_dir}/home-mapping")"
+	if [ -n "${_mh_custom}" ]; then
 		case "${_mh_choice}" in
 			fuse) _mh_chain="fuse acl chown" ;;
 			chown) _mh_chain="chown" ;;
@@ -164,17 +166,17 @@ map_home()
 	for _mh_mode in ${_mh_chain}; do
 		_mh_reason=""
 		if "map_home_${_mh_mode}"; then
-			printf '%s\n' "${_mh_mode}" > "${_mh_dir}/container.home-mapped"
+			printf '%s\n' "${_mh_mode}" > "${_mh_dir}/home-mapped"
 			if [ -n "${_mh_reasons}" ]; then
-				printf '%s\n' "${_mh_reasons}" > "${_mh_dir}/container.home-fallback"
+				printf '%s\n' "${_mh_reasons}" > "${_mh_dir}/home-fallback"
 				printf 'otter: home mapping: using %s (%s)\n' "${_mh_mode}" "${_mh_reasons}"
 			fi
 			return 0
 		fi
 		_mh_reasons="${_mh_reasons:+${_mh_reasons}; }${_mh_reason}"
 	done
-	printf 'none\n' > "${_mh_dir}/container.home-mapped"
-	printf '%s\n' "${_mh_reasons}" > "${_mh_dir}/container.home-fallback"
+	printf 'none\n' > "${_mh_dir}/home-mapped"
+	printf '%s\n' "${_mh_reasons}" > "${_mh_dir}/home-fallback"
 	printf 'otter: home mapping: none worked (%s)\n' "${_mh_reasons}"
 }
 

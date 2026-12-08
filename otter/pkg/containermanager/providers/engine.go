@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -615,14 +614,14 @@ func (e *engine) ReadMarkers(ctx context.Context, containerName string) (map[str
 	return files, nil
 }
 
-// WriteMarkers streams the files as a tar into containermanager.MarkerDir's
-// parent, so the engine creates the directory if the image lacks it.
+// WriteMarkers streams the files as a tar into /usr/lib, so the engine
+// creates containermanager.MarkerDir if the image lacks it.
 func (e *engine) WriteMarkers(ctx context.Context, containerName string, files map[string][]byte) error {
 	var archive bytes.Buffer
 	if err := containermanager.WriteMarkerTar(&archive, files); err != nil {
 		return fmt.Errorf("write markers of %s: %w", containerName, err)
 	}
-	dest := containerName + ":" + path.Dir(containermanager.MarkerDir)
+	dest := containerName + ":" + containermanager.MarkerWriteDest
 	if _, err := e.run(ctx, []string{"cp", "--", "-", dest}, runOptions{Stdin: &archive}); err != nil {
 		return fmt.Errorf("write markers of %s: %w", containerName, err)
 	}

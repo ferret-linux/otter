@@ -118,8 +118,8 @@ fi
 # Hooks and extra packages run on the first boot only, from the marker files
 # otter wrote when it created the container. Later boots skip them, so a
 # hook or package that can't run twice never breaks a restart.
-if [ ! -f /usr/lib/otter/container.bootstrapped ]; then
-	read_first_run_markers /usr/lib/otter
+if [ ! -f /usr/lib/otter/markers/bootstrapped ]; then
+	read_first_run_markers /usr/lib/otter/markers
 fi
 
 # ensure the directory is present for otter to not break
@@ -938,12 +938,13 @@ link_host_home "${OTTER_HOST_HOME:-}" "${container_user_home}"
 # On rootless docker and nerdctl the container user is one of your sub-UIDs:
 # share the home with it as chosen (ACLs, the FUSE layer or chown). This runs
 # before seeding, so seeding goes through the FUSE layer.
-map_home /usr/lib/otter "${container_user_home}" "${container_user_uid}" "${container_user_gid}" "${upgrade:-0}"
+map_home /usr/lib/otter/markers "$(cat /usr/lib/otter/container.custom-home 2> /dev/null || :)" "${container_user_home}" \
+	"${container_user_uid}" "${container_user_gid}" "${upgrade:-0}"
 # What otter-init seeds into the home takes the home folder's owner: the
 # user on podman and rootful engines, you (container root) in ACL mode, and
 # the user as the FUSE layer shows it. Existing entries are never touched.
 home_owner="$(stat -c '%u:%g' "${container_user_home}")"
-home_mapped="$(cat /usr/lib/otter/container.home-mapped 2> /dev/null || :)"
+home_mapped="$(cat /usr/lib/otter/markers/home-mapped 2> /dev/null || :)"
 
 ###############################################################################
 if [ -s /usr/lib/otter/container.custom-home ] && [ -d "/etc/skel" ]; then
@@ -1030,7 +1031,7 @@ fi
 # For non-init containers, the init will stop here
 if [ "${init}" -eq 0 ]; then
 	touch /usr/lib/otter/container.ready
-	touch /usr/lib/otter/container.bootstrapped
+	touch /usr/lib/otter/markers/bootstrapped
 	printf "container_setup_done\n"
 	# Keepalive loop
 	# disable verbose logging for this phase.

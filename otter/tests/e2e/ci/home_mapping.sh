@@ -107,18 +107,18 @@ cleanup() {
 trap cleanup EXIT
 
 owner() { printf 'owner=%s;\n' "$(stat -c %u "$1")"; }
-mapped() { "${E2E_OTTER[@]}" enter "$1" -- cat /usr/lib/otter/container.home-mapped; }
+mapped() { "${E2E_OTTER[@]}" enter "$1" -- cat /usr/lib/otter/markers/home-mapped; }
 writes() { "${E2E_OTTER[@]}" enter "$1" -- sh -c "touch ~/$2 && echo wrote"; }
 gone() { if [[ -e "$1" ]]; then ls -la "$1"; return 1; fi; echo gone; }
 home_layers() {
     "${E2E_OTTER[@]}" enter "$1" -- sh -c 'printf "layers=%s;\n" "$(grep -c -- " - fuse.otter otter-home " /proc/self/mountinfo)"'
 }
-# otter reads markers by copying /usr/lib/otter out whole: the raw home and
-# the otter binary must not be in it.
+# otter reads markers by copying /usr/lib/otter/markers out whole: it holds
+# only small files, never a folder or a mount such as the raw home.
 marker_folder_small() {
     local entries
-    entries="$("$runtime" cp "$1:/usr/lib/otter" - | tar -t)" || return 1
-    if grep -E 'home-raw|otter-home-map' <<< "$entries"; then
+    entries="$("$runtime" cp "$1:/usr/lib/otter/markers" - | tar -tv)" || return 1
+    if grep -v '^-' <<< "$entries" | grep -v ' markers/$'; then
         return 1
     fi
     echo small
@@ -142,7 +142,7 @@ if [[ "$runtime" == podman ]]; then
     create "$pod" --home "$home" --home-mapping fuse
     run_step 'podman: the container user writes the home' 'wrote' writes "$pod" x
     run_step 'podman: no home mapping is recorded' 'no-choice' \
-        "${E2E_OTTER[@]}" enter "$pod" -- sh -c 'test -e /usr/lib/otter/container.home-mapping || echo no-choice'
+        "${E2E_OTTER[@]}" enter "$pod" -- sh -c 'test -e /usr/lib/otter/markers/home-mapping || echo no-choice'
     run_step 'podman: nothing is mapped' 'none' mapped "$pod"
     run_step 'podman: x is yours' "owner=$uid;" owner "$home/x"
     run_step 'podman: --rm-home removes the home' 'removed' "${E2E_OTTER[@]}" remove --force --rm-home "$pod"

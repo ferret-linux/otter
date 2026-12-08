@@ -38,7 +38,7 @@ type CreateCommand struct {
 type CreateOptions struct {
 	// ContainerClone name of the otter container to use as base for a new container
 	ContainerClone string
-	// OCIImage is the registry image recorded in container.oci-image when the
+	// OCIImage is the registry image recorded in the oci-image marker when the
 	// engine image is a local one (a restore's scratch tag). A clone records
 	// its source's; otherwise the resolved image is recorded.
 	OCIImage string

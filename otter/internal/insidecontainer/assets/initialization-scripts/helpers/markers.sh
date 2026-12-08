@@ -1,7 +1,7 @@
 # read_first_run_markers loads the first-run inputs otter recorded as marker
 # files when it created the container.
 # Arguments:
-#   $1: the marker directory (/usr/lib/otter)
+#   $1: the marker directory (/usr/lib/otter/markers)
 # Outputs:
 #   Sets: pre_init_hook, init_hook (the post-init hook) and
 #   container_additional_packages (one line per package, joined by spaces).
@@ -12,14 +12,14 @@ read_first_run_markers()
 	pre_init_hook=""
 	init_hook=""
 	container_additional_packages=""
-	if [ -f "$1/container.pre-init-hooks" ]; then
-		pre_init_hook="$(cat "$1/container.pre-init-hooks")"
+	if [ -f "$1/pre-init-hooks" ]; then
+		pre_init_hook="$(cat "$1/pre-init-hooks")"
 	fi
-	if [ -f "$1/container.post-init-hooks" ]; then
-		init_hook="$(cat "$1/container.post-init-hooks")"
+	if [ -f "$1/post-init-hooks" ]; then
+		init_hook="$(cat "$1/post-init-hooks")"
 	fi
-	if [ -f "$1/container.extra-packages" ]; then
-		container_additional_packages="$(tr '\n' ' ' < "$1/container.extra-packages" | sed 's/ *$//')"
+	if [ -f "$1/extra-packages" ]; then
+		container_additional_packages="$(tr '\n' ' ' < "$1/extra-packages" | sed 's/ *$//')"
 	fi
 }
 

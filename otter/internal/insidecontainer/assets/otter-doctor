@@ -31,8 +31,9 @@ from pathlib import Path
 VERSION = "0.1.0"
 HOST_SPAWN_VERSION = "v1.6.2"
 SCRIPTS_DIR = "/usr/lib/otter/scripts"
-MARKERS_DIR = "/usr/lib/otter"
-NO_HOST_FS_MARKER = f"{MARKERS_DIR}/container.no-host-fs"
+OTTER_DIR = "/usr/lib/otter"
+MARKERS_DIR = f"{OTTER_DIR}/markers"
+NO_HOST_FS_MARKER = f"{OTTER_DIR}/container.no-host-fs"
 OTTER_WRAPPER_PATH = "/usr/bin/otter"
 CORE_SCRIPTS = ["otter-export", "otter-host-exec", "otter-init", "otter-redirect", "otter-service", "otter-subreaper"]
 
@@ -125,28 +126,28 @@ else:
     fail("container", "not running inside a container")
 
 # 2. Not borked
-if Path(f"{MARKERS_DIR}/container.borked").is_file():
+if Path(f"{OTTER_DIR}/container.borked").is_file():
     fail("borked", "container is marked borked (an error occurred during setup)")
 else:
     report("borked", "ok", "container is not borked")
 
 # 3. Ready / bootstrapped
-ready = Path(f"{MARKERS_DIR}/container.ready").is_file()
-bootstrapped = Path(f"{MARKERS_DIR}/container.bootstrapped").is_file()
+ready = Path(f"{OTTER_DIR}/container.ready").is_file()
+bootstrapped = Path(f"{MARKERS_DIR}/bootstrapped").is_file()
 if ready and bootstrapped:
     report("ready", "ok", "container is ready and bootstrapped")
 else:
-    fail("ready", f"container.ready={ready} container.bootstrapped={bootstrapped}")
+    fail("ready", f"container.ready={ready} markers/bootstrapped={bootstrapped}")
 
 # 4. Official vs non-official (informational)
-if Path(f"{MARKERS_DIR}/container.official").is_file():
+if Path(f"{OTTER_DIR}/container.official").is_file():
     report("official", "ok", "official otter image")
 else:
     report("official", "warn", "non-official image (unsupported)")
 
 # 5. Rootful vs rootless (informational)
-rootful = Path(f"{MARKERS_DIR}/container.rootful").is_file()
-rootless = Path(f"{MARKERS_DIR}/container.rootless").is_file()
+rootful = Path(f"{OTTER_DIR}/container.rootful").is_file()
+rootless = Path(f"{OTTER_DIR}/container.rootless").is_file()
 if rootful:
     report("root-mode", "ok", "rootful container")
 elif rootless:
@@ -222,7 +223,7 @@ else:
     report("core-scripts", "ok", "all core scripts present and executable")
 
 # 11. Init system status
-initsystem_marker = Path(f"{MARKERS_DIR}/container.initsystem")
+initsystem_marker = Path(f"{OTTER_DIR}/container.initsystem")
 if not initsystem_marker.is_file():
     report("init-system", "warn", "non-init container")
 else:
@@ -328,7 +329,7 @@ def host_uid(uid):
     return uid
 
 
-home_mapped = read_marker("container.home-mapped")
+home_mapped = read_marker("home-mapped")
 
 # 12. Custom home correctness (only for a custom home)
 try:
@@ -358,9 +359,9 @@ else:
     report("custom-home", "ok", "no custom home configured")
 
 # 12b. Home mapping (rootless docker and nerdctl)
-home_choice = read_marker("container.home-mapping")
-home_fallback = read_marker("container.home-fallback")
-home_layer = read_marker("container.home-layer")
+home_choice = read_marker("home-mapping")
+home_fallback = read_marker("home-fallback")
+home_layer = read_marker("home-layer")
 home_layer_alive = True
 if home_layer:
     try:
@@ -436,7 +437,7 @@ else:
                 report("user-settings", "ok", f"{user_name} resolves correctly (uid {container_user_uid})")
 
 # 14. Locked status (informational only, never affects exit code)
-if Path(f"{MARKERS_DIR}/container.lock").is_file():
+if Path(f"{OTTER_DIR}/container.lock").is_file():
     report("lock", "warn", "container is locked")
 else:
     report("lock", "ok", "container is not locked")

@@ -14,7 +14,7 @@ import (
 // the marker files. Values are in create's own units, so a record can be
 // passed back to create.
 type CreateRecord struct {
-	// Image is the registry image (container.oci-image), never a commit or
+	// Image is the registry image (the oci-image marker), never a commit or
 	// restore scratch tag.
 	Image    string `json:"image"`
 	Hostname string `json:"hostname"`
@@ -73,7 +73,7 @@ func ReadCreateRecord(
 }
 
 // readCreateRecord builds the record from an inspect already run, and also
-// returns the raw marker files (for container.bootstrapped).
+// returns the raw marker files (for the bootstrapped marker).
 func readCreateRecord(
 	ctx context.Context,
 	cm containermanager.ContainerManager,
