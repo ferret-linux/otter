@@ -71,6 +71,7 @@ HOST_MOUNTS_RO_INIT="
 # Defaults
 # shellcheck disable=SC2034 # consumed by setup_<pkgmgr>.sh helpers
 container_additional_packages=""
+hold_key=""
 init=0
 init_hook=""
 nvidia=0
@@ -83,7 +84,15 @@ version="0.1.0"
 
 # shellcheck disable=SC1091
 . /usr/lib/otter/scripts/initialization-scripts/helpers/parse_args.sh
+# shellcheck disable=SC1091
+. /usr/lib/otter/scripts/initialization-scripts/helpers/hold.sh
+# shellcheck disable=SC1091
+. /usr/lib/otter/scripts/initialization-scripts/helpers/markers.sh
 parse_args "$@"
+
+# While otter copies files into or out of this stopped container, do nothing
+# at all: no checks, no setup. This comes before everything else.
+hold_if_requested /usr/lib/otter/hold "${hold_key}"
 
 # Internal image variant identity. otter sets this once at create time from
 # registry metadata; users never set it. Unknown or empty values are treated
@@ -104,16 +113,11 @@ if [ -f /usr/lib/otter/container.borked ]; then
 	exit 70
 fi
 
-# Skip/Unset first run only flags/steps
-# this prevents container from breaking on reboot
-# mostly useful for otter assemble as user can define
-# hooks & packages which might not be needed or break
-# the container or error out on a rerun.
-if [ -f /usr/lib/otter/container.bootstrapped ]; then
-	# shellcheck disable=SC2034 # consumed by setup_<pkgmgr>.sh helpers
-	container_additional_packages=""
-	pre_init_hook=""
-	init_hook=""
+# Hooks and extra packages run on the first boot only, from the marker files
+# otter wrote when it created the container. Later boots skip them, so a
+# hook or package that can't run twice never breaks a restart.
+if [ ! -f /usr/lib/otter/container.bootstrapped ]; then
+	read_first_run_markers /usr/lib/otter
 fi
 
 # ensure the directory is present for otter to not break
@@ -927,6 +931,10 @@ fi
 # shellcheck disable=SC1091
 . /usr/lib/otter/scripts/initialization-scripts/helpers/setup_user.sh
 setup_user
+
+# Make the host's home path resolve here when it isn't the container's home
+# (ostree's /var/home/<user>).
+link_host_home "${OTTER_HOST_HOME:-}" "${container_user_home}"
 
 ###############################################################################
 if [ -n "${OTTER_CUSTOM_HOME-}" ] && [ -d "/etc/skel" ]; then

@@ -13,7 +13,6 @@ show_help()
 	cat << EOF
 ╭────────────────────────────────────────────────────────────────╮
 │▸ Options:                                                      │
-│ --                    ┆      Command to execute during init    │
 │ --name                ┆ -n   User name                         │
 │ --user                ┆ -u   UID of the user                   │
 │ --home                ┆ -d   Path to the user's home directory │
@@ -22,8 +21,7 @@ show_help()
 │ --nvidia                     Integrate host's Nvidia drivers   │
 │ --upgrade             ┆ -U   Run init in upgrade mode          │
 │ --rootful                    Mark container as rootful         │
-│ --pre-init-hooks             Commands to execute in pre-setup  │
-│ --additional-packages        Extra packages to install         │
+│ --hold-key                   Hold for otter instead of setup   │
 ├────────────────────────────────────────────────────────────────┤
 │▸ Extras:                                                       │
 │ --help    ┆ -h  Show this help message                         │
@@ -46,8 +44,7 @@ EOF
 #   $4: 1 to also reject an empty value, 0 to allow one
 # Outputs:
 #   Prints an error and exits 1 when the value is absent or, when $4 is
-#   1, empty. Optional flags can legitimately receive an empty value
-#   (the host always passes --pre-init-hooks/--additional-packages).
+#   1, empty.
 require_value()
 {
 	if [ "$2" -lt 2 ]; then
@@ -74,7 +71,7 @@ require_value()
 # Outputs:
 #   Sets: verbose, upgrade, rootful, container_user_name, init,
 #   container_user_home, container_user_uid, container_user_gid,
-#   pre_init_hook, container_additional_packages, nvidia, init_hook
+#   nvidia, hold_key
 parse_args()
 {
 	while :; do
@@ -134,16 +131,10 @@ parse_args()
 				container_user_gid="$2"
 				shift 2
 				;;
-			--pre-init-hooks)
+			--hold-key)
 				require_value "$1" "$#" "$2" 0
 				# shellcheck disable=SC2034 # consumed by otter-init after sourcing this file
-				pre_init_hook="$2"
-				shift 2
-				;;
-			--additional-packages)
-				require_value "$1" "$#" "$2" 0
-				# shellcheck disable=SC2034 # consumed by otter-init after sourcing this file
-				container_additional_packages="$2"
+				hold_key="$2"
 				shift 2
 				;;
 			--nvidia)
@@ -151,12 +142,6 @@ parse_args()
 				# shellcheck disable=SC2034 # consumed by otter-init after sourcing this file
 				nvidia="$2"
 				shift 2
-				;;
-			--)
-				shift
-				# shellcheck disable=SC2034 # consumed by otter-init after sourcing this file
-				init_hook=$*
-				break
 				;;
 			-*) # Invalid options.
 				printf >&2 "Error: Invalid flag '%s'\n\n" "$1"

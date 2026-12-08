@@ -1382,4 +1382,53 @@ output="$(PATH="$tmp/e2e-bin:$PATH" E2E_TEST_CALLS="$tmp/e2e-calls" \
 [[ ! -e "$tmp/e2e-calls" ]] || fail 'rootless Docker e2e suite used the rootful daemon'
 pass 'rootless Docker e2e suite skips a rootful daemon'
 
+# otter-init hold mode: with a hold file for its key, otter-init does nothing
+# until SIGTERM and then exits with the code the file carries.
+helpers="$ROOT_DIR/internal/insidecontainer/assets/initialization-scripts/helpers"
+hold_dir="$tmp/hold"
+mkdir -p "$hold_dir"
+printf '70\n' > "$hold_dir/podman-box"
+sh -c '. "$1/hold.sh"; hold_if_requested "$2" podman-box; echo returned' sh "$helpers" "$hold_dir" > "$tmp/hold.out" 2>&1 &
+hold_pid=$!
+sleep 0.3
+kill -TERM "$hold_pid"
+hold_status=0
+wait "$hold_pid" || hold_status=$?
+[[ "$hold_status" -eq 70 ]] || fail "hold mode exited $hold_status, want 70"
+! grep -q returned "$tmp/hold.out" || fail 'hold mode returned instead of waiting'
+output="$(sh -c '. "$1/hold.sh"; hold_if_requested "$2" podman-other; echo returned' sh "$helpers" "$hold_dir")"
+[[ "$output" == returned ]] || fail "hold mode without a hold file: $output"
+output="$(sh -c '. "$1/hold.sh"; hold_if_requested "$2" ""; echo returned' sh "$helpers" "$hold_dir")"
+[[ "$output" == returned ]] || fail "hold mode with no key: $output"
+pass 'otter-init hold mode waits and keeps the exit code'
+
+# First-run hooks and packages come from the marker files.
+marker_dir="$tmp/markers"
+mkdir -p "$marker_dir"
+printf 'git\nvim\n' > "$marker_dir/container.extra-packages"
+printf 'echo pre' > "$marker_dir/container.pre-init-hooks"
+printf "echo 'post x'" > "$marker_dir/container.post-init-hooks"
+output="$(sh -c '. "$1/markers.sh"; read_first_run_markers "$2"; printf "%s|%s|%s" "$container_additional_packages" "$pre_init_hook" "$init_hook"' sh "$helpers" "$marker_dir")"
+[[ "$output" == "git vim|echo pre|echo 'post x'" ]] || fail "first-run markers read as: $output"
+output="$(sh -c '. "$1/markers.sh"; read_first_run_markers "$2"; printf "[%s|%s|%s]" "$container_additional_packages" "$pre_init_hook" "$init_hook"' sh "$helpers" "$tmp/no-markers")"
+[[ "$output" == "[||]" ]] || fail "missing first-run markers read as: $output"
+pass 'otter-init reads first-run hooks and packages from markers'
+
+# A host home outside /home (ostree's /var/home) gets a link to the
+# container's home, so host paths under it resolve.
+mkdir -p "$tmp/hh/home/u"
+sh -c '. "$1/markers.sh"; link_host_home "$2/var/home/u" "$2/home/u"; link_host_home "$2/var/home/u" "$2/home/u"' sh "$helpers" "$tmp/hh"
+[[ "$(readlink "$tmp/hh/var/home/u")" == "$tmp/hh/home/u" ]] || fail 'host home link missing'
+sh -c '. "$1/markers.sh"; link_host_home "$2/home/u" "$2/home/u"' sh "$helpers" "$tmp/hh"
+[[ ! -L "$tmp/hh/home/u" ]] || fail 'host home link made for equal paths'
+pass 'otter-init links the host home path to the container home'
+
+# Hooks and packages are no longer otter-init arguments.
+output="$(sh -c 'version=x; . "$1/parse_args.sh"; parse_args --pre-init-hooks x' sh "$helpers" 2>&1)" && status=0 || status=$?
+[[ "$status" -eq 1 && "$output" == *"Invalid flag '--pre-init-hooks'"* ]] ||
+    fail "otter-init still accepts --pre-init-hooks ($status): $output"
+output="$(sh -c 'version=x; . "$1/parse_args.sh"; parse_args --hold-key podman-box; printf %s "$hold_key"' sh "$helpers" 2>&1)"
+[[ "$output" == podman-box ]] || fail "otter-init --hold-key parsed as: $output"
+pass 'otter-init takes --hold-key and no hook or package arguments'
+
 printf 'all script regression checks passed\n'
