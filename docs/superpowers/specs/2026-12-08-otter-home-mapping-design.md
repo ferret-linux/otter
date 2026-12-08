@@ -22,7 +22,8 @@ regression anywhere.
 - otter never takes ownership of anything already in a home, in any mode.
 - On rootless docker and nerdctl the container user can write its home (custom
   and shared), and you keep control of your files.
-- The user chooses between exact ownership (FUSE) and native speed (ACL).
+- The user chooses the trade-off: exact ownership (`fuse`), native speed with a
+  small gap (`acl`), or native speed with the container owning the home (`chown`).
 - podman and every rootful engine behave exactly as today.
 
 ## Non-goals
@@ -57,22 +58,35 @@ regression anywhere.
 | Keep-id in the engine | exact | yes | native | impossible here |
 | Run the user as container root | exact | yes | native | rejected: sudo is meaningless and tools that refuse root break |
 | ACLs | container-written files stay sub-UID owned, you keep access | yes | native | **option `acl`** |
-| FUSE ownership mapping | exact | yes | slower | **option `fuse`** |
-| `bindfs` package | exact | yes | slower | rejected: not packaged everywhere (Alpine); built into otter instead |
+| FUSE ownership mapping (go-fuse, tuned) | exact | yes | ~2–4× on file-heavy work | **option `fuse`** |
+| Give the home to the container user (today's chown) | the sub-UID owns the home | yes | native | **option `chown`** |
+| `bindfs` package | exact | yes | ~13× on writes | rejected: slower than go-fuse, not packaged everywhere (Alpine) |
+| FUSE passthrough | exact | yes | native | needs root in the host's initial user namespace; used automatically if a kernel allows it |
+| Custom runtime faking keep-id | exact | yes | native | rejected: a shifted copy of the whole image per container, and engine internals |
 
-Measured with `bindfs` on rootless nerdctl, btrfs, 2026-12-08: creating 2000 files
-1.7× slower, stat 4–5×, reading 512 MB 3×, writing 512 MB about 13× (2.3 s against
-0.17 s). The ACL gap was also measured: in a folder created with an explicit mode
-0755 the inherited ACL mask drops to `r-x`, so your `rm -rf` fails there.
+Measured on rootless nerdctl, btrfs, 2026-12-08, best of two runs:
 
-The user chose to offer both: some prefer 100% correct, some prefer speed with a
-1% miss.
+| | direct | `bindfs` 1.14 | go-fuse 2.12, tuned |
+|---|---|---|---|
+| write 512 MB | 0.15 s | 2.3 s (~13–15×) | 0.66 s (~4×) |
+| stat 2000 files | 10–20 ms | 4–5× | 30–40 ms (~2×) |
+| create 2000 files | 80 ms | 1.7× | 320 ms (~4×) |
+| read 512 MB | page cache | 3× | 0.12 s (~4 GB/s) |
+
+"Tuned" is 1 MiB `MaxWrite` and 1 s attribute and entry timeouts. Reads stayed at
+~4 GB/s rather than native, confirming passthrough is unavailable rootless. go-fuse
+2.12 exposes no write-back cache option.
+
+The ACL gap was also measured: in a folder created with an explicit mode 0755 the
+inherited ACL mask drops to `r-x`, so your `rm -rf` fails there.
+
+The user chose to offer all three: some prefer 100% correct, some prefer speed.
 
 ## Design
 
 ### 1. The choice
 
-- `otter create --home-mapping auto|acl|fuse`. The default comes from the new
+- `otter create --home-mapping auto|acl|fuse|chown`. The default comes from the new
   `home-mapping` setting in `otter.conf`, and the setting defaults to `auto`.
 - Manifests take `home-mapping` the same way.
 - create writes the choice to the marker `/usr/lib/otter/container.home-mapping`,
@@ -99,10 +113,15 @@ chown). Otherwise it tries modes in order until one works:
 | `auto` | `acl` → `fuse` → `chown` | `fuse` → nothing |
 | `acl` | `acl` → `fuse` → `chown` | `fuse` → nothing |
 | `fuse` | `fuse` → `acl` → `chown` | `fuse` → nothing |
+| `chown` | `chown` | `fuse` → nothing |
 
 - The other mapping mode comes before `chown`, since both keep your files yours.
-- `chown` is today's `chown -R` of the custom home to the container user, kept as
-  the last resort so nothing that works today stops working.
+- `chown` is today's `chown -R` of the custom home to the container user. As a
+  choice it is native speed with the container owning its home: for a home you
+  treat as the container's own. As a fallback it is the last resort, so nothing
+  that works today stops working.
+- doctor shows a chosen `chown` plainly ("this home belongs to host UID <n>;
+  `otter remove --rm-home` can still delete it"), not as a fallback warning.
 - A shared home is your real home: ACLs and chown never touch it, whatever the
   choice. With `acl` chosen, a shared home still gets FUSE, because ACLs can't serve
   it. If FUSE fails it stays as today: on these modes the container user can't
@@ -155,7 +174,8 @@ chown). Otherwise it tries modes in order until one works:
   chowns or sets is stored as container root. Every other ID passes through.
 - Mount: otter-init bind-mounts the engine's `/home/<user>` to
   `/usr/lib/otter/home-raw`, then mounts the FUSE layer over `/home/<user>` with
-  `allow_other` and `default_permissions`, as a daemon that outlives otter-init's
+  `allow_other` and `default_permissions`, `MaxWrite` 1 MiB and 1 s attribute and
+  entry timeouts (the measured tuning), as a daemon that outlives otter-init's
   exec of an init system. It runs before any setup that touches the home, so
   seeding goes through the layer. `container.ready` comes only after the mount is
   up.
@@ -164,6 +184,8 @@ chown). Otherwise it tries modes in order until one works:
 - If the daemon dies later, the home reads "Transport endpoint is not connected".
   `otter enter` checks the layer and fails with "the home layer stopped; restart the
   container", and doctor reports it.
+- go-fuse's loopback files offer passthrough; when a kernel grants it, reads and
+  writes go native with no change in otter.
 - Hold mode (the nerdctl quick start) mounts nothing.
 
 ### 5. Seeding without takeover, every mode
@@ -215,7 +237,8 @@ package is there for a clean unmount and for user tools.
 - doctor: the chosen mode and the mode in use, the FUSE layer's health, and every
   fallback with its cause and fix.
 - Docs:
-  - `Custom Home` and `Rootful vs Rootless` explain the three modes and the trade-off;
+  - `Custom Home` and `Rootful vs Rootless` explain the four choices and the
+    trade-offs, with the measured numbers;
   - `create` gets `--home-mapping`;
   - `Configuration` gets the setting;
   - `Compatibility` lists all six modes as supported;
@@ -238,8 +261,8 @@ package is there for a clean unmount and for user tools.
     `container.home-fallback` contents.
 - Go probes for the ACL writer: the xattr encoding matches `getfacl` output, and
   `EOPNOTSUPP` is reported as unsupported.
-- Real engine, rootless nerdctl, with `auto`, `acl` and `fuse`, custom and shared
-  home:
+- Real engine, rootless nerdctl, with `auto`, `acl`, `fuse` and `chown`, custom and
+  shared home:
   - the container user writes its home;
   - host ownership is as each mode promises;
   - your own files keep their owner;
@@ -252,8 +275,7 @@ package is there for a clean unmount and for user tools.
 
 ## Left to the builder
 
-- The hidden command's name, and go-fuse mount options beyond those named
-  (writeback cache, max write size). Pick by measurement against the bindfs
-  numbers above.
+- The hidden command's name, and go-fuse options beyond those named, picked by
+  measurement against the numbers above.
 - How otter-init starts and supervises the daemon in initless and init-system
   containers, within section 4's guarantees.
