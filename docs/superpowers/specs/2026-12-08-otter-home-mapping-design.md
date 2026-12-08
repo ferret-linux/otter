@@ -34,7 +34,9 @@ regression anywhere.
 
 - Any recursive change of owner.
 - Touching your real home's permissions. ACLs are never applied to a shared home.
-- Silent fallbacks that leave a home taken over or unwritable without saying so.
+- Failing a create or a start because a mapping mode is unavailable. A container
+  user that can write its home today must still be able to.
+- Silent fallbacks: every fallback is recorded and reported.
 
 ## Constraints
 
@@ -86,19 +88,49 @@ The user chose to offer both: some prefer 100% correct, some prefer speed with a
 - On every other mode, `--home-mapping` is accepted and recorded nowhere; create
   says it has no effect there.
 
-### 2. Resolving the mode at boot
+### 2. Resolving the mode at boot, and the fallback chain
 
-otter-init reads the marker on every boot, after `record_custom_home`:
+otter-init reads the marker on every boot, after `record_custom_home`. No marker
+means the engine maps users itself: nothing to do (today's behaviour minus the
+chown). Otherwise it tries modes in order until one works:
 
-- no marker → nothing (today's behaviour minus the chown).
-- `acl` → ACL mode for a custom home; for a shared home, nothing (ACLs never go on
-  your real home) and doctor says the container user can't write it.
-- `fuse` → FUSE mode, custom or shared.
-- `auto` → `acl` for a custom home, `fuse` for a shared home. Today a shared home on
-  these modes isn't writable at all, so FUSE costs no speed anyone had.
+| Choice | Custom home | Shared home |
+|---|---|---|
+| `auto` | `acl` → `fuse` → `chown` | `fuse` → nothing |
+| `acl` | `acl` → `fuse` → `chown` | `fuse` → nothing |
+| `fuse` | `fuse` → `acl` → `chown` | `fuse` → nothing |
+
+- The other mapping mode comes before `chown`, since both keep your files yours.
+- `chown` is today's `chown -R` of the custom home to the container user, kept as
+  the last resort so nothing that works today stops working.
+- A shared home is your real home: ACLs and chown never touch it, whatever the
+  choice. With `acl` chosen, a shared home still gets FUSE, because ACLs can't serve
+  it. If FUSE fails it stays as today: on these modes the container user can't
+  write it.
+- When something can fail:
+  - ACL: the filesystem has no POSIX ACLs (ZFS with `acltype=off`, NFS, SMB/CIFS,
+    sshfs and other FUSE filesystems).
+  - FUSE: no `/dev/fuse` (`--unshare-devsys`), no FUSE in the kernel, or a host that
+    blocks FUSE mounts.
+  - chown: filesystems that store no owners (FAT/exFAT) or NFS that refuses it.
+    These fail today too.
+  Never a missing package: otter does both ACLs and FUSE itself (sections 3 and 4).
+- A start never fails because of the mapping.
+- Each boot writes the mode actually used to `container.home-mapped` (`acl`,
+  `fuse`, `chown` or `none`), and on a fallback writes why to
+  `container.home-fallback`.
+  - `inspect` shows the mode in use next to the chosen one.
+  - doctor warns on every fallback, naming the cause and the fix (e.g. "ZFS
+    acltype=off; using FUSE. For native speed: `zfs set acltype=posixacl`"), and
+    for `chown`: "this home now belongs to host UID <n>; `otter remove --rm-home`
+    can still delete it".
 
 ### 3. ACL mode
 
+- otter sets ACLs itself, through a hidden internal command in the `otter` binary
+  writing `system.posix_acl_access` and `system.posix_acl_default` with
+  `setxattr`. It doesn't need `setfacl`; the `acl` package is there so users can
+  run `getfacl`.
 - On every boot, otter-init (container root, the folder's owner) sets on the home
   folder: access and default entries `u:<uid>:rwx` and `g:<gid>:rwx` for the
   container user, default entries `u:0:rwx` and `g:0:rwx` for you, and a default
@@ -108,9 +140,8 @@ otter-init reads the marker on every boot, after `record_custom_home`:
   This adds permissions only; it never changes an owner, and `setfacl -Rb` undoes
   it. The marker `container.home-acl` holds the host path it was applied to, so a
   re-pointed home gets its own pass.
-- If `setfacl` fails because the filesystem has no ACLs, otter-init changes nothing
-  and writes `container.home-unmapped` with the reason. doctor reports it with the
-  fix: use `fuse`, or a filesystem with ACLs.
+- If the filesystem has no ACLs (`EOPNOTSUPP`), the next mode in the chain is
+  tried (section 2).
 - The known 1% miss: in a folder a program creates with an explicit 0755, you can't
   delete files yourself. `otter remove --rm-home` still can (section 6).
 
@@ -128,8 +159,8 @@ otter-init reads the marker on every boot, after `record_custom_home`:
   exec of an init system. It runs before any setup that touches the home, so
   seeding goes through the layer. `container.ready` comes only after the mount is
   up.
-- If the mount fails (no `/dev/fuse`, e.g. `--unshare-devsys`), otter-init leaves
-  the home as it is and writes `container.home-unmapped` with the reason.
+- If the mount fails (no `/dev/fuse`, e.g. `--unshare-devsys`), the next mode in
+  the chain is tried (section 2).
 - If the daemon dies later, the home reads "Transport endpoint is not connected".
   `otter enter` checks the layer and fails with "the home layer stopped; restart the
   container", and doctor reports it.
@@ -181,8 +212,8 @@ package is there for a clean unmount and for user tools.
 
 ### 8. doctor and docs
 
-- doctor: the mode in use, the FUSE layer's health, and `container.home-unmapped`
-  with its fix.
+- doctor: the chosen mode and the mode in use, the FUSE layer's health, and every
+  fallback with its cause and fix.
 - Docs:
   - `Custom Home` and `Rootful vs Rootless` explain the three modes and the trade-off;
   - `create` gets `--home-mapping`;
@@ -201,15 +232,20 @@ package is there for a clean unmount and for user tools.
     against a fake backing directory;
   - the `--rm-home` path through the engine.
 - Script tests:
-  - the ACL and seeding helpers: only new entries chowned, existing ones untouched;
-  - ACL commands as expected;
-  - the unsupported-filesystem fallback.
+  - the seeding helper: only new entries chowned, existing ones untouched;
+  - the fallback chain for every choice, custom and shared, with each mode made to
+    fail, including `chown` as the last resort and `container.home-mapped` and
+    `container.home-fallback` contents.
+- Go probes for the ACL writer: the xattr encoding matches `getfacl` output, and
+  `EOPNOTSUPP` is reported as unsupported.
 - Real engine, rootless nerdctl, with `auto`, `acl` and `fuse`, custom and shared
   home:
   - the container user writes its home;
   - host ownership is as each mode promises;
   - your own files keep their owner;
-  - `--rm-home` removes everything;
+  - `--rm-home` removes everything, including after a `chown` fallback;
+  - FUSE made unavailable (`--unshare-devsys`) falls back to `acl` and doctor says
+    so;
   - the podman flow is unchanged.
 - Rootless docker is not available on this machine (the docker daemon is rootful).
   Setting one up changes the system, so it waits for the user's go-ahead.
