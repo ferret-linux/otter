@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/ferret-linux/otter/internal/userenv"
@@ -118,25 +119,47 @@ func (e *engine) OpenSessions(ctx context.Context, containerName string) (int, e
 	return n, nil
 }
 
-// hangupSession looks up a single live session by the token its launcher
-// wrote. The exec uses the same user as the session launcher.
-const hangupSession = `for file in "` + containermanager.SessionsDir + `"/*; do
+// signalSessionScript looks up a single live session by the token its launcher
+// wrote alongside its pid in SessionsDir, sends the requested signal, and
+// waits until the process is gone. On TERM it escalates to KILL if the session
+// ignores termination. The exec uses the same user as the session launcher.
+const signalSessionScript = `for file in "` + containermanager.SessionsDir + `"/*; do
 	pid=${file##*/}
 	case "$pid" in ''|0*|*[!0-9]*) continue ;; esac
 	[ -f "$file" ] && [ ! -L "$file" ] || continue
 	IFS= read -r token < "$file" || continue
 	[ "$token" = "$1" ] || continue
-	kill -HUP "$pid" 2>/dev/null || exit 0
+	kill -"$2" "$pid" 2>/dev/null || { [ -d "/proc/$pid" ] || rm -f "$file"; exit 0; }
 	tries=0
-	while [ "$tries" -lt 20 ] && kill -0 "$pid" 2>/dev/null; do
+	while [ "$tries" -lt 20 ] && [ -d "/proc/$pid" ]; do
+		if [ "$2" = "TERM" ] && [ "$tries" -eq 10 ]; then
+			kill -KILL "$pid" 2>/dev/null || :
+		fi
 		sleep 0.1 || break
 		tries=$((tries+1))
 	done
+	[ -d "/proc/$pid" ] || rm -f "$file"
 	break
 done`
 
-func (e *engine) HangupSession(ctx context.Context, containerID, user, token string) error {
-	_, err := e.run(ctx, []string{"exec", "--user", user, containerID, "sh", "-c", hangupSession, "otter-hangup", token}, runOptions{})
+func sessionSignalName(sig syscall.Signal) (string, error) {
+	if sig == syscall.SIGHUP {
+		return "HUP", nil
+	}
+	if sig == syscall.SIGTERM {
+		return "TERM", nil
+	}
+	return "", fmt.Errorf("unsupported session signal %v", sig)
+}
+
+func (e *engine) SignalSession(ctx context.Context, containerID, user, token string, sig syscall.Signal) error {
+	sigName, err := sessionSignalName(sig)
+	if err != nil {
+		return err
+	}
+	_, err = e.run(ctx, []string{
+		"exec", "--user", user, containerID, "sh", "-c", signalSessionScript, "otter-signal", token, sigName,
+	}, runOptions{})
 	return err
 }
 

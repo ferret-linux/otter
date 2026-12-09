@@ -11368,3 +11368,153 @@ func TestSweepBrokenProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|Replacement|SessionEnded|Enter|NeverStarted|Broken)Probe|TestListEphemeralProbe|TestInspectEphemeralProbe|TestCleanupEphemeral(Homes|Boxes)Probe'
+
+cat > "$tmp/zz_enter_signal_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/ephemeral"
+)
+
+type enterSignalProbeManager struct {
+	containermanager.ContainerManager
+	markers     map[string][]byte
+	sessions    int
+	removed     bool
+	stopped     bool
+	addEnv      []string
+	signalled   []syscall.Signal
+	signalToken string
+	enterFn     func(context.Context) error
+}
+
+func (m *enterSignalProbeManager) Name() string { return "podman" }
+func (m *enterSignalProbeManager) Exists(_ context.Context, _ string) bool { return !m.removed }
+func (m *enterSignalProbeManager) IsSetupDone(context.Context, string) bool { return true }
+func (m *enterSignalProbeManager) NeedsHomeMapping(context.Context) (bool, error) {
+	return false, nil
+}
+func (m *enterSignalProbeManager) FileExistsInContainer(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+func (m *enterSignalProbeManager) InspectContainer(_ context.Context, name string) (*containermanager.InspectResult, error) {
+	return &containermanager.InspectResult{ContainerID: name + "-id", ContainerStatus: containermanager.RunningStatus, UnshareGroups: true}, nil
+}
+func (m *enterSignalProbeManager) ReadMarkers(_ context.Context, _ string) (map[string][]byte, error) {
+	return m.markers, nil
+}
+func (m *enterSignalProbeManager) WriteMarkers(_ context.Context, _ string, files map[string][]byte) error {
+	for k, v := range files {
+		m.markers[k] = v
+	}
+	return nil
+}
+func (m *enterSignalProbeManager) OpenSessions(context.Context, string) (int, error) {
+	return m.sessions, nil
+}
+func (m *enterSignalProbeManager) Stop(context.Context, []string, bool) error {
+	m.stopped = true
+	return nil
+}
+func (m *enterSignalProbeManager) Remove(_ context.Context, _ string, _ containermanager.RmOptions) error {
+	m.removed = true
+	return nil
+}
+func (m *enterSignalProbeManager) RemoveHome(_ context.Context, _ string) error { return nil }
+func (m *enterSignalProbeManager) Enter(ctx context.Context, opts containermanager.EnterOptions) error {
+	m.addEnv = append([]string(nil), opts.AddEnv...)
+	return m.enterFn(ctx)
+}
+func (m *enterSignalProbeManager) SignalSession(_ context.Context, _, _, token string, sig syscall.Signal) error {
+	m.signalToken = token
+	m.signalled = append(m.signalled, sig)
+	m.sessions = 0
+	return nil
+}
+
+func TestEnterEphemeralSignalProbe(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	policy, err := ephemeral.ParsePolicy("exit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mkMgr := func(sessions int, enterFn func(context.Context) error) (*enterSignalProbeManager, *Sweeper) {
+		m := ephemeral.NewMarker(policy, now.Add(-time.Hour), "boot-1")
+		mgr := &enterSignalProbeManager{
+			sessions: sessions,
+			markers: map[string][]byte{
+				containermanager.MarkerEphemeral:    m.Bytes(),
+				containermanager.MarkerLock:         {},
+				containermanager.MarkerBootstrapped: {},
+			},
+			enterFn: enterFn,
+		}
+		var out bytes.Buffer
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+		t.Setenv("XDG_RUNTIME_DIR", filepath.Join(home, "run"))
+		sw := &Sweeper{cm: mgr, now: func() time.Time { return now }, bootID: func() string { return "boot-1" }, out: &out, userHome: home}
+		return mgr, sw
+	}
+
+	// Cancelled ctx (SIGTERM/SIGINT in main.go) must set a session token even
+	// without a TTY and terminate the remote session before sweeping.
+	ctx, cancel := context.WithCancel(t.Context())
+	mgr, sw := mkMgr(1, func(enterCtx context.Context) error {
+		cancel()
+		<-enterCtx.Done()
+		return enterCtx.Err()
+	})
+	removed, err := (&EnterCommand{containerManager: mgr}).enterEphemeral(ctx, sw, containermanager.EnterOptions{
+		ContainerName: "term",
+		InspectResult: &containermanager.InspectResult{ContainerID: "term-id", UnshareGroups: true},
+	}, true)
+	if err == nil {
+		t.Fatal("cancelled enter returned nil error")
+	}
+	if len(mgr.addEnv) != 1 || !strings.HasPrefix(mgr.addEnv[0], "OTTER_SESSION_TOKEN=") || mgr.addEnv[0] == "OTTER_SESSION_TOKEN=" {
+		t.Fatalf("addEnv = %q, want non-empty OTTER_SESSION_TOKEN", mgr.addEnv)
+	}
+	if len(mgr.signalled) != 1 || mgr.signalled[0] != syscall.SIGTERM || mgr.signalToken == "" {
+		t.Fatalf("signalled = %v token=%q, want [SIGTERM] with token", mgr.signalled, mgr.signalToken)
+	}
+	if !removed || !mgr.removed {
+		t.Fatalf("container not removed after terminated session: removed=%t mgr.removed=%t", removed, mgr.removed)
+	}
+
+	// Direct SIGHUP must forward SIGHUP.
+	mgr, _ = mkMgr(1, func(context.Context) error { return nil })
+	sigs := make(chan os.Signal, 1)
+	sigs <- syscall.SIGHUP
+	done := make(chan struct{})
+	handled := make(chan struct{})
+	go (&EnterCommand{containerManager: mgr}).forwardSessionSignal(t.Context(), sigs, done, handled,
+		&containermanager.InspectResult{ContainerID: "term-id", UnshareGroups: true}, "tok-hup")
+	<-handled
+	if len(mgr.signalled) != 1 || mgr.signalled[0] != syscall.SIGHUP || mgr.signalToken != "tok-hup" {
+		t.Fatalf("SIGHUP signalled = %v token=%q", mgr.signalled, mgr.signalToken)
+	}
+
+	// Normal exit with non-cancelled ctx must not send any signal.
+	mgr, sw = mkMgr(0, func(context.Context) error { return nil })
+	_, err = (&EnterCommand{containerManager: mgr}).enterEphemeral(t.Context(), sw, containermanager.EnterOptions{
+		ContainerName: "term",
+		InspectResult: &containermanager.InspectResult{ContainerID: "term-id", UnshareGroups: true},
+	}, true)
+	if err != nil || len(mgr.signalled) != 0 {
+		t.Fatalf("normal exit err=%v signalled=%v", err, mgr.signalled)
+	}
+}
+EOF
+overlay_probe 'enter ephemeral signal' pkg/commands zz_enter_signal_probe_test.go TestEnterEphemeralSignalProbe

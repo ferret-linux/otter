@@ -3,6 +3,7 @@ package containermanager
 import (
 	"context"
 	"os/exec"
+	"syscall"
 )
 
 //nolint:revive // ContainerManagerType is intentionally named for clarity despite the stutter
@@ -88,8 +89,8 @@ type ContainerManager interface {
 	// OpenSessions counts the sessions open in a running box (see
 	// SessionsDir).
 	OpenSessions(ctx context.Context, containerName string) (int, error)
-	// HangupSession forwards a terminal hangup to one registered session.
-	HangupSession(ctx context.Context, containerID, user, token string) error
+	// SignalSession forwards a hangup or termination signal to one registered session.
+	SignalSession(ctx context.Context, containerID, user, token string, sig syscall.Signal) error
 	// WriteMarkers writes marker files into containermanager.MarkerDir of a
 	// running or stopped container.
 	WriteMarkers(ctx context.Context, containerName string, files map[string][]byte) error

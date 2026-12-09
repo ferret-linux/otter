@@ -71,7 +71,7 @@ if [[ "$runtime" == nerdctl ]]; then
     box_flags+=(--additional-flags "--net=host")
 fi
 
-names=(exit code hup runs stop boot idle mod locked)
+names=(exit code hup term runs stop boot idle mod locked)
 boxes=()
 for n in "${names[@]}"; do
     boxes+=("otter-eph-$n-$suffix")
@@ -195,6 +195,37 @@ sys.exit("otter did not exit after its terminal closed")
 PYTHON
     gone "$name"
 }
+term_cleanup() {
+    local name="$1"
+    python3 - "${E2E_OTTER[@]}" dip "${E2E_ROOT_FLAGS[@]}" --image "$image" "${box_flags[@]}" \
+        --name "$name" -- sh -c 'printf "%s\n" otter-session-ready; sleep 60' <<'PYTHON' || return 1
+import signal
+import subprocess
+import sys
+import time
+
+proc = subprocess.Popen(sys.argv[1:], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+deadline = time.monotonic() + 120
+line = b""
+while time.monotonic() < deadline:
+    line = proc.stdout.readline()
+    if b"otter-session-ready" in line or not line:
+        break
+if b"otter-session-ready" not in line:
+    proc.kill()
+    _, err = proc.communicate(timeout=10)
+    sys.stderr.buffer.write(err)
+    sys.exit("session never became ready")
+proc.send_signal(signal.SIGTERM)
+try:
+    proc.communicate(timeout=20)
+except subprocess.TimeoutExpired:
+    proc.kill()
+    proc.communicate()
+    sys.exit("otter did not exit after SIGTERM")
+PYTHON
+    gone "$name"
+}
 inspect_field() {
     otter_cmd inspect --json "$1" |
         python3 -c 'import json, sys; j = json.load(sys.stdin); print(eval(sys.argv[1]))' "$2"
@@ -219,6 +250,9 @@ run_step 'a failed session still removes the box' 'gone' gone "$b"
 b="$(box hup)"
 run_step 'closing the terminal under its shell removes the box' 'gone' closed_terminal "$b"
 run_step 'and its home' 'missing' missing_path "$(eph_home "$b")"
+b="$(box term)"
+run_step 'SIGTERM on a running dip session removes the box' 'gone' term_cleanup "$b"
+run_step 'and its home after SIGTERM' 'missing' missing_path "$(eph_home "$b")"
 
 # --- runs:2 -------------------------------------------------------------------
 b="$(box runs)"

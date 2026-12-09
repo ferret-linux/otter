@@ -14,7 +14,6 @@ import (
 
 	"github.com/ferret-linux/otter/internal/userenv"
 	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/ttyutil"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
@@ -159,26 +158,24 @@ func finishEnter(err error, name string, background, quiet bool) (*EnterResult, 
 	return &EnterResult{}, nil
 }
 
-// enterEphemeral counts a foreground session even when its terminal closes.
-// Some engine clients leave their remote session running after a hangup, so
-// forward SIGHUP to the registered session when it has a terminal.
+// enterEphemeral counts a foreground session even when its terminal closes or
+// otter is terminated. Some engine clients leave their remote session running
+// after SIGHUP or when ctx cancels the client process, so identify every
+// foreground session by token and signal it before counting open sessions.
 func (c *EnterCommand) enterEphemeral(
 	ctx context.Context,
 	sweeper *Sweeper,
 	cmdOpts containermanager.EnterOptions,
 	quiet bool,
 ) (bool, error) {
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, syscall.SIGHUP)
+	signals := make(chan os.Signal, 2)
+	signal.Notify(signals, syscall.SIGHUP, syscall.SIGTERM)
 	defer signal.Stop(signals)
 	done := make(chan struct{})
 	handled := make(chan struct{})
-	token := ""
-	if ttyutil.IsTTY() {
-		token = rand.Text()
-		cmdOpts.AddEnv = append(cmdOpts.AddEnv, "OTTER_SESSION_TOKEN="+token)
-	}
-	go c.forwardHangup(ctx, signals, done, handled, cmdOpts.InspectResult, token)
+	token := rand.Text()
+	cmdOpts.AddEnv = append(cmdOpts.AddEnv, "OTTER_SESSION_TOKEN="+token)
+	go c.forwardSessionSignal(ctx, signals, done, handled, cmdOpts.InspectResult, token)
 	err := c.containerManager.Enter(ctx, cmdOpts)
 	close(done)
 	<-handled
@@ -189,29 +186,40 @@ func (c *EnterCommand) enterEphemeral(
 	return ended.Removed, err //nolint:wrapcheck // the caller wraps the session's error
 }
 
-func (c *EnterCommand) forwardHangup(
+func (c *EnterCommand) forwardSessionSignal(
 	ctx context.Context, signals <-chan os.Signal, done <-chan struct{}, handled chan<- struct{},
 	inspect *containermanager.InspectResult, token string,
 ) {
 	defer close(handled)
+	var received os.Signal
 	select {
-	case <-signals:
+	case received = <-signals:
 	case <-done:
-		// The engine client can exit on the same signal that closed the terminal.
 		select {
-		case <-signals:
+		case received = <-signals:
 		default:
-			return
+			if ctx.Err() == nil {
+				return
+			}
+			// main.go cancels ctx on SIGTERM/SIGINT and SIGKILLs the engine
+			// client; terminate the orphaned remote session before sweeping.
+			received = syscall.SIGTERM
 		}
+	}
+	targetSig := syscall.SIGHUP
+	if received == syscall.SIGTERM {
+		targetSig = syscall.SIGTERM
 	}
 	if token == "" {
 		return
 	}
+	signalCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
 	user := "root"
 	if !inspect.UnshareGroups {
-		user = userenv.LoadUserEnvironment(ctx).User
+		if u := userenv.LoadUserEnvironment(signalCtx).User; u != "" {
+			user = u
+		}
 	}
-	hangupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
-	defer cancel()
-	_ = c.containerManager.HangupSession(hangupCtx, inspect.ContainerID, user, token)
+	_ = c.containerManager.SignalSession(signalCtx, inspect.ContainerID, user, token, targetSig)
 }
