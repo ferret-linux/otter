@@ -9428,7 +9428,7 @@ func TestDipInterruptedProbe(t *testing.T) {
 	m, home := cloneProbeSetup(t, "exited")
 	_, err, _ := dipProbeRun(t, m, &config.Values{}, DipOptions{Name: "cut", Create: CreateOptions{ContainerImage: "docker.io/x:1"}},
 		errors.New("setup stalled"))
-	if err == nil || !strings.Contains(err.Error(), "setup stalled") || !strings.Contains(err.Error(), "it was removed") {
+	if err == nil || !strings.Contains(err.Error(), "setup stalled") || !strings.Contains(err.Error(), "removed the box and its home") {
 		t.Errorf("err = %v", err)
 	}
 	if m.boxes["cut"] != nil {
@@ -9517,6 +9517,11 @@ func TestDipProbe(t *testing.T) {
 	}, BrokenError("broken-box"))
 	if err == nil || !strings.Contains(err.Error(), "broken-box") || m.boxes["broken-box"] != nil {
 		t.Errorf("setup failure: %v, box %+v", err, m.boxes["broken-box"])
+	}
+	// The box is gone: the error doesn't send you to it.
+	if err != nil && (strings.Contains(err.Error(), "otter journal") || strings.Contains(err.Error(), "remove and recreate") ||
+		!strings.Contains(err.Error(), "removed the box and its home")) {
+		t.Errorf("setup failure message: %v", err)
 	}
 	_ = home
 

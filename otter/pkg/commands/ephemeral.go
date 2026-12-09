@@ -124,10 +124,19 @@ func (c *DipCommand) Execute(ctx context.Context, opts DipOptions) (int, error) 
 	// goes now, with its home, even if otter was asked to stop.
 	_, broken := errors.AsType[*BrokenBoxError](err)
 	if broken || !c.sessionRan(ctx, name) {
-		if rmErr := c.remove(context.WithoutCancel(ctx), name, userHome); rmErr != nil {
+		homeGone, rmErr := c.remove(context.WithoutCancel(ctx), name, userHome)
+		if rmErr != nil {
+			// The box is still there, so the error's advice still holds.
 			return 0, fmt.Errorf("%w; removing it failed too: %w", err, rmErr)
 		}
-		return 0, fmt.Errorf("%w; it was removed", err)
+		if broken {
+			// The broken-box message sends you to the box, which is gone.
+			err = fmt.Errorf("'%s' failed its first-time setup", name)
+		}
+		if homeGone {
+			return 0, fmt.Errorf("%w; dip removed the box and its home", err)
+		}
+		return 0, fmt.Errorf("%w; dip removed the box (your home is kept)", err)
 	}
 	return 0, err
 }
@@ -219,17 +228,17 @@ func (c *DipCommand) clone(ctx context.Context, opts DipOptions, name, userHome 
 }
 
 // remove removes a dip that failed its setup, with its home when it is an
-// ephemeral one.
-func (c *DipCommand) remove(ctx context.Context, name, userHome string) error {
+// ephemeral one, and reports whether the home went too.
+func (c *DipCommand) remove(ctx context.Context, name, userHome string) (bool, error) {
 	inspect, err := c.cm.InspectContainer(ctx, name)
 	if err != nil {
-		return fmt.Errorf("inspect '%s': %w", name, err)
+		return false, fmt.Errorf("inspect '%s': %w", name, err)
 	}
 	release := holdOperation(inspect.ContainerID, containermanager.StateRemoving)
 	defer release()
 	home := inspect.ContainerCustomHomeSource
 	policyHome := home != "" && ephemeral.PolicyHome(containermanager.OtterDataDir(userHome), home)
-	return NewRmCommand(c.cm).removeContainer(ctx, containermanager.Container{ID: inspect.ContainerID, Name: name},
+	return policyHome, NewRmCommand(c.cm).removeContainer(ctx, containermanager.Container{ID: inspect.ContainerID, Name: name},
 		RmOptions{Force: true, Prune: true, RemoveHome: policyHome, JSON: true}, userHome)
 }
 
