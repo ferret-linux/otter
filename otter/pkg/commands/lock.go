@@ -55,11 +55,12 @@ func (c *LockCommand) Execute(ctx context.Context, opts LockOptions) (*BatchResu
 }
 
 func (c *LockCommand) lockOne(ctx context.Context, name string, jsonOutput bool) error {
-	if !c.containerManager.Exists(ctx, name) {
+	// A box the sweep read exists; it changes nothing before this read.
+	if _, files := sweptRead(ctx, name); files == nil && !c.containerManager.Exists(ctx, name) {
 		return fmt.Errorf("container '%s' not found", name)
 	}
 
-	locked, err := readLockState(ctx, c.containerManager, name)
+	locked, err := sweptLockState(ctx, c.containerManager, name)
 	if err != nil {
 		return err
 	}
@@ -75,6 +76,15 @@ func (c *LockCommand) lockOne(ctx context.Context, name string, jsonOutput bool)
 		ui.DefaultLogger.Info("locked", "name", name)
 	}
 	return nil
+}
+
+// sweptLockState is readLockState from the sweep's markers when this
+// command's sweep read them. The same rule as sweptRead applies.
+func sweptLockState(ctx context.Context, cm containermanager.ContainerManager, name string) (bool, error) {
+	if _, files := sweptRead(ctx, name); files != nil {
+		return containermanager.Locked(files), nil
+	}
+	return readLockState(ctx, cm, name)
 }
 
 func readLockState(ctx context.Context, cm containermanager.ContainerManager, containerName string) (bool, error) {
