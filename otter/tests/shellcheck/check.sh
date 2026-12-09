@@ -31,6 +31,7 @@ if ! command -v shellcheck >/dev/null 2>&1; then
 fi
 
 FILES=(
+    ../.github/scripts/*.sh
     ../images/scripts/*.sh
     internal/insidecontainer/assets/otter-init
     internal/insidecontainer/assets/otter-export

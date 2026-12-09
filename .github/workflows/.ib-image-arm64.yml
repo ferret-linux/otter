@@ -80,11 +80,6 @@ jobs:
           digest=$(skopeo inspect --format '{{.Digest}}' docker://ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}-arm64 2>/dev/null || true)
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
-      - name: Pull Base Image
-        uses: ./.github/actions/retry
-        with:
-          command: podman pull ${{ inputs.image }}
-
       - name: Build
         uses: ./.github/actions/retry
         env:
@@ -92,8 +87,12 @@ jobs:
           # calls are rate-limited per address, which shared runners use up.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          # Prepared inside the retry: the prune before a retry removes the
+          # base, flattened or not.
           command: |
+            bash .github/scripts/prepare-base.sh ${{ inputs.image }} &&
             podman build \
+              --pull=never \
               --secret id=github_token,env=GITHUB_TOKEN \
               --build-arg IMAGE=${{ inputs.image }} \
               --build-arg OTTER_BUILD_NUMBER=${{ inputs.build_number }} \
