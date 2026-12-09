@@ -157,8 +157,10 @@ func finishEnter(err error, name string, background, quiet bool) (*EnterResult, 
 
 // enterEphemeral runs a session in an ephemeral box and counts it when it
 // ends, even if the terminal closes (SIGHUP) or otter is asked to stop
-// (SIGTERM): the session ends with it, and otter outlives it to apply the
-// policy. A background session runs on detached; a sweep catches its end.
+// (SIGTERM): otter outlives the signal and waits. A shell ends with its
+// terminal; a command that never reads it runs on to its end, as under
+// nohup, and the policy applies then. A background session runs on
+// detached; a sweep catches its end.
 func (c *EnterCommand) enterEphemeral(
 	ctx context.Context,
 	sweeper *Sweeper,

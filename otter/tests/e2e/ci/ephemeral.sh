@@ -4,6 +4,8 @@
 # Real-engine checks for ephemeral boxes, one engine and mode per run:
 #   - otter dip -- true removes the box and its home, and passes the
 #     session's exit code through;
+#   - closing the terminal under a dip's shell ends the session, and the
+#     box goes;
 #   - runs:2 goes after its second session; stop after otter stop, on the
 #     next list; boot once the marker's boot-id is another boot's; idle
 #     once its last session ended long enough ago;
@@ -69,7 +71,7 @@ if [[ "$runtime" == nerdctl ]]; then
     box_flags+=(--additional-flags "--net=host")
 fi
 
-names=(exit code runs stop boot idle mod locked)
+names=(exit code hup runs stop boot idle mod locked)
 boxes=()
 for n in "${names[@]}"; do
     boxes+=("otter-eph-$n-$suffix")
@@ -138,6 +140,31 @@ dip_field() {
     otter_cmd dip list --json |
         python3 -c 'import json, sys; print([r.get(sys.argv[2], "") for r in json.load(sys.stdin) if r["name"] == sys.argv[1]])' "$1" "$2"
 }
+# closed_terminal <box> runs an interactive dip in a terminal of its own,
+# closes that terminal once the session is up, and waits for the box to go.
+closed_terminal() {
+    local fifo="$work/terminal-in" cmd i
+    mkfifo "$fifo"
+    printf -v cmd '%q ' "${E2E_OTTER[@]}" dip "${E2E_ROOT_FLAGS[@]}" --image "$image" "${box_flags[@]}" --name "$1"
+    script -qfc "$cmd" /dev/null <"$fifo" >/dev/null 2>&1 &
+    exec 3>"$fifo"
+    for i in $(seq 1 180); do
+        if "${E2E_ENGINE[@]}" exec --user root "$1" sh -c 'ls /run/otter/sessions | grep -q .' >/dev/null 2>&1; then
+            break
+        fi
+        sleep 1
+    done
+    echo "session up after ${i}s"
+    exec 3>&-
+    wait
+    for i in $(seq 1 60); do
+        if gone "$1" >/dev/null; then
+            break
+        fi
+        sleep 1
+    done
+    gone "$1"
+}
 inspect_field() {
     otter_cmd inspect --json "$1" |
         python3 -c 'import json, sys; j = json.load(sys.stdin); print(eval(sys.argv[1]))' "$2"
@@ -159,6 +186,9 @@ fi
 run_step "dip exits with the session's code" "code=$want_code" \
     exit_code dip --image "$image" "${box_flags[@]}" --name "$b" -- sh -c 'exit 7'
 run_step 'a failed session still removes the box' 'gone' gone "$b"
+b="$(box hup)"
+run_step 'closing the terminal under its shell removes the box' 'gone' closed_terminal "$b"
+run_step 'and its home' 'missing' missing_path "$(eph_home "$b")"
 
 # --- runs:2 -------------------------------------------------------------------
 b="$(box runs)"

@@ -105,11 +105,11 @@ type modifyPlan struct {
 	ephemeral    []byte
 	setEphemeral bool
 	// boxHome is the box's custom home, empty for a shared one.
-	boxHome string
-	notes   []string
-	restart      bool
-	running      bool
-	containerID  string
+	boxHome     string
+	notes       []string
+	restart     bool
+	running     bool
+	containerID string
 }
 
 // plan checks opts against the box and works out every change. All
