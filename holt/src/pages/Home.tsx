@@ -30,6 +30,7 @@ import useOtterEvents from '../useOtterEvents';
 import { useKeepAlive } from '../KeepAlive';
 import { errorMessage, runJson } from '../otterJson';
 import { isBusy, lifecycle, stateColor, stateLabel } from '../containerState';
+import { distroIcon } from '../distros';
 
 type Action = 'start' | 'stop' | 'restart' | 'pause';
 
@@ -128,6 +129,7 @@ export default function Home({ search = '' }: HomeProps) {
     const isExpanded = expanded === c.name;
     const actions = actionsFor(c);
     const dotColor = stateColor(c.state);
+    const icon = distroIcon(c.image);
     return (
       <Card key={c.name} variant="outlined" sx={{ mb: 1.5 }}>
         <CardContent
@@ -135,6 +137,9 @@ export default function Home({ search = '' }: HomeProps) {
           onClick={() => setExpanded(isExpanded ? null : c.name)}
         >
           <Stack sx={{ flexDirection: 'row', alignItems: 'center', gap: 1.5 }}>
+            {icon
+              ? <Box component="img" src={icon} alt="" sx={{ width: 26, height: 26, flexShrink: 0 }} />
+              : <LayersOutlinedIcon fontSize="small" sx={{ color: 'text.secondary', flexShrink: 0 }} />}
             <Box
               sx={{
                 width: 10,

@@ -72,3 +72,30 @@ export function prettyName(name: string): string {
 export function imageBase(ref: string): string {
   return ref.split('/').pop() ?? ref;
 }
+
+const distroIcons = import.meta.glob<string>('../../otter/pkg/commands/assets/distros/*-box.svg', {
+  eager: true,
+  import: 'default',
+  query: '?inline',
+});
+
+const distroIconNames = new Map(
+  Object.entries(distroIcons).map(([path, icon]) => [imageBase(path).replace(/-box\.svg$/, ''), icon]),
+);
+
+const iconFamilies: Record<string, string> = {
+  amzn: 'amazonlinux',
+  cachyos: 'steamos',
+  'opensuse-leap': 'leap',
+  'opensuse-tumbleweed': 'tumbleweed',
+  ol: 'oracle',
+  rockylinux: 'rocky',
+  almalinux: 'alma',
+};
+
+export function distroIcon(image: string): string | undefined {
+  const source = image.split('@')[0] ?? '';
+  const name = (imageBase(source).split(':')[0] ?? '').toLowerCase();
+  const family = name.startsWith('opensuse-') ? name.split('-').slice(0, 2).join('-') : name.split('-')[0] ?? '';
+  return distroIconNames.get(iconFamilies[family] ?? family);
+}
