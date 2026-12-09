@@ -6375,7 +6375,7 @@ func TestSwapLimitProbe(t *testing.T) {
 	if _, err := SwapLimit("", "1g"); err == nil || !strings.Contains(err.Error(), "--swap needs --memory") {
 		t.Errorf("swap without memory: %v", err)
 	}
-	for _, bad := range []string{"1x", "-1g", "g", "1.5g"} {
+	for _, bad := range []string{"1x", "-1g", "g", "1.5g", "8589934591g", "17179869183g"} {
 		if _, err := SwapLimit("1g", bad); err == nil {
 			t.Errorf("swap %q was accepted", bad)
 		}

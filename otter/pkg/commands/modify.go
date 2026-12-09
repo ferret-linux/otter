@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -561,6 +562,9 @@ func limitMB(value string) (uint64, bool) {
 	case 'm':
 		return n, true
 	case 'g':
+		if n > math.MaxUint64/1024 {
+			return 0, false
+		}
 		return n * 1024, true
 	}
 	return 0, false

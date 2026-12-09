@@ -602,6 +602,9 @@ func SwapLimit(memory, swap string) (string, error) {
 			return "", fmt.Errorf("invalid --swap %q, use 0 or an m or g suffix (e.g. 512m, 2g)", swap)
 		}
 	}
+	if memBytes > math.MaxInt64 || swapBytes > math.MaxInt64-memBytes {
+		return "", errors.New("combined memory and swap limit is too large")
+	}
 	return strconv.FormatUint(memBytes+swapBytes, 10), nil
 }
 
