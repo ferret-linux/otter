@@ -161,7 +161,7 @@ func (p *Podman) makeCreateCommand(
 	unshareProcess := opts.UnshareProcess
 	unshareHostFs := opts.UnshareHostFs
 	// An init's boot cleans /tmp: never hand it the host's, whatever the
-	// caller asked for (restores and clones of old init containers included).
+	// caller asked for.
 	unshareTmpfs := opts.UnshareTmpfs || opts.Init
 
 	containerUserName := userEnv.User
