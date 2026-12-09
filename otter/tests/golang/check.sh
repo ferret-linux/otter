@@ -6232,6 +6232,24 @@ exit 0
 			t.Fatalf("hold file left behind: %v", err)
 		}
 	})
+	t.Run("copy cancelled", func(t *testing.T) {
+		n, log, hold := setup(t, false, false)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		err := n.withQuickStart(ctx, "box", func() error {
+			cancel()
+			return ctx.Err()
+		})
+		if err == nil {
+			t.Fatal("a cancelled copy must be reported")
+		}
+		if got, want := strings.Join(calls(t, log), ","), "start,stop"; got != want {
+			t.Fatalf("calls %q, want %q", got, want)
+		}
+		if _, err := os.Stat(hold); !os.IsNotExist(err) {
+			t.Fatalf("hold file left behind: %v", err)
+		}
+	})
 }
 EOF
 overlay_probe 'nerdctl quick start probe' pkg/containermanager/providers zz_nerdctl_quick_start_probe_test.go TestNerdctlQuickStartProbe

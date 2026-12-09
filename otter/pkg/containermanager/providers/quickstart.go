@@ -2,6 +2,7 @@ package providers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -106,12 +107,12 @@ func (n *Nerdctl) withQuickStart(ctx context.Context, containerName string, copy
 		return fmt.Errorf("start %s for copying: %w", containerName, err)
 	}
 	copyErr := copyFiles()
-	_, stopErr := n.run(ctx, []string{"stop", containerName}, runOptions{})
-	if copyErr != nil {
-		return copyErr
-	}
+	// The hold boot must end even when the caller cancelled the copy.
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), containermanager.InitShutdownTimeout)
+	defer cancel()
+	_, stopErr := n.run(stopCtx, []string{"stop", containerName}, runOptions{})
 	if stopErr != nil {
-		return fmt.Errorf("stop %s after copying: %w", containerName, stopErr)
+		return errors.Join(copyErr, fmt.Errorf("stop %s after copying: %w", containerName, stopErr))
 	}
-	return nil
+	return copyErr
 }
