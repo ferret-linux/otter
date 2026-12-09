@@ -40,7 +40,7 @@ var (
 	colorDim    = lipgloss.Color("7")  // matches ui.Dim / print-file {5}
 	colorBg     = lipgloss.Color("0")
 	colorGreen  = lipgloss.Color("2") // matches ui.Green / print-file {0} — command/dir names
-	colorCyan   = lipgloss.Color("6") // matches ui.Cyan / print-file {2} — box borders
+	colorCyan   = lipgloss.Color("6") // matches print-file {2}: box borders
 	colorYellow = lipgloss.Color("3") // matches ui.Yellow / print-file {3} — headers
 	colorBlue   = lipgloss.Color("4") // matches print-file {4} — flags/extras
 

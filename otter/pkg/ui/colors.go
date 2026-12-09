@@ -76,13 +76,6 @@ func Yellow(text string) string {
 	return colorYellow + text + colorReset
 }
 
-func Cyan(text string) string {
-	if NoColor() {
-		return text
-	}
-	return colorCyan + text + colorReset
-}
-
 func Teal(text string) string {
 	if NoColor() {
 		return text
@@ -95,11 +88,4 @@ func Dim(text string) string {
 		return text
 	}
 	return colorDim + text + colorReset
-}
-
-func Bold(text string) string {
-	if NoColor() {
-		return text
-	}
-	return colorBold + text + colorReset
 }

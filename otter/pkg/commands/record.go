@@ -58,25 +58,9 @@ type RecordUnshare struct {
 	Tmpfs   bool `json:"tmpfs"`
 }
 
-// ReadCreateRecord returns the options the container was created with. A
-// missing marker file is an error, never a default.
-func ReadCreateRecord(
-	ctx context.Context,
-	cm containermanager.ContainerManager,
-	manager, name string,
-	rootful bool,
-	desktopBaseDir string,
-) (*CreateRecord, error) {
-	inspect, err := cm.InspectContainer(ctx, name)
-	if err != nil {
-		return nil, fmt.Errorf("inspect %s: %w", name, err)
-	}
-	record, _, err := readCreateRecord(ctx, cm, inspect, manager, name, rootful, desktopBaseDir)
-	return record, err
-}
-
-// readCreateRecord builds the record from an inspect already run, and also
-// returns the raw marker files (for the bootstrapped marker).
+// readCreateRecord returns the options the box was created with, from an
+// inspect already run, and the raw marker files (for the bootstrapped
+// marker). A missing marker file is an error, never a default.
 func readCreateRecord(
 	ctx context.Context,
 	cm containermanager.ContainerManager,

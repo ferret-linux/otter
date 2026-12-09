@@ -116,40 +116,6 @@ func Open(filePath string) (*Archive, error) {
 	return archive, nil
 }
 
-// Read validates an archive from an io.Reader. The reader must implement
-// io.ReaderAt so every pass reads the same handle; non-seekable readers should
-// use Open. compressedLimit is an optional caller-supplied bound and also
-// supplies the archive size if the reader cannot seek.
-func Read(reader io.Reader, compressedLimit int64) (*Archive, error) {
-	source, ok := reader.(io.ReaderAt)
-	if !ok {
-		return nil, errors.New("backupfmt.Read requires an io.ReaderAt; use Open for file paths")
-	}
-	size := compressedLimit
-	if seeker, ok := reader.(io.Seeker); ok {
-		end, err := seeker.Seek(0, io.SeekEnd)
-		if err != nil {
-			return nil, fmt.Errorf("failed to size archive: %w", err)
-		}
-		size = end
-	}
-	if size <= 0 {
-		return nil, errors.New("archive size is required")
-	}
-	if compressedLimit > 0 && size > compressedLimit {
-		return nil, fmt.Errorf("%w: archive size is out of bounds", ErrLimitExceeded)
-	}
-	archive := &Archive{
-		source:      source,
-		closeSource: func() error { return nil },
-		size:        size,
-	}
-	if err := archive.loadHeaders(); err != nil {
-		return nil, err
-	}
-	return archive, nil
-}
-
 // Close releases the archive source. It is safe to call more than once.
 func (a *Archive) Close() error {
 	if a == nil || a.closeSource == nil {

@@ -1665,6 +1665,51 @@ printf 'x' | dd of="$PAX_SPARSE_DIR/sparse.bin" bs=1 seek=4M conv=notrunc status
 tar --format=pax --sparse -cf "$PAX_SPARSE_DIR/sparse.tar" -C "$PAX_SPARSE_DIR" sparse.bin
 PAX_SPARSE_B64="$(base64 -w0 "$PAX_SPARSE_DIR/sparse.tar")"
 
+# Read is the probes' in-memory archive reader, shared by the ocb and
+# profile probes.
+cat > "$tmp/zz_read_test.go" <<'EOF'
+package backupfmt
+
+import (
+	"errors"
+	"fmt"
+	"io"
+)
+
+// Read validates an archive held in memory, for the probes; otter itself
+// only opens archive files. compressedLimit also supplies the size of a
+// reader that cannot seek.
+func Read(reader io.Reader, compressedLimit int64) (*Archive, error) {
+	source, ok := reader.(io.ReaderAt)
+	if !ok {
+		return nil, errors.New("backupfmt.Read requires an io.ReaderAt; use Open for file paths")
+	}
+	size := compressedLimit
+	if seeker, ok := reader.(io.Seeker); ok {
+		end, err := seeker.Seek(0, io.SeekEnd)
+		if err != nil {
+			return nil, fmt.Errorf("failed to size archive: %w", err)
+		}
+		size = end
+	}
+	if size <= 0 {
+		return nil, errors.New("archive size is required")
+	}
+	if compressedLimit > 0 && size > compressedLimit {
+		return nil, fmt.Errorf("%w: archive size is out of bounds", ErrLimitExceeded)
+	}
+	archive := &Archive{
+		source:      source,
+		closeSource: func() error { return nil },
+		size:        size,
+	}
+	if err := archive.loadHeaders(); err != nil {
+		return nil, err
+	}
+	return archive, nil
+}
+EOF
+
 cat > "$tmp/zz_ocb_probe_test.go" <<'EOF'
 package backupfmt
 
@@ -2441,11 +2486,12 @@ import sys
 print("var ocbProbePaxSparseTar = " + json.dumps(sys.argv[1]))
 PY
 
-python3 - "$ROOT_DIR/pkg/backupfmt/zz_probe_test.go" "$tmp/zz_ocb_probe_test.go" > "$tmp/ocb-overlay.json" <<'EOF'
+python3 - "$ROOT_DIR/pkg/backupfmt" "$tmp/zz_ocb_probe_test.go" "$tmp/zz_read_test.go" > "$tmp/ocb-overlay.json" <<'EOF'
 import json
 import sys
 
-print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+root = sys.argv[1]
+print(json.dumps({"Replace": {root + "/zz_probe_test.go": sys.argv[2], root + "/zz_read_test.go": sys.argv[3]}}))
 EOF
 run 'ocb archive probes' go test -overlay="$tmp/ocb-overlay.json" ./pkg/backupfmt \
     -run 'TestOCBRoundTripProbe|TestOCBMissingSourceFieldsProbe|TestOCBOuterDuplicate|TestOCBDuplicateJSONKeyProbe|TestOCBUnknownJSONFieldProbe|TestOCBChecksumCorruptionProbe|TestOCBNonCanonicalTarPathProbe|TestOCBSymlinkProbe|TestOCBHomeSymlinkWriteProbe|TestOCBProbeDoesNotDecompressInnerPayloadProbe|TestOCBAggregateEntryCapProbe|TestOCBPinnedMemberOrderProbe|TestOCBStrictOuterRejectionProbe|TestOCBPaxGlobalHeaderProbe|TestOCBChecksumGrammarProbe|TestOCBTruncatedLayerProbe|TestOCBPaxSparseProbe|TestOCBReadOnlyHomeDirProbe' -count=1
@@ -3296,11 +3342,12 @@ func TestProfileFooterAuthorityProbe(t *testing.T) {
 }
 EOF
 
-python3 - "$ROOT_DIR/pkg/backupfmt/zz_probe_test.go" "$tmp/zz_profile_probe_test.go" > "$tmp/profile-overlay.json" <<'EOF'
+python3 - "$ROOT_DIR/pkg/backupfmt" "$tmp/zz_profile_probe_test.go" "$tmp/zz_read_test.go" > "$tmp/profile-overlay.json" <<'EOF'
 import json
 import sys
 
-print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
+root = sys.argv[1]
+print(json.dumps({"Replace": {root + "/zz_probe_test.go": sys.argv[2], root + "/zz_read_test.go": sys.argv[3]}}))
 EOF
 run 'profile archive probes' go test -overlay="$tmp/profile-overlay.json" ./pkg/backupfmt \
     -run '^TestProfile' -count=1
@@ -6369,6 +6416,16 @@ func (m *recordProbeManager) ReadMarkers(context.Context, string) (map[string][]
 	return m.files, nil
 }
 
+// probeReadCreateRecord reads box's record as otter does after its inspect.
+func probeReadCreateRecord(mgr containermanager.ContainerManager, desktop string) (*CreateRecord, error) {
+	inspect, err := mgr.InspectContainer(context.Background(), "box")
+	if err != nil {
+		return nil, err
+	}
+	record, _, err := readCreateRecord(context.Background(), mgr, inspect, "podman", "box", false, desktop)
+	return record, err
+}
+
 func TestReadCreateRecordProbe(t *testing.T) {
 	markers := containermanager.Markers{
 		Platform:        "linux/arm64",
@@ -6409,9 +6466,9 @@ func TestReadCreateRecordProbe(t *testing.T) {
 	}
 	mgr := &recordProbeManager{inspect: inspect, files: files}
 
-	got, err := ReadCreateRecord(context.Background(), mgr, "podman", "box", false, desktop)
+	got, err := probeReadCreateRecord(mgr, desktop)
 	if err != nil {
-		t.Fatalf("ReadCreateRecord: %v", err)
+		t.Fatalf("read the record: %v", err)
 	}
 	want := &CreateRecord{
 		Image:           "ghcr.io/ferret-linux/ubuntu-otr:lts",
@@ -6443,12 +6500,12 @@ func TestReadCreateRecordProbe(t *testing.T) {
 	if err := os.Remove(filepath.Join(desktop, "applications", "podman-box.desktop")); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := ReadCreateRecord(context.Background(), mgr, "podman", "box", false, desktop); err != nil || got.Entry {
+	if got, err := probeReadCreateRecord(mgr, desktop); err != nil || got.Entry {
 		t.Fatalf("no desktop entry: entry=%v err=%v", got != nil && got.Entry, err)
 	}
 
 	delete(mgr.files, containermanager.MarkerPlatform)
-	if _, err := ReadCreateRecord(context.Background(), mgr, "podman", "box", false, desktop); err == nil ||
+	if _, err := probeReadCreateRecord(mgr, desktop); err == nil ||
 		!strings.Contains(err.Error(), "platform") {
 		t.Fatalf("missing marker: err = %v", err)
 	}
