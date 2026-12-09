@@ -251,6 +251,7 @@ export interface ConsoleLayout {
 }
 
 export interface OtterApi {
+  copyText: (text: string) => Promise<void>;
   run: (command: string, args: string[], input?: string) => Promise<RunResult>;
   runStream: (command: string, args: string[], input?: string) => Promise<RunResult>;
   onRunStep: (callback: (message: string | null) => void) => () => void;

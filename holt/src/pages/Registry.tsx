@@ -16,6 +16,7 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import DownloadIcon from '@mui/icons-material/Download';
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
+import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { normalizeRegistryEntries } from '../types';
 import type { DataContainer, RegistryEntry } from '../types';
@@ -152,6 +153,15 @@ export default function Registry({ search }: RegistryProps) {
 
   useOtterEvents(load);
 
+  const copyImage = async (image: string) => {
+    try {
+      await window.otter.copyText(image);
+      notify('success', 'Image reference copied');
+    } catch (err) {
+      notify('error', 'Failed to copy image reference', String(err));
+    }
+  };
+
   const run = async (name: string, action: BusyAction, args: string[]) => {
     setBusy({ name, action });
     try {
@@ -284,6 +294,15 @@ export default function Registry({ search }: RegistryProps) {
                   >
                     {entry.image}
                   </Typography>
+                  <Tooltip title="Copy image URL">
+                    <IconButton
+                      size="small"
+                      aria-label={`Copy image URL for ${pretty}`}
+                      onClick={() => void copyImage(entry.image)}
+                    >
+                      <ContentCopyOutlinedIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
                   {inUse && (
                     <Tooltip title="In use by a container">
                       <LockOutlinedIcon sx={{ fontSize: 16, color: 'text.secondary', flexShrink: 0 }} />

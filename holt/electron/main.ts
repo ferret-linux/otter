@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu } from 'electron';
 import type { WebContents } from 'electron';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -117,6 +117,7 @@ const expandValue = (value: string): string => {
 ipcMain.handle('otter:expand-env', (_event, value: string) => expandValue(value));
 
 ipcMain.handle('otter:log:get', () => otterLog.slice());
+ipcMain.handle('holt:copy-text', (_event, text: string) => clipboard.writeText(text));
 ipcMain.handle('otter:log:clear', () => {
   otterLog.length = 0;
   logSizes.length = 0;
