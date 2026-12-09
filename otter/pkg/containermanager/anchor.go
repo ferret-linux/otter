@@ -48,6 +48,29 @@ func HoldDir(userHome string) string {
 	return filepath.Join(OtterDataDir(userHome), "hold")
 }
 
+// CheckHomeDirectory checks that target is an absolute directory or can be
+// created below an existing directory. It leaves the filesystem untouched.
+func CheckHomeDirectory(target string) error {
+	if !filepath.IsAbs(target) {
+		return fmt.Errorf("home %q must be an absolute path", target)
+	}
+	for path := filepath.Clean(target); ; path = filepath.Dir(path) {
+		info, err := os.Stat(path)
+		if err == nil {
+			if !info.IsDir() {
+				return fmt.Errorf("home path %s is not a directory", path)
+			}
+			return nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("home path %s: %w", path, err)
+		}
+		if _, linkErr := os.Lstat(path); !errors.Is(linkErr, fs.ErrNotExist) {
+			return fmt.Errorf("home path %s: %w", path, err)
+		}
+	}
+}
+
 // EnsureHomeAnchor points anchor at target, replacing an existing link.
 // target must be an absolute path to an existing directory. Anything at
 // anchor other than a symlink is left alone and reported.

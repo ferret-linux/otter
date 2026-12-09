@@ -176,6 +176,11 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 	containerHostnameExplicit := opts.ContainerHostname != "" || c.cfg.DefaultHostname != ""
 
 	containerUserCustomHome := c.makeContainerUserCustomHome(&opts, containerName)
+	if containerUserCustomHome != "" {
+		if err := containermanager.CheckHomeDirectory(containerUserCustomHome); err != nil {
+			return nil, fmt.Errorf("prepare custom home: %w", err)
+		}
+	}
 	targetUserHome := userenv.LoadTargetUserEnvironment(ctx).Home
 
 	imageResolution, err := c.makeContainerImage(ctx, &opts)

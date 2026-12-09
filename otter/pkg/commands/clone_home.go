@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
 )
 
 // CloneHomeChoice is the home clone was asked for: a folder (--home), the
@@ -64,6 +66,9 @@ func planCloneHome(sourceHome, cloneName string, choice CloneHomeChoice) (cloneH
 	case choice.Reuse:
 		return cloneHomePlan{Path: sourceHome, Action: cloneHomeReused}, nil
 	case choice.Path != "":
+		if err := containermanager.CheckHomeDirectory(choice.Path); err != nil {
+			return cloneHomePlan{}, fmt.Errorf("--home: %w", err)
+		}
 		if !choice.Duplicate {
 			return cloneHomePlan{Path: choice.Path, Action: cloneHomeGiven}, nil
 		}
@@ -75,6 +80,9 @@ func planCloneHome(sourceHome, cloneName string, choice CloneHomeChoice) (cloneH
 	}
 
 	path := filepath.Join(filepath.Dir(sourceHome), cloneName)
+	if err := containermanager.CheckHomeDirectory(path); err != nil {
+		return cloneHomePlan{}, fmt.Errorf("the clone's home: %w; pick another with --home", err)
+	}
 	exists, err := emptyOrMissing(path)
 	if err != nil {
 		return cloneHomePlan{}, fmt.Errorf("the clone's home %w; pick another with --home", err)

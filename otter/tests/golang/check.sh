@@ -8332,6 +8332,8 @@ func TestPlanCloneHomeProbe(t *testing.T) {
 			want: cloneHomePlan{Path: "", Action: "shared"}},
 		{name: "given", source: dev, choice: CloneHomeChoice{Path: x},
 			want: cloneHomePlan{Path: x, Action: "given"}},
+		{name: "relative path", source: dev, choice: CloneHomeChoice{Path: "relative"},
+			wantErr: "absolute"},
 		{name: "given duplicate non-empty", source: dev, choice: CloneHomeChoice{Path: x, Duplicate: true},
 			setup:   func() { _ = os.MkdirAll(x, 0o755); _ = os.WriteFile(filepath.Join(x, "f"), nil, 0o644) },
 			wantErr: "empty"},
@@ -8985,6 +8987,7 @@ func TestCloneValidatesFirstProbe(t *testing.T) {
 		"hostname":     {Overrides: CloneOverrides{Options: CreateOptions{ContainerHostname: "bad_host"}, Set: map[string]bool{"hostname": true}}},
 		"name":         {As: "bad name"},
 		"escaping name": {As: "../x"},
+		"relative home": {Home: CloneHomeChoice{Path: "relative"}},
 	}
 	for name, opts := range cases {
 		m, home := cloneProbeSetup(t, "running")
@@ -9703,6 +9706,25 @@ func TestModifyRefusalsProbe(t *testing.T) {
 		if len(cm.calls) != 0 || before != after {
 			t.Errorf("%s: a refused modify made changes: %q, anchor %s -> %s", c.name, cm.calls, before, after)
 		}
+	}
+}
+
+func TestModifyInvalidHomeProbe(t *testing.T) {
+	cmd, cm, home := modifyProbeSetup(t)
+	file := filepath.Join(home, "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{file, filepath.Join(file, "child")} {
+		for _, preview := range []bool{true, false} {
+			opts := ModifyOptions{Name: "dev", Memory: "4g", Home: path, NoApply: preview}
+			if _, err := cmd.Execute(t.Context(), opts); err == nil {
+				t.Errorf("modify accepted %q (preview=%t)", path, preview)
+			}
+		}
+	}
+	if len(cm.calls) != 0 {
+		t.Errorf("invalid home changed the box: %q", cm.calls)
 	}
 }
 

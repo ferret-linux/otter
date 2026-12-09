@@ -199,8 +199,10 @@ func validateModifyOptions(opts ModifyOptions) error {
 	if opts.Home != "" && opts.SharedHome {
 		return errors.New("use --home or --shared-home, not both")
 	}
-	if opts.Home != "" && !filepath.IsAbs(opts.Home) {
-		return fmt.Errorf("--home %q must be an absolute path", opts.Home)
+	if opts.Home != "" {
+		if err := containermanager.CheckHomeDirectory(opts.Home); err != nil {
+			return fmt.Errorf("--home: %w", err)
+		}
 	}
 	if opts.HomeMapping != "" {
 		if err := containermanager.ValidHomeMapping(opts.HomeMapping); err != nil {
