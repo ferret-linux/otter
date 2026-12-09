@@ -77,14 +77,15 @@ RUN set -eux; \
     /usr/sbin/update-ca-certificates -f; \
     openssl rehash /etc/ssl/certs; \
     test -s /etc/ssl/certs/ca-certificates.crt; \
-    curl -fsSL https://api.github.com/ >/dev/null
+    curl -fsSL https://github.com/ >/dev/null
 
 # Install the latest Slackpkg+ release from alienbob.
 # GitHub releases contain a pre-built Slackware .txz package.
 # installpkg is the upstream-recommended installation method.
-RUN set -eux; \
+COPY images/scripts/github-api.sh /tmp/github-api.sh
+RUN --mount=type=secret,id=github_token set -eux; \
     tmp="$(mktemp -d)"; \
-    pkg_url="$(curl -fsSL \
+    pkg_url="$(sh /tmp/github-api.sh \
       https://api.github.com/repos/alienbob/slackpkgplus/releases/latest \
       | grep -o '"browser_download_url": "[^"]*\.txz"' \
       | head -1 \
@@ -401,8 +402,8 @@ RUN missing=0; \
 
 # Fish and nushell are not in official slackware repos at the moment --
 # fall back to static musl binaries, amd64/arm64 (mirrors install-gum.sh).
-COPY images/scripts/install-shell.sh /tmp/install-shell.sh
-RUN sh /tmp/install-shell.sh fish nu
+COPY images/scripts/install-shell.sh images/scripts/github-api.sh /tmp/
+RUN --mount=type=secret,id=github_token sh /tmp/install-shell.sh fish nu
 
 # Silence fish/nushell startup & welcome messages (see silence-shell.sh).
 COPY images/scripts/silence-shell.sh /tmp/silence-shell.sh

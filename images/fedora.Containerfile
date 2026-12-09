@@ -199,8 +199,8 @@ RUN sh /tmp/python-fix.sh
 
 # Static-binary backstop for fish/nushell where the distro's own package
 # manager doesn't carry them (checked via command -v inside the script).
-COPY images/scripts/install-shell.sh /tmp/install-shell.sh
-RUN sh /tmp/install-shell.sh fish nu
+COPY images/scripts/install-shell.sh images/scripts/github-api.sh /tmp/
+RUN --mount=type=secret,id=github_token sh /tmp/install-shell.sh fish nu
 
 # Silence fish/nushell startup & welcome messages (see silence-shell.sh).
 COPY images/scripts/silence-shell.sh /tmp/silence-shell.sh

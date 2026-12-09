@@ -68,9 +68,9 @@ install_fish()
 	tmp="$(mktemp -d)"
 	trap 'rm -rf "${tmp}"' EXIT
 
-	curl -fsSL -H 'Accept: application/vnd.github+json' \
-		-o "${tmp}/release.json" \
-		"https://api.github.com/repos/fish-shell/fish-shell/releases/tags/${tag}"
+	sh "$(dirname "$0")/github-api.sh" \
+		"https://api.github.com/repos/fish-shell/fish-shell/releases/tags/${tag}" \
+		-o "${tmp}/release.json"
 	curl -fsSL -o "${tmp}/${tarball}" "${base_url}/${tarball}"
 	verify_release_asset "${tmp}/release.json" "${tarball}" "${tmp}/${tarball}"
 
