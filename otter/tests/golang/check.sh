@@ -10261,6 +10261,55 @@ func TestMarkerDirMissingProbe(t *testing.T) {
 EOF
 overlay_probe 'sessions' pkg/containermanager zz_sessions_probe_test.go 'TestBuildCommandArgsSessionProbe|TestOpenSessionsScriptProbe|TestMarkerDirMissingProbe'
 
+cat > "$tmp/zz_cli_sweep_probe_test.go" <<'EOF'
+package cli
+
+import (
+	"context"
+	"testing"
+
+	"github.com/urfave/cli/v3"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+type cliSweepProbeManager struct {
+	containermanager.ContainerManager
+	inspected int
+}
+
+func (m *cliSweepProbeManager) InspectContainer(context.Context, string) (*containermanager.InspectResult, error) {
+	m.inspected++
+	return nil, containermanager.ErrContainerNotFound
+}
+
+// A command that names a box sweeps it first, but not with --no-apply: a
+// preview changes nothing, a due box included.
+func TestWithSweepNoApplyProbe(t *testing.T) {
+	run := func(args ...string) int {
+		t.Helper()
+		m := &cliSweepProbeManager{}
+		cmd := withSweep(nil, &cli.Command{
+			Name:   "modify",
+			Flags:  []cli.Flag{&cli.BoolFlag{Name: flagNoApply}},
+			Action: func(context.Context, *cli.Command) error { return nil },
+		})
+		ctx := context.WithValue(context.Background(), containerManagerKey, containermanager.ContainerManager(m))
+		if err := cmd.Run(ctx, append([]string{"modify"}, args...)); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		return m.inspected
+	}
+	if n := run("box"); n == 0 {
+		t.Error("a named box was not swept")
+	}
+	if n := run("--no-apply", "box"); n != 0 {
+		t.Errorf("--no-apply swept the box (%d reads)", n)
+	}
+}
+EOF
+overlay_probe 'cli sweep' internal/cli zz_cli_sweep_probe_test.go TestWithSweepNoApplyProbe
+
 cat > "$tmp/zz_ephemeral_sweep_probe_test.go" <<'EOF'
 package commands
 

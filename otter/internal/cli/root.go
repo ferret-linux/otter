@@ -526,7 +526,8 @@ func withContainerManager(_ *config.Values, cmd *cli.Command) *cli.Command {
 
 // withSweep applies the named box's ephemeral policy before the command
 // runs: a box that is due is removed, and the command says so instead of
-// running. enter sweeps itself; remove removes anyway.
+// running. enter sweeps itself; remove removes anyway. A --no-apply
+// preview changes nothing, so it doesn't sweep.
 func withSweep(_ *config.Values, cmd *cli.Command) *cli.Command {
 	prev := cmd.Before
 	cmd.Before = func(ctx context.Context, c *cli.Command) (context.Context, error) {
@@ -538,7 +539,7 @@ func withSweep(_ *config.Values, cmd *cli.Command) *cli.Command {
 		}
 		cm, ok := ctx.Value(containerManagerKey).(containermanager.ContainerManager)
 		name := firstName(c.Args().Slice())
-		if !ok || strings.Contains(name, ",") {
+		if !ok || strings.Contains(name, ",") || planModeFromContext(ctx) || c.Bool(flagNoApply) {
 			return ctx, nil
 		}
 		if err := commands.SweepNamed(ctx, cm, name); err != nil {
