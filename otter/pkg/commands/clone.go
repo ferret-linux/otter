@@ -178,17 +178,8 @@ func (c *CloneCommand) Plan(ctx context.Context, opts CloneOptions) (*ClonePlan,
 		if err != nil {
 			return nil, fmt.Errorf("name the clone's image: %w", err)
 		}
-		// An image left under the name that no box uses is taken over, as
-		// restore does.
-		if id, taken := c.cm.ImageID(ctx, ref); taken {
-			used, err := privateImageInUse(ctx, c.cm, ref)
-			if err != nil {
-				return nil, fmt.Errorf("check the image %s: %w", ref, err)
-			}
-			if used {
-				return nil, fmt.Errorf("an image named %s is used by another box; pick another name with --as", ref)
-			}
-			replacedImage = id
+		if replacedImage, err = c.leftoverImage(ctx, ref); err != nil {
+			return nil, err
 		}
 		create.ContainerImage = ref
 		create.PrivateImage = ref
@@ -206,13 +197,7 @@ func (c *CloneCommand) Plan(ctx context.Context, opts CloneOptions) (*ClonePlan,
 		}
 	}
 
-	// A flag given with the value the box already has changes nothing.
-	changed := map[string]string{}
-	for key, set := range opts.Overrides.Set {
-		if value := cloneOverrideValue(key, opts.Overrides.Options); set && value != cloneOverrideValue(key, recorded) {
-			changed[key] = value
-		}
-	}
+	changed := changedOverrides(opts.Overrides, recorded)
 	return &ClonePlan{
 		Name:           name,
 		Source:         opts.Source,
@@ -262,6 +247,35 @@ func (c *CloneCommand) sourceExports(ctx context.Context, opts CloneOptions) ([]
 		}
 	}
 	return owned, nil
+}
+
+// changedOverrides are the flags given whose values differ from the box's:
+// a flag given with the value it already has changes nothing.
+func changedOverrides(over CloneOverrides, recorded CreateOptions) map[string]string {
+	changed := map[string]string{}
+	for key, set := range over.Set {
+		if value := cloneOverrideValue(key, over.Options); set && value != cloneOverrideValue(key, recorded) {
+			changed[key] = value
+		}
+	}
+	return changed
+}
+
+// leftoverImage returns the ID of an image left under the clone's image
+// name, which is taken over, as restore does, when no box uses it.
+func (c *CloneCommand) leftoverImage(ctx context.Context, ref string) (string, error) {
+	id, taken := c.cm.ImageID(ctx, ref)
+	if !taken {
+		return "", nil
+	}
+	used, err := privateImageInUse(ctx, c.cm, ref)
+	if err != nil {
+		return "", fmt.Errorf("check the image %s: %w", ref, err)
+	}
+	if used {
+		return "", fmt.Errorf("an image named %s is used by another box; pick another name with --as", ref)
+	}
+	return id, nil
 }
 
 // cloneRun is one clone in progress: the undos of the steps done so far,

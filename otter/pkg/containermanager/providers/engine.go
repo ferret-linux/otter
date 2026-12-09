@@ -339,16 +339,8 @@ const emptyHomeScript = `find "$1" -xdev -mindepth 1 -delete`
 // as CopyHome copied.
 func (e *engine) RemoveHomeCopy(ctx context.Context, opts containermanager.RemoveHomeCopyOptions) error {
 	if opts.Image != "" {
-		path, _, done, err := mountSources(opts.Path, "")
-		if err != nil {
+		if err := e.emptyHomeThroughEngine(ctx, opts); err != nil {
 			return err
-		}
-		defer done()
-		if _, err := e.run(ctx, []string{
-			"run", "--rm", "--net", "none", "--user", "0:0", "--entrypoint", "/bin/sh",
-			"-v", path + ":/otter-home", opts.Image, "-c", emptyHomeScript, "sh", "/otter-home",
-		}, runOptions{}); err != nil {
-			return fmt.Errorf("empty %s through the engine: %w", opts.Path, err)
 		}
 	} else {
 		args := []string{"sh", "-c", emptyHomeScript, "sh", opts.Path}
@@ -361,6 +353,23 @@ func (e *engine) RemoveHomeCopy(ctx context.Context, opts containermanager.Remov
 		}
 	}
 	return removeHomeCopyFolder(opts)
+}
+
+// emptyHomeThroughEngine empties a home through a throwaway container of
+// opts.Image as its root.
+func (e *engine) emptyHomeThroughEngine(ctx context.Context, opts containermanager.RemoveHomeCopyOptions) error {
+	path, _, done, err := mountSources(opts.Path, "")
+	if err != nil {
+		return err
+	}
+	defer done()
+	if _, err := e.run(ctx, []string{
+		"run", "--rm", "--net", "none", "--user", "0:0", "--entrypoint", "/bin/sh",
+		"-v", path + ":/otter-home", opts.Image, "-c", emptyHomeScript, "sh", "/otter-home",
+	}, runOptions{}); err != nil {
+		return fmt.Errorf("empty %s through the engine: %w", opts.Path, err)
+	}
+	return nil
 }
 
 // removeHomeCopyFolder removes the emptied folder unless it is kept.

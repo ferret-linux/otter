@@ -455,13 +455,8 @@ func (r *modifyRun) partial(err error) error {
 func (r *modifyRun) apply(ctx context.Context) error {
 	name, plan := r.opts.Name, r.plan
 	if plan.update != nil {
-		if err := r.c.cm.Update(ctx, name, *plan.update); err != nil {
-			if r.c.cm.Name() == managerPodman {
-				// podman can store a limit whose update it refused.
-				return fmt.Errorf("change the limits of '%s': %w; podman may have kept the new values anyway, "+
-					"so check them with 'otter inspect %s' before it starts again", name, err, name)
-			}
-			return fmt.Errorf("change the limits of '%s': %w", name, err)
+		if err := r.updateLimits(ctx); err != nil {
+			return err
 		}
 		for _, change := range plan.changes {
 			if change.Option != modifyOptionHome && change.Option != modifyOptionHomeMapping &&
@@ -499,6 +494,22 @@ func (r *modifyRun) apply(ctx context.Context) error {
 		return r.partial(fmt.Errorf("start '%s' again: %w", name, err))
 	}
 	return nil
+}
+
+// updateLimits changes the box's limits at once.
+func (r *modifyRun) updateLimits(ctx context.Context) error {
+	name := r.opts.Name
+	err := r.c.cm.Update(ctx, name, *r.plan.update)
+	switch {
+	case err == nil:
+		return nil
+	case r.c.cm.Name() == managerPodman:
+		// podman can store a limit whose update it refused.
+		return fmt.Errorf("change the limits of '%s': %w; podman may have kept the new values anyway, "+
+			"so check them with 'otter inspect %s' before it starts again", name, err, name)
+	default:
+		return fmt.Errorf("change the limits of '%s': %w", name, err)
+	}
 }
 
 // home re-points the anchor, marking a custom home as this box's first.
