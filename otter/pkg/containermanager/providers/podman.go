@@ -9,14 +9,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"strconv"
 	"strings"
 
-	"github.com/ferret-linux/otter/internal/insidecontainer"
-	"github.com/ferret-linux/otter/internal/userenv"
 	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/registry"
 )
 
 type Podman struct {
@@ -78,454 +73,41 @@ func (p *Podman) ListContainers(ctx context.Context) ([]containermanager.Contain
 	return parsePodmanContainerList(out)
 }
 
-func (p *Podman) Create(
-	ctx context.Context,
-	opts containermanager.CreateOptions,
-) error {
-	userEnv := userenv.LoadUserEnvironment(ctx)
-
-	scriptsDir, _, err := insidecontainer.ProvisionScripts(opts.ScriptsDir)
-	if err != nil {
-		return fmt.Errorf("failed to provision scripts: %w", err)
-	}
-
-	home, err := prepareCreateHome(ctx, opts, p.Name(), p.root)
-	if err != nil {
-		return err
-	}
-
-	userEnv.Shell = opts.ContainerShell
-
-	cmd := p.makeCreateCommand(
-		ctx,
-		opts,
-		userEnv,
-		home,
-		filepath.Join(scriptsDir, "otter-init"),
-		filepath.Join(scriptsDir, "otter-export"),
-		filepath.Join(scriptsDir, "otter-host-exec"),
-		filepath.Join(scriptsDir, "otter"),
-		filepath.Join(scriptsDir, "otter-subreaper"),
-		filepath.Join(scriptsDir, "otter-doctor"),
-		filepath.Join(scriptsDir, "otter-redirect"),
-		filepath.Join(scriptsDir, "otter-service"),
-		filepath.Join(scriptsDir, "initialization-scripts"),
-	)
-
-	_, err = p.run(ctx, cmd, runOptions{})
-	if err != nil {
-		return home.discard(fmt.Errorf("failed to create container: %w", err))
-	}
-	return nil
+func (p *Podman) Create(ctx context.Context, opts containermanager.CreateOptions) error {
+	return p.create(ctx, opts, p.Name(), p.createFlavor)
 }
 
-// makeCreateCommand builds the podman create command with all necessary options.
-//
-//nolint:gocognit,funlen,gocyclo,cyclop // ignore cognitive complexity here, the function is mostly imperative option appending
-func (p *Podman) makeCreateCommand(
-	ctx context.Context,
-	opts containermanager.CreateOptions,
-	userEnv *userenv.UserEnvironment,
-	home createHome,
-	otterInitPath string,
-	otterExportPath string,
-	otterHostexecPath string,
-	otterPath string,
-	otterSubreaperPath string,
-	otterDoctorPath string,
-	otterRedirectPath string,
-	otterServicePath string,
-	initScriptsPath string,
-) []string {
-	containerName := opts.ContainerName
-	containerImage := opts.ContainerImage
-	containerAdditionalFlags := opts.AdditionalFlags
-	containerHostname := opts.ContainerHostname
-	hostnameExplicit := opts.ContainerHostnameExplicit
-	containerAdditionalVolumes := opts.AdditionalVolumes
-	containerPlatform := opts.ContainerPlatform
-	nopasswd := opts.Nopasswd
-	init := opts.Init
-	gpu := opts.GPU
-	noUsernsLimit := opts.NoUsernsLimit
-	memory := opts.Memory
-	cpuThreads := opts.CPUThreads
-	imageVariant := opts.ImageVariant
-	if imageVariant == "" {
-		imageVariant = registry.VariantGeneric
+// createFlavor is podman's part of the create command.
+func (p *Podman) createFlavor(ctx context.Context, opts containermanager.CreateOptions) createFlavor {
+	flavor := createFlavor{
+		// podman takes the toolkit's GPUs as a CDI device.
+		gpuToolkit: []string{"--device", "nvidia.com/gpu=all"},
+		labels:     []string{fmt.Sprintf("otter.userns_nolimit=%d", containermanager.Btoi(opts.NoUsernsLimit))},
 	}
-	unshareDevsys := opts.UnshareDevsys
-	unshareGroups := opts.UnshareGroups
-	unshareIPC := opts.UnshareIPC
-	unshareNetNS := opts.UnshareNetNS
-	unshareProcess := opts.UnshareProcess
-	unshareHostFs := opts.UnshareHostFs
-	// An init's boot cleans /tmp: never hand it the host's, whatever the
-	// caller asked for.
-	unshareTmpfs := opts.UnshareTmpfs || opts.Init
-
-	containerUserName := userEnv.User
-	containerUserUID := userEnv.UserID
-	containerUserGID := userEnv.GroupID
-	shellFilepath := filepath.Base(userEnv.Shell)
-
-	// hostHome is the real host home directory (e.g. /home/alice, or
-	// /var/home/alice on ostree-based systems); otter-init links it to the
-	// container's home when they differ.
-	//
-	// containerHome is the container's home, always /home/<user>. The
-	// container mounts its home anchor there, and the anchor points at a
-	// custom home or at hostHome.
-	hostHome := userEnv.Home
-	containerHome := "/home/" + containerUserName
-
-	var options []string
-
-	if containerPlatform != "" {
-		options = append(options, "--platform="+containerPlatform)
+	// runc mounts read-only partitions under a whole / read-write (runc
+	// commit d4b670fca6d0), so podman on runc binds each top-level directory
+	// on its own. A directory added under / later, such as a drive mounted
+	// at /data, needs the box made again to show at /run/host.
+	if !opts.UnshareHostFs && p.usesRunc(ctx) {
+		flavor.hostRoot = hostRootMountsForRunc(ctx)
 	}
-	if memory != "" {
-		options = append(options, "--memory", memory)
-	}
-	if cpuThreads > 0 {
-		options = append(options, "--cpus", strconv.Itoa(cpuThreads))
-	}
-	options = append(options, resourceLimitArgs(opts)...)
-	options = append(options, "--hostname", containerHostname)
-	options = append(options, "--name", containerName)
-	options = append(options, "--privileged")
-	options = append(options, "--security-opt", "label=disable")
-	options = append(options, "--security-opt", "apparmor=unconfined")
-	options = append(options, "--pids-limit=-1")
-	options = append(options, "--user", "root:root")
-
-	if !unshareIPC {
-		options = append(options, "--ipc", "host")
-	}
-
-	if !unshareNetNS {
-		options = append(options, "--network", "host")
-	}
-
-	if !unshareProcess {
-		options = append(options, "--pid", "host")
-	}
-
-	// --gpu=nvidia-toolkit delegates GPU access to the NVIDIA Container
-	// Toolkit's CDI injection instead of otter's own driver-mirroring
-	// (setup_nvidia_gpu.sh, which only runs when --gpu=nvidia is set). No
-	// /run/host involvement here. Podman's CDI device syntax differs from
-	// Docker/nerdctl's --gpus flag.
-	if gpu == "nvidia-toolkit" {
-		options = append(options, "--device", "nvidia.com/gpu=all")
-	}
-
-	// Mount useful stuff inside the container.
-	// We also mount host's root filesystem to /run/host, to be able to syphon
-	// dynamic configurations from the host.
-	//
-	// Mount user home, dev and host's root inside container.
-	// This grants access to external devices like usb webcams, disks and so on.
-	//
-	// Mount also the otter-init utility as the container entrypoint.
-	// Also mount in the container the otter-export and otter-host-exec
-	// utilities.
-
-	options = append(options, "--label", "otter.managed_container=1")
-	if opts.PrivateImage != "" {
-		options = append(options, "--label", containermanager.LabelPrivateImage+"="+opts.PrivateImage)
-	}
-	options = append(options, "--label", fmt.Sprintf("otter.unshare_groups=%d", containermanager.Btoi(unshareGroups)))
-	options = append(options, "--label", fmt.Sprintf("otter.unshare_ipc=%d", containermanager.Btoi(unshareIPC)))
-	options = append(options, "--label", fmt.Sprintf("otter.unshare_netns=%d", containermanager.Btoi(unshareNetNS)))
-	options = append(options, "--label", fmt.Sprintf("otter.unshare_process=%d", containermanager.Btoi(unshareProcess)))
-	options = append(options, "--label", fmt.Sprintf("otter.unshare_devsys=%d", containermanager.Btoi(unshareDevsys)))
-	options = append(options, "--label", fmt.Sprintf("otter.unshare_host_fs=%d", containermanager.Btoi(unshareHostFs)))
-	options = append(options, "--label", fmt.Sprintf("otter.unshare_tmpfs=%d", containermanager.Btoi(unshareTmpfs)))
-	options = append(options, "--label", fmt.Sprintf("otter.init=%d", containermanager.Btoi(init)))
-	options = append(options, "--label", "otter.gpu="+gpu)
-	options = append(options, "--label", fmt.Sprintf("otter.rootful=%d", containermanager.Btoi(p.root)))
-	options = append(options, "--label", fmt.Sprintf("otter.userns_nolimit=%d", containermanager.Btoi(noUsernsLimit)))
-	options = append(options, "--env", fmt.Sprintf("SHELL=%s", shellFilepath))
-	options = append(options, "--env", fmt.Sprintf("HOME=%s", containerHome))
-	options = append(options, "--env", fmt.Sprintf("OTTER_HOST_HOME=%s", hostHome))
-	options = append(options, "--env", fmt.Sprintf("OTTER_HOST_PATH=%s", os.Getenv("PATH")))
-	options = append(options, "--env", "container=podman")
-	terminfoDirs := "/usr/share/terminfo:/run/host/usr/share/terminfo"
-	if unshareHostFs {
-		terminfoDirs = "/usr/share/terminfo"
-		options = append(options, "--env", "OTTER_UNSHARE_HOST_FS=1")
-	}
-	options = append(options, "--env", "TERMINFO_DIRS="+terminfoDirs)
-	options = append(options, "--env", fmt.Sprintf("CONTAINER_ID=%s", containerName))
-	options = append(options, "--env", fmt.Sprintf("OTTER_HOST_UID=%s", containerUserUID))
-	options = append(options, "--env", fmt.Sprintf("OTTER_IMAGE_VARIANT=%s", imageVariant))
-	// Only an explicitly requested hostname must survive the host-file
-	// watcher. nerdctl does not expose its generated /etc/hostname as a
-	// container-owned bind mount, so the watcher would otherwise replace it
-	// with the host's hostname.
-	if hostnameExplicit {
-		options = append(options, "--env", "OTTER_HOSTNAME_EXPLICIT=1")
-	}
-	options = append(options, containermanager.TmpMountOptions(unshareTmpfs)...)
-	options = append(options, "--volume", fmt.Sprintf("%s:%s", otterExportPath, "/usr/lib/otter/scripts/otter-export:ro"))
-	options = append(
-		options,
-		"--volume",
-		fmt.Sprintf("%s:%s", otterHostexecPath, "/usr/lib/otter/scripts/otter-host-exec:ro"),
-	)
-	options = append(
-		options,
-		"--volume",
-		fmt.Sprintf("%s:%s", otterSubreaperPath, "/usr/lib/otter/scripts/otter-subreaper:ro"),
-	)
-	options = append(
-		options,
-		"--volume",
-		fmt.Sprintf("%s:%s", otterDoctorPath, "/usr/lib/otter/scripts/otter-doctor:ro"),
-	)
-	options = append(
-		options,
-		"--volume",
-		fmt.Sprintf("%s:%s", otterRedirectPath, "/usr/lib/otter/scripts/otter-redirect:ro"),
-	)
-	options = append(
-		options,
-		"--volume",
-		fmt.Sprintf("%s:%s", otterServicePath, "/usr/lib/otter/scripts/otter-service:ro"),
-	)
-	options = append(options, "--volume", fmt.Sprintf("%s:%s", otterPath, "/usr/bin/otter:ro"))
-	options = append(options, "--volume", fmt.Sprintf("%s:%s%s", home.anchor, containerHome, containermanager.BindPropagation()))
-	options = append(options, "--volume", fmt.Sprintf("%s:%s:ro", home.holdDir, containermanager.HoldMountPath))
-	options = append(options, "--volume", fmt.Sprintf("%s:%s:ro", filepath.Dir(home.anchor), containermanager.AnchorMountPath))
-
-	// Due to breaking change in https://github.com/opencontainers/runc/commit/d4b670fca6d0ac606777376440ffe49686ce15f4
-	// now we cannot mount /:/run/host as before, as it will try to mount RO partitions as RW thus breaking things.
-	// This will ensure we will mount directories one-by-one thus avoiding this problem.
-	//
-	// This happens ONLY with podman+runc, docker & nerdctl is unaffected,
-	// so let's do this only if we have podman AND runc.
-	//
-	// Note: hostRootMountsForRunc enumerates the host's top-level directories once,
-	// at container creation time, and bakes one --volume flag per directory into the
-	// container. If a new top-level directory is added under host / afterward (e.g. a
-	// new drive mounted at /data), it will NOT be visible inside an existing
-	// Podman+runc container at /run/host/data — the container must be recreated to
-	// pick it up. Docker/nerdctl/Podman-without-runc, which use a single
-	// /:/run/host mount, don't have this limitation.
-	if !unshareHostFs {
-		if p.usesRunc(ctx) {
-			options = append(options, hostRootMountsForRunc(ctx)...)
-		} else {
-			options = append(options, "--volume", "/:/run/host/"+containermanager.BindPropagation())
-		}
-	}
-
-	if !unshareDevsys {
-		options = append(options, "--volume", "/dev:/dev"+containermanager.BindPropagation())
-		options = append(options, "--volume", "/sys:/sys"+containermanager.BindPropagation())
-	}
-
-	// This fix is needed so that the container can have a separate devpts instance
-	// inside
-	// This will mount an empty /dev/pts, and the init will take care of mounting
-	// a new devpts with the proper flags set
-	// Mounting an empty volume there, is needed in order to ensure that no package
-	// manager tries to fiddle with /dev/pts/X that would not be writable by them
-	//
-	// This implementation is done this way in order to be compatible with both
-	// docker and podman
-	if !unshareDevsys {
-		options = append(options, "--volume", "/dev/pts")
-		options = append(options, "--volume", "/dev/null:/dev/ptmx")
-	}
-
-	// This fix is needed as on Selinux systems, the host's selinux sysfs directory
-	// will be mounted inside the rootless container.
-	//
-	// This works around this and allows the rootless container to work when selinux
-	// policies are installed inside it.
-	//
-	// Ref. Podman issue 4452:
-	//    https://github.com/containers/podman/issues/4452
-	if containermanager.PathExists("/sys/fs/selinux") {
-		options = append(options, "--volume", "/sys/fs/selinux")
-	}
-
-	// This fix is needed as systemd (or journald) will try to set ACLs on this
-	// path. For now overlayfs and fuse.overlayfs are not compatible with ACLs
-	//
-	// This works around this using an unnamed volume so that this path will be
-	// mounted with a normal non-overlay FS, allowing ACLs and preventing errors.
-	//
-	// This work around works in conjunction with otter-init's package manager
-	// setups.
-	// So that we can use pre/post hooks for package managers to present to the
-	// systemd install script a blank path to work with, and mount the host's
-	// journal path afterwards.
-	options = append(options, "--volume", "/var/log/journal")
-
-	// In some systems, for example using sysvinit, /dev/shm is a symlink
-	// to /run/shm, instead of the other way around.
-	// Resolve this detecting if /dev/shm is a symlink and mount original
-	// source also in the container.
-	if containermanager.IsSymlink("/dev/shm") && !unshareIPC {
-		realPath, err := filepath.EvalSymlinks("/dev/shm")
-		if err == nil {
-			options = append(options, "--volume", fmt.Sprintf("%s:%s", realPath, realPath))
-		}
-	}
-
-	// Ensure support forwarding of RedHat subscription-manager
-	// This is needed in order to have a working subscription forwarded into the container,
-	// this will ensure that rhel-9-for-x86_64-appstream-rpms and rhel-9-for-x86_64-baseos-rpms repos
-	// will be available in the container, so that otter-init will be able to
-	// install properly all the dependencies like mesa drivers.
-	//
-	// /run/secrets is a standard location for RHEL containers, that is being pointed by
-	// /etc/rhsm-host by default.
-	rhelSubscriptionFiles := []string{
-		"/etc/pki/entitlement/:/run/secrets/etc-pki-entitlement:ro",
-		"/etc/rhsm/:/run/secrets/rhsm:ro",
-		"/etc/yum.repos.d/redhat.repo:/run/secrets/redhat.repo:ro",
-	}
-	for _, rhelFile := range rhelSubscriptionFiles {
-		parts := strings.Split(rhelFile, ":")
-		if containermanager.PathExists(parts[0]) {
-			options = append(options, "--volume", rhelFile)
-		}
-	}
-
-	// Mount also the XDG_RUNTIME_DIR to ensure functionality of the apps.
-	// This is skipped in case of initful containers, so that a dedicated
-	// systemd user session can be used.
-	xdgRuntimeDir := fmt.Sprintf("/run/user/%s", containerUserUID)
-	if containermanager.PathExists(xdgRuntimeDir) && !init {
-		options = append(options, "--volume", fmt.Sprintf("%s:%s%s", xdgRuntimeDir, xdgRuntimeDir, containermanager.BindPropagation()))
-	}
-
-	// These are dynamic configs needed by the container to function properly
-	// and integrate with the host
-	//
-	// We're doing this now instead of inside the init because some distros will
-	// have symlinks places for these files that use absolute paths instead of
-	// relative paths.
-	// This is the bare minimum to ensure connectivity inside the container.
-	// These files, will then be kept updated by the main loop every 15 seconds.
-	if !unshareNetNS {
-		netFiles := []string{
-			"/etc/hosts",
-			"/etc/resolv.conf",
-		}
-
-		// If the user explicitly passed --hostname, treat it as a fixed,
-		// intentional choice and never bind-mount /etc/hostname over it —
-		// otherwise the container's hostname would silently start tracking
-		// the host's hostname if it's ever renamed. Only sync /etc/hostname
-		// when the container's hostname was left at its computed default.
-		//
-		// Previously this was decided by comparing containerHostname against
-		// the host's current hostname, which broke when an explicit
-		// --hostname happened to coincide with the host's hostname at
-		// creation time.
-		if !hostnameExplicit {
-			hostnameFile := "/etc/hostname"
-			if resolved, err := filepath.EvalSymlinks(hostnameFile); err == nil {
-				hostnameFile = resolved
-			}
-			options = append(options, "--volume", fmt.Sprintf("%s:/etc/hostname:ro", hostnameFile))
-		}
-
-		for _, netFile := range netFiles {
-			if containermanager.PathExists(netFile) {
-				options = append(options, "--volume", fmt.Sprintf("%s:%s:ro", netFile, netFile))
-			}
-		}
-	}
-
-	// if nopasswd, then let the init know via a mountpoint
-	if nopasswd {
-		options = append(options, "--volume", "/dev/null:"+containermanager.NopasswdMountPath+":ro")
-	}
-
-	// Add additional flags
-	options = append(options, containerAdditionalFlags...)
-	if opts.CreationToken != "" {
-		options = append(options, "--label", containermanager.LabelCreationToken+"="+opts.CreationToken)
-	}
-
-	// Add additional volumes
-	for _, vol := range containerAdditionalVolumes {
-		options = append(options, "--volume", vol)
-	}
-
-	// Podman-specific flags
-	// If possible, always prefer crun, as it allows keeping original groups.
-	// useful for rootless containers.
+	// crun keeps the user's original groups, which rootless runc cannot.
 	if commandExists("crun") {
-		options = append(options, "--runtime=crun")
+		flavor.tail = append(flavor.tail, "--runtime=crun")
 	}
-	options = append(options, "--annotation", "run.oci.keep_original_groups=1")
-	options = append(options, "--ulimit", "host")
-
-	// For init containers, use podman's systemd support
-	if init {
-		options = append(options, "--systemd=always")
+	flavor.tail = append(flavor.tail, "--annotation", "run.oci.keep_original_groups=1", "--ulimit", "host")
+	if opts.Init {
+		flavor.tail = append(flavor.tail, "--systemd=always")
 	}
-
-	// Use keep-id only if going rootless.
+	// A rootless box keeps the user's id.
 	if !p.root {
-		if !noUsernsLimit && p.supportsKeepIDSize(ctx, containerImage) {
-			options = append(options, "--userns", "keep-id:size=65536")
+		if !opts.NoUsernsLimit && p.supportsKeepIDSize(ctx, opts.ContainerImage) {
+			flavor.tail = append(flavor.tail, "--userns", "keep-id:size=65536")
 		} else {
-			options = append(options, "--userns", "keep-id")
+			flavor.tail = append(flavor.tail, "--userns", "keep-id")
 		}
 	}
-
-	// Now execute the entrypoint, refer to `otter-init -h` for instructions
-	// containerManager
-	// Be aware that entrypoint corresponds to otter-init, the copying of it
-	// inside the container is moved to otter-enter, in the start phase.
-	// This is done to make init, export and host-exec location independent from
-	// the host, and easier to upgrade.
-	//
-	// We set the entrypoint _before_ running the container image so that
-	// we can override any user provided entrypoint if need be
-	options = append(options, "--volume", fmt.Sprintf("%s:%s", otterInitPath, "/usr/lib/otter/scripts/otter-init:ro"))
-	options = append(
-		options,
-		"--volume",
-		fmt.Sprintf("%s:%s", initScriptsPath, "/usr/lib/otter/scripts/initialization-scripts:ro"),
-	)
-	options = append(options, "--entrypoint", "/usr/lib/otter/scripts/otter-init")
-
-	// Build the rest of the arguments for otter-init
-	//
-	// The arguments will be passed to otter-init as the entrypoint
-	args := []string{
-		"--verbose",
-		"--name", containerUserName,
-		"--user", containerUserUID,
-		"--group", containerUserGID,
-		"--home", containerHome,
-		"--init", strconv.Itoa(containermanager.Btoi(init)),
-		"--nvidia", strconv.Itoa(containermanager.Btoi(gpu == "nvidia")),
-		"--hold-key", home.key,
-	}
-	if p.root {
-		args = append(args, "--rootful")
-	}
-
-	// Final assembly of the command
-	// podman create [options] image [args...]
-	//nolint:mnd // 2 is fine here, it's "create" and image
-	cmd := make([]string, 0, len(options)+len(args)+2)
-	cmd = append(cmd, "create")
-	cmd = append(cmd, options...)
-	cmd = append(cmd, containerImage)
-	cmd = append(cmd, args...)
-
-	return cmd
+	return flavor
 }
 
 func (p *Podman) Exists(ctx context.Context, containerName string) bool {
@@ -688,7 +270,7 @@ func (p *Podman) usesRunc(ctx context.Context) bool {
 // hostRootMountsForRunc returns per-directory volume mounts for /run/host,
 // working around a runc breaking change that prevents mounting / as a whole.
 func hostRootMountsForRunc(ctx context.Context) []string {
-	var mounts []string
+	mounts := []string{}
 
 	entries, err := os.ReadDir("/")
 	if err != nil {

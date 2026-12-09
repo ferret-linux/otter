@@ -15,8 +15,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ferret-linux/otter/internal/insidecontainer"
 	"github.com/ferret-linux/otter/internal/userenv"
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/registry"
 	"github.com/ferret-linux/otter/pkg/ttyutil"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
@@ -853,4 +855,388 @@ func (e *engine) CheckHomeLayer(ctx context.Context, containerName string) error
 		return errors.New("the home layer stopped; restart the container")
 	}
 	return nil
+}
+
+// createFlavor is what one engine adds to the create command every engine
+// shares.
+type createFlavor struct {
+	// gpuToolkit hands the box every GPU through the NVIDIA Container
+	// Toolkit, for --gpu=nvidia-toolkit.
+	gpuToolkit []string
+	// labels are labels only this engine records.
+	labels []string
+	// homeMap mounts the home-map binary, for engines that cannot map the
+	// user into the box themselves.
+	homeMap bool
+	// hostRoot mounts the host's root at /run/host; nil binds / whole.
+	hostRoot []string
+	// afterDevices come right after /dev and /sys.
+	afterDevices []string
+	// groups forwards the user's supplementary groups by number.
+	groups bool
+	// tail comes after the user's own flags and volumes.
+	tail []string
+}
+
+// dockerFlavor is docker's and nerdctl's: neither maps the user or keeps
+// the user's groups, and neither has podman's --systemd.
+func dockerFlavor(_ context.Context, opts containermanager.CreateOptions) createFlavor {
+	flavor := createFlavor{gpuToolkit: []string{"--gpus", "all"}, homeMap: true, groups: true}
+	if opts.Init {
+		// What podman's --systemd does, as flags (see
+		// https://docs.podman.io/en/latest/markdown/options/systemd.html):
+		// the host's cgroups, systemd's stop signal, and tmpfs on /run,
+		// /run/lock and /var/lib/journal. /tmp is private for every init.
+		flavor.afterDevices = []string{
+			"--cgroupns", "host",
+			"--stop-signal", "SIGRTMIN+3",
+			"--mount", "type=tmpfs,destination=/run",
+			"--mount", "type=tmpfs,destination=/run/lock",
+			"--mount", "type=tmpfs,destination=/var/lib/journal",
+		}
+	}
+	return flavor
+}
+
+// create makes the box: it provisions otter's scripts and the box's home,
+// then runs the engine's create command.
+func (e *engine) create(
+	ctx context.Context,
+	opts containermanager.CreateOptions,
+	name string,
+	flavorOf func(context.Context, containermanager.CreateOptions) createFlavor,
+) error {
+	userEnv := userenv.LoadUserEnvironment(ctx)
+	userEnv.Shell = opts.ContainerShell
+
+	scriptsDir, _, err := insidecontainer.ProvisionScripts(opts.ScriptsDir)
+	if err != nil {
+		return fmt.Errorf("failed to provision scripts: %w", err)
+	}
+	flavor := flavorOf(ctx, opts)
+	if flavor.homeMap {
+		if _, err := insidecontainer.ProvisionHomeMapBinary(scriptsDir); err != nil {
+			return fmt.Errorf("failed to provision scripts: %w", err)
+		}
+	}
+
+	home, err := prepareCreateHome(ctx, opts, name, e.root)
+	if err != nil {
+		return err
+	}
+	cmd := e.createCommand(opts, name, userEnv, home, scriptsDir, flavor)
+	if _, err := e.run(ctx, cmd, runOptions{}); err != nil {
+		return home.discard(fmt.Errorf("failed to create container: %w", err))
+	}
+	return nil
+}
+
+// createCommand builds the engine's create command: otter's scripts as the
+// entrypoint, the host shared into the box unless an --unshare flag keeps
+// it out, and the box's options recorded in labels.
+func (e *engine) createCommand(
+	opts containermanager.CreateOptions,
+	name string,
+	userEnv *userenv.UserEnvironment,
+	home createHome,
+	scriptsDir string,
+	flavor createFlavor,
+) []string {
+	// containerHome is the box's home, always /home/<user>: the box mounts
+	// its home anchor there, and the anchor points at a custom home or at
+	// the host's.
+	containerHome := "/home/" + userEnv.User
+
+	options := isolationFlags(opts, flavor)
+	options = append(options, e.labelFlags(opts, flavor)...)
+	options = append(options, envFlags(opts, name, userEnv, containerHome)...)
+	options = append(options, containermanager.TmpMountOptions(privateTmp(opts))...)
+	options = append(options, otterMounts(scriptsDir, home, containerHome, flavor.homeMap)...)
+	options = append(options, hostMounts(opts, userEnv.UserID, flavor)...)
+	options = append(options, opts.AdditionalFlags...)
+	if opts.CreationToken != "" {
+		options = append(options, "--label", containermanager.LabelCreationToken+"="+opts.CreationToken)
+	}
+	for _, volume := range opts.AdditionalVolumes {
+		options = append(options, "--volume", volume)
+	}
+	options = append(options, flavor.tail...)
+	// otter-init comes last, so it overrides any entrypoint the user's
+	// flags set.
+	options = append(options,
+		"--volume", filepath.Join(scriptsDir, "otter-init")+":/usr/lib/otter/scripts/otter-init:ro",
+		"--volume", filepath.Join(scriptsDir, "initialization-scripts")+":/usr/lib/otter/scripts/initialization-scripts:ro",
+		"--entrypoint", "/usr/lib/otter/scripts/otter-init",
+	)
+
+	// otter-init's own arguments; see otter-init -h.
+	args := []string{
+		"--verbose",
+		"--name", userEnv.User,
+		"--user", userEnv.UserID,
+		"--group", userEnv.GroupID,
+		"--home", containerHome,
+		"--init", strconv.Itoa(containermanager.Btoi(opts.Init)),
+		"--nvidia", strconv.Itoa(containermanager.Btoi(opts.GPU == "nvidia")),
+		"--hold-key", home.key,
+	}
+	if e.root {
+		args = append(args, "--rootful")
+	}
+
+	cmd := make([]string, 0, len(options)+len(args)+2) //nolint:mnd // "create" and the image
+	cmd = append(cmd, "create")
+	cmd = append(cmd, options...)
+	cmd = append(cmd, opts.ContainerImage)
+	return append(cmd, args...)
+}
+
+// privateTmp is whether the box gets its own /tmp. An init's boot cleans
+// /tmp: never hand it the host's, whatever the caller asked for.
+func privateTmp(opts containermanager.CreateOptions) bool {
+	return opts.UnshareTmpfs || opts.Init
+}
+
+// isolationFlags are the box's limits and what it shares with the host.
+func isolationFlags(opts containermanager.CreateOptions, flavor createFlavor) []string {
+	var flags []string
+	if opts.ContainerPlatform != "" {
+		flags = append(flags, "--platform="+opts.ContainerPlatform)
+	}
+	if opts.Memory != "" {
+		flags = append(flags, "--memory", opts.Memory)
+	}
+	if opts.CPUThreads > 0 {
+		flags = append(flags, "--cpus", strconv.Itoa(opts.CPUThreads))
+	}
+	flags = append(flags, resourceLimitArgs(opts)...)
+	flags = append(flags,
+		"--hostname", opts.ContainerHostname,
+		"--name", opts.ContainerName,
+		"--privileged",
+		"--security-opt", "label=disable",
+		"--security-opt", "apparmor=unconfined",
+		"--pids-limit=-1",
+		"--user", "root:root",
+	)
+	if !opts.UnshareIPC {
+		flags = append(flags, "--ipc", "host")
+	}
+	if !opts.UnshareNetNS {
+		flags = append(flags, "--network", "host")
+	}
+	if !opts.UnshareProcess {
+		flags = append(flags, "--pid", "host")
+	}
+	// --gpu=nvidia-toolkit delegates GPU access to the NVIDIA Container
+	// Toolkit's CDI injection instead of otter's own driver-mirroring
+	// (setup_nvidia_gpu.sh, which only runs when --gpu=nvidia is set).
+	if opts.GPU == "nvidia-toolkit" {
+		flags = append(flags, flavor.gpuToolkit...)
+	}
+	return flags
+}
+
+// labelFlags record the box's create options, which inspect reads back.
+func (e *engine) labelFlags(opts containermanager.CreateOptions, flavor createFlavor) []string {
+	flags := []string{"--label", "otter.managed_container=1"}
+	if opts.PrivateImage != "" {
+		flags = append(flags, "--label", containermanager.LabelPrivateImage+"="+opts.PrivateImage)
+	}
+	for _, label := range []struct {
+		key string
+		on  bool
+	}{
+		{"otter.unshare_groups", opts.UnshareGroups},
+		{"otter.unshare_ipc", opts.UnshareIPC},
+		{"otter.unshare_netns", opts.UnshareNetNS},
+		{"otter.unshare_process", opts.UnshareProcess},
+		{"otter.unshare_devsys", opts.UnshareDevsys},
+		{"otter.unshare_host_fs", opts.UnshareHostFs},
+		{"otter.unshare_tmpfs", privateTmp(opts)},
+		{"otter.init", opts.Init},
+	} {
+		flags = append(flags, "--label", fmt.Sprintf("%s=%d", label.key, containermanager.Btoi(label.on)))
+	}
+	flags = append(flags,
+		"--label", "otter.gpu="+opts.GPU,
+		"--label", fmt.Sprintf("otter.rootful=%d", containermanager.Btoi(e.root)),
+	)
+	for _, label := range flavor.labels {
+		flags = append(flags, "--label", label)
+	}
+	return flags
+}
+
+// envFlags are the environment otter-init and otter's tools read.
+func envFlags(
+	opts containermanager.CreateOptions, name string, userEnv *userenv.UserEnvironment, containerHome string,
+) []string {
+	terminfoDirs := "/usr/share/terminfo:/run/host/usr/share/terminfo"
+	flags := []string{
+		"--env", "SHELL=" + filepath.Base(userEnv.Shell),
+		"--env", "HOME=" + containerHome,
+		// The host's home, which otter-init links to containerHome when
+		// they differ (e.g. /var/home/alice on ostree hosts).
+		"--env", "OTTER_HOST_HOME=" + userEnv.Home,
+		"--env", "OTTER_HOST_PATH=" + os.Getenv("PATH"),
+		"--env", "container=" + name,
+	}
+	if opts.UnshareHostFs {
+		terminfoDirs = "/usr/share/terminfo"
+		flags = append(flags, "--env", "OTTER_UNSHARE_HOST_FS=1")
+	}
+	flags = append(flags,
+		"--env", "TERMINFO_DIRS="+terminfoDirs,
+		"--env", "CONTAINER_ID="+opts.ContainerName,
+		"--env", "OTTER_HOST_UID="+userEnv.UserID,
+		"--env", "OTTER_IMAGE_VARIANT="+cmp.Or(opts.ImageVariant, registry.VariantGeneric),
+	)
+	// Only an explicitly requested hostname must survive the host-file
+	// watcher. nerdctl does not expose its generated /etc/hostname as a
+	// container-owned bind mount, so the watcher would otherwise replace it
+	// with the host's hostname.
+	if opts.ContainerHostnameExplicit {
+		flags = append(flags, "--env", "OTTER_HOSTNAME_EXPLICIT=1")
+	}
+	return flags
+}
+
+// otterMounts are otter's tools, read-only, and the box's home anchor and
+// hold folder.
+func otterMounts(scriptsDir string, home createHome, containerHome string, homeMap bool) []string {
+	var flags []string
+	for _, script := range []string{
+		"otter-export", "otter-host-exec", "otter-subreaper", "otter-doctor", "otter-redirect", "otter-service",
+	} {
+		flags = append(flags, "--volume", filepath.Join(scriptsDir, script)+":/usr/lib/otter/scripts/"+script+":ro")
+	}
+	flags = append(flags, "--volume", filepath.Join(scriptsDir, "otter")+":/usr/bin/otter:ro")
+	if homeMap {
+		// The otter binary otter-init runs to map the home, outside
+		// /usr/lib/otter, which ReadMarkers copies out whole.
+		binary := insidecontainer.HomeMapBinary
+		flags = append(flags, "--volume", filepath.Join(scriptsDir, binary)+":/usr/libexec/"+binary+":ro")
+	}
+	return append(flags,
+		"--volume", home.anchor+":"+containerHome+containermanager.BindPropagation(),
+		"--volume", home.holdDir+":"+containermanager.HoldMountPath+":ro",
+		"--volume", filepath.Dir(home.anchor)+":"+containermanager.AnchorMountPath+":ro",
+	)
+}
+
+// hostMounts share the host's root, devices, runtime dir and network files
+// with the box, as far as its --unshare flags allow.
+func hostMounts(opts containermanager.CreateOptions, uid string, flavor createFlavor) []string {
+	var flags []string
+	// The host's root at /run/host, for the host's dynamic configuration.
+	if !opts.UnshareHostFs {
+		if flavor.hostRoot != nil {
+			flags = append(flags, flavor.hostRoot...)
+		} else {
+			flags = append(flags, "--volume", "/:/run/host/"+containermanager.BindPropagation())
+		}
+	}
+	// The host's devices, such as webcams and disks. An empty /dev/pts gives
+	// the box its own devpts instance: otter-init mounts one with the right
+	// flags, and no package manager touches the host's /dev/pts/X, which it
+	// could not write.
+	devices := []string{
+		"--volume", "/dev:/dev" + containermanager.BindPropagation(),
+		"--volume", "/sys:/sys" + containermanager.BindPropagation(),
+	}
+	ptys := []string{"--volume", "/dev/pts", "--volume", "/dev/null:/dev/ptmx"}
+	if opts.UnshareDevsys {
+		devices, ptys = nil, nil
+	}
+	flags = append(flags, devices...)
+	flags = append(flags, flavor.afterDevices...)
+	flags = append(flags, ptys...)
+	// On SELinux hosts the host's selinuxfs would show through and break
+	// policies installed in a rootless box (podman issue 4452).
+	if containermanager.PathExists("/sys/fs/selinux") {
+		flags = append(flags, "--volume", "/sys/fs/selinux")
+	}
+	// systemd and journald set ACLs on this path, which overlayfs and
+	// fuse-overlayfs refuse; an anonymous volume is a plain filesystem.
+	// otter-init's package manager hooks hand the systemd install this blank
+	// path and mount the host's journal afterwards.
+	flags = append(flags, "--volume", "/var/log/journal")
+	// Where /dev/shm is a symlink (to /run/shm on some sysvinit hosts), the
+	// target must be there too.
+	if !opts.UnshareIPC && containermanager.IsSymlink("/dev/shm") {
+		if target, err := filepath.EvalSymlinks("/dev/shm"); err == nil {
+			flags = append(flags, "--volume", target+":"+target)
+		}
+	}
+	flags = append(flags, subscriptionMounts()...)
+	// The user's runtime dir, which apps need; an init box runs its own
+	// systemd user session instead.
+	if runtimeDir := "/run/user/" + uid; !opts.Init && containermanager.PathExists(runtimeDir) {
+		flags = append(flags, "--volume", runtimeDir+":"+runtimeDir+containermanager.BindPropagation())
+	}
+	if !opts.UnshareNetNS {
+		flags = append(flags, networkFileMounts(opts.ContainerHostnameExplicit)...)
+	}
+	// A mountpoint tells otter-init to set up passwordless sudo.
+	if opts.Nopasswd {
+		flags = append(flags, "--volume", "/dev/null:"+containermanager.NopasswdMountPath+":ro")
+	}
+	if flavor.groups {
+		flags = append(flags, groupFlags()...)
+	}
+	return flags
+}
+
+// subscriptionMounts forward a RedHat subscription to where RHEL images look
+// for it (/run/secrets, which /etc/rhsm-host points at), so otter-init can
+// install from the subscribed repos.
+func subscriptionMounts() []string {
+	var flags []string
+	for _, file := range [][2]string{
+		{"/etc/pki/entitlement/", "/run/secrets/etc-pki-entitlement"},
+		{"/etc/rhsm/", "/run/secrets/rhsm"},
+		{"/etc/yum.repos.d/redhat.repo", "/run/secrets/redhat.repo"},
+	} {
+		if containermanager.PathExists(file[0]) {
+			flags = append(flags, "--volume", file[0]+":"+file[1]+":ro")
+		}
+	}
+	return flags
+}
+
+// groupFlags forward the user's supplementary groups by number: device
+// nodes carry the host's numeric gids, and docker and nerdctl cannot keep
+// the user's groups as podman on crun does.
+func groupFlags() []string {
+	groups, err := os.Getgroups()
+	if err != nil {
+		return nil
+	}
+	flags := make([]string, 0, 2*len(groups)) //nolint:mnd // flag and value
+	for _, gid := range groups {
+		flags = append(flags, "--group-add", strconv.Itoa(gid))
+	}
+	return flags
+}
+
+// networkFileMounts bind the host's network files, now rather than in
+// otter-init because some distros link them by absolute path; otter-init
+// keeps them in sync. An explicit --hostname is fixed: the box never
+// tracks the host's.
+func networkFileMounts(hostnameExplicit bool) []string {
+	var flags []string
+	if !hostnameExplicit {
+		hostnameFile := "/etc/hostname"
+		if resolved, err := filepath.EvalSymlinks(hostnameFile); err == nil {
+			hostnameFile = resolved
+		}
+		flags = append(flags, "--volume", hostnameFile+":/etc/hostname:ro")
+	}
+	for _, file := range []string{"/etc/hosts", "/etc/resolv.conf"} {
+		if containermanager.PathExists(file) {
+			flags = append(flags, "--volume", file+":"+file+":ro")
+		}
+	}
+	return flags
 }

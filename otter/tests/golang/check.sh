@@ -5130,8 +5130,7 @@ import (
 )
 
 // An init's boot cleans /tmp, so an init container gets a private /tmp even
-// when the caller did not ask for one (restores and clones of containers
-// created before --unshare-tmpfs existed).
+// when the caller did not ask for one.
 func TestProviderInitTmpfsCreateArgvProbe(t *testing.T) {
 	base := t.TempDir()
 	home := filepath.Join(base, "home")
