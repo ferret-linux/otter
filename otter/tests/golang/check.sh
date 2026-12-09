@@ -10966,6 +10966,37 @@ func (e *sweepProbeEnv) box(t *testing.T, name, status, policy string, runs int)
 	return b
 }
 
+// otter stop is what a stop policy waits for: the box goes then, not at
+// the next list. Other boxes only stop.
+func TestStopAppliesStopPolicyProbe(t *testing.T) {
+	e := sweepProbeSetup(t)
+	b := e.box(t, "tide", "running", "stop", 0)
+	e.box(t, "pool", "running", "exit", 0)
+	e.box(t, "plain", "running", "", 0)
+	cmd := NewStopCommand(e.m)
+	cmd.sweeper = e.s
+	res, err := cmd.Execute(t.Context(), &StopOptions{ContainerNames: []string{"tide", "pool", "plain"}, JSON: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.m.boxes["tide"] != nil || !strings.Contains(e.out.String(), "tide removed: it stopped") {
+		t.Errorf("the stop box was kept: %q, calls %q", e.out.String(), e.m.calls)
+	}
+	if _, err := os.Stat(b.home); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("its home was kept: %v", err)
+	}
+	if e.m.boxes["pool"] == nil || e.m.boxes["pool"].status != "exited" || e.m.boxes["plain"] == nil {
+		t.Errorf("other boxes: %q", e.m.calls)
+	}
+	details := map[string]string{}
+	for _, r := range res.Results {
+		details[r.Name] = r.Detail
+	}
+	if details["tide"] != "stopped and removed: it stopped" || details["pool"] != "stopped" {
+		t.Errorf("details = %v", details)
+	}
+}
+
 func TestSweepOneProbe(t *testing.T) {
 	e := sweepProbeSetup(t)
 	b := e.box(t, "mossy-brook", "running", "exit", 1)
@@ -11421,7 +11452,7 @@ func TestSweepBrokenProbe(t *testing.T) {
 	}
 }
 EOF
-overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|Replacement|SessionEnded|Enter|NeverStarted|Broken)Probe|TestListEphemeralProbe|TestInspectEphemeralProbe|TestCleanupEphemeral(Homes|Boxes)Probe'
+overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|Replacement|SessionEnded|Enter|NeverStarted|Broken)Probe|TestListEphemeralProbe|TestStopAppliesStopPolicyProbe|TestInspectEphemeralProbe|TestCleanupEphemeral(Homes|Boxes)Probe'
 
 cat > "$tmp/zz_enter_signal_probe_test.go" <<'EOF'
 package commands

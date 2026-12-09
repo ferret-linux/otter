@@ -12,6 +12,8 @@ import (
 type StopCommand struct {
 	containerManager containermanager.ContainerManager
 	listCmd          *ListCommand
+	// sweeper applies a stop policy once its box is stopped.
+	sweeper *Sweeper
 }
 
 type StopOptions struct {
@@ -28,6 +30,7 @@ func NewStopCommand(cm containermanager.ContainerManager) *StopCommand {
 	return &StopCommand{
 		containerManager: cm,
 		listCmd:          NewListCommand(cm),
+		sweeper:          NewSweeper(cm),
 	}
 }
 
@@ -39,6 +42,9 @@ func (c *StopCommand) Execute(ctx context.Context, opts *StopOptions) (*BatchRes
 
 	outcome := runBatchWithResults(ctx, containerNames, func(ctx context.Context, name string) (bool, ActionResult, error) {
 		result := batchActionResult(name, "stop", c.containerManager, opts.Rootful)
+		// Read while it runs: a stopped box's markers cost a quick start
+		// on rootless nerdctl.
+		stopPolicy := c.sweeper.hasStopPolicy(ctx, name)
 		// The provider already inspects each container in Stop to detect
 		// paused containers, so a separate existence check is redundant.
 		if err := c.containerManager.Stop(ctx, []string{name}, opts.Force); err != nil {
@@ -55,6 +61,16 @@ func (c *StopCommand) Execute(ctx context.Context, opts *StopOptions) (*BatchRes
 		result.Detail = "stopped"
 		if !opts.JSON {
 			ui.DefaultLogger.Info("stopped", "name", name)
+		}
+		if stopPolicy {
+			// Its policy waited for this; the sweep says so on stderr.
+			swept, err := c.sweeper.One(ctx, name)
+			switch {
+			case err != nil && !opts.JSON:
+				ui.DefaultLogger.Warn("could not apply its removal policy", "name", name, "error", err)
+			case swept.Removed:
+				result.Detail = "stopped and removed: " + swept.Reason
+			}
 		}
 		return false, result, nil
 	})

@@ -163,6 +163,24 @@ func (s *Sweeper) One(ctx context.Context, name string) (SweepResult, error) {
 	return result, err
 }
 
+// hasStopPolicy reports whether a running box is ephemeral with the stop
+// policy.
+func (s *Sweeper) hasStopPolicy(ctx context.Context, name string) bool {
+	inspect, err := s.cm.InspectContainer(ctx, name)
+	if err != nil {
+		return false
+	}
+	if state, _ := containermanager.ParseEngineStatus(inspect.ContainerStatus); state != containermanager.StateRunning {
+		return false
+	}
+	files, err := s.cm.ReadMarkers(ctx, name)
+	if err != nil {
+		return false
+	}
+	m, ok, err := ephemeral.ParseMarker(files[containermanager.MarkerEphemeral])
+	return err == nil && ok && m.Policy.Kind == ephemeral.KindStop
+}
+
 // All sweeps every otter box. Without apply it only reports what it would
 // remove.
 func (s *Sweeper) All(ctx context.Context, apply bool) ([]SweepRow, error) {
