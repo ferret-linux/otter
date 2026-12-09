@@ -1623,9 +1623,13 @@ if exported_refresh and not (exported_app or exported_bin):
     print("Error: --refresh requires --app or --bin.", file=sys.stderr)
     sys.exit(2)
 
-if not container_name or not manager:
-    print(f"Error: export ownership is incomplete for this container ({owner_label()}).", file=sys.stderr)
-    print("Error: run 'otter upgrade <container>' to write the container manager marker.", file=sys.stderr)
+if not container_name:
+    print("Error: cannot tell which container this is; run export in a session 'otter enter' started.",
+          file=sys.stderr)
+    sys.exit(1)
+if not manager:
+    print(f"Error: cannot tell which container manager runs this container: {MANAGER_MARKER} is missing.",
+          file=sys.stderr)
     sys.exit(1)
 
 if not host_home:

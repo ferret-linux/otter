@@ -335,6 +335,22 @@ def check_export_relative_path() -> None:
         raise SystemExit(f"otter-export relative --export-path: rc={result.returncode} stderr={result.stderr!r}")
 
 
+def check_export_missing_owner() -> None:
+    """A missing box name or engine marker is named, with no old-box advice."""
+    for env_extra, want in (
+        ({"CONTAINER_ID": "probe"}, "/usr/lib/otter/container.manager"),
+        ({}, "otter enter"),
+    ):
+        with tempfile.TemporaryDirectory(prefix="otter-export-") as scratch:
+            env = {"PATH": os.environ.get("PATH", ""), "container": "podman", "HOME": scratch, **env_extra}
+            result = subprocess.run(
+                [sys.executable, "-I", str(CONTAINER_ASSETS / "otter-export"), "--bin", "/bin/sh"],
+                capture_output=True, text=True, env=env, cwd=scratch, check=False,
+            )
+        if result.returncode != 1 or want not in result.stderr or "otter upgrade" in result.stderr:
+            raise SystemExit(f"otter-export missing owner ({env_extra}): rc={result.returncode} stderr={result.stderr!r}")
+
+
 def check_redirect_install() -> None:
     """Redirect wrappers land atomically in a writable or a root-owned dir."""
     import ast
@@ -943,6 +959,7 @@ def main() -> int:
     check_host_exec_working_directory()
     print("ok   host-exec maps the container cwd to a host directory")
     check_export_relative_path()
+    check_export_missing_owner()
     print("ok   otter-export rejects a relative --export-path cleanly")
     check_export_available()
     print("ok   otter-export --available lists only container apps")
