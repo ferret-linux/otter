@@ -137,7 +137,7 @@ interface RunOptions {
 const ROOTLESS_COMMANDS = new Set([
   'create', 'enter', 'list', 'start', 'stop', 'restart', 'pause', 'remove',
   'upgrade', 'lock', 'unlock', 'inspect', 'journal', 'entry', 'cleanup',
-  'backup', 'restore',
+  'backup', 'restore', 'clone',
 ]);
 // Commands whose --root flag belongs after a subcommand. `assemble` has no
 // --root flag: each manifest entry's settings.rootful decides, so the

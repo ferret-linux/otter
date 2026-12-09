@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import Checkbox from '@mui/material/Checkbox';
@@ -53,6 +53,8 @@ function cloneArgs(
 }
 
 export default function CloneDialog({ info, open, onClose, onCloned }: CloneDialogProps) {
+  const fromLabel = useId();
+  const homeLabel = useId();
   const [target, setTarget] = useState(`${info.name}-clone`);
   const [from, setFrom] = useState<CloneFrom>('box');
   const [home, setHome] = useState<HomeChoice>(info.custom_home ? 'new' : 'shared');
@@ -98,8 +100,7 @@ export default function CloneDialog({ info, open, onClose, onCloned }: CloneDial
       <DialogTitle>Clone {info.name}</DialogTitle>
       <DialogContent>
         <DialogContentText sx={{ mb: 2 }}>
-          The new container keeps every create option of {info.name}: volumes, resources, isolation and the
-          rest. The original is kept.
+          The clone inherits the volumes, resource limits, and isolation settings from {info.name}.
         </DialogContentText>
         <TextField
           fullWidth
@@ -110,8 +111,8 @@ export default function CloneDialog({ info, open, onClose, onCloned }: CloneDial
           helperText={validName ? ' ' : 'Use letters, digits, ".", "_" or "-", and a name different from the source.'}
           disabled={busy}
         />
-        <FormLabel sx={{ mt: 1, display: 'block' }}>Start from</FormLabel>
-        <RadioGroup value={from} onChange={(event) => setFrom(event.target.value as CloneFrom)}>
+        <FormLabel id={fromLabel} sx={{ mt: 1, display: 'block' }}>Start from</FormLabel>
+        <RadioGroup aria-labelledby={fromLabel} value={from} onChange={(event) => setFrom(event.target.value as CloneFrom)}>
           <FormControlLabel
             value="box"
             control={<Radio />}
@@ -139,8 +140,8 @@ export default function CloneDialog({ info, open, onClose, onCloned }: CloneDial
             {info.name} is running. A copy needs it stopped while it is copied.
           </Alert>
         )}
-        <FormLabel sx={{ mt: 1, display: 'block' }}>Home</FormLabel>
-        <RadioGroup value={home} onChange={(event) => setHome(event.target.value as HomeChoice)}>
+        <FormLabel id={homeLabel} sx={{ mt: 1, display: 'block' }}>Home</FormLabel>
+        <RadioGroup aria-labelledby={homeLabel} value={home} onChange={(event) => setHome(event.target.value as HomeChoice)}>
           {info.custom_home && (
             <FormControlLabel value="new" control={<Radio />} label="A new folder next to its home" disabled={busy} />
           )}
