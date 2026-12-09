@@ -8,6 +8,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/ferret-linux/otter/internal/userenv"
+	"github.com/ferret-linux/otter/pkg/ephemeral"
 )
 
 // Parse reads and parses a TOML manifest file from the given filepath or URL.
@@ -32,6 +33,11 @@ func Parse(ctx context.Context, filepath string) ([]Item, error) {
 	for i := range m.Containers {
 		if err := validateClone(m.Containers[i]); err != nil {
 			return nil, fmt.Errorf("container '%s': %w", m.Containers[i].Name, err)
+		}
+		if policy := m.Containers[i].Ephemeral; policy != "" {
+			if _, err := ephemeral.ParsePolicy(policy); err != nil {
+				return nil, fmt.Errorf("container '%s': ephemeral: %w", m.Containers[i].Name, err)
+			}
 		}
 		if m.Containers[i].Exported.Path == "" {
 			m.Containers[i].Exported.Path = env.Home + "/.local/bin"
@@ -225,6 +231,9 @@ func mergeItems(base, item Item) Item {
 	}
 	if item.StartNow == nil {
 		item.StartNow = base.StartNow
+	}
+	if item.Ephemeral == "" {
+		item.Ephemeral = base.Ephemeral
 	}
 	if item.ForcePull == nil {
 		item.ForcePull = base.ForcePull

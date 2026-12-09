@@ -9,6 +9,7 @@
 {2}│{R} {3}▸ Examples:{R}                                                   {2}│{R}
 {2}│{R} {5}otter md my-box --memory 8g{R}                                   {2}│{R}
 {2}│{R} {5}otter mod my-box --home ~/boxes/new --restart{R}                 {2}│{R}
+{2}│{R} {5}otter modify my-box --ephemeral idle:2d{R}                       {2}│{R}
 {2}│{R} {5}otter modify my-box --cpu-threads 4 --no-apply --json{R}         {2}│{R}
 {2}├───────────────────────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ Options:{R}                                                    {2}│{R}
@@ -19,9 +20,11 @@
 {2}│{R} {4}--memory{R}       {2}┆{R} {4}-m{R}   {5}Memory limit (e.g. 512m, 2g){R}            {2}│{R}
 {2}│{R} {4}--restart{R}      {2}┆{R} {4}-rs{R}  {5}Restart now so a home change applies{R}    {2}│{R}
 {2}│{R} {4}--no-apply{R}     {2}┆{R} {4}-na{R}  {5}Plan only; make no changes{R}              {2}│{R}
+{2}│{R} {4}--ephemeral{R}    {2}┆{R} {4}-ep{R}  {5}Make it ephemeral with this policy{R}      {2}│{R}
 {2}│{R} {4}--pids-limit{R}   {2}┆{R} {4}-pl{R}  {5}Maximum number of processes{R}             {2}│{R}
 {2}│{R} {4}--cpu-threads{R}  {2}┆{R} {4}-t{R}   {5}Number of CPU threads{R}                   {2}│{R}
 {2}│{R} {4}--shared-home{R}  {2}┆{R} {4}-sh{R}  {5}Use your real home{R}                      {2}│{R}
+{2}│{R} {4}--no-ephemeral{R} {2}┆{R} {4}-ne{R}  {5}Make it a normal box again{R}              {2}│{R}
 {2}│{R} {4}--home-mapping{R} {2}┆{R} {4}-hm{R}  {5}Home mapping on rootless docker/nerdctl{R} {2}│{R}
 {2}├────────────────┴──────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ Extras:{R}                                                     {2}│{R}
@@ -29,10 +32,11 @@
 {2}│{R} {4}--help{R}         {2}┆{R} {4}-h{R}   {5}Show this help message{R}                  {2}│{R}
 {2}├────────────────┴──────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ Notes:{R}                                                      {2}│{R}
-{2}│{R} {5}Limits change at once, running or stopped.{R}                    {2}│{R}
+{2}│{R} {5}Limits and the ephemeral policy change at once.{R}               {2}│{R}
 {2}│{R} {5}A home or home mapping change waits for the next{R}              {2}│{R}
 {2}│{R} {5}start; --restart restarts a running box now.{R}                  {2}│{R}
 {2}│{R} {5}The old home keeps its files; nothing is moved.{R}               {2}│{R}
+{2}│{R} {5}Policies: 'otter dip --help'.{R}                                 {2}│{R}
 {2}│{R} {5}For anything else, clone: 'otter clone --help'.{R}               {2}│{R}
 {2}├───────────────────────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ See also:{R}                                                   {2}│{R}

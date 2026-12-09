@@ -171,6 +171,8 @@ func (c *CleanupCommand) Execute(ctx context.Context, opts CleanupOptions) (*Cle
 	planner.planExports()
 	planner.planPins()
 	planner.planAnchors()
+	planner.planEphemeralBoxes()
+	planner.planEphemeralHomes()
 	planner.planIcons()
 	planner.planImages()
 

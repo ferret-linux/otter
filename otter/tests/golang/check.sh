@@ -9218,16 +9218,56 @@ reuse-home = true
 		t.Errorf("a clone option without clone: %v", err)
 	}
 }
+
+// ephemeral is an item key inherited through include; a bad policy is
+// refused when the manifest is read.
+func TestManifestEphemeralProbe(t *testing.T) {
+	items, err := manifestCloneParse(t, `[[container]]
+name = "base"
+image = "fedora"
+ephemeral = "idle:2d"
+
+[[container]]
+name = "child"
+include = "base"
+
+[[container]]
+name = "own"
+include = "base"
+ephemeral = "exit"
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, item := range items {
+		got[item.Name] = item.Ephemeral
+	}
+	if got["base"] != "idle:2d" || got["child"] != "idle:2d" || got["own"] != "exit" {
+		t.Errorf("ephemeral = %v", got)
+	}
+	_, err = manifestCloneParse(t, `[[container]]
+name = "bad"
+image = "fedora"
+ephemeral = "idle:5s"
+`)
+	if err == nil || !strings.Contains(err.Error(), "container 'bad'") || !strings.Contains(err.Error(), "ephemeral") {
+		t.Errorf("a bad policy: %v", err)
+	}
+}
 EOF
-overlay_probe 'manifest clone probe' pkg/manifest zz_manifest_clone_probe_test.go TestManifestCloneProbe
+overlay_probe 'manifest clone probe' pkg/manifest zz_manifest_clone_probe_test.go 'TestManifest(Clone|Ephemeral)Probe'
 
 cat > "$tmp/zz_assemble_clone_probe_test.go" <<'EOF'
 package commands
 
 import (
+	"path/filepath"
 	"reflect"
 	"testing"
 
+	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/ephemeral"
 	"github.com/ferret-linux/otter/pkg/manifest"
 )
 
@@ -9258,8 +9298,46 @@ func TestAssembleCloneOverridesProbe(t *testing.T) {
 		t.Errorf("options = %+v", over.Options)
 	}
 }
+
+// An ephemeral item gets a marker, no entry, and its own home under
+// ephemeral/ unless it names a home or, as a clone, reuses or shares one.
+func TestAssembleEphemeralProbe(t *testing.T) {
+	home := t.TempDir()
+	data := containermanager.OtterDataDir(home)
+	on := true
+	for _, tc := range []struct {
+		item manifest.Item
+		home string
+	}{
+		{manifest.Item{Name: "scratch", Ephemeral: "exit"}, filepath.Join(data, "ephemeral", "scratch")},
+		{manifest.Item{Name: "mine", Ephemeral: "exit", Home: "/srv/mine"}, "/srv/mine"},
+		{manifest.Item{Name: "copy", Clone: "dev", Ephemeral: "exit"}, filepath.Join(data, "ephemeral", "copy")},
+		{manifest.Item{Name: "shared", Clone: "dev", Ephemeral: "exit", SharedHome: &on}, ""},
+		{manifest.Item{Name: "reused", Clone: "dev", Ephemeral: "exit", ReuseHome: &on}, ""},
+	} {
+		marker, got, err := assembleEphemeral(tc.item, home)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.item.Name, err)
+		}
+		m, ok, err := ephemeral.ParseMarker(marker)
+		if err != nil || !ok || m.Policy.String() != "exit" || m.Created.IsZero() {
+			t.Errorf("%s: marker %q", tc.item.Name, marker)
+		}
+		if got != tc.home {
+			t.Errorf("%s: home = %q, want %q", tc.item.Name, got, tc.home)
+		}
+	}
+	if marker, got, err := assembleEphemeral(manifest.Item{Name: "plain", Home: "/srv/plain"}, home); marker != nil || got != "/srv/plain" || err != nil {
+		t.Errorf("a normal item: %q, %q, %v", marker, got, err)
+	}
+
+	over := cloneOverridesFromItem(manifest.Item{Name: "copy", Clone: "dev", Ephemeral: "exit", Settings: manifest.Settings{Entry: &on}})
+	if !over.Set[flagNoEntry] || over.Options.GenerateEntry {
+		t.Errorf("an ephemeral clone item gets an entry: %v, %+v", over.Set, over.Options.GenerateEntry)
+	}
+}
 EOF
-overlay_probe 'assemble clone overrides probe' pkg/commands zz_assemble_clone_probe_test.go TestAssembleCloneOverridesProbe
+overlay_probe 'assemble clone overrides probe' pkg/commands zz_assemble_clone_probe_test.go 'TestAssemble(CloneOverrides|Ephemeral)Probe'
 
 cat > "$tmp/zz_export_path_probe_test.go" <<'EOF'
 package commands
@@ -9362,6 +9440,7 @@ import (
 
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/ephemeral"
 	"github.com/ferret-linux/otter/pkg/oplock"
 )
 
@@ -9711,6 +9790,72 @@ func TestModifyCpusetOnlineProbe(t *testing.T) {
 		t.Errorf("unknown online CPUs must not refuse: %v", err)
 	}
 }
+
+// --ephemeral makes a box ephemeral or changes its policy, keeping its
+// counters; --no-ephemeral makes it normal. Both apply now.
+func TestModifyEphemeralProbe(t *testing.T) {
+	cmd, cm, _ := modifyProbeSetup(t)
+	ctx := t.Context()
+	res, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", Ephemeral: "idle:2d"})
+	if err != nil || len(res.Changes) != 1 ||
+		res.Changes[0] != (ModifyChange{Option: "ephemeral", From: "none", To: "idle:2d", Applies: "now"}) {
+		t.Fatalf("--ephemeral on a normal box: %+v, %v", res, err)
+	}
+	m, ok, err := ephemeral.ParseMarker(cm.markers[containermanager.MarkerEphemeral])
+	if err != nil || !ok || m.Policy.String() != "idle:2d" || m.Created.IsZero() || m.Runs != 0 {
+		t.Fatalf("marker = %+v, %v, %v", m, ok, err)
+	}
+
+	m.Runs = 3
+	cm.markers[containermanager.MarkerEphemeral] = m.Bytes()
+	res, err = cmd.Execute(ctx, ModifyOptions{Name: "dev", Ephemeral: "exit"})
+	if err != nil || res.Changes[0].From != "idle:2d" || res.Changes[0].To != "exit" {
+		t.Fatalf("a policy change: %+v, %v", res, err)
+	}
+	again, _, _ := ephemeral.ParseMarker(cm.markers[containermanager.MarkerEphemeral])
+	if again.Runs != 3 || !again.Created.Equal(m.Created) || again.Policy.String() != "exit" {
+		t.Errorf("a policy change lost the counters: %+v", again)
+	}
+	if _, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", Ephemeral: "exit"}); err == nil ||
+		!strings.Contains(err.Error(), "nothing to change") {
+		t.Errorf("the same policy: %v", err)
+	}
+
+	cm.calls = nil
+	if res, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", NoEphemeral: true, NoApply: true}); err != nil ||
+		res.Changes[0].To != "none" || len(cm.calls) != 0 {
+		t.Errorf("--no-ephemeral --no-apply: %+v, %v, %q", res, err, cm.calls)
+	}
+	if res, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", NoEphemeral: true}); err != nil || res.Changes[0].From != "exit" {
+		t.Errorf("--no-ephemeral: %+v, %v", res, err)
+	}
+	if len(cm.markers[containermanager.MarkerEphemeral]) != 0 {
+		t.Errorf("--no-ephemeral left %q", cm.markers[containermanager.MarkerEphemeral])
+	}
+	if _, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", NoEphemeral: true}); err == nil ||
+		!strings.Contains(err.Error(), "nothing to change") {
+		t.Errorf("--no-ephemeral on a normal box: %v", err)
+	}
+
+	// An unreadable marker can be replaced or reset.
+	cm.markers[containermanager.MarkerEphemeral] = []byte("policy=bogus\n")
+	if res, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", NoEphemeral: true}); err != nil || res.Changes[0].From != "unreadable" {
+		t.Errorf("--no-ephemeral on an unreadable marker: %+v, %v", res, err)
+	}
+
+	cm.calls = nil
+	for _, bad := range []ModifyOptions{
+		{Name: "dev", Ephemeral: "idle:5s"},
+		{Name: "dev", Ephemeral: "exit", NoEphemeral: true},
+	} {
+		if _, err := cmd.Execute(ctx, bad); err == nil {
+			t.Errorf("%+v was not refused", bad)
+		}
+	}
+	if len(cm.calls) != 0 {
+		t.Errorf("refusals changed things: %q", cm.calls)
+	}
+}
 EOF
 overlay_probe 'modify command' pkg/commands zz_modify_command_probe_test.go 'TestModify'
 
@@ -9988,8 +10133,31 @@ func TestEphemeralHomeProbe(t *testing.T) {
 		}
 	}
 }
+
+// Describe says when a policy removes the box, for inspect.
+func TestEphemeralDescribeProbe(t *testing.T) {
+	for in, want := range map[string]string{
+		"exit":    "when its last open session ends",
+		"stop":    "when it stops",
+		"boot":    "when the host reboots",
+		"runs:1":  "when its 1st session ends",
+		"runs:2":  "when its 2nd session ends",
+		"runs:3":  "when its 3rd session ends",
+		"runs:12": "when its 12th session ends",
+		"runs:22": "when its 22nd session ends",
+		"idle:2d": "after 2d with no open session",
+	} {
+		p, err := ParsePolicy(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := p.Describe(); got != want {
+			t.Errorf("%s: Describe() = %q, want %q", in, got, want)
+		}
+	}
+}
 EOF
-overlay_probe 'ephemeral policies, marker, decision, names and homes' pkg/ephemeral zz_ephemeral_probe_test.go 'TestEphemeral(Policy|Marker|Decide|Names|Home)Probe'
+overlay_probe 'ephemeral policies, marker, decision, names and homes' pkg/ephemeral zz_ephemeral_probe_test.go 'TestEphemeral(Policy|Marker|Decide|Names|Home|Describe)Probe'
 
 cat > "$tmp/zz_sessions_probe_test.go" <<'EOF'
 package containermanager
@@ -10072,6 +10240,7 @@ package commands
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -10400,5 +10569,246 @@ func TestSweepEnterProbe(t *testing.T) {
 		t.Error("the box is still there")
 	}
 }
+
+// list marks ephemeral boxes after sweeping, and its JSON carries the
+// marker's facts, or null.
+func TestListEphemeralProbe(t *testing.T) {
+	e := sweepProbeSetup(t)
+	e.box(t, "scratch", "running", "idle:2d", 2)
+	e.box(t, "plain", "running", "", 0)
+	e.box(t, "frozen", "exited", "stop", 0).markers[containermanager.MarkerLock] = []byte("locked\n")
+	e.box(t, "gone", "running", "exit", 1)
+	var out bytes.Buffer
+	l := NewListCommand(e.m)
+	l.out, l.sweeper = &out, e.s
+	if err := l.Run(t.Context(), true); err != nil {
+		t.Fatal(err)
+	}
+	var rows []struct {
+		Name      string          `json:"name"`
+		Ephemeral json.RawMessage `json:"ephemeral"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &rows); err != nil {
+		t.Fatalf("%v: %s", err, out.String())
+	}
+	got := map[string]string{}
+	for _, r := range rows {
+		got[r.Name] = string(r.Ephemeral)
+	}
+	created := e.now.Add(-time.Hour).Format(time.RFC3339)
+	want := map[string]string{
+		"plain":   "null",
+		"scratch": `{"policy":"idle:2d","created":"` + created + `","runs":2,"last_session_end":null,"locked_pause":false}`,
+		"frozen":  `{"policy":"stop","created":"` + created + `","runs":0,"last_session_end":null,"locked_pause":true}`,
+	}
+	for name, w := range want {
+		var compact bytes.Buffer
+		if err := json.Compact(&compact, []byte(got[name])); err != nil || compact.String() != w {
+			t.Errorf("%s: ephemeral = %s, want %s", name, got[name], w)
+		}
+	}
+	if _, listed := got["gone"]; listed {
+		t.Error("a due box was listed")
+	}
+
+	out.Reset()
+	if err := l.Run(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	if !strings.Contains(text, "scratch ⧗ idle:2d") || !strings.Contains(text, "frozen ⧗ stop") ||
+		strings.Contains(text, "plain ⧗") {
+		t.Errorf("list = %s", text)
+	}
+}
+
+// inspect shows an Ephemeral section with the facts, progress and when it
+// goes; a normal box has none, an unreadable marker says so.
+func TestInspectEphemeralProbe(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	p, _ := ephemeral.ParsePolicy("runs:5")
+	m := ephemeral.NewMarker(p, now.Add(-time.Hour), "boot-1")
+	m.Runs = 2
+	m.LastSessionEnd = now.Add(-time.Minute)
+	files := map[string][]byte{containermanager.MarkerEphemeral: m.Bytes()}
+	rows := inspectEphemeralRows(files, ephemeral.Facts{State: "running", Sessions: 1, Now: now})
+	got := map[string]string{}
+	for _, r := range rows {
+		if r.section != "Ephemeral" {
+			t.Errorf("row %+v is not in the Ephemeral section", r)
+		}
+		got[r.key] = r.value
+	}
+	want := map[string]string{
+		"Policy":           "runs:5",
+		"Removed":          "when its 5th session ends",
+		"Progress":         "1 open session",
+		"Since":            "2026-12-09 11:00:00",
+		"Runs":             "2",
+		"Last Session End": "2026-12-09 11:59:00",
+	}
+	for k, w := range want {
+		if got[k] != w {
+			t.Errorf("%s = %q, want %q (rows %+v)", k, got[k], w, rows)
+		}
+	}
+	locked := inspectEphemeralRows(files, ephemeral.Facts{State: "stopped", Locked: true, Now: now})
+	for _, r := range locked {
+		if r.key == "Progress" && r.value != "paused: locked" {
+			t.Errorf("locked progress = %q", r.value)
+		}
+	}
+	if rows := inspectEphemeralRows(map[string][]byte{containermanager.MarkerEphemeral: {}}, ephemeral.Facts{}); len(rows) != 0 {
+		t.Errorf("a normal box has rows %+v", rows)
+	}
+	bad := inspectEphemeralRows(map[string][]byte{containermanager.MarkerEphemeral: []byte("policy=bogus\n")}, ephemeral.Facts{})
+	if len(bad) != 1 || bad[0].key != "Marker" || !strings.HasPrefix(bad[0].value, "unreadable: ") {
+		t.Errorf("an unreadable marker = %+v", bad)
+	}
+}
+
+// cleanup removes an ephemeral home whose box is gone: not a box in any
+// queried scope, no home anchor points at it, not just made, and only one
+// otter marked as a box's own.
+func TestCleanupEphemeralHomesProbe(t *testing.T) {
+	e := sweepProbeSetup(t)
+	old := time.Now().Add(-time.Hour)
+	mk := func(name string, marked bool, made time.Time) string {
+		t.Helper()
+		home := ephemeral.HomeDir(e.data, name)
+		if err := os.MkdirAll(filepath.Join(home, "work"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if marked {
+			if err := containermanager.EnsureCustomHome(home, name, e.home); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(filepath.Join(home, ".otter-custom-home"), made, made); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return home
+	}
+	orphan := mk("orphan", true, old)
+	mk("live", true, old)
+	anchored := mk("anchored", true, old)
+	mk("fresh", true, time.Now())
+	mk("unmarked", false, old)
+	anchors := filepath.Join(e.data, "containers")
+	if err := os.MkdirAll(anchors, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(anchored, filepath.Join(anchors, "rootful-podman-anchored")); err != nil {
+		t.Fatal(err)
+	}
+	e.m.boxes["live"] = &sweepProbeBox{status: "running", markers: map[string][]byte{}}
+
+	planner := func(unknown bool) *cleanupPlanner {
+		return &cleanupPlanner{
+			ctx:         t.Context(),
+			paths:       &exportPaths{home: e.home},
+			actions:     map[string]cleanupAction{},
+			problemSeen: map[string]struct{}{},
+			unknown:     unknown,
+			scopes: []*cleanupScope{{manager: "podman", state: "ok", cm: e.m,
+				allNames: map[string]struct{}{"live": {}}}},
+		}
+	}
+	p := planner(false)
+	p.planEphemeralHomes()
+	if len(p.actions) != 1 {
+		t.Fatalf("actions = %+v", p.actions)
+	}
+	action, ok := p.actions[orphan]
+	if !ok || action.Category != "ephemeral-home" || action.Action != actionRemove {
+		t.Fatalf("orphan action = %+v", p.actions)
+	}
+	noted := false
+	for _, problem := range p.problems {
+		noted = noted || strings.HasSuffix(problem.Path, "unmarked")
+	}
+	if !noted {
+		t.Errorf("an unmarked folder was not reported: %+v", p.problems)
+	}
+
+	// A box by that name made meanwhile keeps the home.
+	e.m.boxes["orphan"] = &sweepProbeBox{status: "created", markers: map[string][]byte{}}
+	if err := action.apply(); err == nil {
+		t.Error("a home whose box came back was removed")
+	}
+	delete(e.m.boxes, "orphan")
+	if err := action.apply(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(orphan); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the orphaned home survived: %v", err)
+	}
+	if _, err := os.Stat(anchored); err != nil {
+		t.Errorf("an anchored home went: %v", err)
+	}
+
+	// A stale anchor this cleanup removes doesn't keep the home.
+	stale := filepath.Join(anchors, "podman-stale")
+	staleHome := mk("stale", true, old)
+	if err := os.Symlink(staleHome, stale); err != nil {
+		t.Fatal(err)
+	}
+	r := planner(false)
+	r.actions[stale] = cleanupAction{CleanupItem: CleanupItem{Category: categoryAnchor, Path: stale}}
+	r.planEphemeralHomes()
+	if _, ok := r.actions[staleHome]; !ok {
+		t.Errorf("a home whose anchor cleanup removes was kept: %+v", r.actions)
+	}
+	if _, ok := r.actions[anchored]; ok {
+		t.Error("an anchored home was queued")
+	}
+
+	q := planner(true)
+	q.planEphemeralHomes()
+	if len(q.actions) != 0 {
+		t.Errorf("a failed scope still removed homes: %+v", q.actions)
+	}
+}
+
+// cleanup plans the due ephemeral boxes of each queried scope, and removes
+// them only when applied, through the sweep's checks.
+func TestCleanupEphemeralBoxesProbe(t *testing.T) {
+	e := sweepProbeSetup(t)
+	e.box(t, "done", "running", "exit", 1)
+	e.box(t, "busy", "running", "exit", 1).sessions = 1
+	e.box(t, "plain", "running", "", 0)
+	p := &cleanupPlanner{
+		ctx:         t.Context(),
+		paths:       &exportPaths{home: e.home},
+		actions:     map[string]cleanupAction{},
+		problemSeen: map[string]struct{}{},
+		scopes:      []*cleanupScope{{manager: "podman", state: "ok", cm: e.m}},
+	}
+	p.planEphemeralBoxes()
+	if len(p.actions) != 1 {
+		t.Fatalf("actions = %+v", p.actions)
+	}
+	var action cleanupAction
+	for _, a := range p.actions {
+		action = a
+	}
+	if action.Category != "ephemeral" || action.Path != "done" || action.Scope != "rootless-podman" ||
+		action.Reason != "its last session ended" {
+		t.Errorf("action = %+v", action.CleanupItem)
+	}
+	if len(e.m.calls) != 0 {
+		t.Fatalf("planning changed things: %q", e.m.calls)
+	}
+	if err := action.apply(); err != nil {
+		t.Fatal(err)
+	}
+	if e.m.boxes["done"] != nil || e.m.boxes["busy"] == nil {
+		t.Errorf("boxes after apply: %v", e.m.boxes)
+	}
+	// Gone meanwhile: nothing to count.
+	if err := action.apply(); !errors.Is(err, errCleanupAlreadyAbsent) {
+		t.Errorf("a second apply = %v", err)
+	}
+}
 EOF
-overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|SessionEnded|Enter)Probe'
+overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|SessionEnded|Enter)Probe|TestListEphemeralProbe|TestInspectEphemeralProbe|TestCleanupEphemeral(Homes|Boxes)Probe'

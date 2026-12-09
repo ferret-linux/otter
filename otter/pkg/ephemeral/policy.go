@@ -107,6 +107,39 @@ func (p Policy) String() string {
 	return p.Kind
 }
 
+// Describe says when the policy removes a box.
+func (p Policy) Describe() string {
+	switch p.Kind {
+	case KindExit:
+		return "when its last open session ends"
+	case KindStop:
+		return "when it stops"
+	case KindBoot:
+		return "when the host reboots"
+	case KindRuns:
+		return "when its " + ordinal(p.Runs) + " session ends"
+	case KindIdle:
+		return "after " + FormatDuration(p.Idle) + " with no open session"
+	}
+	return p.Kind
+}
+
+// ordinal writes 1st, 2nd, 3rd, 4th, 11th, 22nd.
+func ordinal(n int) string {
+	suffix := "th"
+	if n%100 < 11 || n%100 > 13 {
+		switch n % 10 {
+		case 1:
+			suffix = "st"
+		case 2:
+			suffix = "nd"
+		case 3:
+			suffix = "rd"
+		}
+	}
+	return fmt.Sprintf("%d%s", n, suffix)
+}
+
 // FormatDuration writes a duration in days, hours, minutes and seconds,
 // leaving out the parts that are zero: 2d, 1d12h, 1h30m, 0m.
 func FormatDuration(d time.Duration) string {

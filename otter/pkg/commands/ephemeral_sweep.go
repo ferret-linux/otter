@@ -34,6 +34,8 @@ type SweepRow struct {
 	Action   string `json:"action"`
 	Reason   string `json:"reason,omitempty"`
 	Error    string `json:"error,omitempty"`
+	// info is the marker of a box that is ephemeral, for list.
+	info *EphemeralInfo
 }
 
 // SweepResult is what a sweep found for one box.
@@ -211,6 +213,7 @@ func (s *Sweeper) examine(ctx context.Context, name string) *SweepRow {
 		Policy:   box.marker.Policy.String(),
 		Progress: ephemeral.Progress(box.marker, box.facts),
 		Action:   SweepKept,
+		info:     newEphemeralInfo(box.marker, box.facts.Locked),
 	}
 	if due, reason := ephemeral.Decide(box.marker, box.facts); due {
 		row.Action, row.Reason = SweepWouldRemove, reason

@@ -27,6 +27,10 @@ type ListResult struct {
 
 type ListCommand struct {
 	containerManager containermanager.ContainerManager
+	// out is where Run prints, stdout when nil; sweeper applies policies
+	// first, NewSweeper's when nil.
+	out     io.Writer
+	sweeper *Sweeper
 }
 
 func NewListCommand(cm containermanager.ContainerManager) *ListCommand {
@@ -37,21 +41,37 @@ func NewListCommand(cm containermanager.ContainerManager) *ListCommand {
 
 // Run lists containers in the selected format.
 func (c *ListCommand) Run(ctx context.Context, jsonOutput bool) error {
-	// Boxes whose policy is due go before they are listed.
-	if _, err := NewSweeper(c.containerManager).All(ctx, true); err != nil {
+	// Boxes whose policy is due go before they are listed; the rest are
+	// marked from what the sweep read.
+	sweeper := c.sweeper
+	if sweeper == nil {
+		sweeper = NewSweeper(c.containerManager)
+	}
+	swept, err := sweeper.All(ctx, true)
+	if err != nil {
 		return fmt.Errorf("failed to sweep ephemeral containers: %w", err)
+	}
+	infos := map[string]*EphemeralInfo{}
+	for _, row := range swept {
+		if row.info != nil && row.Action != SweepRemoved {
+			infos[row.Name] = row.info
+		}
 	}
 	result, err := c.Execute(ctx, ListOptions{})
 	if err != nil {
 		return fmt.Errorf("failed to execute list command: %w", err)
 	}
 	states := ResolveListStates(ctx, c.containerManager, result.Containers)
+	w := c.out
+	if w == nil {
+		w = os.Stdout
+	}
 	if jsonOutput {
-		if err := PrintListJSON(result, states); err != nil {
+		if err := printListJSON(w, result, states, infos); err != nil {
 			return fmt.Errorf("failed to print list as JSON: %w", err)
 		}
 	} else {
-		PrintList(result, states)
+		printList(w, result, states, infos)
 	}
 	return nil
 }
@@ -79,27 +99,30 @@ func (c *ListCommand) Execute(ctx context.Context, _ ListOptions) (*ListResult, 
 	return result, nil
 }
 
-// PrintListJSON prints the containers with their resolved states (see
-// ResolveListStates), keyed by container ID.
-func PrintListJSON(result *ListResult, states map[string]string) error {
+// printListJSON prints the containers with their resolved states (see
+// ResolveListStates), keyed by container ID, and each ephemeral box's
+// marker (null for a normal box).
+func printListJSON(w io.Writer, result *ListResult, states map[string]string, infos map[string]*EphemeralInfo) error {
 	type containerJSON struct {
-		ID    string `json:"id"`
-		Name  string `json:"name"`
-		State string `json:"state"`
-		Image string `json:"image"`
+		ID        string         `json:"id"`
+		Name      string         `json:"name"`
+		State     string         `json:"state"`
+		Image     string         `json:"image"`
+		Ephemeral *EphemeralInfo `json:"ephemeral"`
 	}
 
 	out := make([]containerJSON, 0, len(result.Containers))
 	for _, c := range result.Containers {
 		out = append(out, containerJSON{
-			ID:    c.ID,
-			Name:  c.Name,
-			State: states[c.ID],
-			Image: c.Image,
+			ID:        c.ID,
+			Name:      c.Name,
+			State:     states[c.ID],
+			Image:     c.Image,
+			Ephemeral: infos[c.Name],
 		})
 	}
 
-	enc := json.NewEncoder(os.Stdout)
+	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(out); err != nil {
 		return fmt.Errorf("failed to encode list output as JSON: %w", err)
@@ -107,23 +130,30 @@ func PrintListJSON(result *ListResult, states map[string]string) error {
 	return nil
 }
 
-// PrintList renders the containers with their resolved states.
-func PrintList(result *ListResult, states map[string]string) {
+// printList renders the containers with their resolved states, an
+// ephemeral box's policy after its name.
+func printList(w io.Writer, result *ListResult, states map[string]string, infos map[string]*EphemeralInfo) {
 	if len(result.Containers) == 0 {
 		ui.DefaultLogger.Warn("no containers found")
 		return
 	}
 
-	t := ui.NewTable(os.Stdout, "ID", "NAME", "STATE", "IMAGE")
+	t := ui.NewTable(w, "ID", "NAME", "STATE", "IMAGE")
 	for _, c := range result.Containers {
 		id := c.ID
 		if len(id) > containerIDDisplayLength {
 			id = id[:containerIDDisplayLength]
 		}
 		state, stateColor := formatState(states[c.ID])
+		name, nameColor := c.Name, ui.Teal
+		if info := infos[c.Name]; info != nil {
+			suffix := ephemeralSuffix + info.Policy
+			name = c.Name + suffix
+			nameColor = func(string) string { return ui.Teal(c.Name) + ui.Dim(suffix) }
+		}
 		t.AddRow(
-			[]string{id, c.Name, state, ui.TrimImageRef(c.Image)},
-			[]func(string) string{ui.Dim, ui.Teal, stateColor, ui.Dim},
+			[]string{id, name, state, ui.TrimImageRef(c.Image)},
+			[]func(string) string{ui.Dim, nameColor, stateColor, ui.Dim},
 		)
 	}
 	t.Render()

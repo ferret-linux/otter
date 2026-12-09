@@ -11,10 +11,12 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/ferret-linux/otter/internal/userenv"
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/ephemeral"
 	"github.com/ferret-linux/otter/pkg/manifest"
 	"github.com/ferret-linux/otter/pkg/rootcheck"
 	"github.com/ferret-linux/otter/pkg/ui"
@@ -340,6 +342,57 @@ func (ac *AssembleCommand) replaceItem(ctx context.Context, item manifest.Item, 
 func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item, jsonOutput bool) error {
 	ac.progress.Next("creating %s...", item.Name)
 	rootful := assembleItemRootful(item, ac.cfg.DefaultRootful)
+	cm := ac.containerManager
+	if rootful {
+		cm = ac.containerManagerRoot
+	}
+	if err := ac.makeItem(ctx, cm, item, rootful, jsonOutput); err != nil {
+		ac.progress.Fail()
+		return err
+	}
+	return ac.finishItem(ctx, item, rootful, jsonOutput)
+}
+
+// makeItem makes an item's box, by create or clone.
+func (ac *AssembleCommand) makeItem(
+	ctx context.Context, cm containermanager.ContainerManager, item manifest.Item, rootful, jsonOutput bool,
+) error {
+	if cm.Exists(ctx, item.Name) {
+		// A box whose policy is due goes, and the manifest makes it again.
+		if swept, err := NewSweeper(cm).One(ctx, item.Name); err != nil || !swept.Removed {
+			return fmt.Errorf("box %q already exists; use --replace to replace it", item.Name)
+		}
+	}
+	userHome := userenv.LoadTargetUserEnvironment(ctx).Home
+	marker, home, err := assembleEphemeral(item, userHome)
+	if err != nil {
+		return err
+	}
+	if item.Clone != "" {
+		return ac.cloneItem(ctx, cm, item, home, marker, rootful, jsonOutput)
+	}
+
+	opts := ac.itemCreateOptions(item, rootful, jsonOutput)
+	opts.ContainerUserCustomHome = home
+	if marker != nil {
+		opts.Ephemeral, opts.GenerateEntry = marker, false
+		if item.Home == "" {
+			if err := containermanager.EnsureCustomHome(home, item.Name, userHome); err != nil {
+				return fmt.Errorf("make the home of '%s': %w", item.Name, err)
+			}
+		}
+	}
+	createCmd := ac.createCmd
+	if rootful {
+		createCmd = ac.createCmdRoot
+	}
+	_, err = createCmd.Execute(ctx, opts)
+	return err
+}
+
+// itemCreateOptions is create's options for a manifest item, with the
+// user's defaults for what the item leaves out.
+func (ac *AssembleCommand) itemCreateOptions(item manifest.Item, rootful, jsonOutput bool) CreateOptions {
 	generateEntry := !ac.cfg.DefaultNoEntry
 	if item.Settings.Entry != nil {
 		generateEntry = *item.Settings.Entry
@@ -348,25 +401,7 @@ func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item, j
 	if item.Settings.InitSystem != nil {
 		initSystem = *item.Settings.InitSystem
 	}
-
-	cm := ac.containerManager
-	if rootful {
-		cm = ac.containerManagerRoot
-	}
-	if cm.Exists(ctx, item.Name) {
-		ac.progress.Fail()
-		return fmt.Errorf("box %q already exists; use --replace to replace it", item.Name)
-	}
-
-	if item.Clone != "" {
-		if err := ac.cloneItem(ctx, cm, item, rootful, jsonOutput); err != nil {
-			ac.progress.Fail()
-			return err
-		}
-		return ac.finishItem(ctx, item, rootful, jsonOutput)
-	}
-
-	opts := CreateOptions{
+	return CreateOptions{
 		ContainerName:           item.Name,
 		ContainerImage:          item.Image,
 		ContainerHostname:       item.Settings.Hostname,
@@ -398,17 +433,6 @@ func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item, j
 		ContainerShell:          item.Settings.Shell,
 		JSON:                    jsonOutput,
 	}
-
-	createCmd := ac.createCmd
-	if rootful {
-		createCmd = ac.createCmdRoot
-	}
-	_, err := createCmd.Execute(ctx, opts)
-	if err != nil {
-		ac.progress.Fail()
-		return err
-	}
-	return ac.finishItem(ctx, item, rootful, jsonOutput)
 }
 
 // finishItem sets up a box assemble just made: its exports, start-now and
@@ -468,11 +492,34 @@ func (ac *AssembleCommand) finishItem(ctx context.Context, item manifest.Item, r
 	return nil
 }
 
+// assembleEphemeral is an ephemeral item's marker and home, as otter dip
+// makes them: its own home under ephemeral/ unless the item names one or,
+// as a clone, reuses or shares one. A normal item gets no marker and the
+// home it names.
+func assembleEphemeral(item manifest.Item, userHome string) ([]byte, string, error) {
+	if item.Ephemeral == "" {
+		return nil, item.Home, nil
+	}
+	policy, err := ephemeral.ParsePolicy(item.Ephemeral)
+	if err != nil {
+		return nil, "", fmt.Errorf("container '%s': ephemeral: %w", item.Name, err)
+	}
+	marker := ephemeral.NewMarker(policy, time.Now(), hostBootID()).Bytes()
+	reuse := item.ReuseHome != nil && *item.ReuseHome
+	shared := item.SharedHome != nil && *item.SharedHome
+	if item.Home != "" || (item.Clone != "" && (reuse || shared)) {
+		return marker, item.Home, nil
+	}
+	return marker, ephemeral.HomeDir(containermanager.OtterDataDir(userHome), item.Name), nil
+}
+
 // cloneItem makes a manifest's clone item with otter clone.
 func (ac *AssembleCommand) cloneItem(
 	ctx context.Context,
 	cm containermanager.ContainerManager,
 	item manifest.Item,
+	home string,
+	marker []byte,
 	rootful, jsonOutput bool,
 ) error {
 	_, err := NewCloneCommand(ac.cfg, cm, ac.progress).Execute(ctx, CloneOptions{
@@ -482,8 +529,9 @@ func (ac *AssembleCommand) cloneItem(
 		IncludeExports: item.IncludeExports != nil && *item.IncludeExports,
 		Rootful:        rootful,
 		JSON:           jsonOutput,
+		Ephemeral:      marker,
 		Home: CloneHomeChoice{
-			Path:      item.Home,
+			Path:      home,
 			Reuse:     item.ReuseHome != nil && *item.ReuseHome,
 			Shared:    item.SharedHome != nil && *item.SharedHome,
 			Duplicate: item.DuplicateHome != nil && *item.DuplicateHome,
@@ -540,7 +588,12 @@ func cloneOverridesFromItem(item manifest.Item) CloneOverrides {
 	list("additional-flags", item.Additional.Flags, &opts.AdditionalFlags)
 	text("pre-init-hooks", joinHooks(item.Hooks.PreInit), &opts.ContainerPreInitHook)
 	text("post-init-hooks", joinHooks(item.Hooks.PostInit), &opts.ContainerInitHook)
-	flag(flagNoEntry, item.Settings.Entry, &opts.GenerateEntry)
+	entry := item.Settings.Entry
+	if item.Ephemeral != "" {
+		// A throwaway box gets no desktop entry, as with otter dip.
+		entry = new(bool)
+	}
+	flag(flagNoEntry, entry, &opts.GenerateEntry)
 	flag("always-pull", item.ForcePull, &opts.ContainerAlwaysPull)
 	flag("initsystem", item.Settings.InitSystem, &opts.Init)
 	iso := item.Isolation
@@ -819,8 +872,9 @@ func planAssembleCreate(
 	replace bool,
 ) ActionResult {
 	result.Image = candidate.item.Image
-	if candidate.item.Home != "" {
-		result.Home = candidate.item.Home
+	// An ephemeral item's own home under ephemeral/ is shown too.
+	if _, home, err := assembleEphemeral(candidate.item, userenv.LoadTargetUserEnvironment(ctx).Home); err == nil && home != "" {
+		result.Home = home
 	}
 
 	if exists {

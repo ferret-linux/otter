@@ -529,7 +529,8 @@ cat > "$SCRATCH/default-list-expected.json" <<'JSON'
     "id": "0123456789abcdef0123456789abcdef01234567",
     "name": "otter-smoke",
     "state": "running",
-    "image": "docker.io/library/alpine:latest"
+    "image": "docker.io/library/alpine:latest",
+    "ephemeral": null
   }
 ]
 JSON
@@ -1614,6 +1615,13 @@ expect_fail 'assemble refuses to copy a running box' 'stop it first' \
 if grep -Eq '^(stop|container commit|create) ' "$OTTER_FAKE_MANAGER_LOG"; then
     fail 'assemble changed the engine for a running clone source'
 fi
+expect_fail 'modify refuses a bad ephemeral policy' 'idle must be at least 1m' \
+    "$OTTER" --container-manager=podman modify otter-smoke --ephemeral idle:5s
+expect_fail 'modify refuses --ephemeral with --no-ephemeral' '--ephemeral or --no-ephemeral' \
+    "$OTTER" --container-manager=podman modify otter-smoke --ephemeral exit --no-ephemeral
+printf '[[container]]\nname = "phase5-asm-eph"\nimage = "alpine"\nephemeral = "sometimes"\n' > "$SCRATCH/eph.toml"
+expect_fail 'a manifest refuses a bad ephemeral policy' "container 'phase5-asm-eph': ephemeral" \
+    "$OTTER" --container-manager=podman assemble create --file "$SCRATCH/eph.toml"
 printf '[[container]]\nname = "phase5-asm-clone"\nclone = "otter-smoke"\nimage = "alpine"\n' > "$SCRATCH/clone-image.toml"
 expect_fail 'a manifest clone with an image needs clone-from = "image"' 'clone-from = "image"' \
     "$OTTER" --container-manager=podman assemble create --file "$SCRATCH/clone-image.toml"

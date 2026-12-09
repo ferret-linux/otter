@@ -60,6 +60,7 @@ func printInspectJSON(
 	mapping homeMappingStatus,
 	state string,
 	locked bool,
+	eph *EphemeralInfo,
 	opts InspectOptions,
 ) error {
 	out := struct {
@@ -93,6 +94,8 @@ func printInspectJSON(
 		// HomeMappingFallback why it isn't the one chosen.
 		HomeMappingInUse    string `json:"home_mapping_in_use"`
 		HomeMappingFallback string `json:"home_mapping_fallback"`
+		// Ephemeral is the box's marker, null for a normal box.
+		Ephemeral *EphemeralInfo `json:"ephemeral"`
 		// Options is every option the container was created with.
 		Options *CreateRecord `json:"options"`
 	}{
@@ -124,6 +127,7 @@ func printInspectJSON(
 		UsernsNoLimit:       result.UsernsNoLimit,
 		HomeMappingInUse:    mapping.InUse,
 		HomeMappingFallback: mapping.Fallback,
+		Ephemeral:           eph,
 		Options:             record,
 	}
 
@@ -201,10 +205,12 @@ func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error
 	mapping := readHomeMappingStatus(markerFiles)
 
 	if opts.JSON {
-		return printInspectJSON(result, record, mapping, state, locked, opts)
+		return printInspectJSON(result, record, mapping, state, locked, inspectEphemeral(markerFiles, locked), opts)
 	}
 
 	rows := inspectRows(result, record, mapping, opts, state, locked)
+	facts := inspectEphemeralFacts(ctx, c.containerManager, opts.ContainerName, markerFiles, state, locked)
+	rows = append(rows, inspectEphemeralRows(markerFiles, facts)...)
 
 	t := ui.NewTable(os.Stdout, "SECTION", "KEY", "VALUE")
 	lastSection := ""

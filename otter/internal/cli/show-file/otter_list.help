@@ -27,9 +27,12 @@
 {2}│{R} {5}rootless unless set; --root overrides.{R}         {2}│{R}
 {2}│{R} {4}--all-managers{R}{5} queries every installed engine.{R} {2}│{R}
 {2}│{R} {5}Cannot be combined with a manager override.{R}    {2}│{R}
-{2}│{R} {5}Read-only, but --root validation still runs;{R}   {2}│{R}
-{2}│{R} {5}bounded rootful reads may prompt; use{R}          {2}│{R}
-{2}│{R} {5}--root=false or a noninteractive escalator.{R}    {2}│{R}
+{2}│{R} {5}Ephemeral boxes that are due go first; the{R}     {2}│{R}
+{2}│{R} {5}rest show their policy: name ⧗ policy.{R}         {2}│{R}
+{2}│{R} {5}--all-managers only reads; --root validation{R}   {2}│{R}
+{2}│{R} {5}still runs, and bounded rootful reads may{R}      {2}│{R}
+{2}│{R} {5}prompt; use --root=false or a noninteractive{R}   {2}│{R}
+{2}│{R} {5}escalator.{R}                                     {2}│{R}
 {2}│{R} {5}NO_COLOR=1  Disable color output.{R}              {2}│{R}
 {2}├────────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ See also:{R}                                    {2}│{R}

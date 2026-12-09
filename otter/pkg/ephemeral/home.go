@@ -5,6 +5,11 @@ import "path/filepath"
 // homesDir is where ephemeral homes live, in otter's data directory.
 const homesDir = "ephemeral"
 
+// HomesRoot is the folder ephemeral homes live in: <data>/ephemeral.
+func HomesRoot(dataDir string) string {
+	return filepath.Join(dataDir, homesDir)
+}
+
 // HomeDir is the home otter dip gives a box: <data>/ephemeral/<name>.
 func HomeDir(dataDir, name string) string {
 	return filepath.Join(dataDir, homesDir, name)

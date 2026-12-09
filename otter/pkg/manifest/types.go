@@ -86,16 +86,19 @@ type Item struct {
 	IncludeExports *bool  `toml:"include-exports"`
 	Home           string `toml:"home"`
 	// HomeMapping is create's --home-mapping (auto, acl, fuse or chown).
-	HomeMapping string     `toml:"home-mapping"`
-	StartNow    *bool      `toml:"start-now"`
-	ForcePull   *bool      `toml:"force-pull"`
-	Include     string     `toml:"include"`
-	Additional  Additional `toml:"additional"`
-	Exported    Exported   `toml:"exported"`
-	Hooks       Hooks      `toml:"hooks"`
-	Settings    Settings   `toml:"settings"`
-	Hardware    Hardware   `toml:"hardware"`
-	Isolation   Isolation  `toml:"isolation"`
+	HomeMapping string `toml:"home-mapping"`
+	StartNow    *bool  `toml:"start-now"`
+	// Ephemeral is the box's removal policy, as otter dip's --rm-policy;
+	// empty for a normal box.
+	Ephemeral  string     `toml:"ephemeral"`
+	ForcePull  *bool      `toml:"force-pull"`
+	Include    string     `toml:"include"`
+	Additional Additional `toml:"additional"`
+	Exported   Exported   `toml:"exported"`
+	Hooks      Hooks      `toml:"hooks"`
+	Settings   Settings   `toml:"settings"`
+	Hardware   Hardware   `toml:"hardware"`
+	Isolation  Isolation  `toml:"isolation"`
 }
 
 // manifest is the top-level TOML structure.

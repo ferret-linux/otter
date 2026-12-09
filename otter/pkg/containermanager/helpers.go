@@ -197,6 +197,21 @@ func EnsureCustomHome(path, containerName, userHome string) error {
 	return nil
 }
 
+// CustomHomeOwner returns the box a custom home's marker names, and when
+// the marker was written; empty when there is no regular marker file.
+func CustomHomeOwner(home string) (string, time.Time) {
+	marker := filepath.Join(home, customHomeMarkerName)
+	owner := customHomeOwner(marker)
+	if owner == "" {
+		return "", time.Time{}
+	}
+	info, err := os.Lstat(marker)
+	if err != nil {
+		return "", time.Time{}
+	}
+	return owner, info.ModTime()
+}
+
 // customHomeOwner returns the box a custom home's marker names; empty when
 // there is no regular marker file.
 func customHomeOwner(marker string) string {
