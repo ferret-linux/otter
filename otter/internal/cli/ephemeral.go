@@ -51,9 +51,14 @@ func ephemeralAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) 
 		return errors.New("container manager not found in context")
 	}
 	args := cmd.Args().Slice()
-	// Words after -- are the command; any other word is a mistake, and
-	// never a name, so names and subcommands can't clash.
-	if len(args) > 0 && !slices.Contains(os.Args, "--") {
+	// Words after the first -- are the command; any word before it is a
+	// mistake, and never a name, so names and subcommands can't clash.
+	// urfave drops the --, so the command is counted in os.Args.
+	command := 0
+	if i := slices.Index(os.Args, "--"); i >= 0 {
+		command = len(os.Args) - i - 1
+	}
+	if len(args) > command {
 		return fmt.Errorf("unknown word '%s': name the box with --name %s, or run a command after --", args[0], args[0])
 	}
 	if !cmd.IsSet("clone") {

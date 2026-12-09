@@ -2072,6 +2072,8 @@ expect_fail 'dip refuses an unknown policy' 'invalid policy' \
     "$OTTER" --container-manager=podman dp --rm-policy sometimes
 expect_fail 'dip refuses a bare word' "name the box with --name scratch" \
     "$OTTER" --container-manager=podman dip scratch
+expect_fail 'dip refuses a bare word before --' "name the box with --name scratch" \
+    "$OTTER" --container-manager=podman dip scratch -- true
 expect_fail 'dip refuses --stop without --clone' '--stop is for --clone' \
     "$OTTER" --container-manager=podman ephemeral --stop
 expect_fail 'dip refuses a name in use' "a box named 'otter-smoke' already exists" \
