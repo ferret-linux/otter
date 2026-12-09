@@ -66,6 +66,13 @@ func probeInactiveContainerFile(ctx context.Context, program string, prefix []st
 	return false, fmt.Errorf("read inactive container file header: %w", readErr)
 }
 
+// MarkerDirMissing reports whether a failed copy of the markers folder
+// failed only because the box has none, from the engine's output.
+func MarkerDirMissing(output, containerName string) bool {
+	return copyReportsMissingFile(strings.TrimPrefix(strings.TrimSpace(output), "command execution failed: "),
+		containerName, MarkerDir)
+}
+
 func copyReportsMissingFile(output, containerName, path string) bool {
 	message := strings.TrimSpace(output)
 	switch message {

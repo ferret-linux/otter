@@ -706,6 +706,11 @@ func enterCommand(
 func (e *engine) ReadMarkers(ctx context.Context, containerName string) (map[string][]byte, error) {
 	out, err := e.run(ctx, []string{"cp", "--", containerName + ":" + containermanager.MarkerDir, "-"}, runOptions{})
 	if err != nil {
+		// A box without the folder has no markers; callers that need one
+		// say which is missing.
+		if containermanager.MarkerDirMissing(err.Error(), containerName) {
+			return map[string][]byte{}, nil
+		}
 		return nil, fmt.Errorf("read markers of %s: %w", containerName, err)
 	}
 	files, err := containermanager.ReadMarkerTar(strings.NewReader(out))

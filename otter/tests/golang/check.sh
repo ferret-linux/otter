@@ -10231,8 +10231,31 @@ func TestOpenSessionsScriptProbe(t *testing.T) {
 		t.Error("ParseOpenSessions accepted junk")
 	}
 }
+
+// A box without a markers folder has no markers: every engine's "not
+// found" from the copy says so; any other failure is an error.
+func TestMarkerDirMissingProbe(t *testing.T) {
+	for _, out := range []string{
+		`command execution failed: Error: "/usr/lib/otter/markers" could not be found on container old: no such file or directory`,
+		`Error response from daemon: Could not find the file /usr/lib/otter/markers in container old`,
+		`time="2026-12-09T00:00:00Z" level=fatal msg="unable to copy: source does not exist"`,
+	} {
+		if !MarkerDirMissing(out, "old") {
+			t.Errorf("not seen as missing: %s", out)
+		}
+	}
+	for _, out := range []string{
+		`command execution failed: Error: no container with name or ID "old" found: no such container`,
+		`Error: "/usr/lib/otter/markers" could not be found on container other: no such file or directory`,
+		`permission denied`,
+	} {
+		if MarkerDirMissing(out, "old") {
+			t.Errorf("seen as missing: %s", out)
+		}
+	}
+}
 EOF
-overlay_probe 'sessions' pkg/containermanager zz_sessions_probe_test.go 'TestBuildCommandArgsSessionProbe|TestOpenSessionsScriptProbe'
+overlay_probe 'sessions' pkg/containermanager zz_sessions_probe_test.go 'TestBuildCommandArgsSessionProbe|TestOpenSessionsScriptProbe|TestMarkerDirMissingProbe'
 
 cat > "$tmp/zz_ephemeral_sweep_probe_test.go" <<'EOF'
 package commands
@@ -10404,6 +10427,7 @@ func (e *sweepProbeEnv) box(t *testing.T, name, status, policy string, runs int)
 	}
 	b := &sweepProbeBox{status: status, home: home, markers: map[string][]byte{
 		containermanager.MarkerEphemeral: marker, containermanager.MarkerLock: {},
+		containermanager.MarkerBootstrapped: {},
 	}}
 	e.m.boxes[name] = b
 	return b
@@ -10810,5 +10834,23 @@ func TestCleanupEphemeralBoxesProbe(t *testing.T) {
 		t.Errorf("a second apply = %v", err)
 	}
 }
+
+// A box that has never run its first setup has not stopped, whatever the
+// engine says: rootless nerdctl leaves a new box exited after writing its
+// markers. Its stop policy waits for a real stop.
+func TestSweepNeverStartedProbe(t *testing.T) {
+	e := sweepProbeSetup(t)
+	fresh := e.box(t, "fresh", "exited", "stop", 0)
+	delete(fresh.markers, containermanager.MarkerBootstrapped)
+	e.box(t, "ran", "exited", "stop", 0)
+	res, err := e.s.One(t.Context(), "fresh")
+	if err != nil || res.Removed {
+		t.Errorf("a never-started box was removed: %+v, %v", res, err)
+	}
+	res, err = e.s.One(t.Context(), "ran")
+	if err != nil || !res.Removed {
+		t.Errorf("a box that ran and stopped was kept: %+v, %v", res, err)
+	}
+}
 EOF
-overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|SessionEnded|Enter)Probe|TestListEphemeralProbe|TestInspectEphemeralProbe|TestCleanupEphemeral(Homes|Boxes)Probe'
+overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|SessionEnded|Enter|NeverStarted)Probe|TestListEphemeralProbe|TestInspectEphemeralProbe|TestCleanupEphemeral(Homes|Boxes)Probe'

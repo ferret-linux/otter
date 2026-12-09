@@ -175,3 +175,9 @@ jobs:
       - name: Run modify e2e
         if: matrix.distro == 'alpine'
         run: bash otter/tests/e2e/ci/modify.sh ${{ matrix.runtime }} ${{ matrix.mode }}
+
+      # Ephemeral boxes in every engine and mode: dip, each removal policy,
+      # modify --ephemeral, locks and cleanup's orphaned homes.
+      - name: Run ephemeral e2e
+        if: matrix.distro == 'alpine'
+        run: bash otter/tests/e2e/ci/ephemeral.sh ${{ matrix.runtime }} ${{ matrix.mode }}
