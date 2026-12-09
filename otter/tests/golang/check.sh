@@ -10019,8 +10019,8 @@ func TestEphemeralDecideProbe(t *testing.T) {
 		m.Runs, m.LastSessionEnd = runs, lastEnd
 		return m
 	}
-	running := Facts{State: containermanager.StateRunning, BootID: "boot-1", Now: now}
-	stopped := Facts{State: containermanager.StateStopped, BootID: "boot-1", Now: now}
+	running := Facts{State: containermanager.StateRunning, SetUp: true, BootID: "boot-1", Now: now}
+	stopped := Facts{State: containermanager.StateStopped, SetUp: true, BootID: "boot-1", Now: now}
 	with := func(f Facts, change func(*Facts)) Facts { change(&f); return f }
 	cases := []struct {
 		name   string
@@ -10034,7 +10034,7 @@ func TestEphemeralDecideProbe(t *testing.T) {
 		{"exit while locked", mk("exit", 1, now), with(running, func(f *Facts) { f.Locked = true }), false},
 		{"exit while another otter removes it", mk("exit", 1, now), with(running, func(f *Facts) { f.State = containermanager.StateRemoving }), false},
 		{"exit while paused", mk("exit", 1, now), with(running, func(f *Facts) { f.State = containermanager.StatePaused }), false},
-		{"exit while setting up", mk("exit", 1, now), with(running, func(f *Facts) { f.SettingUp = true }), false},
+		{"exit while starting", mk("exit", 1, now), with(running, func(f *Facts) { f.State = containermanager.StateStarting }), false},
 		{"runs:2 after one", mk("runs:2", 1, now), running, false},
 		{"runs:2 after two", mk("runs:2", 2, now), running, true},
 		{"stop when stopped", mk("stop", 0, time.Time{}), stopped, true},
@@ -10046,8 +10046,12 @@ func TestEphemeralDecideProbe(t *testing.T) {
 		{"idle:2d since a session 1h ago", mk("idle:2d", 1, now.Add(-time.Hour)), stopped, false},
 		{"idle:2d with no session, made 3d ago", mk("idle:2d", 0, time.Time{}), stopped, true},
 		{"idle:2d with a session open", mk("idle:2d", 1, now.Add(-72*time.Hour)), with(running, func(f *Facts) { f.Sessions = 2 }), false},
-		{"broken under any policy", mk("idle:2d", 0, now), with(stopped, func(f *Facts) { f.State = containermanager.StateBroken }), true},
-		{"broken but locked", mk("exit", 0, now), with(stopped, func(f *Facts) { f.State = containermanager.StateBroken; f.Locked = true }), false},
+		{"broken in its first setup, under any policy", mk("idle:2d", 0, now),
+			with(stopped, func(f *Facts) { f.State = containermanager.StateBroken; f.SetUp = false }), true},
+		{"broken on a later boot (a failed upgrade)", mk("idle:2d", 3, now),
+			with(stopped, func(f *Facts) { f.State = containermanager.StateBroken }), false},
+		{"broken but locked", mk("exit", 0, now),
+			with(stopped, func(f *Facts) { f.State = containermanager.StateBroken; f.SetUp = false; f.Locked = true }), false},
 	}
 	for _, c := range cases {
 		remove, reason := Decide(c.m, c.f)
@@ -10278,6 +10282,7 @@ import (
 
 type sweepProbeBox struct {
 	status      string
+	exitCode    int
 	markers     map[string][]byte
 	sessions    int
 	readErr     error
@@ -10311,7 +10316,8 @@ func (m *sweepProbeManager) InspectContainer(_ context.Context, name string) (*c
 	if b == nil {
 		return nil, containermanager.ErrContainerNotFound
 	}
-	return &containermanager.InspectResult{ContainerID: name + "-id", ContainerStatus: b.status, ContainerCustomHomeSource: b.home}, nil
+	return &containermanager.InspectResult{ContainerID: name + "-id", ContainerStatus: b.status,
+		ContainerExitCode: b.exitCode, ContainerCustomHomeSource: b.home}, nil
 }
 
 func (m *sweepProbeManager) ReadMarkers(_ context.Context, name string) (map[string][]byte, error) {
@@ -10852,5 +10858,25 @@ func TestSweepNeverStartedProbe(t *testing.T) {
 		t.Errorf("a box that ran and stopped was kept: %+v, %v", res, err)
 	}
 }
+
+// A box whose first setup failed goes under any policy; one that broke on
+// a later boot (a failed otter upgrade) keeps its home and its policy.
+func TestSweepBrokenProbe(t *testing.T) {
+	e := sweepProbeSetup(t)
+	first := e.box(t, "first", "exited", "idle:2d", 0)
+	first.exitCode = containermanager.BrokenExitCode
+	delete(first.markers, containermanager.MarkerBootstrapped)
+	later := e.box(t, "later", "exited", "idle:2d", 3)
+	later.exitCode = containermanager.BrokenExitCode
+	if res, err := e.s.One(t.Context(), "first"); err != nil || !res.Removed || res.Reason != "its first-time setup failed" {
+		t.Errorf("a box whose first setup failed: %+v, %v", res, err)
+	}
+	if res, err := e.s.One(t.Context(), "later"); err != nil || res.Removed {
+		t.Errorf("a box broken on a later boot was removed: %+v, %v", res, err)
+	}
+	if _, err := os.Stat(later.home); err != nil {
+		t.Errorf("its home went: %v", err)
+	}
+}
 EOF
-overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|SessionEnded|Enter|NeverStarted)Probe|TestListEphemeralProbe|TestInspectEphemeralProbe|TestCleanupEphemeral(Homes|Boxes)Probe'
+overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|SessionEnded|Enter|NeverStarted|Broken)Probe|TestListEphemeralProbe|TestInspectEphemeralProbe|TestCleanupEphemeral(Homes|Boxes)Probe'

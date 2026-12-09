@@ -13,10 +13,9 @@ type Facts struct {
 	State string
 	// Sessions is how many sessions are open in it.
 	Sessions int
-	// SettingUp is true while a running box hasn't finished its first-time
-	// setup.
-	SettingUp bool
-	Locked    bool
+	// SetUp is true once the box has finished its first-time setup.
+	SetUp  bool
+	Locked bool
 	// BootID is the host's boot id now.
 	BootID string
 	Now    time.Time
@@ -24,21 +23,26 @@ type Facts struct {
 
 // Decide reports whether an ephemeral box is due for removal, and why.
 // A locked box, one another otter is changing, one in use or still
-// setting up, is never due; a broken one always is.
+// setting up, is never due; one whose first setup failed always is. A
+// box that broke on a later boot (a failed upgrade) is kept: its home may
+// hold work.
 func Decide(m Marker, f Facts) (bool, string) {
 	if f.Locked {
 		return false, ""
 	}
 	switch f.State {
 	case containermanager.StateBroken:
-		return true, "its first-time setup failed"
+		if !f.SetUp {
+			return true, "its first-time setup failed"
+		}
+		return false, ""
 	case containermanager.StateRunning, containermanager.StateStopped, containermanager.StateCreated:
 	default:
 		// Paused (its sessions are still open), or another otter is
 		// starting, stopping, copying or removing it.
 		return false, ""
 	}
-	if f.Sessions > 0 || f.SettingUp {
+	if f.Sessions > 0 {
 		return false, ""
 	}
 	switch m.Policy.Kind {

@@ -124,11 +124,13 @@ func (s *Sweeper) read(ctx context.Context, name string, ownLock bool) (sweptBox
 	state := ResolveState(engineState, exitCode, op, held, func() (bool, bool) { return readyCheck(ctx, s.cm, name) })
 	// A box that never ran its first setup has not stopped: rootless
 	// nerdctl leaves a new box exited after writing its markers.
-	if _, ran := files[containermanager.MarkerBootstrapped]; !ran && state == containermanager.StateStopped {
+	_, setUp := files[containermanager.MarkerBootstrapped]
+	if !setUp && state == containermanager.StateStopped {
 		state = containermanager.StateCreated
 	}
 	box.facts = ephemeral.Facts{
 		State:  state,
+		SetUp:  setUp,
 		Locked: containermanager.Locked(files),
 		BootID: s.bootID(),
 		Now:    s.now(),
