@@ -8826,6 +8826,7 @@ cat > "$tmp/zz_clone_command_probe_test.go" <<'EOF'
 package commands
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9222,6 +9223,11 @@ func TestCloneFailedStopProbe(t *testing.T) {
 // after a failed one.
 func TestClonePausedSourceProbe(t *testing.T) {
 	m, _ := cloneProbeSetup(t, "paused")
+	var out bytes.Buffer
+	if err := NewCloneCommand(&config.Values{}, m, ui.NewDevNullProgress()).Run(context.Background(), &out,
+		CloneOptions{Source: "dev", Stop: true, NoApply: true}); err != nil || !strings.Contains(out.String(), "pause it again") {
+		t.Errorf("plan = %q, %v", out.String(), err)
+	}
 	if _, err := cloneProbeRun(m, CloneOptions{Source: "dev", Stop: true}); err != nil {
 		t.Fatal(err)
 	}

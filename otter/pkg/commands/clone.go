@@ -583,7 +583,10 @@ func writeCloneJSONError(w io.Writer, jsonOutput bool, err error) error {
 
 func printClonePlan(w io.Writer, plan *ClonePlan) {
 	fmt.Fprintf(w, "Would clone: %s -> %s (from %s)\n", plan.Source, plan.Name, plan.From)
-	if plan.WouldStop {
+	switch {
+	case plan.WouldStop && plan.sourcePaused:
+		fmt.Fprintf(w, "Would stop %s, and start it and pause it again after\n", plan.Source)
+	case plan.WouldStop:
 		fmt.Fprintf(w, "Would stop %s, and start it again after\n", plan.Source)
 	}
 	fmt.Fprintf(w, "Image: %s\n", plan.Image)
