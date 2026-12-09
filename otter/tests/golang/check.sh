@@ -7171,7 +7171,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hanwen/go-fuse/v2/fs"
 	"github.com/hanwen/go-fuse/v2/fuse"
+	"golang.org/x/sys/unix"
 )
 
 func TestHomeMapIDsProbe(t *testing.T) {
@@ -7194,6 +7196,27 @@ func TestHomeMapIDsProbe(t *testing.T) {
 	in.Gid = 0
 	if _, gid, setUID, setGID := DiskOwner(in, 1000, 1001); setUID || !setGID || gid != 1001 {
 		t.Fatalf("DiskOwner(gid 0 only) = gid %d %v %v", gid, setUID, setGID)
+	}
+	dir := t.TempDir()
+	lbRoot, err := fs.NewLoopbackRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mn := &mapNode{LoopbackNode: lbRoot.(*fs.LoopbackNode), uid: 1000, gid: 1000}
+	_ = fs.NewNodeFS(mn, &fs.Options{})
+	var statxOut fuse.StatxOut
+	if errno := mn.Statx(context.Background(), nil, 0, unix.STATX_BASIC_STATS, &statxOut); errno != 0 {
+		t.Fatalf("mapNode.Statx: %v", errno)
+	}
+	wantUID := ToView(uint32(os.Getuid()), 1000)
+	wantGID := ToView(uint32(os.Getgid()), 1000)
+	if statxOut.Uid != wantUID || statxOut.Gid != wantGID {
+		t.Fatalf("mapNode.Statx = %d:%d, want %d:%d", statxOut.Uid, statxOut.Gid, wantUID, wantGID)
+	}
+	partial := fuse.Statx{Mask: unix.STATX_UID, Uid: 0, Gid: 0}
+	mn.viewStatx(&partial)
+	if partial.Uid != 1000 || partial.Gid != 0 {
+		t.Fatalf("viewStatx(UID only) = %d:%d, want 1000:0", partial.Uid, partial.Gid)
 	}
 }
 
@@ -7246,6 +7269,13 @@ func serveChild(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- Serve(ctx, raw, mnt, 1000, 1000) }()
+	waited := false
+	t.Cleanup(func() {
+		cancel()
+		if !waited {
+			<-done
+		}
+	})
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		info, _ := os.ReadFile("/proc/self/mountinfo")
@@ -7305,10 +7335,51 @@ func serveChild(t *testing.T) {
 	if uid, _ := owner(filepath.Join(raw, "new")); uid != 1000 {
 		t.Fatalf("chown to root stored %d on disk, want 1000", uid)
 	}
+	// statx(2) must translate UID/GID the same way stat/lstat does.
+	var stx unix.Statx_t
+	if err := unix.Statx(unix.AT_FDCWD, filepath.Join(mnt, "mine"), 0, unix.STATX_BASIC_STATS, &stx); err != nil {
+		t.Fatalf("statx mine: %v", err)
+	}
+	if stx.Uid != 1000 || stx.Gid != 1000 {
+		t.Fatalf("statx mine = %d:%d, want 1000:1000", stx.Uid, stx.Gid)
+	}
+	if err := unix.Statx(unix.AT_FDCWD, filepath.Join(mnt, "other"), 0, unix.STATX_BASIC_STATS, &stx); err != nil {
+		t.Fatalf("statx other: %v", err)
+	}
+	if stx.Uid != 5 || stx.Gid != 5 {
+		t.Fatalf("statx other = %d:%d, want 5:5", stx.Uid, stx.Gid)
+	}
+	// fchown on an open file must translate and succeed.
+	openFD, err := unix.Open(filepath.Join(mnt, "openchown"), unix.O_CREAT|unix.O_RDWR|unix.O_TRUNC, 0o600)
+	if err != nil {
+		t.Fatalf("open test file: %v", err)
+	}
+	if err := syscall.Fchown(openFD, 1000, 1000); err != nil {
+		_ = unix.Close(openFD)
+		t.Fatalf("fchown open fd: %v", err)
+	}
+	if err := unix.Statx(openFD, "", unix.AT_EMPTY_PATH, unix.STATX_BASIC_STATS, &stx); err != nil {
+		_ = unix.Close(openFD)
+		t.Fatalf("statx open fd: %v", err)
+	}
+	_ = unix.Close(openFD)
+	if stx.Uid != 1000 || stx.Gid != 1000 {
+		t.Fatalf("statx open fd = %d:%d, want 1000:1000", stx.Uid, stx.Gid)
+	}
+	if uid, gid := owner(filepath.Join(raw, "openchown")); uid != 0 || gid != 0 {
+		t.Fatalf("fchown open fd disk = %d:%d, want 0:0", uid, gid)
+	}
+	// O_TMPFILE created by root inside the FUSE layer must map to the user's
+	// host ID (1000) on disk and appear as 0:0 in view.
+	if probeFD, err := unix.Open(raw, unix.O_TMPFILE|unix.O_RDWR, 0o600); err == nil {
+		_ = unix.Close(probeFD)
+		tmpfileCheck(t, raw, mnt, owner)
+	}
 
 	cancel()
 	select {
 	case err := <-done:
+		waited = true
 		if err != nil {
 			t.Fatalf("Serve: %v", err)
 		}
@@ -7317,6 +7388,32 @@ func serveChild(t *testing.T) {
 	}
 	if info, _ := os.ReadFile("/proc/self/mountinfo"); strings.Contains(string(info), " "+mnt+" ") {
 		t.Fatal("the layer is still mounted after cancel")
+	}
+}
+
+func tmpfileCheck(t *testing.T, raw, mnt string, owner func(string) (uint32, uint32)) {
+	t.Helper()
+	fd, err := unix.Open(mnt, unix.O_TMPFILE|unix.O_RDWR, 0o600)
+	if err != nil {
+		if err == syscall.EOPNOTSUPP || err == syscall.ENOSYS {
+			return
+		}
+		t.Fatalf("open O_TMPFILE: %v", err)
+	}
+	defer func() { _ = unix.Close(fd) }()
+	var stx unix.Statx_t
+	if err := unix.Statx(fd, "", unix.AT_EMPTY_PATH, unix.STATX_BASIC_STATS, &stx); err != nil {
+		t.Fatalf("statx O_TMPFILE: %v", err)
+	}
+	if stx.Uid != 0 || stx.Gid != 0 {
+		t.Fatalf("statx O_TMPFILE = %d:%d, want 0:0", stx.Uid, stx.Gid)
+	}
+	var st syscall.Stat_t
+	if err := syscall.Fstat(fd, &st); err != nil {
+		t.Fatalf("fstat O_TMPFILE: %v", err)
+	}
+	if st.Uid != 0 || st.Gid != 0 {
+		t.Fatalf("fstat O_TMPFILE = %d:%d, want 0:0", st.Uid, st.Gid)
 	}
 }
 EOF

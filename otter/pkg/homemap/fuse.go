@@ -52,8 +52,10 @@ var (
 	_ fs.NodeWrapChilder = (*mapNode)(nil)
 	_ fs.NodeLookuper    = (*mapNode)(nil)
 	_ fs.NodeGetattrer   = (*mapNode)(nil)
+	_ fs.NodeStatxer     = (*mapNode)(nil)
 	_ fs.NodeSetattrer   = (*mapNode)(nil)
 	_ fs.NodeCreater     = (*mapNode)(nil)
+	_ fs.NodeTmpfiler    = (*mapNode)(nil)
 	_ fs.NodeMkdirer     = (*mapNode)(nil)
 	_ fs.NodeMknoder     = (*mapNode)(nil)
 	_ fs.NodeSymlinker   = (*mapNode)(nil)
@@ -76,13 +78,16 @@ func (n *mapNode) view(attr *fuse.Attr) {
 // own stores a node the caller just made as the caller's on-disk owner,
 // and shows it as the caller's.
 func (n *mapNode) own(ctx context.Context, name string, attr *fuse.Attr) {
+	n.ownTarget(ctx, nil, filepath.Join(n.RootData.Path, n.Path(n.Root()), name), attr)
+}
+
+func (n *mapNode) ownTarget(ctx context.Context, f fs.FileHandle, path string, attr *fuse.Attr) {
 	caller, ok := fuse.FromContext(ctx)
 	if !ok {
 		n.view(attr)
 		return
 	}
-	path := filepath.Join(n.RootData.Path, n.Path(n.Root()), name)
-	if err := syscall.Lchown(path, int(ToDisk(caller.Uid, n.uid)), int(ToDisk(caller.Gid, n.gid))); err != nil {
+	if err := chownTarget(f, path, int(ToDisk(caller.Uid, n.uid)), int(ToDisk(caller.Gid, n.gid))); err != nil {
 		n.view(attr)
 		return
 	}
@@ -105,22 +110,45 @@ func (n *mapNode) Getattr(ctx context.Context, f fs.FileHandle, out *fuse.AttrOu
 	return errno
 }
 
+func (n *mapNode) viewStatx(statx *fuse.Statx) {
+	if statx.Mask&unix.STATX_UID != 0 {
+		statx.Uid = ToView(statx.Uid, n.uid)
+	}
+	if statx.Mask&unix.STATX_GID != 0 {
+		statx.Gid = ToView(statx.Gid, n.gid)
+	}
+}
+
+func chownTarget(f fs.FileHandle, path string, uid, gid int) error {
+	if pf, ok := f.(fs.FilePassthroughFder); ok {
+		if fd, ok := pf.PassthroughFd(); ok {
+			return syscall.Fchown(fd, uid, gid) //nolint:wrapcheck // callers convert directly via fs.ToErrno
+		}
+	}
+	if path == "" {
+		return syscall.EOPNOTSUPP
+	}
+	return syscall.Lchown(path, uid, gid) //nolint:wrapcheck // callers convert directly via fs.ToErrno
+}
+
+func (n *mapNode) Statx(ctx context.Context, f fs.FileHandle, flags, mask uint32, out *fuse.StatxOut) syscall.Errno {
+	errno := n.LoopbackNode.Statx(ctx, f, flags, mask, out)
+	if errno == 0 {
+		n.viewStatx(&out.Statx)
+	}
+	return errno
+}
+
 func (n *mapNode) Setattr(ctx context.Context, f fs.FileHandle, in *fuse.SetAttrIn, out *fuse.AttrOut) syscall.Errno {
 	uid, gid, setUID, setGID := DiskOwner(in, n.uid, n.gid)
 	if setUID || setGID {
-		diskUID, diskGID := -1, -1
+		rest := *in
 		if setUID {
-			diskUID = int(uid)
+			rest.Uid = uid
 		}
 		if setGID {
-			diskGID = int(gid)
+			rest.Gid = gid
 		}
-		path := filepath.Join(n.RootData.Path, n.Path(n.Root()))
-		if err := syscall.Lchown(path, diskUID, diskGID); err != nil {
-			return fs.ToErrno(err)
-		}
-		rest := *in
-		rest.Valid &^= fuse.FATTR_UID | fuse.FATTR_GID
 		in = &rest
 	}
 	errno := n.LoopbackNode.Setattr(ctx, f, in, out)
@@ -128,6 +156,16 @@ func (n *mapNode) Setattr(ctx context.Context, f fs.FileHandle, in *fuse.SetAttr
 		n.view(&out.Attr)
 	}
 	return errno
+}
+
+func (n *mapNode) Tmpfile(
+	ctx context.Context, flags, mode uint32, out *fuse.EntryOut,
+) (*fs.Inode, fs.FileHandle, uint32, syscall.Errno) {
+	node, fh, fuseFlags, errno := n.LoopbackNode.Tmpfile(ctx, flags, mode, out)
+	if errno == 0 {
+		n.ownTarget(ctx, fh, "", &out.Attr)
+	}
+	return node, fh, fuseFlags, errno
 }
 
 func (n *mapNode) Create(
