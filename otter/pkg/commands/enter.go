@@ -171,7 +171,7 @@ func (c *EnterCommand) enterEphemeral(
 	signal.Notify(signals, syscall.SIGHUP, syscall.SIGTERM)
 	defer signal.Stop(signals)
 	err := c.containerManager.Enter(ctx, cmdOpts)
-	ended, endErr := sweeper.SessionEnded(context.WithoutCancel(ctx), cmdOpts.ContainerName)
+	ended, endErr := sweeper.SessionEnded(context.WithoutCancel(ctx), cmdOpts.ContainerName, cmdOpts.InspectResult.ContainerID)
 	if endErr != nil && !quiet {
 		ui.DefaultLogger.Warn("could not count the session", containerValue, cmdOpts.ContainerName, "error", endErr)
 	}

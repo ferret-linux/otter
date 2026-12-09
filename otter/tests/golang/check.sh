@@ -10747,10 +10747,21 @@ func TestSweepAllProbe(t *testing.T) {
 	}
 }
 
+func TestSweepReplacementProbe(t *testing.T) {
+	e := sweepProbeSetup(t)
+	e.box(t, "reused", "exited", "stop", 0)
+	if removed, _, err := e.s.remove(t.Context(), "reused", "original-id"); err != nil || removed {
+		t.Fatalf("sweep against the old ID removed its replacement: removed=%t, err=%v", removed, err)
+	}
+	if len(e.m.calls) != 0 {
+		t.Errorf("the replacement was modified: %v", e.m.calls)
+	}
+}
+
 func TestSweepSessionEndedProbe(t *testing.T) {
 	e := sweepProbeSetup(t)
 	b := e.box(t, "runs", "running", "runs:3", 0)
-	res, err := e.s.SessionEnded(t.Context(), "runs")
+	res, err := e.s.SessionEnded(t.Context(), "runs", "runs-id")
 	if err != nil || res.Removed {
 		t.Fatalf("SessionEnded = %+v, %v", res, err)
 	}
@@ -10759,20 +10770,20 @@ func TestSweepSessionEndedProbe(t *testing.T) {
 		t.Errorf("marker after a session = %+v, %v, %v", m, ok, err)
 	}
 	b.markers[containermanager.MarkerEphemeral] = func() []byte { m.Runs = 2; return m.Bytes() }()
-	if res, err := e.s.SessionEnded(t.Context(), "runs"); err != nil || !res.Removed {
+	if res, err := e.s.SessionEnded(t.Context(), "runs", "runs-id"); err != nil || !res.Removed {
 		t.Errorf("the third run: %+v, %v", res, err)
 	}
 
 	// A second session still open keeps an exit box.
 	e = sweepProbeSetup(t)
 	e.box(t, "two", "running", "exit", 0).sessions = 1
-	if res, err := e.s.SessionEnded(t.Context(), "two"); err != nil || res.Removed {
+	if res, err := e.s.SessionEnded(t.Context(), "two", "two-id"); err != nil || res.Removed {
 		t.Errorf("with a session open: %+v, %v", res, err)
 	}
 	// A normal box is not touched.
 	e.box(t, "normal", "running", "", 0)
 	e.m.calls = nil
-	if res, err := e.s.SessionEnded(t.Context(), "normal"); err != nil || res.Ephemeral || len(e.m.calls) != 0 {
+	if res, err := e.s.SessionEnded(t.Context(), "normal", "normal-id"); err != nil || res.Ephemeral || len(e.m.calls) != 0 {
 		t.Errorf("normal box: %+v, %v, %q", res, err, e.m.calls)
 	}
 }
@@ -11069,4 +11080,4 @@ func TestSweepBrokenProbe(t *testing.T) {
 	}
 }
 EOF
-overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|SessionEnded|Enter|NeverStarted|Broken)Probe|TestListEphemeralProbe|TestInspectEphemeralProbe|TestCleanupEphemeral(Homes|Boxes)Probe'
+overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|Replacement|SessionEnded|Enter|NeverStarted|Broken)Probe|TestListEphemeralProbe|TestInspectEphemeralProbe|TestCleanupEphemeral(Homes|Boxes)Probe'

@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -36,6 +37,7 @@ type SweepRow struct {
 	Error    string `json:"error,omitempty"`
 	// info is the marker of a box that is ephemeral, for list.
 	info *EphemeralInfo
+	id   string
 }
 
 // SweepResult is what a sweep found for one box.
@@ -188,7 +190,7 @@ func (s *Sweeper) All(ctx context.Context, apply bool) ([]SweepRow, error) {
 			continue
 		}
 		if row.Action == SweepWouldRemove && apply {
-			removed, reason, err := s.remove(ctx, row.Name, "")
+			removed, reason, err := s.remove(ctx, row.Name, row.id)
 			switch {
 			case err != nil:
 				row.Action, row.Error = SweepFailed, err.Error()
@@ -221,6 +223,7 @@ func (s *Sweeper) examine(ctx context.Context, name string) *SweepRow {
 		Progress: ephemeral.Progress(box.marker, box.facts),
 		Action:   SweepKept,
 		info:     newEphemeralInfo(box.marker, box.facts.Locked),
+		id:       box.inspect.ContainerID,
 	}
 	if due, reason := ephemeral.Decide(box.marker, box.facts); due {
 		row.Action, row.Reason = SweepWouldRemove, reason
@@ -231,18 +234,24 @@ func (s *Sweeper) examine(ctx context.Context, name string) *SweepRow {
 // remove removes a due box under its op lock, after reading it again: a
 // session may have opened, or another otter removed it, meanwhile.
 func (s *Sweeper) remove(ctx context.Context, name, id string) (bool, string, error) {
-	if id == "" {
-		inspect, err := s.cm.InspectContainer(ctx, name)
-		if err != nil {
-			return false, "", nil // already gone
-		}
-		id = inspect.ContainerID
+	release, err := oplock.Hold(id, containermanager.StateRemoving)
+	if err != nil {
+		return false, "", fmt.Errorf("lock '%s' for removal: %w", name, err)
 	}
-	release := holdOperation(id, containermanager.StateRemoving)
 	defer release()
+	return s.removeLocked(ctx, name, id)
+}
+
+func (s *Sweeper) removeLocked(ctx context.Context, name, id string) (bool, string, error) {
 	box, err := s.read(ctx, name, true)
-	if err != nil || box.unreadable != nil || !box.ephemeral {
-		return false, "", nil // gone, or no longer ephemeral
+	if errors.Is(err, containermanager.ErrContainerNotFound) {
+		return false, "", nil
+	}
+	if err != nil {
+		return false, "", err
+	}
+	if box.inspect.ContainerID != id || box.unreadable != nil || !box.ephemeral {
+		return false, "", nil //nolint:nilerr // unreadable markers veto removal
 	}
 	due, reason := ephemeral.Decide(box.marker, box.facts)
 	if !due {
@@ -268,16 +277,31 @@ func (s *Sweeper) remove(ctx context.Context, name, id string) (bool, string, er
 	return true, reason, nil
 }
 
-// SessionEnded counts a finished session in an ephemeral box, then applies
-// its policy.
-func (s *Sweeper) SessionEnded(ctx context.Context, name string) (SweepResult, error) {
+// SessionEnded counts a finished session in the box it ran in, then
+// applies its policy. The lock serializes concurrent marker updates.
+func (s *Sweeper) SessionEnded(ctx context.Context, name, id string) (SweepResult, error) {
+	release, err := oplock.Hold(id, containermanager.StateCopying)
+	if err != nil {
+		return SweepResult{}, fmt.Errorf("lock '%s' to count its session: %w", name, err)
+	}
+	defer release()
+	inspect, err := s.cm.InspectContainer(ctx, name)
+	if errors.Is(err, containermanager.ErrContainerNotFound) {
+		return SweepResult{}, nil
+	}
+	if err != nil {
+		return SweepResult{}, fmt.Errorf("inspect '%s' to count its session: %w", name, err)
+	}
+	if inspect.ContainerID != id {
+		return SweepResult{}, nil
+	}
 	files, err := s.cm.ReadMarkers(ctx, name)
 	if err != nil {
 		return SweepResult{}, fmt.Errorf("read the markers of '%s': %w", name, err)
 	}
 	marker, ok, err := ephemeral.ParseMarker(files[containermanager.MarkerEphemeral])
 	if err != nil || !ok {
-		return SweepResult{}, nil //nolint:nilerr // an unreadable marker keeps the box as it is
+		return SweepResult{}, nil // an unreadable marker keeps the box as it is
 	}
 	marker.Runs++
 	marker.LastSessionEnd = s.now()
@@ -286,7 +310,8 @@ func (s *Sweeper) SessionEnded(ctx context.Context, name string) (SweepResult, e
 	}); err != nil {
 		return SweepResult{Ephemeral: true}, fmt.Errorf("count the session in '%s': %w", name, err)
 	}
-	return s.One(ctx, name)
+	removed, reason, err := s.removeLocked(ctx, name, id)
+	return SweepResult{Ephemeral: true, Removed: removed, Reason: reason}, err
 }
 
 // RemovedError is returned for a box a sweep removed before the command
