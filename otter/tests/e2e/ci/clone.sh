@@ -63,6 +63,7 @@ E2E_ENGINE=("$runtime")
 E2E_ROOT_FLAGS=()
 E2E_FAILURES=()
 key_prefix="$runtime"
+export_prefix=''
 if [[ "$mode" == rootful ]]; then
     escalator=''
     for candidate in sudo sudo-rs doas run0 pkexec; do
@@ -78,6 +79,7 @@ if [[ "$mode" == rootful ]]; then
     E2E_ROOT_FLAGS=(--root)
     E2E_ENGINE=("$escalator" "$runtime")
     key_prefix="rootful-$runtime"
+    export_prefix='rootful-'
 else
     rootless_engine_ready "$runtime" || exit 0
 fi
@@ -178,7 +180,7 @@ src_ready="$(ready_mtime "$src")"
 export_flags=()
 if (( ! mapped_engine )); then
     run_step 'export a binary from the source' '' in_box "$src" '/usr/lib/otter/scripts/otter-export --bin /bin/busybox'
-    run_step 'the export is on the host' 'exists' exists "$work/.local/bin/busybox-$src"
+    run_step 'the export is on the host' 'exists' exists "$work/.local/bin/busybox-$export_prefix$src"
     export_flags=(--include-exports)
 fi
 if (( mapped_engine )); then
@@ -206,7 +208,7 @@ run_step 'the copy gets a new home next to the source'"'"'s' 'exists' exists "$w
 run_step 'the copy writes its own home' 'wrote' in_box "$copy" 'touch ~/mine && echo wrote'
 run_step 'its file is in the new home' 'exists' exists "$work/boxes/$copy/mine"
 if (( ! mapped_engine )); then
-    run_step '--include-exports made the binary for the copy' 'exists' exists "$work/.local/bin/busybox-$copy"
+    run_step '--include-exports made the binary for the copy' 'exists' exists "$work/.local/bin/busybox-$export_prefix$copy"
 fi
 
 # --- a fresh box from the image ----------------------------------------------
