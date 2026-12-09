@@ -143,6 +143,10 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 	opts.ContainerShell = c.makeContainerShell(&opts)
 	opts.GPU = c.makeGpu(&opts)
 	if err := c.validate(opts); err != nil {
+		// Only a new box can be made rootful instead.
+		if _, ok := errors.AsType[*undelegatedError](err); ok {
+			return nil, fmt.Errorf("%w, or use --root", err)
+		}
 		return nil, err
 	}
 
@@ -648,12 +652,19 @@ func checkDelegatedLimits(limits limitControllers, rootful bool) error {
 	}
 	for _, need := range needs {
 		if need.set && !have[need.controller] {
-			return fmt.Errorf("%s needs the %s cgroup controller, which systemd doesn't delegate to your user "+
-				"for rootless containers (see 'Applying Resource Limits' in the docs), or use --root",
-				need.flag, need.controller)
+			return &undelegatedError{flag: need.flag, controller: need.controller}
 		}
 	}
 	return nil
+}
+
+// undelegatedError is a rootless limit whose cgroup controller systemd
+// doesn't delegate.
+type undelegatedError struct{ flag, controller string }
+
+func (e *undelegatedError) Error() string {
+	return fmt.Sprintf("%s needs the %s cgroup controller, which systemd doesn't delegate to your user "+
+		"for rootless containers (see 'Applying Resource Limits' in the docs)", e.flag, e.controller)
 }
 
 // validate checks the option values before anything is made. clone runs it

@@ -10404,14 +10404,21 @@ func TestModifyRootlessLimitsProbe(t *testing.T) {
 		t.Errorf("unknown delegation must not refuse: %v", err)
 	}
 
+	// Only create (and dip) can make a rootful box instead: modify and
+	// clone don't suggest --root, which names another box there.
 	cmd, cm, _ := modifyProbeSetup(t)
 	cgroupControllers = func() (map[string]bool, bool) { return map[string]bool{"memory": true}, true }
 	if _, err := cmd.Execute(t.Context(), ModifyOptions{Name: "dev", Cpuset: "0"}); err == nil ||
-		!strings.Contains(err.Error(), "cpuset") || len(cm.calls) != 0 {
+		!strings.Contains(err.Error(), "cpuset") || strings.Contains(err.Error(), "--root") || len(cm.calls) != 0 {
 		t.Errorf("modify --cpuset: %v, calls %q", err, cm.calls)
 	}
 	create := NewCreateCommand(cmd.cfg, cm, nil)
-	if err := create.validate(CreateOptions{CPUThreads: 1}); err == nil || !strings.Contains(err.Error(), "--cpu-threads needs the cpu cgroup controller") {
+	if err := create.validate(CreateOptions{CPUThreads: 1}); err == nil ||
+		!strings.Contains(err.Error(), "--cpu-threads needs the cpu cgroup controller") || strings.Contains(err.Error(), "--root") {
+		t.Errorf("validate --cpu-threads (clone's check): %v", err)
+	}
+	if _, err := create.Execute(t.Context(), CreateOptions{ContainerName: "x", ContainerImage: "docker.io/x:1", CPUThreads: 1}); err == nil ||
+		!strings.Contains(err.Error(), "or use --root") || len(cm.calls) != 0 {
 		t.Errorf("create --cpu-threads: %v", err)
 	}
 }
