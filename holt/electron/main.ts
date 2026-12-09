@@ -184,6 +184,7 @@ const enforceRootlessArgs = (args: string[]): string[] => {
   const otterArgs = separator === -1 ? args : args.slice(0, separator);
   if (otterArgs.some(isRootFlag)) return args;
   const [sub, maybeSub] = args;
+  if (sub === 'restore' && otterArgs.includes('--inspect')) return args;
   if (ROOTLESS_COMMANDS.has(sub)) return [sub, '--root=false', ...args.slice(1)];
   const subcommands = ROOTLESS_SUBCOMMANDS[sub];
   if (subcommands && maybeSub !== undefined && subcommands.has(maybeSub)) {
