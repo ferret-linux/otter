@@ -8,7 +8,7 @@ const CHANGE_ACTIONS = new Set([
 export default function useOtterEvents(onChange: () => void): void {
   useEffect(() => {
     return window.otter.onLog((entry) => {
-      if (entry.status === 'running') return;
+      if (entry.status === 'running' || entry.args.includes('--no-apply')) return;
       if (entry.args[0] === 'registry') {
         const sub = entry.args[1];
         if (sub === 'pull' || sub === 'remove') onChange();
