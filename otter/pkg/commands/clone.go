@@ -156,15 +156,15 @@ func (c *CloneCommand) Plan(ctx context.Context, opts CloneOptions) (*ClonePlan,
 	}
 	create.ContainerUserCustomHome = home.Path
 	create.ContainerName = name
+	create.Rootful = opts.Rootful
+	create.JSON = opts.JSON
+	create.ClonedFrom = containermanager.CloneOrigin{Source: opts.Source, From: from}
+	create.Ephemeral = opts.Ephemeral
 	// Every value create would refuse is refused here, before the source
 	// is stopped or copied.
 	if err := NewCreateCommand(c.cfg, c.cm, c.progress).validate(create); err != nil {
 		return nil, err
 	}
-	create.Rootful = opts.Rootful
-	create.JSON = opts.JSON
-	create.ClonedFrom = containermanager.CloneOrigin{Source: opts.Source, From: from}
-	create.Ephemeral = opts.Ephemeral
 
 	if from == cloneFromBox {
 		ref, err := containermanager.PrivateImageRef(containermanager.ContainerKey(c.cm.Name(), opts.Rootful, name))
@@ -334,7 +334,7 @@ func (r *cloneRun) create(ctx context.Context) (*CreateResult, error) {
 			return
 		}
 		err = NewRmCommand(cm).removeContainer(ctx, containermanager.Container{Name: name},
-			RmOptions{Force: true, JSON: true, expectedID: inspect.ContainerID}, r.userHome)
+			RmOptions{Force: true, Prune: true, JSON: true, expectedID: inspect.ContainerID}, r.userHome)
 		if err != nil {
 			ui.DefaultLogger.Warn("could not remove the clone", "name", name, "error", err)
 		}

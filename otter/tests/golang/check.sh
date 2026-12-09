@@ -8472,8 +8472,19 @@ func TestCloneOptionsProbe(t *testing.T) {
 	if got, err := applyCloneOverrides(base, over, "image"); err != nil || !reflect.DeepEqual(got.AdditionalPackages, []string{"vim"}) {
 		t.Errorf("image must allow --additional-packages: %v, %v", got.AdditionalPackages, err)
 	}
-	for _, flag := range []string{"image", "platform", "initsystem", "pre-init-hooks", "post-init-hooks",
-		"additional-packages", "always-pull"} {
+	shellOver := CloneOverrides{
+		Options: CreateOptions{ContainerShell: "zsh"},
+		Set:     map[string]bool{"shell": true},
+	}
+	if _, err := applyCloneOverrides(base, shellOver, "box"); err == nil ||
+		!strings.Contains(err.Error(), "--shell") || !strings.Contains(err.Error(), "--from image") {
+		t.Errorf("box must refuse --shell: %v", err)
+	}
+	if got, err := applyCloneOverrides(base, shellOver, "image"); err != nil || got.ContainerShell != "zsh" {
+		t.Errorf("image must allow --shell: %q, %v", got.ContainerShell, err)
+	}
+	for _, flag := range []string{"image", "platform", "shell", "initsystem", "pre-init-hooks",
+		"post-init-hooks", "additional-packages", "always-pull"} {
 		found := false
 		for _, refused := range boxRefusedFlags() {
 			found = found || refused == flag
@@ -9148,6 +9159,24 @@ func TestCloneRefusalsProbe(t *testing.T) {
 	}
 }
 
+func TestCloneRootfulValidationProbe(t *testing.T) {
+	m, _ := cloneProbeSetup(t, "exited")
+	cgroupControllers = func() (map[string]bool, bool) {
+		return map[string]bool{"cpu": true, "cpuset": false, "memory": true, "pids": true}, true
+	}
+	res, err := cloneProbeRun(m, CloneOptions{
+		Source:  "dev",
+		Rootful: true,
+		Overrides: CloneOverrides{
+			Options: CreateOptions{Cpuset: "0"},
+			Set:     map[string]bool{"cpuset": true},
+		},
+	})
+	if err != nil || !strings.Contains(res.Image, "rootful-podman-dev-clone") {
+		t.Fatalf("rootful clone with cpuset failed: res=%+v err=%v", res, err)
+	}
+}
+
 func TestClonePlanProbe(t *testing.T) {
 	m, _ := cloneProbeSetup(t, "running")
 	plan, err := NewCloneCommand(&config.Values{}, m, ui.NewDevNullProgress()).Plan(context.Background(), CloneOptions{
@@ -9502,7 +9531,7 @@ func TestDipProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'clone command' pkg/commands zz_clone_command_probe_test.go \
-    'TestClone(Box|ImageOfClone|RunningSource|Rollback|Refusals|Plan|RestartFailureKeepsClone|CreateLeftovers|ValidatesFirst|HomeCopyRollback|ExportPaths)Probe|TestCreateEphemeralMarkerProbe|TestDip(LeftoverHome|Interrupted|InvalidCreate)?Probe'
+    'TestClone(Box|ImageOfClone|RunningSource|Rollback|Refusals|RootfulValidation|Plan|RestartFailureKeepsClone|CreateLeftovers|ValidatesFirst|HomeCopyRollback|ExportPaths)Probe|TestCreateEphemeralMarkerProbe|TestDip(LeftoverHome|Interrupted|InvalidCreate)?Probe'
 
 cat > "$tmp/zz_manifest_clone_probe_test.go" <<'EOF'
 package manifest

@@ -30,7 +30,7 @@
 {2}│{R} {3}▸ Notes:{R}                                                      {2}│{R}
 {2}│{R} {5}Takes create's options too: see 'otter create --help'.{R}        {2}│{R}
 {2}│{R} {5}--from box keeps the box's files; image starts fresh.{R}         {2}│{R}
-{2}│{R} {5}--image, hooks and packages need --from image.{R}                {2}│{R}
+{2}│{R} {5}--image, --shell, hooks and packages need --from image.{R}       {2}│{R}
 {2}│{R} {5}A running box needs --stop; it starts again after.{R}            {2}│{R}
 {2}├───────────────────────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ See also:{R}                                                   {2}│{R}

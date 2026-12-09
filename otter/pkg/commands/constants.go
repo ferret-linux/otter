@@ -15,6 +15,7 @@ const (
 	rootlessValue    = "rootless"
 
 	// Shell values.
+	flagShell = "shell"
 	shellBash = "bash"
 	shellZsh  = "zsh"
 	shellFish = "fish"

@@ -147,7 +147,7 @@ func buildSettingsEntries() []settingsEntry {
 
 		{isSection: true, section: settingsValue},
 		{
-			section: settingsValue, field: "shell", kind: settingsKindText, options: []string{shellBash, shellZsh, shellFish, shellNu},
+			section: settingsValue, field: flagShell, kind: settingsKindText, options: []string{shellBash, shellZsh, shellFish, shellNu},
 			description: "Default shell inside new containers: bash, zsh, fish, or nu.",
 			getText:     func(c *config.FileConfig) string { return c.Settings.Shell },
 			setText:     func(c *config.FileConfig, v string) { c.Settings.Shell = v },

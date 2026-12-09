@@ -62,7 +62,7 @@ type CloneOverrides struct {
 var cloneOverrideFields = map[string]string{
 	flagImage:             "ContainerImage",
 	"hostname":            "ContainerHostname",
-	"shell":               "ContainerShell",
+	flagShell:             "ContainerShell",
 	"always-pull":         "ContainerAlwaysPull",
 	"home":                "ContainerUserCustomHome",
 	"home-mapping":        "HomeMapping",
@@ -115,8 +115,8 @@ const nopasswdFlag = "disable-root-password-i-fully-understand-the-risks-and-acc
 // start or on its image, so they can't change a copy of a box.
 func boxRefusedFlags() []string {
 	return []string{
-		flagImage, "platform", "initsystem", "always-pull", "pre-init-hooks",
-		"post-init-hooks", "additional-packages",
+		flagImage, "platform", flagShell, "initsystem", "always-pull",
+		"pre-init-hooks", "post-init-hooks", "additional-packages",
 	}
 }
 

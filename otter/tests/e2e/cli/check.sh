@@ -1591,6 +1591,8 @@ OTTER_FAKE_STOPPED=1 expect_fail 'clone refuses --reuse-home with --home' \
     "$OTTER" --container-manager=podman clone otter-smoke --as phase5-refused --reuse-home --home "$SCRATCH/x" --no-apply
 OTTER_FAKE_STOPPED=1 expect_fail 'clone refuses packages for a copy of the box' "can't change a copy of the box" \
     "$OTTER" --container-manager=podman clone otter-smoke --as phase5-refused --additional-packages vim --no-apply
+OTTER_FAKE_STOPPED=1 expect_fail 'clone refuses --shell for a copy of the box' "can't change a copy of the box" \
+    "$OTTER" --container-manager=podman clone otter-smoke --as phase5-refused --shell zsh --no-apply
 : > "$OTTER_FAKE_MANAGER_LOG"
 OTTER_FAKE_STOPPED=1 expect_ok 'clone makes a box from a stopped one' '"name":"phase5-clone"' \
     "$OTTER" --container-manager=podman clone otter-smoke --as phase5-clone --json
