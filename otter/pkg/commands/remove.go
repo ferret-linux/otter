@@ -345,15 +345,17 @@ func (c *RmCommand) removeContainer(
 			if cleanupErr := c.cleanup(ctx, owner, options.Prune, options.JSON); cleanupErr != nil && !options.JSON {
 				ui.DefaultLogger.Warn("failed to clean up after failed removal", "name", container.Name, "err", cleanupErr)
 			}
+			removePrivateImage(ctx, c.containerManager, inspectOutput.PrivateImage, options.JSON)
 		}
 		return fmt.Errorf("failed to remove container: %w", err)
 	}
 
-	if err := c.cleanup(ctx, owner, options.Prune, options.JSON); err != nil {
-		return fmt.Errorf("failed to clean up removed container '%s': %w", container.Name, err)
-	}
+	// The box is gone: its image goes even if cleaning up its exports fails.
+	cleanupErr := c.cleanup(ctx, owner, options.Prune, options.JSON)
 	removePrivateImage(ctx, c.containerManager, inspectOutput.PrivateImage, options.JSON)
-
+	if cleanupErr != nil {
+		return fmt.Errorf("failed to clean up removed container '%s': %w", container.Name, cleanupErr)
+	}
 	return nil
 }
 

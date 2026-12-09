@@ -8264,6 +8264,7 @@ package commands
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
@@ -8370,8 +8371,72 @@ func TestRemoveDeletesPrivateImageProbe(t *testing.T) {
 		t.Fatalf("an empty ref must not remove anything: %v", m.calls)
 	}
 }
+
+// rmFailureProbeManager removes a box whose export cleanup then fails (its
+// engine name is no engine's), or whose removal fails.
+type rmFailureProbeManager struct {
+	containermanager.ContainerManager
+	gone      bool
+	removeErr error
+	// goneOnError: the box is gone even though removal failed.
+	goneOnError bool
+	calls       []string
+}
+
+func (m *rmFailureProbeManager) Name() string { return "probe-engine" }
+
+func (m *rmFailureProbeManager) InspectContainer(context.Context, string) (*containermanager.InspectResult, error) {
+	if m.gone {
+		return nil, containermanager.ErrContainerNotFound
+	}
+	return &containermanager.InspectResult{ContainerID: "dev-id", PrivateImage: "localhost/otter/podman-dev:latest"}, nil
+}
+
+func (m *rmFailureProbeManager) Remove(context.Context, string, containermanager.RmOptions) error {
+	if m.removeErr == nil || m.goneOnError {
+		m.gone = true
+	}
+	return m.removeErr
+}
+
+func (m *rmFailureProbeManager) ListContainers(context.Context) ([]containermanager.Container, error) {
+	return nil, nil
+}
+
+func (m *rmFailureProbeManager) ImageID(_ context.Context, ref string) (string, bool) {
+	return "sha256:2222222222222222", ref == "localhost/otter/podman-dev:latest"
+}
+
+func (m *rmFailureProbeManager) RemoveImage(_ context.Context, ref string, _ bool) error {
+	m.calls = append(m.calls, "rmi "+ref)
+	return nil
+}
+
+// A box that is gone has its private image freed, even when cleaning up
+// after it failed; one still there keeps it.
+func TestRemoveFailureFreesPrivateImageProbe(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	box := containermanager.Container{ID: "dev-id", Name: "dev"}
+	for name, tc := range map[string]struct {
+		m       *rmFailureProbeManager
+		wantRmi bool
+	}{
+		"export cleanup failed":        {&rmFailureProbeManager{}, true},
+		"gone, then removal failed":    {&rmFailureProbeManager{removeErr: errors.New("home busy"), goneOnError: true}, true},
+		"still there, removal failed":  {&rmFailureProbeManager{removeErr: errors.New("running")}, false},
+	} {
+		err := NewRmCommand(tc.m).removeContainer(context.Background(), box, RmOptions{Force: true, JSON: true}, t.TempDir())
+		if err == nil {
+			t.Errorf("%s: no error", name)
+		}
+		if got := slices.Contains(tc.m.calls, "rmi localhost/otter/podman-dev:latest"); got != tc.wantRmi {
+			t.Errorf("%s: freed the image = %v, want %v (%v)", name, got, tc.wantRmi, err)
+		}
+	}
+}
 EOF
-overlay_probe 'remove deletes a private image' pkg/commands zz_remove_private_image_probe_test.go 'TestImageInUseProbe|TestRemoveDeletesPrivateImageProbe'
+overlay_probe 'remove deletes a private image' pkg/commands zz_remove_private_image_probe_test.go 'TestImageInUseProbe|TestRemoveDeletesPrivateImageProbe|TestRemoveFailureFreesPrivateImageProbe'
 
 cat > "$tmp/zz_home_users_probe_test.go" <<'EOF'
 package containermanager
