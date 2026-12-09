@@ -1333,12 +1333,21 @@ cat > "$tmp/e2e-bin/docker" <<'SH'
 printf '%s\n' 'name=seccomp,profile=builtin' 'name=cgroupns'
 SH
 chmod +x "$tmp/e2e-bin/docker"
-output="$(PATH="$tmp/e2e-bin:$PATH" E2E_TEST_CALLS="$tmp/e2e-calls" \
+output="$(PATH="$tmp/e2e-bin:$PATH" E2E_TEST_CALLS="$tmp/e2e-calls" CI='' \
     OTTER_E2E_MUTATE=1 bash tests/e2e/ci/alpine.sh docker rootless 2>&1)"
 [[ "$output" == *'SKIP the selected Docker daemon is rootful'* ]] ||
     fail "unexpected Docker mode check result: $output"
 [[ ! -e "$tmp/e2e-calls" ]] || fail 'rootless Docker e2e suite used the rootful daemon'
 pass 'rootless Docker e2e suite skips a rootful daemon'
+# In CI the same daemon fails the job, so it can't pass having tested nothing.
+if output="$(PATH="$tmp/e2e-bin:$PATH" E2E_TEST_CALLS="$tmp/e2e-calls" CI=true \
+    OTTER_E2E_MUTATE=1 bash tests/e2e/ci/alpine.sh docker rootless 2>&1)"; then
+    fail "rootless Docker e2e suite passed in CI on a rootful daemon: $output"
+fi
+[[ "$output" == *'FAIL the selected Docker daemon is rootful'* ]] ||
+    fail "unexpected Docker mode check result in CI: $output"
+[[ ! -e "$tmp/e2e-calls" ]] || fail 'rootless Docker e2e suite used the rootful daemon in CI'
+pass 'rootless Docker e2e suite fails in CI on a rootful daemon'
 
 # otter-init hold mode: with a hold file for its key, otter-init does nothing
 # until SIGTERM and then exits with the code the file carries.
