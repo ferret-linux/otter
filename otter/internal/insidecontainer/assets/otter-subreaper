@@ -1,102 +1,207 @@
 #!/usr/bin/env python3
 """
-otter-subreaper marks the current process as a Linux "child subreaper"
-(see prctl(2), PR_SET_CHILD_SUBREAPER), then forks and execs the command
-it was given in the child, staying alive itself to reap orphans.
+otter-subreaper runs a session's command (su, for boxes entered through a
+login) so that whatever the session leaves running in the background is
+reaped, without the session waiting for it to exit.
 
-This exists so otter's `sh`/`enter` sessions have a correct process to
-catch orphaned/double-forked descendants (e.g. fish's own detached
-fish_update_completions worker) instead of those descendants falling
-through to the container's real PID 1. It's independent of whichever init
-system the container runs, since it doesn't rely on any init system's own
-session manager.
+    session  this process: the exec's main process, the session's pid
+     `- reaper  the child subreaper (prctl(2) PR_SET_CHILD_SUBREAPER)
+         `- command  su, then the user's shell and all it starts
 
-This process deliberately forks rather than exec-replacing itself: the
-target command (su --pty ...) runs its own internal event loop that waits
-on a specific, known child pid via signalfd-driven SIGCHLD notifications.
-Per prctl(2), the "child subreaper" attribute is NOT inherited across
-fork(2)/clone(2) (only across execve(2)) -- so if this process exec'd
-directly into su, su itself would inherit the subreaper attribute and
-start receiving SIGCHLD for unrelated reparented orphans. Since Linux does
-not queue multiple pending instances of the same standard signal, that
-extra SIGCHLD traffic can coalesce with the one su is actually waiting for
-and be missed, leaving su's session-proxy loop stuck waiting forever --
-observed in practice as a completely unresponsive `otter sh` session.
+The session waits for the command alone: when the command exits, the
+session exits with its status, so `otter enter` returns and the box's
+session count drops even if the shell left something running (a tmux
+server, gpg-agent, `emacs --daemon`, `nohup ... &`).
 
-Keeping this process alive instead means the subreaper attribute stays on
-*this* process, not on su: su's own child/signal handling is completely
-undisturbed, and this process's plain blocking waitpid(-1) loop reaps
-whichever child (its own or a reparented orphan) exits next, with no
-signal-coalescing hazard, since zombies persist until reaped regardless of
-how many SIGCHLD deliveries were merged.
+The reaper is the subreaper: a process the session double-forks and
+detaches (fish's fish_update_completions worker, a daemon) reparents to it
+instead of falling through to the box's PID 1, which may not run an init
+system. The reaper reports the command's pid and exit status to the
+session over a pipe. If anything is still running once the command exits,
+the reaper leaves the terminal and reaps until the last of it exits.
+
+The command is not exec'd in the reaper's place: the subreaper attribute
+survives execve(2), so su would become the subreaper and get a SIGCHLD for
+every orphan. Linux does not queue repeats of a standard signal, so those
+can merge with the SIGCHLD su waits on for its own child, and su misses it
+and hangs.
+
+Signals sent to the session (hangup, interrupt, terminate, resize, job
+control) are forwarded to the command. The command starts with default
+signal handling: Python ignores SIGPIPE and SIGXFSZ, and an ignored signal
+stays ignored across exec, which would break the session's pipelines.
 """
 import ctypes
+import errno
 import os
 import signal
 import sys
 
 PR_SET_CHILD_SUBREAPER = 36
 
-# Signals relevant to an interactive --pty session that must reach the real
-# child (su and, through it, the user's shell) rather than stopping at this
-# wrapper: terminal resize, interrupt/terminate/hangup, and job control.
+# Forwarded from the session to the command.
 FORWARDED_SIGNALS = (
-    signal.SIGINT,
-    signal.SIGTERM,
     signal.SIGHUP,
+    signal.SIGINT,
+    signal.SIGQUIT,
+    signal.SIGTERM,
+    signal.SIGUSR1,
+    signal.SIGUSR2,
+    signal.SIGWINCH,
     signal.SIGTSTP,
     signal.SIGCONT,
-    signal.SIGWINCH,
 )
+# Python ignores these at startup; the command gets them back as default.
+PYTHON_IGNORED_SIGNALS = (signal.SIGPIPE, signal.SIGXFSZ)
 
 
-def main():
-    if len(sys.argv) < 2:
-        sys.exit("otter-subreaper: no command given to exec into")
+def warn(message):
+    print(f"otter-subreaper: {message}", file=sys.stderr, flush=True)
+
+
+def report(fd, line):
+    """Send one line to the session; a session that is gone is not an error."""
+    try:
+        os.write(fd, line.encode())
+    except OSError:
+        pass
+
+
+def reap_exited():
+    """Reap every child that has exited; True if no children are left."""
+    while True:
+        try:
+            pid, _ = os.waitpid(-1, os.WNOHANG)
+        except ChildProcessError:
+            return True
+        if pid == 0:
+            return False
+
+
+def linger():
+    """Reap the session's leftovers until the last one exits, off the terminal."""
+    try:
+        os.setsid()
+    except OSError:
+        pass
+    devnull = os.open(os.devnull, os.O_RDWR)
+    for fd in (0, 1, 2):
+        os.dup2(devnull, fd)
+    if devnull > 2:
+        os.close(devnull)
+    for sig in FORWARDED_SIGNALS:
+        signal.signal(sig, signal.SIG_DFL)
+    while True:
+        try:
+            os.waitpid(-1, 0)
+        except ChildProcessError:
+            os._exit(0)
+
+
+def run_command(command):
+    """In the command's process: restore default signal handling and exec."""
+    for sig in FORWARDED_SIGNALS + PYTHON_IGNORED_SIGNALS:
+        signal.signal(sig, signal.SIG_DFL)
+    signal.pthread_sigmask(signal.SIG_SETMASK, ())
+    try:
+        os.execvp(command[0], command)
+    except OSError as err:
+        warn(f"{command[0]}: {err.strerror}")
+        os._exit(127 if err.errno == errno.ENOENT else 126)
+
+
+def run_reaper(command, report_fd):
+    """In the reaper's process: become the subreaper, run the command, reap."""
+    # The session forwards these to the command; terminal-sent copies must not
+    # stop or kill the reaper. Blocked first so none lands on a stale handler.
+    signal.pthread_sigmask(signal.SIG_BLOCK, FORWARDED_SIGNALS)
+    for sig in FORWARDED_SIGNALS:
+        signal.signal(sig, signal.SIG_IGN)
 
     libc = ctypes.CDLL(None, use_errno=True)
     if libc.prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) != 0:
-        errno = ctypes.get_errno()
-        sys.exit(f"otter-subreaper: prctl(PR_SET_CHILD_SUBREAPER) failed: {os.strerror(errno)}")
+        # The session still works; orphans fall through to PID 1 instead.
+        warn(f"prctl(PR_SET_CHILD_SUBREAPER) failed: {os.strerror(ctypes.get_errno())}")
 
-    child_pid = os.fork()
-    if child_pid == 0:
-        os.execvp(sys.argv[1], sys.argv[1:])
-        os._exit(127)  # only reached if execvp itself failed
+    try:
+        command_pid = os.fork()
+    except OSError as err:
+        warn(f"could not start {command[0]}: {err.strerror}")
+        os._exit(1)
+    if command_pid == 0:
+        os.close(report_fd)
+        run_command(command)
+    signal.pthread_sigmask(signal.SIG_SETMASK, ())
+    report(report_fd, f"pid {command_pid}\n")
+
+    status = None
+    while status is None:
+        pid, wait_status = os.waitpid(-1, 0)
+        if pid == command_pid:
+            status = wait_status
+    done = reap_exited()
+    report(report_fd, f"exit {status} {int(done)}\n")
+    os.close(report_fd)
+    if done:
+        os._exit(0)
+    linger()
+
+
+def main():
+    command = sys.argv[1:]
+    if not command:
+        sys.exit("otter-subreaper: no command given to run")
+
+    command_pid = None
+    queued = []
 
     def forward(signum, _frame):
-        if child_status is not None:
-            signal.signal(signum, signal.SIG_DFL)
-            os.kill(os.getpid(), signum)
+        if command_pid is None:
+            queued.append(signum)
             return
         try:
-            os.kill(child_pid, signum)
+            os.kill(command_pid, signum)
         except ProcessLookupError:
             pass
 
     for sig in FORWARDED_SIGNALS:
         signal.signal(sig, forward)
 
-    child_status = None
-    while True:
-        try:
-            reaped_pid, status = os.waitpid(-1, 0)
-        except InterruptedError:
-            continue
-        except ChildProcessError:
-            break  # no children left to wait on
-        if reaped_pid == child_pid:
-            child_status = status
-            for sig in FORWARDED_SIGNALS:
-                signal.signal(sig, signal.SIG_DFL)
+    read_fd, write_fd = os.pipe()
+    reaper_pid = os.fork()
+    if reaper_pid == 0:
+        os.close(read_fd)
+        run_reaper(command, write_fd)
+    os.close(write_fd)
 
-    if child_status is None:
-        sys.exit("otter-subreaper: lost track of child before it exited")
-    if os.WIFEXITED(child_status):
-        sys.exit(os.WEXITSTATUS(child_status))
-    if os.WIFSIGNALED(child_status):
-        sys.exit(128 + os.WTERMSIG(child_status))
-    sys.exit(1)
+    status = None
+    done = False
+    pending = b""
+    while True:
+        chunk = os.read(read_fd, 4096)
+        if not chunk:
+            break
+        pending += chunk
+        while b"\n" in pending:
+            line, pending = pending.split(b"\n", 1)
+            kind, *values = line.decode().split()
+            if kind == "pid":
+                command_pid = int(values[0])
+                early, queued[:] = queued[:], []
+                for sig in early:
+                    forward(sig, None)
+            elif kind == "exit":
+                status = int(values[0])
+                done = values[1] == "1"
+
+    for sig in FORWARDED_SIGNALS:
+        signal.signal(sig, signal.SIG_DFL)
+    if done:
+        os.waitpid(reaper_pid, 0)
+    if status is None:
+        sys.exit("otter-subreaper: lost track of the session's command")
+    code = os.waitstatus_to_exitcode(status)
+    sys.exit(code if code >= 0 else 128 - code)
 
 
 if __name__ == "__main__":

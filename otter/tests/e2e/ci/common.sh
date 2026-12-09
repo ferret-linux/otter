@@ -126,6 +126,39 @@ check_anchor_gone() {
     printf 'anchor gone\n'
 }
 
+# check_session_leftover <name>: an init box is entered through su under
+# otter-subreaper. The session ends with its command, not with what the
+# command leaves running, and the leftover is the session reaper's child,
+# not the box's PID 1's.
+check_session_leftover() {
+    timeout 60 "${E2E_OTTER[@]}" enter "${E2E_ROOT_FLAGS[@]}" "$1" -- \
+        sh -c '( sleep 299 </dev/null >/dev/null 2>&1 & ); echo left-running' >/dev/null ||
+        { printf 'the session waited for what it left running\n' >&2; return 1; }
+    "${E2E_OTTER[@]}" enter "${E2E_ROOT_FLAGS[@]}" "$1" -- sh -c '
+        for p in /proc/[0-9]*; do
+            [ "$(tr "\0" " " < "$p/cmdline" 2>/dev/null)" = "sleep 299 " ] || continue
+            parent="$(cut -d " " -f 4 "$p/stat")"
+            reaper="$(tr "\0" " " < "/proc/$parent/cmdline")"
+            kill "${p#/proc/}"
+            case "$reaper" in
+                *otter-subreaper*) echo "leftover reaped by the session"; exit 0 ;;
+            esac
+            echo "the leftover went to pid $parent ($reaper), not the session reaper" >&2
+            exit 1
+        done
+        echo "the leftover is not running" >&2
+        exit 1'
+}
+
+# check_session_pipes <name>: a session's commands start with SIGPIPE at its
+# default, so a pipeline whose reader exits early ends quietly.
+check_session_pipes() {
+    local out
+    out="$("${E2E_OTTER[@]}" enter "${E2E_ROOT_FLAGS[@]}" "$1" -- sh -c 'yes | head -n 1' 2>&1)" || return 1
+    [[ "$out" != *'Broken pipe'* ]] || { printf '%s\n' "$out" >&2; return 1; }
+    printf 'pipes end quietly\n'
+}
+
 # check_options <name> <volume> <package>: inspect --json records them.
 check_options() {
     "${E2E_OTTER[@]}" inspect "${E2E_ROOT_FLAGS[@]}" --json "$1" | python3 -c '
@@ -337,6 +370,9 @@ run_distro_e2e() {
         run_step 'restart' 'restarted' "${E2E_OTTER[@]}" restart "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER"
         run_step 'enter' 'otter-e2e-entered' \
             "${E2E_OTTER[@]}" enter "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER" -- printf 'otter-e2e-entered\n'
+        run_step 'a session ends with its command' 'leftover reaped by the session' \
+            check_session_leftover "$E2E_CONTAINER"
+        run_step 'pipes in a session end quietly' 'pipes end quietly' check_session_pipes "$E2E_CONTAINER"
         run_step 'lock' 'locked' "${E2E_OTTER[@]}" lock "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER"
         run_step 'unlock' 'unlocked' "${E2E_OTTER[@]}" unlock "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER"
         run_step 'pause' 'paused' "${E2E_OTTER[@]}" pause "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER"

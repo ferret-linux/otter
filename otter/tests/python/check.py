@@ -15,6 +15,7 @@ import os
 import pathlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -888,6 +889,73 @@ def check_service_runit_waits_for_runsv() -> None:
                 os.close(reader)
 
 
+def check_subreaper() -> None:
+    """otter-subreaper ends the session with its command, not its leftovers.
+
+    A process the session leaves running is the reaper's to reap: the session
+    returns at once, the reaper holds the leftover, and goes once it exits.
+    The command starts with default signal handling (Python ignores SIGPIPE
+    and SIGXFSZ), gets the session's signals, and its exit status is the
+    session's.
+    """
+    helper = CONTAINER_ASSETS / "otter-subreaper"
+
+    def session(*command: str, timeout: float = 10) -> subprocess.CompletedProcess:
+        return subprocess.run(["python3", "-I", str(helper), *command], capture_output=True, text=True,
+                              timeout=timeout, check=False)
+
+    def parent_of(pid: str) -> str:
+        return pathlib.Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1]
+
+    with tempfile.TemporaryDirectory(prefix="otter-subreaper-") as scratch:
+        leftover = pathlib.Path(scratch) / "leftover"
+        started = time.monotonic()
+        result = session("sh", "-c", f"setsid sh -c 'echo $$ > {leftover}; sleep 3' >/dev/null 2>&1 &")
+        if result.returncode != 0 or time.monotonic() - started > 2:
+            raise SystemExit(f"otter-subreaper: a leftover process held the session: {result}")
+        deadline = time.monotonic() + 2
+        while not leftover.exists() or not leftover.read_text().strip():
+            if time.monotonic() > deadline:
+                raise SystemExit("otter-subreaper: the leftover process never started")
+            time.sleep(0.05)
+        pid = leftover.read_text().strip()
+        reaper = parent_of(pid)
+        if "otter-subreaper" not in pathlib.Path(f"/proc/{reaper}/cmdline").read_text():
+            raise SystemExit(f"otter-subreaper: the leftover's parent is not the reaper: {reaper}")
+        deadline = time.monotonic() + 6
+        while pathlib.Path(f"/proc/{reaper}").exists():
+            if time.monotonic() > deadline:
+                raise SystemExit("otter-subreaper: the reaper outlived the session's leftovers")
+            time.sleep(0.1)
+
+    result = session("sh", "-c", "yes | head -1; grep SigIgn /proc/self/status")
+    ignored = int(result.stdout.split("SigIgn:")[1].split()[0], 16)
+    for sig in (signal.SIGPIPE, signal.SIGXFSZ):
+        if ignored & (1 << (sig - 1)):
+            raise SystemExit(f"otter-subreaper: the command starts with {sig.name} ignored")
+    if "Broken pipe" in result.stderr:
+        raise SystemExit(f"otter-subreaper: a pipeline in the session broke: {result.stderr.strip()}")
+
+    for command, want in ((["sh", "-c", "exit 7"], 7), (["sh", "-c", "kill -TERM $$"], 143),
+                          (["/nonexistent/otter-command"], 127)):
+        got = session(*command).returncode
+        if got != want:
+            raise SystemExit(f"otter-subreaper: {command} exited {got}, want {want}")
+
+    proc = subprocess.Popen(["python3", "-I", str(helper), "sh", "-c",
+                             'trap "echo got-term; exit 3" TERM; echo ready; while :; do sleep 0.1; done'],
+                            stdout=subprocess.PIPE, text=True)
+    try:
+        if proc.stdout is None or proc.stdout.readline().strip() != "ready":
+            raise SystemExit("otter-subreaper: the forwarding check's command never started")
+        proc.send_signal(signal.SIGTERM)
+        out, _ = proc.communicate(timeout=5)
+    finally:
+        proc.kill()
+    if proc.returncode != 3 or "got-term" not in out:
+        raise SystemExit(f"otter-subreaper: SIGTERM was not forwarded (exit {proc.returncode}, {out!r})")
+
+
 def main() -> int:
     help_files = sorted(HELP_DIR.glob("*.help"))
     if len(help_files) != EXPECTED_HELP_FILES:
@@ -983,6 +1051,8 @@ def main() -> int:
     print("ok   otter service makes an enabled Slackware service start at boot")
     check_service_runit_waits_for_runsv()
     print("ok   otter service waits for runsv before acting on a new runit service")
+    check_subreaper()
+    print("ok   otter-subreaper ends the session with its command and reaps what it leaves")
     check_container_python_syntax()
     print(f"ok   in-container Python parses as Python {MIN_CONTAINER_PYTHON[0]}.{MIN_CONTAINER_PYTHON[1]}")
     return 0
