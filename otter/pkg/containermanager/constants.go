@@ -6,6 +6,9 @@ const LabelCreationToken = "otter.creation_token"
 const (
 	RunningStatus = "running"
 	PausedStatus  = "paused"
+	// CreatedStatus is a box that has never started; nerdctl reports it as
+	// no status at all.
+	CreatedStatus = "created"
 )
 
 const (

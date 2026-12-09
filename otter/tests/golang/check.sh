@@ -6668,6 +6668,50 @@ func TestCreateFailureRemovesAnchorProbe(t *testing.T) {
 EOF
 overlay_probe 'create failure removes anchor probe' pkg/containermanager/providers zz_create_failure_anchor_probe_test.go TestCreateFailureRemovesAnchorProbe
 
+cat > "$tmp/zz_never_started_status_probe_test.go" <<'EOF'
+package providers
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+// nerdctl reports no status for a box that has never started. otter reads
+// it as created, in the status-only and the full inspect alike, and the box
+// exists: start must not refuse it as uninspectable.
+func TestNeverStartedStatusProbe(t *testing.T) {
+	stub := filepath.Join(t.TempDir(), "nerdctl")
+	script := `#!/usr/bin/env bash
+[[ "$1 $2" == "container inspect" ]] || exit 1
+if [[ "$4" == json ]]; then
+    printf '[{"Id":"id","Name":"box","State":{"Status":""},"Config":{"Labels":{}}}]\n'
+else
+    printf '\n'
+fi
+`
+	if err := os.WriteFile(stub, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	n := &Nerdctl{engine: engine{binary: stub}}
+	ctx := context.Background()
+	if status, err := n.containerStatus(ctx, "box"); err != nil || status != containermanager.CreatedStatus {
+		t.Errorf("containerStatus = %q, %v; want %q", status, err, containermanager.CreatedStatus)
+	}
+	if !n.Exists(ctx, "box") {
+		t.Error("a never-started box does not exist")
+	}
+	result, err := n.InspectContainer(ctx, "box")
+	if err != nil || result.ContainerStatus != containermanager.CreatedStatus {
+		t.Errorf("InspectContainer = %+v, %v; want status %q", result, err, containermanager.CreatedStatus)
+	}
+}
+EOF
+overlay_probe 'never-started status probe' pkg/containermanager/providers zz_never_started_status_probe_test.go TestNeverStartedStatusProbe
+
 cat > "$tmp/zz_nerdctl_quick_start_copies_probe_test.go" <<'EOF'
 package providers
 

@@ -2,8 +2,9 @@ package providers
 
 import (
 	"context"
-	"fmt"
 	"strings"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
 )
 
 // inspectStatus runs a status-only container inspect. Errors go through
@@ -18,9 +19,14 @@ func inspectStatus(
 	if err != nil {
 		return "", inspectError(containerName, err)
 	}
-	status := strings.TrimSpace(out)
-	if status == "" {
-		return "", fmt.Errorf("failed to inspect container %q: empty status", containerName)
+	return engineStatus(out), nil
+}
+
+// engineStatus is a box's status as its engine reports it. nerdctl reports
+// none for a box that has never started, which is created.
+func engineStatus(status string) string {
+	if status = strings.TrimSpace(status); status == "" {
+		return containermanager.CreatedStatus
 	}
-	return status, nil
+	return status
 }

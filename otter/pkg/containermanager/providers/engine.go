@@ -1298,7 +1298,7 @@ func (e *engine) InspectContainer(ctx context.Context, containerName string) (*c
 	}
 	config := containermanager.InspectResult{
 		ContainerID:       inspect.ID,
-		ContainerStatus:   inspect.State.Status,
+		ContainerStatus:   engineStatus(inspect.State.Status),
 		ContainerExitCode: inspect.State.ExitCode,
 		ContainerCreated:  inspect.Created,
 		ContainerImage:    inspect.Config.Image,
