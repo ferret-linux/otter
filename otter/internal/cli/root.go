@@ -239,6 +239,12 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		withRootRootful,
 		withContainerManager,
 	}
+	backupOpts := []func(*config.Values, *cli.Command) *cli.Command{
+		withUsageErrorHandler,
+		withRootRootful,
+		withContainerManager,
+		withContainerNameCompletion,
+	}
 	rootfulContainerNameOpts := []func(*config.Values, *cli.Command) *cli.Command{
 		withUsageErrorHandler,
 		withRootRootful,
@@ -284,7 +290,7 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		opts    []func(*config.Values, *cli.Command) *cli.Command
 	}{
 		{newAssembleCommand, noRootOpts},
-		{newBackupCommand, rootfulContainerNameOpts},
+		{newBackupCommand, backupOpts},
 		{newCleanupCommand, cleanupOpts},
 		{newCloneCommand, rootPrivilegesOpts},
 		{newCreateCommand, rootPrivilegesOpts},

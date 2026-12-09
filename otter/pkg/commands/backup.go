@@ -114,6 +114,14 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 		return fail(StatusCodeInvalidInput, formatErr.Error(), formatErr)
 	}
 
+	if err := SweepNamed(ctx, c.containerManager, opts.Name); err != nil {
+		code := StatusCodeManagerError
+		if _, removed := errors.AsType[*RemovedError](err); removed {
+			code = StatusCodeNotFound
+		}
+		return fail(code, err.Error(), err)
+	}
+
 	inspect, inspectErr := c.containerManager.InspectContainer(ctx, opts.Name)
 	if inspectErr != nil {
 		code := StatusCodeManagerError
