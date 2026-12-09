@@ -588,6 +588,59 @@ if record != {
 PY
 pass 'index list --json has the frozen bare-array shape'
 
+APP_DIR="$HOME_DIR/.local/share/applications"
+APP_LAUNCHER="$APP_DIR/otter-test.desktop"
+mkdir -p "$APP_DIR"
+cat > "$APP_LAUNCHER" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Otter test
+Exec=/usr/bin/true
+X-Otter-Export=app
+X-Otter-Container=planned-box
+X-Otter-Manager=podman
+X-Otter-Rootful=false
+X-Otter-Source=/usr/share/applications/otter-test.desktop
+DESKTOP
+cat > "$FAKE_BIN/gio" <<'GIO'
+#!/usr/bin/env bash
+set -eu
+[[ "$#" == 2 && "$1" == launch ]]
+printf '%s\n' "$2" > "$OTTER_FAKE_GIO_LOG"
+# A desktop app can retain the launcher's output descriptors for its lifetime.
+sleep 15 &
+printf '%s\n' "$!" > "$OTTER_FAKE_GIO_LOG.pid"
+GIO
+chmod +x "$FAKE_BIN/gio"
+export OTTER_FAKE_GIO_LOG="$SCRATCH/gio.log"
+expect_fail 'index launch refuses an unindexed desktop entry' 'not recorded in the export index' \
+    "$OTTER" index launch "$APP_LAUNCHER"
+[[ ! -e "$OTTER_FAKE_GIO_LOG" ]] || fail 'unindexed launcher was opened'
+APP_RECORD="$EXPORT_INDEX/podman/rootless/planned-box/otter-test.json"
+python3 - "$APP_RECORD" "$APP_LAUNCHER" <<'PY'
+import json
+import pathlib
+import sys
+
+destination, path = sys.argv[1:]
+record = {
+    "version": 1, "kind": "app", "path": path,
+    "source": "/usr/share/applications/otter-test.desktop",
+    "owner": {"container": "planned-box", "manager": "podman", "rootful": False},
+}
+pathlib.Path(destination).write_text(json.dumps(record), encoding="utf-8")
+PY
+launch_status=0
+timeout 5 "$OTTER" index launch "$APP_LAUNCHER" > "$OUT" 2> "$ERR" || launch_status=$?
+if [[ -s "$OTTER_FAKE_GIO_LOG.pid" ]]; then
+    kill "$(cat "$OTTER_FAKE_GIO_LOG.pid")" 2>/dev/null || true
+fi
+[[ "$launch_status" == 0 ]] ||
+    { show_output; fail "index launch waited on or failed to open an indexed application ($launch_status)"; }
+[[ "$(cat "$OTTER_FAKE_GIO_LOG")" == "$APP_LAUNCHER" ]] || fail 'index launch opened a different file'
+pass 'index launch opens an indexed application'
+rm -f "$APP_LAUNCHER" "$APP_RECORD" "$FAKE_BIN/gio"
+
 expect_ok 'list --all-managers' 'MANAGER' "$OTTER" list --all-managers
 cat > "$SCRATCH/all-managers-expected.json" <<'JSON'
 {

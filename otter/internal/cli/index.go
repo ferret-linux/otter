@@ -16,6 +16,7 @@ func newIndexCommand(cfg *config.Values) *cli.Command {
 	cc := &CommandComposer[config.Values]{cfg: cfg}
 
 	list := cc.apply(newIndexListCommand, withUsageErrorHandler)
+	launch := cc.apply(newIndexLaunchCommand, withUsageErrorHandler)
 	rebuild := cc.apply(newIndexRebuildCommand, withUsageErrorHandler)
 	prune := cc.apply(
 		newIndexPruneCommand,
@@ -30,7 +31,24 @@ func newIndexCommand(cfg *config.Values) *cli.Command {
 		Name:     "index",
 		Aliases:  []string{"idx", "ix"},
 		Usage:    "Manage host export index",
-		Commands: []*cli.Command{list, rebuild, prune, deleteCmd},
+		Commands: []*cli.Command{list, launch, rebuild, prune, deleteCmd},
+	}
+}
+
+func newIndexLaunchCommand(_ *config.Values) *cli.Command {
+	return &cli.Command{
+		Name:      "launch",
+		Usage:     "Launch an exported app",
+		ArgsUsage: "<path>",
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			if cmd.Args().Len() != 1 {
+				return errors.New("expected exactly one exported desktop entry path")
+			}
+			if err := commands.LaunchIndexedApp(ctx, cmd.Args().First()); err != nil {
+				return fmt.Errorf("%w", err)
+			}
+			return nil
+		},
 	}
 }
 
