@@ -142,7 +142,7 @@ func (p *cleanupPlanner) planEphemeralHome(data, path string, entry fs.DirEntry)
 }
 
 // ephemeralHomeAnchored reports whether a home anchor, other than one
-// cleanup is removing, points at home. Anchors sort before ephemeral/,
+// cleanup is removing, points at or below home. Anchors sort before ephemeral/,
 // so they are removed first and the recheck no longer sees them.
 func (p *cleanupPlanner) ephemeralHomeAnchored(data, home string) bool {
 	dir := filepath.Join(data, "containers")
@@ -160,7 +160,7 @@ func (p *cleanupPlanner) ephemeralHomeAnchored(data, home string) bool {
 			continue
 		}
 		target, err := filepath.EvalSymlinks(anchor)
-		if err == nil && target == want {
+		if err == nil && pathWithin(want, target) {
 			return true
 		}
 	}

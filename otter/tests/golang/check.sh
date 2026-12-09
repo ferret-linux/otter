@@ -8155,7 +8155,8 @@ import (
 func TestHomeUsersProbe(t *testing.T) {
 	user := t.TempDir()
 	x, y := filepath.Join(user, "h", "x"), filepath.Join(user, "h", "y")
-	for _, dir := range []string{x, y} {
+	nested := filepath.Join(x, "nested")
+	for _, dir := range []string{nested, y} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -8165,7 +8166,8 @@ func TestHomeUsersProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 	for key, target := range map[string]string{
-		"podman-a": x, "podman-b": x + "/", "docker-c": y, "nerdctl-gone": filepath.Join(user, "missing"),
+		"podman-a": x, "podman-b": x + "/", "docker-c": y, "nerdctl-nested": nested,
+		"nerdctl-gone": filepath.Join(user, "missing"),
 	} {
 		if err := os.Symlink(target, filepath.Join(anchors, key)); err != nil {
 			t.Fatal(err)
@@ -8175,8 +8177,8 @@ func TestHomeUsersProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := HomeUsers(user, x, "podman-a")
-	if err != nil || !reflect.DeepEqual(got, []string{"podman-b"}) {
-		t.Errorf("HomeUsers(x, except podman-a) = %v, %v; want [podman-b]", got, err)
+	if err != nil || !reflect.DeepEqual(got, []string{"nerdctl-nested", "podman-b"}) {
+		t.Errorf("HomeUsers(x, except podman-a) = %v, %v; want [nerdctl-nested podman-b]", got, err)
 	}
 	got, err = HomeUsers(user, y+"/", "")
 	if err != nil || !reflect.DeepEqual(got, []string{"docker-c"}) {
@@ -10946,6 +10948,7 @@ func TestCleanupEphemeralHomesProbe(t *testing.T) {
 	orphan := mk("orphan", true, old)
 	mk("live", true, old)
 	anchored := mk("anchored", true, old)
+	nested := mk("nested", true, old)
 	mk("fresh", true, time.Now())
 	mk("unmarked", false, old)
 	anchors := filepath.Join(e.data, "containers")
@@ -10953,6 +10956,9 @@ func TestCleanupEphemeralHomesProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(anchored, filepath.Join(anchors, "rootful-podman-anchored")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(nested, "work"), filepath.Join(anchors, "podman-nested")); err != nil {
 		t.Fatal(err)
 	}
 	e.m.boxes["live"] = &sweepProbeBox{status: "running", markers: map[string][]byte{}}

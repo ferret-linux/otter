@@ -349,8 +349,7 @@ func (c *RmCommand) removeContainer(
 	return nil
 }
 
-// homeUnshared reports whether no other container's anchor points at home:
-// a clone can share it, and deleting it would empty theirs.
+// homeUnshared reports whether deleting home would affect another box's home.
 func homeUnshared(userHome, home, key string, quiet bool) bool {
 	users, err := containermanager.HomeUsers(userHome, home, key)
 	switch {
@@ -538,6 +537,10 @@ func PlanRemove(ctx context.Context, reader PlanReader, opts RmOptions) (ActionE
 			result.Home = homeToRemove
 			result.RemoveHome = homeToRemove != "" && homeToRemove != userEnv.Home &&
 				containermanager.CustomHomeRemovalAllowed(homeToRemove, container.Name, userEnv.Home)
+			if result.RemoveHome {
+				key := containermanager.ContainerKey(managerName, result.Rootful, container.Name)
+				result.RemoveHome = homeUnshared(userEnv.Home, homeToRemove, key, true)
+			}
 		}
 		if opts.Prune {
 			owner := ExportOwner{Container: name, Manager: managerName, Rootful: result.Rootful}

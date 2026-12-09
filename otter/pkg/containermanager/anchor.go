@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // HoldMountPath is where every container sees the host's hold directory.
@@ -115,13 +116,15 @@ func ResolveHomeAnchor(anchor string) (string, error) {
 	return target, nil
 }
 
-// HomeUsers returns the keys of the containers whose home anchor resolves to
-// home, except exceptKey. Anchors that point nowhere are skipped.
+// HomeUsers returns the keys of the containers with homes at or below home,
+// except exceptKey. Anchors that point nowhere are skipped.
 func HomeUsers(userHome, home, exceptKey string) ([]string, error) {
 	want, err := filepath.EvalSymlinks(home)
 	if err != nil {
 		want = filepath.Clean(home)
 	}
+	separator := string(filepath.Separator)
+	descendants := strings.TrimSuffix(want, separator) + separator
 	dir := filepath.Join(OtterDataDir(userHome), "containers")
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -136,7 +139,8 @@ func HomeUsers(userHome, home, exceptKey string) ([]string, error) {
 		if key == exceptKey || entry.Type()&fs.ModeSymlink == 0 {
 			continue
 		}
-		if target, err := ResolveHomeAnchor(filepath.Join(dir, key)); err == nil && target == want {
+		if target, err := ResolveHomeAnchor(filepath.Join(dir, key)); err == nil &&
+			(target == want || strings.HasPrefix(target, descendants)) {
 			users = append(users, key)
 		}
 	}
