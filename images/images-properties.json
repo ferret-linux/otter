@@ -421,31 +421,6 @@
       "build_number": 55
     },
     {
-      "name": "fedora-rawhide",
-      "official_image": "ghcr.io/ferret-linux/fedora-otr:rawhide",
-      "family": "fedora",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-09T02:41:34Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 588928276,
-          "disk_size": 1744883370
-        },
-        "arm64": {
-          "compressed_size": 545786683,
-          "disk_size": 1683374267
-        }
-      },
-      "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
-      "build_number": 516
-    },
-    {
       "name": "guix",
       "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
       "family": "guix",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
       "build_number": 60
+    },
+    {
+      "name": "fedora-rawhide",
+      "official_image": "ghcr.io/ferret-linux/fedora-otr:rawhide",
+      "family": "fedora",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-09T06:32:36Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 588927901,
+          "disk_size": 1744885419
+        },
+        "arm64": {
+          "compressed_size": 545786565,
+          "disk_size": 1683374267
+        }
+      },
+      "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
+      "build_number": 517
     }
   ]
 }
