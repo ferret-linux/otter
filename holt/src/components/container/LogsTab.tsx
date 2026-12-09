@@ -4,6 +4,7 @@ import Button from '@mui/material/Button';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
+import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import { useNotifications } from '../../notifications';
@@ -17,17 +18,35 @@ interface LogsTabProps {
 const TAIL = 500;
 const MAX_LINES = 5000;
 
+interface LogFilters {
+  since: string;
+  until: string;
+  timestamps: boolean;
+}
+
+const initialFilters: LogFilters = { since: '', until: '', timestamps: false };
+
+function journalArgs(name: string, filters: LogFilters, follow = false): string[] {
+  const args = ['journal', '--tail', String(TAIL)];
+  if (filters.since.trim()) args.push('--since', filters.since.trim());
+  if (filters.until.trim()) args.push('--until', filters.until.trim());
+  if (filters.timestamps) args.push('--timestamps');
+  if (follow) args.push('--follow');
+  return [...args, name];
+}
+
 export default function LogsTab({ name }: LogsTabProps) {
   const { notify } = useNotifications();
   const [lines, setLines] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
-  const [follow, setFollow] = useState(false);
+  const [filters, setFilters] = useState(initialFilters);
+  const [follow, setFollow] = useState<LogFilters | null>(null);
   const box = useRef<HTMLDivElement>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (requested: LogFilters) => {
     setLoading(true);
     try {
-      const { stdout, stderr } = await runText(['journal', '--tail', String(TAIL), name]);
+      const { stdout, stderr } = await runText(journalArgs(name, requested));
       const text = [stdout, stderr].filter(Boolean).join('\n');
       setLines(text.split('\n').filter((line, index, all) => line !== '' || index < all.length - 1));
     } catch (err) {
@@ -38,8 +57,8 @@ export default function LogsTab({ name }: LogsTabProps) {
   }, [name, notify]);
 
   useEffect(() => {
-    if (!follow) void load();
-  }, [follow, load]);
+    void load(initialFilters);
+  }, [load]);
 
   useEffect(() => {
     if (!follow) return undefined;
@@ -51,11 +70,15 @@ export default function LogsTab({ name }: LogsTabProps) {
       setLines((current) => [...current, line].slice(-MAX_LINES));
     });
     const offEnd = window.otter.onStreamEnd((id) => {
-      if (id === streamId) setFollow(false);
+      if (id === streamId) setFollow(null);
     });
-    void window.otter.stream(['journal', '--follow', '--tail', String(TAIL), name]).then((id) => {
+    void window.otter.stream(journalArgs(name, follow, true)).then((id) => {
       streamId = id;
       if (stopped) void window.otter.stopStream(id);
+    }).catch((err) => {
+      if (stopped) return;
+      setFollow(null);
+      notify('error', `Failed to follow logs for ${name}`, errorMessage(err));
     });
     return () => {
       stopped = true;
@@ -63,7 +86,7 @@ export default function LogsTab({ name }: LogsTabProps) {
       offEnd();
       if (streamId !== null) void window.otter.stopStream(streamId);
     };
-  }, [follow, name]);
+  }, [follow, name, notify]);
 
   useEffect(() => {
     const element = box.current;
@@ -72,12 +95,32 @@ export default function LogsTab({ name }: LogsTabProps) {
 
   return (
     <Box>
-      <Stack sx={{ flexDirection: 'row', alignItems: 'center', gap: 2, mb: 1 }}>
+      <Stack sx={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 2, mb: 1 }}>
+        <TextField
+          label="Since"
+          size="small"
+          placeholder="1h"
+          value={filters.since}
+          disabled={follow !== null}
+          onChange={(event) => setFilters({ ...filters, since: event.target.value })}
+        />
+        <TextField
+          label="Until"
+          size="small"
+          placeholder="10m"
+          value={filters.until}
+          disabled={follow !== null}
+          onChange={(event) => setFilters({ ...filters, until: event.target.value })}
+        />
         <FormControlLabel
-          control={<Switch checked={follow} onChange={(event) => setFollow(event.target.checked)} />}
+          control={<Switch checked={filters.timestamps} disabled={follow !== null} onChange={(event) => setFilters({ ...filters, timestamps: event.target.checked })} />}
+          label="Timestamps"
+        />
+        <FormControlLabel
+          control={<Switch checked={follow !== null} disabled={loading} onChange={(event) => setFollow(event.target.checked ? filters : null)} />}
           label="Follow"
         />
-        <Button startIcon={<RefreshIcon />} onClick={() => void load()} disabled={follow || loading}>
+        <Button startIcon={<RefreshIcon />} onClick={() => void load(filters)} disabled={follow !== null || loading}>
           Reload
         </Button>
         <Typography color="text.secondary" variant="body2" sx={{ ml: 'auto' }}>
