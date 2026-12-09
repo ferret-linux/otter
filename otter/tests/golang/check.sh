@@ -8543,6 +8543,7 @@ import (
 
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/ephemeral"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
@@ -8554,6 +8555,8 @@ type cloneProbeBox struct {
 
 type cloneProbeManager struct {
 	containermanager.ContainerManager
+	// removed holds each removal's options.
+	removed    map[string]containermanager.RmOptions
 	calls      []string
 	boxes      map[string]*cloneProbeBox
 	images     map[string]string
@@ -8667,8 +8670,12 @@ func (m *cloneProbeManager) Create(_ context.Context, opts containermanager.Crea
 	return nil
 }
 
-func (m *cloneProbeManager) Remove(_ context.Context, name string, _ containermanager.RmOptions) error {
+func (m *cloneProbeManager) Remove(_ context.Context, name string, opts containermanager.RmOptions) error {
 	m.call("rm " + name)
+	if m.removed == nil {
+		m.removed = map[string]containermanager.RmOptions{}
+	}
+	m.removed[name] = opts
 	delete(m.boxes, name)
 	return nil
 }
@@ -9068,6 +9075,61 @@ func dipProbeRun(t *testing.T, m *cloneProbeManager, cfg *config.Values, opts Di
 
 // otter dip makes an ephemeral box with its own home and no entry, enters
 // it, and passes the session's exit code on.
+// A home left in ephemeral/<name> by an earlier box is never taken over:
+// --name refuses it, a generated name passes it by.
+func TestDipLeftoverHomeProbe(t *testing.T) {
+	m, home := cloneProbeSetup(t, "exited")
+	left := filepath.Join(home, ".local", "share", "otter", "ephemeral", "proj")
+	if err := os.MkdirAll(left, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(left, "work"), []byte("months of it"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err, entered := dipProbeRun(t, m, &config.Values{}, DipOptions{Name: "proj", Create: CreateOptions{ContainerImage: "docker.io/x:1"}}, nil)
+	if err == nil || !strings.Contains(err.Error(), left) || len(entered) != 0 || len(cloneProbeMutated(m.calls)) != 0 {
+		t.Errorf("--name onto a leftover home: %v, entered %v, calls %q", err, entered, m.calls)
+	}
+	// With a home of its own, the name is free.
+	if _, err, _ := dipProbeRun(t, m, &config.Values{}, DipOptions{Name: "proj",
+		Create: CreateOptions{ContainerImage: "docker.io/x:1", ContainerUserCustomHome: filepath.Join(home, "elsewhere")}}, nil); err != nil {
+		t.Errorf("--name with --home: %v", err)
+	}
+
+	m, home = cloneProbeSetup(t, "exited")
+	cmd := NewDipCommand(&config.Values{}, m, ui.NewDevNullProgress())
+	cmd.enter = func(context.Context, EnterOptions) error { return nil }
+	calls := 0
+	cmd.intn = func(int) int { calls++; return 0 }
+	first := ephemeral.GenerateName(func(string) bool { return false }, func(int) int { return 0 })
+	if err := os.MkdirAll(filepath.Join(home, ".local", "share", "otter", "ephemeral", first), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cmd.Execute(context.Background(), DipOptions{Create: CreateOptions{ContainerImage: "docker.io/x:1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if m.boxes[first] != nil {
+		t.Errorf("a generated name took over %s's leftover home", first)
+	}
+}
+
+// A dip that fails before its session ever ran (interrupted, a stalled
+// setup) is removed with its home: no policy would ever remove it.
+func TestDipInterruptedProbe(t *testing.T) {
+	m, home := cloneProbeSetup(t, "exited")
+	_, err, _ := dipProbeRun(t, m, &config.Values{}, DipOptions{Name: "cut", Create: CreateOptions{ContainerImage: "docker.io/x:1"}},
+		errors.New("setup stalled"))
+	if err == nil || !strings.Contains(err.Error(), "setup stalled") || !strings.Contains(err.Error(), "it was removed") {
+		t.Errorf("err = %v", err)
+	}
+	if m.boxes["cut"] != nil {
+		t.Error("the box was left behind")
+	}
+	if rm := m.removed["cut"]; !rm.RemoveHome || rm.ContainerHome != filepath.Join(home, ".local", "share", "otter", "ephemeral", "cut") {
+		t.Errorf("its home was not removed with it: %+v", rm)
+	}
+}
+
 func TestDipProbe(t *testing.T) {
 	m, home := cloneProbeSetup(t, "exited")
 	code, err, entered := dipProbeRun(t, m, &config.Values{}, DipOptions{
@@ -9154,7 +9216,7 @@ func TestDipProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'clone command' pkg/commands zz_clone_command_probe_test.go \
-    'TestClone(Box|ImageOfClone|RunningSource|Rollback|Refusals|Plan|RestartFailureKeepsClone|CreateLeftovers|ValidatesFirst|HomeCopyRollback|ExportPaths)Probe|TestCreateEphemeralMarkerProbe|TestDipProbe'
+    'TestClone(Box|ImageOfClone|RunningSource|Rollback|Refusals|Plan|RestartFailureKeepsClone|CreateLeftovers|ValidatesFirst|HomeCopyRollback|ExportPaths)Probe|TestCreateEphemeralMarkerProbe|TestDip(LeftoverHome|Interrupted)?Probe'
 
 cat > "$tmp/zz_manifest_clone_probe_test.go" <<'EOF'
 package manifest
@@ -9262,8 +9324,10 @@ cat > "$tmp/zz_assemble_clone_probe_test.go" <<'EOF'
 package commands
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
@@ -9315,7 +9379,7 @@ func TestAssembleEphemeralProbe(t *testing.T) {
 		{manifest.Item{Name: "shared", Clone: "dev", Ephemeral: "exit", SharedHome: &on}, ""},
 		{manifest.Item{Name: "reused", Clone: "dev", Ephemeral: "exit", ReuseHome: &on}, ""},
 	} {
-		marker, got, err := assembleEphemeral(tc.item, home)
+		marker, got, err := assembleEphemeral(tc.item, home, false)
 		if err != nil {
 			t.Fatalf("%s: %v", tc.item.Name, err)
 		}
@@ -9327,7 +9391,20 @@ func TestAssembleEphemeralProbe(t *testing.T) {
 			t.Errorf("%s: home = %q, want %q", tc.item.Name, got, tc.home)
 		}
 	}
-	if marker, got, err := assembleEphemeral(manifest.Item{Name: "plain", Home: "/srv/plain"}, home); marker != nil || got != "/srv/plain" || err != nil {
+	// A home an earlier box left in ephemeral/ is never taken over.
+	if err := os.MkdirAll(filepath.Join(data, "ephemeral", "left"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := assembleEphemeral(manifest.Item{Name: "left", Ephemeral: "exit"}, home, false); err == nil ||
+		!strings.Contains(err.Error(), filepath.Join(data, "ephemeral", "left")) {
+		t.Errorf("a leftover home: %v", err)
+	}
+	// --replace makes the box again on the home its old one kept.
+	if _, got, err := assembleEphemeral(manifest.Item{Name: "left", Ephemeral: "exit"}, home, true); err != nil ||
+		got != filepath.Join(data, "ephemeral", "left") {
+		t.Errorf("replacing onto its own home: %q, %v", got, err)
+	}
+	if marker, got, err := assembleEphemeral(manifest.Item{Name: "plain", Home: "/srv/plain"}, home, false); marker != nil || got != "/srv/plain" || err != nil {
 		t.Errorf("a normal item: %q, %q, %v", marker, got, err)
 	}
 

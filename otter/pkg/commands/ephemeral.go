@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"math/rand/v2"
+	"os"
 	"time"
 
 	"github.com/ferret-linux/otter/internal/userenv"
@@ -87,11 +88,17 @@ func (c *DipCommand) Execute(ctx context.Context, opts DipOptions) (int, error) 
 	if _, err := NewSweeper(c.cm).All(ctx, true); err != nil {
 		return 0, err
 	}
-	name, err := c.name(ctx, opts.Name)
+	userHome := userenv.LoadTargetUserEnvironment(ctx).Home
+	// Without a home of its own, the box gets ephemeral/<name>, which must
+	// not be a folder an earlier box left.
+	homesRoot := ""
+	if opts.Create.ContainerUserCustomHome == "" {
+		homesRoot = containermanager.OtterDataDir(userHome)
+	}
+	name, err := c.name(ctx, opts.Name, homesRoot)
 	if err != nil {
 		return 0, err
 	}
-	userHome := userenv.LoadTargetUserEnvironment(ctx).Home
 	marker := ephemeral.NewMarker(policy, time.Now(), hostBootID()).Bytes()
 	if opts.Clone != "" {
 		err = c.clone(ctx, opts, name, userHome, marker)
@@ -106,9 +113,18 @@ func (c *DipCommand) Execute(ctx context.Context, opts DipOptions) (int, error) 
 	if exitErr, ok := errors.AsType[*EnterCommandExitError](err); ok {
 		return exitErr.Code, nil
 	}
-	if _, ok := errors.AsType[*BrokenBoxError](err); ok {
-		// A broken ephemeral box is of no use: it goes, with its home.
-		if rmErr := c.remove(ctx, name, userHome); rmErr != nil {
+	if err == nil {
+		return 0, nil
+	}
+	if _, removed := errors.AsType[*RemovedError](err); removed {
+		return 0, err
+	}
+	// A box whose setup failed, or that never got its session (interrupted,
+	// a stalled setup), is of no use, and no policy would remove it: it
+	// goes now, with its home, even if otter was asked to stop.
+	_, broken := errors.AsType[*BrokenBoxError](err)
+	if broken || !c.sessionRan(ctx, name) {
+		if rmErr := c.remove(context.WithoutCancel(ctx), name, userHome); rmErr != nil {
 			return 0, fmt.Errorf("%w; removing it failed too: %w", err, rmErr)
 		}
 		return 0, fmt.Errorf("%w; it was removed", err)
@@ -116,16 +132,42 @@ func (c *DipCommand) Execute(ctx context.Context, opts DipOptions) (int, error) 
 	return 0, err
 }
 
-// name is the given name, checked, or a generated unused one.
-func (c *DipCommand) name(ctx context.Context, name string) (string, error) {
+// sessionRan reports whether a session in the box has ended; true when
+// that can't be read, so the box is left to its policy.
+func (c *DipCommand) sessionRan(ctx context.Context, name string) bool {
+	files, err := c.cm.ReadMarkers(context.WithoutCancel(ctx), name)
+	if err != nil {
+		return true
+	}
+	m, ok, err := ephemeral.ParseMarker(files[containermanager.MarkerEphemeral])
+	return err != nil || !ok || m.Runs > 0
+}
+
+// name is the given name, checked, or a generated unused one. With
+// dataDir, a name whose ephemeral home already exists is taken too.
+func (c *DipCommand) name(ctx context.Context, name, dataDir string) (string, error) {
+	leftover := func(n string) string {
+		if dataDir == "" {
+			return ""
+		}
+		home := ephemeral.HomeDir(dataDir, n)
+		if _, err := os.Lstat(home); err != nil {
+			return ""
+		}
+		return home
+	}
 	if name == "" {
-		return ephemeral.GenerateName(func(n string) bool { return c.cm.Exists(ctx, n) }, c.intn), nil
+		return ephemeral.GenerateName(func(n string) bool { return c.cm.Exists(ctx, n) || leftover(n) != "" }, c.intn), nil
 	}
 	if !validContainerName(name) {
 		return "", fmt.Errorf("invalid --name %q", name)
 	}
 	if c.cm.Exists(ctx, name) {
 		return "", fmt.Errorf("a box named '%s' already exists", name)
+	}
+	if home := leftover(name); home != "" {
+		return "", fmt.Errorf("'%s' would use %s, which an earlier box left; remove that folder, give --home, or pick another --name",
+			name, home)
 	}
 	return name, nil
 }
