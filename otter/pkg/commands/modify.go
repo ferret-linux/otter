@@ -70,6 +70,8 @@ type ModifyResult struct {
 	DryRun    bool           `json:"dry_run"`
 	Changes   []ModifyChange `json:"changes"`
 	Restarted bool           `json:"restarted"`
+	// Notes say what a change leaves for you to do.
+	Notes []string `json:"notes,omitempty"`
 	// running is true for a running box left running with a change that
 	// waits for its next start.
 	running bool
@@ -102,6 +104,9 @@ type modifyPlan struct {
 	// setEphemeral says it changes.
 	ephemeral    []byte
 	setEphemeral bool
+	// boxHome is the box's custom home, empty for a shared one.
+	boxHome string
+	notes   []string
 	restart      bool
 	running      bool
 	containerID  string
@@ -132,6 +137,7 @@ func (c *ModifyCommand) plan(ctx context.Context, opts ModifyOptions) (*modifyPl
 			inspect.ContainerStatus == containermanager.StatePaused,
 		userHome:    userenv.LoadTargetUserEnvironment(ctx).Home,
 		containerID: inspect.ContainerID,
+		boxHome:     inspect.ContainerCustomHomeSource,
 	}
 	if err := plan.limits(inspect, opts); err != nil {
 		return nil, err
@@ -370,6 +376,11 @@ func (c *ModifyCommand) planEphemeral(ctx context.Context, plan *modifyPlan, opt
 		if from != modifyUnset {
 			plan.ephemeral, plan.setEphemeral = []byte{}, true
 			plan.add(modifyOptionEphemeral, from, modifyUnset, modifyNow)
+			if plan.boxHome != "" && ephemeral.PolicyHome(containermanager.OtterDataDir(plan.userHome), plan.boxHome) {
+				plan.notes = append(plan.notes, fmt.Sprintf(
+					"its home stays at %s, where otter cleanup deletes a home once its box is gone; "+
+						"to keep it, move it with --home", plan.boxHome))
+			}
 		}
 		return nil
 	}
@@ -399,7 +410,7 @@ func (c *ModifyCommand) Execute(ctx context.Context, opts ModifyOptions) (*Modif
 	if err != nil {
 		return nil, err
 	}
-	result := &ModifyResult{Name: opts.Name, DryRun: opts.NoApply, Changes: plan.changes}
+	result := &ModifyResult{Name: opts.Name, DryRun: opts.NoApply, Changes: plan.changes, Notes: plan.notes}
 	result.running = plan.running && !plan.restart && (plan.home != "" || plan.mapping != "")
 	if opts.NoApply {
 		return result, nil
@@ -514,6 +525,9 @@ func (c *ModifyCommand) Run(ctx context.Context, w io.Writer, opts ModifyOptions
 			when = "next start"
 		}
 		fmt.Fprintf(w, "%s: %s → %s (%s)\n", change.Option, change.From, change.To, when)
+	}
+	for _, note := range result.Notes {
+		fmt.Fprintf(w, "Note: %s.\n", note)
 	}
 	switch {
 	case result.DryRun:

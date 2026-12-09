@@ -9870,6 +9870,38 @@ func TestModifyCpusetOnlineProbe(t *testing.T) {
 
 // --ephemeral makes a box ephemeral or changes its policy, keeping its
 // counters; --no-ephemeral makes it normal. Both apply now.
+// Made normal, a box whose home is under ephemeral/ is told it stays
+// there, where cleanup deletes homes once their box is gone.
+func TestModifyNoEphemeralHomeProbe(t *testing.T) {
+	cmd, cm, home := modifyProbeSetup(t)
+	ctx := t.Context()
+	if _, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", Ephemeral: "exit"}); err != nil {
+		t.Fatal(err)
+	}
+	cm.inspect.ContainerCustomHomeSource = filepath.Join(home, ".local", "share", "otter", "ephemeral", "dev")
+	res, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", NoEphemeral: true})
+	if err != nil || len(res.Notes) != 1 || !strings.Contains(res.Notes[0], cm.inspect.ContainerCustomHomeSource) ||
+		!strings.Contains(res.Notes[0], "--home") {
+		t.Fatalf("notes = %+v, %v", res, err)
+	}
+	var out bytes.Buffer
+	if _, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", Ephemeral: "exit"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Run(ctx, &out, ModifyOptions{Name: "dev", NoEphemeral: true}); err != nil || !strings.Contains(out.String(), "otter cleanup") {
+		t.Errorf("Run printed %q, %v", out.String(), err)
+	}
+
+	// A home elsewhere needs no note.
+	cm.inspect.ContainerCustomHomeSource = filepath.Join(home, "boxes", "dev")
+	if _, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", Ephemeral: "exit"}); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", NoEphemeral: true}); err != nil || len(res.Notes) != 0 {
+		t.Errorf("a home elsewhere: %+v, %v", res, err)
+	}
+}
+
 func TestModifyEphemeralProbe(t *testing.T) {
 	cmd, cm, _ := modifyProbeSetup(t)
 	ctx := t.Context()
