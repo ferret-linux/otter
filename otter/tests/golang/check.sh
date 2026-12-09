@@ -1957,6 +1957,34 @@ func TestOCBRoundTripProbe(t *testing.T) {
 	}
 }
 
+func TestOCBOriginalV1ManifestProbe(t *testing.T) {
+	var manifest map[string]json.RawMessage
+	if err := json.Unmarshal(ocbProbeManifestJSON(t, "none", false, ""), &manifest); err != nil {
+		t.Fatal(err)
+	}
+	var source map[string]json.RawMessage
+	if err := json.Unmarshal(manifest["source"], &source); err != nil {
+		t.Fatal(err)
+	}
+	delete(source, "home_mapping")
+	delete(source, "cloned_from")
+	sourceJSON, err := json.Marshal(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest["source"] = sourceJSON
+	manifestJSON, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imageTar := ocbProbePlainTar(t, []ocbProbeMember{{name: "image-marker", data: []byte("image")}})
+	members := ocbProbeMembers(manifestJSON, ocbProbeGzip(t, imageTar), nil, nil)
+	archive := ocbProbeRead(t, ocbProbeBuild(t, members))
+	if err := archive.Verify(); err != nil {
+		t.Fatalf("original version 1 archive was refused: %v", err)
+	}
+}
+
 func TestOCBOuterDuplicateRejectionProbe(t *testing.T) {
 	image := []byte("image")
 	members := ocbProbeMembers(ocbProbeManifestJSON(t, "none", false, ""), image, nil, nil)
@@ -2415,7 +2443,7 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'ocb archive probes' go test -overlay="$tmp/ocb-overlay.json" ./pkg/backupfmt \
-    -run 'TestOCBRoundTripProbe|TestOCBOuterDuplicate|TestOCBDuplicateJSONKeyProbe|TestOCBUnknownJSONFieldProbe|TestOCBChecksumCorruptionProbe|TestOCBNonCanonicalTarPathProbe|TestOCBSymlinkProbe|TestOCBHomeSymlinkWriteProbe|TestOCBProbeDoesNotDecompressInnerPayloadProbe|TestOCBAggregateEntryCapProbe|TestOCBPinnedMemberOrderProbe|TestOCBStrictOuterRejectionProbe|TestOCBPaxGlobalHeaderProbe|TestOCBChecksumGrammarProbe|TestOCBTruncatedLayerProbe|TestOCBPaxSparseProbe|TestOCBReadOnlyHomeDirProbe' -count=1
+    -run 'TestOCBRoundTripProbe|TestOCBOriginalV1ManifestProbe|TestOCBOuterDuplicate|TestOCBDuplicateJSONKeyProbe|TestOCBUnknownJSONFieldProbe|TestOCBChecksumCorruptionProbe|TestOCBNonCanonicalTarPathProbe|TestOCBSymlinkProbe|TestOCBHomeSymlinkWriteProbe|TestOCBProbeDoesNotDecompressInnerPayloadProbe|TestOCBAggregateEntryCapProbe|TestOCBPinnedMemberOrderProbe|TestOCBStrictOuterRejectionProbe|TestOCBPaxGlobalHeaderProbe|TestOCBChecksumGrammarProbe|TestOCBTruncatedLayerProbe|TestOCBPaxSparseProbe|TestOCBReadOnlyHomeDirProbe' -count=1
 
 cat > "$tmp/zz_profile_probe_test.go" <<'EOF'
 package backupfmt
@@ -6806,8 +6834,8 @@ func TestHomeMappingBackupProbe(t *testing.T) {
 	if bytes.Equal(stripped, data) {
 		t.Fatalf("could not strip home_mapping from %s", data)
 	}
-	if _, err := parseManifestJSON(stripped); err == nil {
-		t.Fatal("a source without home_mapping was accepted")
+	if legacy, err := parseManifestJSON(stripped); err != nil || legacy.Source.HomeMapping != "" {
+		t.Fatalf("a source without home_mapping must use the default: %+v, %v", legacy, err)
 	}
 }
 EOF
