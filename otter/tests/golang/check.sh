@@ -9392,7 +9392,7 @@ func TestAssembleEphemeralProbe(t *testing.T) {
 		{manifest.Item{Name: "shared", Clone: "dev", Ephemeral: "exit", SharedHome: &on}, ""},
 		{manifest.Item{Name: "reused", Clone: "dev", Ephemeral: "exit", ReuseHome: &on}, ""},
 	} {
-		marker, got, err := assembleEphemeral(tc.item, home, false)
+		marker, got, err := assembleEphemeral(tc.item, home, "")
 		if err != nil {
 			t.Fatalf("%s: %v", tc.item.Name, err)
 		}
@@ -9408,16 +9408,23 @@ func TestAssembleEphemeralProbe(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(data, "ephemeral", "left"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := assembleEphemeral(manifest.Item{Name: "left", Ephemeral: "exit"}, home, false); err == nil ||
+	if _, _, err := assembleEphemeral(manifest.Item{Name: "left", Ephemeral: "exit"}, home, ""); err == nil ||
 		!strings.Contains(err.Error(), filepath.Join(data, "ephemeral", "left")) {
 		t.Errorf("a leftover home: %v", err)
 	}
-	// --replace makes the box again on the home its old one kept.
-	if _, got, err := assembleEphemeral(manifest.Item{Name: "left", Ephemeral: "exit"}, home, true); err != nil ||
-		got != filepath.Join(data, "ephemeral", "left") {
+	// --replace can reuse the home only when the old box pointed at it.
+	left := filepath.Join(data, "ephemeral", "left")
+	if err := containermanager.EnsureCustomHome(left, "left", home); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := assembleEphemeral(manifest.Item{Name: "left", Ephemeral: "exit"}, home, "/some/other/home"); err == nil {
+		t.Error("a home marked with the same name was reused even though the old box pointed elsewhere")
+	}
+	if _, got, err := assembleEphemeral(manifest.Item{Name: "left", Ephemeral: "exit"}, home, left); err != nil ||
+		got != left {
 		t.Errorf("replacing onto its own home: %q, %v", got, err)
 	}
-	if marker, got, err := assembleEphemeral(manifest.Item{Name: "plain", Home: "/srv/plain"}, home, false); marker != nil || got != "/srv/plain" || err != nil {
+	if marker, got, err := assembleEphemeral(manifest.Item{Name: "plain", Home: "/srv/plain"}, home, ""); marker != nil || got != "/srv/plain" || err != nil {
 		t.Errorf("a normal item: %q, %q, %v", marker, got, err)
 	}
 

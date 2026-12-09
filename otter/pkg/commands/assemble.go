@@ -331,28 +331,43 @@ func (ac *AssembleCommand) deleteItem(ctx context.Context, item manifest.Item, j
 }
 
 func (ac *AssembleCommand) replaceItem(ctx context.Context, item manifest.Item, jsonOutput bool) error {
-	err := ac.deleteItem(ctx, item, jsonOutput)
-	if err != nil {
+	previousHome := ""
+	if item.Ephemeral != "" {
+		cm := ac.containerManager
+		if assembleItemRootful(item, ac.cfg.DefaultRootful) {
+			cm = ac.containerManagerRoot
+		}
+		inspect, err := cm.InspectContainer(ctx, item.Name)
+		switch {
+		case err == nil:
+			previousHome = inspect.ContainerCustomHomeSource
+		case !errors.Is(err, containermanager.ErrContainerNotFound):
+			return fmt.Errorf("inspect '%s' before replacing it: %w", item.Name, err)
+		}
+		if _, _, err := assembleEphemeral(item, userenv.LoadTargetUserEnvironment(ctx).Home, previousHome); err != nil {
+			return err
+		}
+	}
+	if err := ac.deleteItem(ctx, item, jsonOutput); err != nil {
 		return err
 	}
-
-	return ac.makeAndFinish(ctx, item, true, jsonOutput)
+	return ac.makeAndFinish(ctx, item, previousHome, jsonOutput)
 }
 
 func (ac *AssembleCommand) createItem(ctx context.Context, item manifest.Item, jsonOutput bool) error {
-	return ac.makeAndFinish(ctx, item, false, jsonOutput)
+	return ac.makeAndFinish(ctx, item, "", jsonOutput)
 }
 
 // makeAndFinish makes an item's box and sets it up; replacing, it may use
 // the home the replaced box kept.
-func (ac *AssembleCommand) makeAndFinish(ctx context.Context, item manifest.Item, replacing, jsonOutput bool) error {
+func (ac *AssembleCommand) makeAndFinish(ctx context.Context, item manifest.Item, previousHome string, jsonOutput bool) error {
 	ac.progress.Next("creating %s...", item.Name)
 	rootful := assembleItemRootful(item, ac.cfg.DefaultRootful)
 	cm := ac.containerManager
 	if rootful {
 		cm = ac.containerManagerRoot
 	}
-	if err := ac.makeItem(ctx, cm, item, replacing, rootful, jsonOutput); err != nil {
+	if err := ac.makeItem(ctx, cm, item, previousHome, rootful, jsonOutput); err != nil {
 		ac.progress.Fail()
 		return err
 	}
@@ -361,7 +376,7 @@ func (ac *AssembleCommand) makeAndFinish(ctx context.Context, item manifest.Item
 
 // makeItem makes an item's box, by create or clone.
 func (ac *AssembleCommand) makeItem(
-	ctx context.Context, cm containermanager.ContainerManager, item manifest.Item, replacing, rootful, jsonOutput bool,
+	ctx context.Context, cm containermanager.ContainerManager, item manifest.Item, previousHome string, rootful, jsonOutput bool,
 ) error {
 	if cm.Exists(ctx, item.Name) {
 		// A box whose policy is due goes, and the manifest makes it again.
@@ -370,7 +385,7 @@ func (ac *AssembleCommand) makeItem(
 		}
 	}
 	userHome := userenv.LoadTargetUserEnvironment(ctx).Home
-	marker, home, err := assembleEphemeral(item, userHome, replacing)
+	marker, home, err := assembleEphemeral(item, userHome, previousHome)
 	if err != nil {
 		return err
 	}
@@ -501,9 +516,9 @@ func (ac *AssembleCommand) finishItem(ctx context.Context, item manifest.Item, r
 // assembleEphemeral is an ephemeral item's marker and home, as otter dip
 // makes them: its own home under ephemeral/ unless the item names one or,
 // as a clone, reuses or shares one. A normal item gets no marker and the
-// home it names. A home an earlier box left there is refused, unless
-// replacing, where it is the replaced box's own.
-func assembleEphemeral(item manifest.Item, userHome string, replacing bool) ([]byte, string, error) {
+// home it names. An existing implicit home must be the replaced box's
+// own previous home.
+func assembleEphemeral(item manifest.Item, userHome, previousHome string) ([]byte, string, error) {
 	if item.Ephemeral == "" {
 		return nil, item.Home, nil
 	}
@@ -517,10 +532,17 @@ func assembleEphemeral(item manifest.Item, userHome string, replacing bool) ([]b
 	if item.Home != "" || (item.Clone != "" && (reuse || shared)) {
 		return marker, item.Home, nil
 	}
-	home := ephemeral.HomeDir(containermanager.OtterDataDir(userHome), item.Name)
-	if _, err := os.Lstat(home); err == nil && !replacing {
-		return nil, "", fmt.Errorf("container '%s' would use %s, which an earlier box left; remove that folder or set home",
-			item.Name, home)
+	data := containermanager.OtterDataDir(userHome)
+	home := ephemeral.HomeDir(data, item.Name)
+	if _, err := os.Lstat(home); !errors.Is(err, os.ErrNotExist) {
+		if err != nil {
+			return nil, "", fmt.Errorf("check the home of '%s': %w", item.Name, err)
+		}
+		owner, _ := containermanager.CustomHomeOwner(home)
+		if previousHome == "" || owner != item.Name || !ephemeral.PolicyHome(data, home) || !sameDir(home, previousHome) {
+			return nil, "", fmt.Errorf("container '%s' would use %s, which an earlier box left; remove that folder or set home",
+				item.Name, home)
+		}
 	}
 	return marker, home, nil
 }
@@ -884,18 +906,33 @@ func planAssembleCreate(
 	replace bool,
 ) ActionResult {
 	result.Image = candidate.item.Image
-	// An ephemeral item's own home under ephemeral/ is shown too.
-	if _, home, err := assembleEphemeral(candidate.item, userenv.LoadTargetUserEnvironment(ctx).Home, exists); err == nil && home != "" {
-		result.Home = home
+	if exists && !replace {
+		result.Status = ActionFailed
+		result.StatusCode = StatusCodeInvalidState
+		result.Detail = "box already exists; use --replace to replace it"
+		return result
 	}
-
-	if exists {
-		if !replace {
+	previousHome := ""
+	if exists && candidate.item.Ephemeral != "" {
+		inspect, err := reader.InspectContainer(ctx, candidate.rootful, candidate.name)
+		if err != nil {
 			result.Status = ActionFailed
-			result.StatusCode = StatusCodeInvalidState
-			result.Detail = "box already exists; use --replace to replace it"
+			result.StatusCode = StatusCodeManagerError
+			result.Detail = SanitizeDetail(err.Error())
 			return result
 		}
+		previousHome = inspect.ContainerCustomHomeSource
+	}
+	_, home, err := assembleEphemeral(candidate.item, userenv.LoadTargetUserEnvironment(ctx).Home, previousHome)
+	if err != nil {
+		result.Status = ActionFailed
+		result.StatusCode = StatusCodeInvalidState
+		result.Detail = SanitizeDetail(err.Error())
+		return result
+	}
+	result.Home = home
+
+	if exists {
 		result.Action = actionReplace
 		result.Replaced = true
 		if blocked := planAssembleLock(ctx, reader, candidate, result); blocked != nil {
