@@ -10389,6 +10389,17 @@ func TestModifyNoApplyProbe(t *testing.T) {
 // A rootless limit whose cgroup controller isn't delegated is refused
 // before the engine is asked: podman keeps a failed update's value, and the
 // box then never starts.
+// A paused box is called paused, not running, when its home change waits.
+func TestModifyPausedHintProbe(t *testing.T) {
+	cmd, cm, home := modifyProbeSetup(t)
+	cm.inspect.ContainerStatus = containermanager.StatePaused
+	var out bytes.Buffer
+	if err := cmd.Run(t.Context(), &out, ModifyOptions{Name: "dev", Home: filepath.Join(home, "elsewhere")}); err != nil ||
+		!strings.Contains(out.String(), "'dev' is paused:") {
+		t.Errorf("out = %q, %v", out.String(), err)
+	}
+}
+
 // podman can keep a limit whose update it refused: a failed update there
 // says so, and how to check.
 func TestModifyFailedUpdateProbe(t *testing.T) {

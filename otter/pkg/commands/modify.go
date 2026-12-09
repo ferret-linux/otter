@@ -74,8 +74,9 @@ type ModifyResult struct {
 	// Notes say what a change leaves for you to do.
 	Notes []string `json:"notes,omitempty"`
 	// running is true for a running box left running with a change that
-	// waits for its next start.
+	// waits for its next start; paused says it is paused.
 	running bool
+	paused  bool
 }
 
 // ModifyCommand changes a box without recreating it.
@@ -110,6 +111,7 @@ type modifyPlan struct {
 	notes       []string
 	restart     bool
 	running     bool
+	paused      bool
 	containerID string
 }
 
@@ -133,6 +135,7 @@ func (c *ModifyCommand) plan(ctx context.Context, opts ModifyOptions) (*modifyPl
 	plan := &modifyPlan{
 		running: inspect.ContainerStatus == containermanager.StateRunning ||
 			inspect.ContainerStatus == containermanager.StatePaused,
+		paused:      inspect.ContainerStatus == containermanager.StatePaused,
 		userHome:    userenv.LoadTargetUserEnvironment(ctx).Home,
 		containerID: inspect.ContainerID,
 		boxHome:     inspect.ContainerCustomHomeSource,
@@ -420,6 +423,7 @@ func (c *ModifyCommand) Execute(ctx context.Context, opts ModifyOptions) (*Modif
 	}
 	result := &ModifyResult{Name: opts.Name, DryRun: opts.NoApply, Changes: plan.changes, Notes: plan.notes}
 	result.running = plan.running && !plan.restart && (plan.home != "" || plan.mapping != "")
+	result.paused = plan.paused
 	if opts.NoApply {
 		return result, nil
 	}
@@ -548,8 +552,12 @@ func (c *ModifyCommand) Run(ctx context.Context, w io.Writer, opts ModifyOptions
 	case result.Restarted:
 		fmt.Fprintf(w, "Restarted '%s'.\n", result.Name)
 	case result.running:
-		fmt.Fprintf(w, "'%s' is running: the next-start changes apply when it starts again (--restart restarts it now).\n",
-			result.Name)
+		state := containermanager.StateRunning
+		if result.paused {
+			state = containermanager.StatePaused
+		}
+		fmt.Fprintf(w, "'%s' is %s: the next-start changes apply when it starts again (--restart restarts it now).\n",
+			result.Name, state)
 	}
 	return nil
 }
