@@ -20,7 +20,6 @@ const (
 	jsonKeyRootful   = "rootful"
 	jsonKeyVersion   = "version"
 	jsonKeySource    = "source"
-	sourceObjectPath = ".source"
 )
 
 // A clone copies its source's filesystem (box) or its image.
@@ -32,12 +31,12 @@ const (
 //nolint:gochecknoglobals // immutable JSON schema tables shared by the strict decoder
 var manifestKeys = map[string][]string{
 	"": {jsonKeyKind, "profile", jsonKeyVersion, jsonKeyCreatedAt, jsonKeySource, "locked", "exports"},
-	sourceObjectPath: {
+	".source": {
 		"name", "image", jsonKeyManager, jsonKeyRootful, "hostname", "platform", "shell",
 		"init", "gpu", "unshare", "home", "home_included", "home_included_reason",
 		"volumes", "additional_flags", "extra_packages", "memory", "swap", "cpuset",
 		"cpu_threads", "pids_limit", "userns_nolimit", "nopasswd", "always_pull",
-		"generate_entry", "pre_init_hooks", "post_init_hooks",
+		"generate_entry", "pre_init_hooks", "post_init_hooks", "home_mapping", "cloned_from",
 	},
 	".source.cloned_from": {jsonKeySource, "from"},
 	".source.unshare":     {"devsys", "groups", "ipc", "netns", "process", "host_fs", "tmpfs"},
@@ -188,12 +187,6 @@ func checkExactJSONKeys(objectPath string, keys []string, schemas map[string][]s
 	allowed := make(map[string]bool, len(required))
 	for _, key := range required {
 		allowed[key] = true
-	}
-	if objectPath == sourceObjectPath {
-		// These fields were added to version 1. Earlier archives use the
-		// default home mapping and carry no clone origin.
-		allowed["home_mapping"] = true
-		allowed["cloned_from"] = true
 	}
 	seen := make(map[string]bool, len(keys))
 	for _, key := range keys {

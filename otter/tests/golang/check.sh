@@ -1961,7 +1961,8 @@ func TestOCBRoundTripProbe(t *testing.T) {
 	}
 }
 
-func TestOCBOriginalV1ManifestProbe(t *testing.T) {
+// An archive whose source lacks a field otter writes is refused.
+func TestOCBMissingSourceFieldsProbe(t *testing.T) {
 	var manifest map[string]json.RawMessage
 	if err := json.Unmarshal(ocbProbeManifestJSON(t, "none", false, ""), &manifest); err != nil {
 		t.Fatal(err)
@@ -1983,9 +1984,9 @@ func TestOCBOriginalV1ManifestProbe(t *testing.T) {
 	}
 	imageTar := ocbProbePlainTar(t, []ocbProbeMember{{name: "image-marker", data: []byte("image")}})
 	members := ocbProbeMembers(manifestJSON, ocbProbeGzip(t, imageTar), nil, nil)
-	archive := ocbProbeRead(t, ocbProbeBuild(t, members))
-	if err := archive.Verify(); err != nil {
-		t.Fatalf("original version 1 archive was refused: %v", err)
+	data := ocbProbeBuild(t, members)
+	if _, err := Read(bytes.NewReader(data), int64(len(data))); err == nil || !strings.Contains(err.Error(), "home_mapping") {
+		t.Fatalf("an archive without home_mapping and cloned_from: %v", err)
 	}
 }
 
@@ -2447,7 +2448,7 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'ocb archive probes' go test -overlay="$tmp/ocb-overlay.json" ./pkg/backupfmt \
-    -run 'TestOCBRoundTripProbe|TestOCBOriginalV1ManifestProbe|TestOCBOuterDuplicate|TestOCBDuplicateJSONKeyProbe|TestOCBUnknownJSONFieldProbe|TestOCBChecksumCorruptionProbe|TestOCBNonCanonicalTarPathProbe|TestOCBSymlinkProbe|TestOCBHomeSymlinkWriteProbe|TestOCBProbeDoesNotDecompressInnerPayloadProbe|TestOCBAggregateEntryCapProbe|TestOCBPinnedMemberOrderProbe|TestOCBStrictOuterRejectionProbe|TestOCBPaxGlobalHeaderProbe|TestOCBChecksumGrammarProbe|TestOCBTruncatedLayerProbe|TestOCBPaxSparseProbe|TestOCBReadOnlyHomeDirProbe' -count=1
+    -run 'TestOCBRoundTripProbe|TestOCBMissingSourceFieldsProbe|TestOCBOuterDuplicate|TestOCBDuplicateJSONKeyProbe|TestOCBUnknownJSONFieldProbe|TestOCBChecksumCorruptionProbe|TestOCBNonCanonicalTarPathProbe|TestOCBSymlinkProbe|TestOCBHomeSymlinkWriteProbe|TestOCBProbeDoesNotDecompressInnerPayloadProbe|TestOCBAggregateEntryCapProbe|TestOCBPinnedMemberOrderProbe|TestOCBStrictOuterRejectionProbe|TestOCBPaxGlobalHeaderProbe|TestOCBChecksumGrammarProbe|TestOCBTruncatedLayerProbe|TestOCBPaxSparseProbe|TestOCBReadOnlyHomeDirProbe' -count=1
 
 cat > "$tmp/zz_profile_probe_test.go" <<'EOF'
 package backupfmt
@@ -6890,8 +6891,8 @@ func TestHomeMappingBackupProbe(t *testing.T) {
 	if bytes.Equal(stripped, data) {
 		t.Fatalf("could not strip home_mapping from %s", data)
 	}
-	if legacy, err := parseManifestJSON(stripped); err != nil || legacy.Source.HomeMapping != "" {
-		t.Fatalf("a source without home_mapping must use the default: %+v, %v", legacy, err)
+	if _, err := parseManifestJSON(stripped); err == nil {
+		t.Fatal("a source without home_mapping was accepted")
 	}
 }
 EOF
