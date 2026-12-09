@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 
 	"github.com/BurntSushi/toml"
 
@@ -20,6 +21,19 @@ func Parse(ctx context.Context, filepath string) ([]Item, error) {
 		return nil, fmt.Errorf("failed to read manifest: %w", err)
 	}
 
+	return parseData(ctx, data)
+}
+
+// ParseReader reads a size-limited TOML manifest from reader.
+func ParseReader(ctx context.Context, reader io.Reader) ([]Item, error) {
+	data, err := readLimitedManifest(reader)
+	if err != nil {
+		return nil, err
+	}
+	return parseData(ctx, data)
+}
+
+func parseData(ctx context.Context, data []byte) ([]Item, error) {
 	var m manifest
 	if err := toml.Unmarshal(data, &m); err != nil {
 		return nil, fmt.Errorf("failed to parse TOML: %w", err)

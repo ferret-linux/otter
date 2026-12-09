@@ -990,6 +990,31 @@ snapshot_tree > "$SCRATCH/fs.after"
 diff -u "$SCRATCH/fs.before" "$SCRATCH/fs.after" >/dev/null || fail 'assemble remove plan changed the filesystem'
 pass 'assemble remove plan made no filesystem changes'
 
+expect_action_json 'assemble previews a selected box from stdin' "$OTTER" --container-manager=podman \
+    assemble create --no-apply --rootless-only --json --file - planned-box < "$MANIFEST"
+python3 - "$OUT" <<'PY'
+import json
+import sys
+
+plan = json.loads(open(sys.argv[1], encoding="utf-8").read())
+assert plan["dry_run"] and [row["name"] for row in plan["results"]] == ["planned-box"]
+PY
+
+cat > "$SCRATCH/rootful.toml" <<'TOML'
+[[container]]
+name = "planned-box"
+image = "alpine"
+[container.settings]
+rootful = true
+TOML
+for action in create remove; do
+    : > "$OTTER_FAKE_MANAGER_LOG"
+    expect_fail "assemble $action refuses rootful boxes in rootless-only mode" \
+        'rootful boxes are forbidden by --rootless-only' "$OTTER" --container-manager=podman \
+        assemble "$action" --rootless-only --file - planned-box < "$SCRATCH/rootful.toml"
+    [[ ! -s "$OTTER_FAKE_MANAGER_LOG" ]] || fail "assemble $action contacted an engine for a forbidden box"
+done
+
 : > "$OTTER_FAKE_MANAGER_LOG"
 snapshot_tree > "$SCRATCH/fs.before"
 expect_action_json 'index prune --no-apply --json' "$OTTER" index prune --no-apply --json

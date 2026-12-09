@@ -3,6 +3,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/urfave/cli/v3"
@@ -20,6 +21,7 @@ func newAssembleCommand(cfg *config.Values) *cli.Command {
 		withPlanFlags,
 		withApplyJSONOK,
 		withPlanMode,
+		withAssembleRootlessOnly,
 	}
 
 	create := cc.apply(newAssembleCreateCommand, planOpts...)
@@ -31,6 +33,14 @@ func newAssembleCommand(cfg *config.Values) *cli.Command {
 		Usage:    "Manage containers by manifest",
 		Commands: []*cli.Command{create, remove},
 	}
+}
+
+func withAssembleRootlessOnly(_ *config.Values, cmd *cli.Command) *cli.Command {
+	cmd.Flags = append(cmd.Flags, &cli.BoolFlag{
+		Name:  "rootless-only",
+		Usage: "Reject selected rootful boxes",
+	})
+	return cmd
 }
 
 func newAssembleCreateCommand(cfg *config.Values) *cli.Command {
@@ -88,9 +98,12 @@ func assembleAction(ctx context.Context, cmd *cli.Command, cfg *config.Values, d
 		DryRun:       cmd.Bool(flagNoApply),
 		JSON:         cmd.Bool(flagJSON),
 	}
-	items, needsRoot, err := commands.ReadAssembleManifest(ctx, cfg, opts)
+	items, needsRoot, err := commands.ReadAssembleManifest(ctx, cfg, opts, cmd.Root().Reader)
 	if err != nil {
 		return fmt.Errorf("%w", err)
+	}
+	if needsRoot && cmd.Bool("rootless-only") {
+		return errors.New("rootful boxes are forbidden by --rootless-only")
 	}
 	opts.Items = items
 	if opts.JSON {

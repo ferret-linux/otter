@@ -66,9 +66,13 @@ func fetchURL(ctx context.Context, u string) ([]byte, error) {
 		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxManifestBytes+1))
+	return readLimitedManifest(resp.Body)
+}
+
+func readLimitedManifest(reader io.Reader) ([]byte, error) {
+	body, err := io.ReadAll(io.LimitReader(reader, maxManifestBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
+		return nil, fmt.Errorf("failed to read manifest data: %w", err)
 	}
 	if len(body) > maxManifestBytes {
 		return nil, fmt.Errorf("manifest exceeds %d bytes limit", maxManifestBytes)

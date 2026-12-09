@@ -99,11 +99,19 @@ func NewAssembleCommand(
 
 // ReadAssembleManifest loads the requested manifest and determines whether its
 // selected boxes require a rootful manager.
-func ReadAssembleManifest(ctx context.Context, cfg *config.Values, opts AssembleOptions) ([]manifest.Item, bool, error) {
+func ReadAssembleManifest(
+	ctx context.Context, cfg *config.Values, opts AssembleOptions, input io.Reader,
+) ([]manifest.Item, bool, error) {
 	if opts.ManifestPath == "" {
 		return nil, false, errors.New("manifest path is required, use --file to specify it")
 	}
-	items, err := manifest.Parse(ctx, opts.ManifestPath)
+	var items []manifest.Item
+	var err error
+	if opts.ManifestPath == "-" {
+		items, err = manifest.ParseReader(ctx, input)
+	} else {
+		items, err = manifest.Parse(ctx, opts.ManifestPath)
+	}
 	if err != nil {
 		return nil, false, fmt.Errorf("failed to parse manifest file: %w", err)
 	}
