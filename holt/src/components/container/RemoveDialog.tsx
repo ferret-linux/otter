@@ -8,18 +8,20 @@ import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import FormGroup from '@mui/material/FormGroup';
-import type { ActionEnvelope, InspectInfo } from '../../types';
+import type { ActionEnvelope, InspectInfo, Manager } from '../../types';
 import { envelopeError, errorMessage, runAction } from '../../otterJson';
 import ResultList from '../ResultList';
+import { managerArgs } from '../../boxScope';
 
 interface RemoveDialogProps {
   info: InspectInfo;
+  manager?: Manager;
   open: boolean;
   onClose: () => void;
   onRemoved: () => void;
 }
 
-export default function RemoveDialog({ info, open, onClose, onRemoved }: RemoveDialogProps) {
+export default function RemoveDialog({ info, manager, open, onClose, onRemoved }: RemoveDialogProps) {
   const [force, setForce] = useState(
     info.state === 'running' || info.state === 'paused' || info.state === 'starting',
   );
@@ -46,7 +48,7 @@ export default function RemoveDialog({ info, open, onClose, onRemoved }: RemoveD
     if (info.locked) args.push('--bypass-lock');
     args.push(info.name);
     try {
-      const result = await runAction(args);
+      const result = await runAction(managerArgs(manager, args));
       if (!apply) setPreview(result);
       const failure = envelopeError(result);
       if (failure) {
@@ -55,7 +57,7 @@ export default function RemoveDialog({ info, open, onClose, onRemoved }: RemoveD
       }
       if (!apply) return;
       // Shells into a removed container are dead weight; close them.
-      await window.otter.term.killFor(info.name);
+      await window.otter.term.killFor(info.name, manager);
       onRemoved();
     } catch (err) {
       setError(errorMessage(err));

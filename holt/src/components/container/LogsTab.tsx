@@ -10,9 +10,12 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import { useNotifications } from '../../notifications';
 import { errorMessage, runText } from '../../otterJson';
 import { surfaces } from '../../theme';
+import type { Manager } from '../../types';
+import { managerArgs } from '../../boxScope';
 
 interface LogsTabProps {
   name: string;
+  manager?: Manager;
 }
 
 const TAIL = 500;
@@ -35,7 +38,7 @@ function journalArgs(name: string, filters: LogFilters, follow = false): string[
   return [...args, name];
 }
 
-export default function LogsTab({ name }: LogsTabProps) {
+export default function LogsTab({ name, manager }: LogsTabProps) {
   const { notify } = useNotifications();
   const [lines, setLines] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
@@ -46,7 +49,7 @@ export default function LogsTab({ name }: LogsTabProps) {
   const load = useCallback(async (requested: LogFilters) => {
     setLoading(true);
     try {
-      const { stdout, stderr } = await runText(journalArgs(name, requested));
+      const { stdout, stderr } = await runText(managerArgs(manager, journalArgs(name, requested)));
       const text = [stdout, stderr].filter(Boolean).join('\n');
       setLines(text.split('\n').filter((line, index, all) => line !== '' || index < all.length - 1));
     } catch (err) {
@@ -54,7 +57,7 @@ export default function LogsTab({ name }: LogsTabProps) {
     } finally {
       setLoading(false);
     }
-  }, [name, notify]);
+  }, [manager, name, notify]);
 
   useEffect(() => {
     void load(initialFilters);
@@ -72,7 +75,7 @@ export default function LogsTab({ name }: LogsTabProps) {
     const offEnd = window.otter.onStreamEnd((id) => {
       if (id === streamId) setFollow(null);
     });
-    void window.otter.stream(journalArgs(name, follow, true)).then((id) => {
+    void window.otter.stream(managerArgs(manager, journalArgs(name, follow, true))).then((id) => {
       streamId = id;
       if (stopped) void window.otter.stopStream(id);
     }).catch((err) => {
@@ -86,7 +89,7 @@ export default function LogsTab({ name }: LogsTabProps) {
       offEnd();
       if (streamId !== null) void window.otter.stopStream(streamId);
     };
-  }, [follow, name, notify]);
+  }, [follow, manager, name, notify]);
 
   useEffect(() => {
     const element = box.current;

@@ -14,14 +14,16 @@ import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import KeyboardReturnOutlinedIcon from '@mui/icons-material/KeyboardReturnOutlined';
 import OpenInNewOutlinedIcon from '@mui/icons-material/OpenInNewOutlined';
 import PlayArrowOutlinedIcon from '@mui/icons-material/PlayArrowOutlined';
-import type { ContainerState, DataContainer, TerminalInfo } from '../../types';
+import type { ContainerState, DataContainer, Manager, TerminalInfo } from '../../types';
 import { stateColor, stateLabel } from '../../containerState';
 import { useNotifications } from '../../notifications';
 import { errorMessage } from '../../otterJson';
+import { containerPage } from '../../boxScope';
 import TerminalView, { TERMINAL_BACKGROUND } from './TerminalView';
 
 interface ConsolePaneProps {
   container: DataContainer;
+  manager?: Manager;
   /** This container's sessions, oldest first. */
   sessions: TerminalInfo[];
   /** Re-read the session list after opening or closing one. */
@@ -54,7 +56,7 @@ const prompts: Record<Exclude<ContainerState, 'broken'>, Prompt> = {
 /** A session can be opened in this state. */
 const canOpen = (state: ContainerState): boolean => state !== 'broken' && prompts[state]?.action !== null;
 
-export default function ConsolePane({ container, sessions, onSessionsChanged, onEntered, onRemove }: ConsolePaneProps) {
+export default function ConsolePane({ container, manager, sessions, onSessionsChanged, onEntered, onRemove }: ConsolePaneProps) {
   const { notify } = useNotifications();
   const { name, state } = container;
   const [active, setActive] = useState<number | null>(sessions.at(-1)?.id ?? null);
@@ -71,7 +73,7 @@ export default function ConsolePane({ container, sessions, onSessionsChanged, on
     setOpening(true);
     try {
       if (replacing !== undefined) await window.otter.term.kill(replacing);
-      const id = await window.otter.term.spawn(name, 80, 24);
+      const id = await window.otter.term.spawn(name, 80, 24, manager);
       await onSessionsChanged();
       setActive(id);
       onEntered();
@@ -97,7 +99,7 @@ export default function ConsolePane({ container, sessions, onSessionsChanged, on
       </Typography>
       <Chip label={stateLabel(state)} color={stateColor(state)} size="small" />
       <Box sx={{ flexGrow: 1 }} />
-      <Button component={Link} to={`/container/${encodeURIComponent(name)}`} startIcon={<OpenInNewOutlinedIcon />}>
+      <Button component={Link} to={containerPage(name, manager)} startIcon={<OpenInNewOutlinedIcon />}>
         Details
       </Button>
       {sessions.length > 0 && (

@@ -13,11 +13,13 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import HealthAndSafetyOutlinedIcon from '@mui/icons-material/HealthAndSafetyOutlined';
-import type { DoctorReport } from '../../types';
+import type { DoctorReport, Manager } from '../../types';
 import { errorMessage, runJson } from '../../otterJson';
+import { managerArgs } from '../../boxScope';
 
 interface HealthTabProps {
   name: string;
+  manager?: Manager;
 }
 
 const icons = {
@@ -26,7 +28,7 @@ const icons = {
   fail: <ErrorOutlineIcon color="error" />,
 };
 
-export default function HealthTab({ name }: HealthTabProps) {
+export default function HealthTab({ name, manager }: HealthTabProps) {
   const [report, setReport] = useState<DoctorReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
@@ -37,7 +39,7 @@ export default function HealthTab({ name }: HealthTabProps) {
     try {
       // doctor runs inside the container; a failing check exits non-zero
       // but still prints the full report.
-      setReport(await runJson<DoctorReport>(['enter', name, '--', 'otter', 'doctor', '--json']));
+      setReport(await runJson<DoctorReport>(managerArgs(manager, ['enter', name, '--', 'otter', 'doctor', '--json'])));
     } catch (err) {
       setReport(null);
       setError(errorMessage(err));

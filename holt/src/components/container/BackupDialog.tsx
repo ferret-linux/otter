@@ -11,11 +11,13 @@ import FormControlLabel from '@mui/material/FormControlLabel';
 import LinearProgress from '@mui/material/LinearProgress';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
-import type { InspectInfo } from '../../types';
+import type { InspectInfo, Manager } from '../../types';
 import { envelopeError, errorMessage, runAction } from '../../otterJson';
+import { managerArgs } from '../../boxScope';
 
 interface BackupDialogProps {
   info: InspectInfo;
+  manager?: Manager;
   open: boolean;
   onClose: () => void;
   onDone: (path: string) => void;
@@ -23,7 +25,7 @@ interface BackupDialogProps {
 
 export const ARCHIVE_FILTERS = [{ name: 'Otter backup', extensions: ['ocb', 'ocx', 'ocl'] }];
 
-export default function BackupDialog({ info, open, onClose, onDone }: BackupDialogProps) {
+export default function BackupDialog({ info, manager, open, onClose, onDone }: BackupDialogProps) {
   const [output, setOutput] = useState('');
   const [noHome, setNoHome] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -47,7 +49,7 @@ export default function BackupDialog({ info, open, onClose, onDone }: BackupDial
     if (noHome && info.custom_home) args.push('--no-home');
     args.push(info.name);
     try {
-      const failure = envelopeError(await runAction(args));
+      const failure = envelopeError(await runAction(managerArgs(manager, args)));
       if (failure) setError(failure);
       else onDone(output);
     } catch (err) {

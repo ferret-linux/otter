@@ -15,11 +15,13 @@ import Radio from '@mui/material/Radio';
 import RadioGroup from '@mui/material/RadioGroup';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import type { InspectInfo } from '../../types';
+import type { InspectInfo, Manager } from '../../types';
 import { errorMessage } from '../../otterJson';
+import { managerArgs } from '../../boxScope';
 
 interface CloneDialogProps {
   info: InspectInfo;
+  manager?: Manager;
   open: boolean;
   onClose: () => void;
   onCloned: (name: string) => void;
@@ -52,7 +54,7 @@ function cloneArgs(
   return args;
 }
 
-export default function CloneDialog({ info, open, onClose, onCloned }: CloneDialogProps) {
+export default function CloneDialog({ info, manager, open, onClose, onCloned }: CloneDialogProps) {
   const fromLabel = useId();
   const homeLabel = useId();
   const [target, setTarget] = useState(`${info.name}-clone`);
@@ -80,7 +82,9 @@ export default function CloneDialog({ info, open, onClose, onCloned }: CloneDial
       // line describing the clone.
       await window.otter.runStream(
         'otter',
-        cloneArgs(info.name, target, from, home, homePath.trim(), duplicate && canDuplicate, includeExports, needsStop && stop),
+        managerArgs(manager, cloneArgs(
+          info.name, target, from, home, homePath.trim(), duplicate && canDuplicate, includeExports, needsStop && stop,
+        )),
       );
       onCloned(target);
     } catch (err) {

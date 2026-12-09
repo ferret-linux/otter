@@ -19,13 +19,13 @@ const api = {
   onStreamEnd: (callback: (id: number, code: number | null) => void) =>
     subscribe<[number, number | null]>('otter:stream-end', callback),
   term: {
-    spawn: (name: string, cols: number, rows: number) => ipcRenderer.invoke('term:spawn', name, cols, rows),
+    spawn: (name: string, cols: number, rows: number, manager?: string) => ipcRenderer.invoke('term:spawn', name, cols, rows, manager),
     attach: (id: number) => ipcRenderer.invoke('term:attach', id),
     write: (id: number, data: string) => ipcRenderer.invoke('term:write', id, data),
     resize: (id: number, cols: number, rows: number) => ipcRenderer.invoke('term:resize', id, cols, rows),
     kill: (id: number) => ipcRenderer.invoke('term:kill', id),
-    killFor: (name: string) => ipcRenderer.invoke('term:kill-for', name),
-    list: () => ipcRenderer.invoke('term:list'),
+    killFor: (name: string, manager?: string) => ipcRenderer.invoke('term:kill-for', name, manager),
+    list: (manager?: string) => ipcRenderer.invoke('term:list', manager),
     onData: (callback: (id: number, data: string) => void) => subscribe<[number, string]>('term:data', callback),
     onExit: (callback: (id: number, code: number) => void) => subscribe<[number, number]>('term:exit', callback),
   },
@@ -36,8 +36,8 @@ const api = {
     filters?: { name: string; extensions: string[] }[];
   }) => ipcRenderer.invoke('holt:pick-file', options),
   layout: {
-    get: () => ipcRenderer.invoke('holt:layout:get'),
-    set: (layout: unknown) => ipcRenderer.invoke('holt:layout:set', layout),
+    get: (manager?: string) => ipcRenderer.invoke('holt:layout:get', manager),
+    set: (layout: unknown, manager?: string) => ipcRenderer.invoke('holt:layout:set', layout, manager),
   },
   run: (command: string, args: string[], input?: string) =>
     ipcRenderer.invoke('otter:run', command, args, input),

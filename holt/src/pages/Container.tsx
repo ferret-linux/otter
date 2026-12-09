@@ -42,6 +42,7 @@ import RemoveDialog from '../components/container/RemoveDialog';
 import ForceActions from '../components/container/ForceActions';
 import CloneDialog from '../components/container/CloneDialog';
 import BackupDialog from '../components/container/BackupDialog';
+import { containerPage, isManager, managerArgs } from '../boxScope';
 
 type TabKey = 'overview' | 'logs' | 'health' | 'apps';
 
@@ -54,7 +55,8 @@ interface HeaderAction {
 }
 
 export default function Container() {
-  const { name = '' } = useParams();
+  const { name = '', manager: engine } = useParams();
+  const manager = isManager(engine) ? engine : undefined;
   const navigate = useNavigate();
   const { drop: dropPage } = useKeepAlive();
   const { notify } = useNotifications();
@@ -70,14 +72,15 @@ export default function Container() {
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
     try {
-      setInfo(await runJson<InspectInfo>(['inspect', '--json', name]));
+      if (engine && !manager) throw new Error(`Unknown container engine ${engine}`);
+      setInfo(await runJson<InspectInfo>(managerArgs(manager, ['inspect', '--json', name])));
       setLoadError(null);
     } catch (err) {
       setLoadError(errorMessage(err));
     } finally {
       if (!quiet) setLoading(false);
     }
-  }, [name]);
+  }, [name, engine, manager]);
 
   useEffect(() => {
     void load();
@@ -95,13 +98,12 @@ export default function Container() {
   const run = async (action: HeaderAction) => {
     setBusy(action.key);
     try {
-      const failure = envelopeError(await runAction(action.args));
+      const failure = envelopeError(await runAction(managerArgs(manager, action.args)));
       if (failure) notify('error', `${action.label} failed for ${name}`, failure);
     } catch (err) {
       notify('error', `${action.label} failed for ${name}`, errorMessage(err));
     } finally {
       setBusy(null);
-      void load();
     }
   };
 
@@ -182,6 +184,7 @@ export default function Container() {
           {info.name}
         </Typography>
         <Chip label={stateLabel(info.state)} color={stateColor(info.state)} size="small" />
+        {manager && <Chip label={manager} size="small" />}
         {info.locked && <Chip label="locked" size="small" icon={<LockOutlinedIcon />} />}
         <Typography color="text.secondary" variant="body2" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {info.image}
@@ -191,7 +194,7 @@ export default function Container() {
             <span>
               <IconButton
                 component={Link}
-                to={`/console?c=${encodeURIComponent(name)}`}
+                to={`/console?${new URLSearchParams(manager ? { c: name, manager } : { c: name })}`}
                 aria-label="Open in Console"
                 disabled={broken}
               >
@@ -267,25 +270,27 @@ export default function Container() {
       </Tabs>
 
       {shownTab === 'overview' && <OverviewTab info={info} />}
-      {shownTab === 'apps' && <AppsTab name={name} />}
-      {shownTab === 'logs' && <LogsTab name={name} />}
-      {shownTab === 'health' && <HealthTab name={name} />}
+      {shownTab === 'apps' && <AppsTab name={name} manager={manager} ownerManager={info.manager} />}
+      {shownTab === 'logs' && <LogsTab name={name} manager={manager} />}
+      {shownTab === 'health' && <HealthTab name={name} manager={manager} />}
 
       {dialog === 'clone' && (
         <CloneDialog
           info={info}
+          manager={manager}
           open
           onClose={() => setDialog(null)}
           onCloned={(clone) => {
             setDialog(null);
             notify('success', `Cloned ${info.name} as ${clone}`);
-            navigate(`/container/${encodeURIComponent(clone)}`);
+            navigate(containerPage(clone, manager));
           }}
         />
       )}
       {dialog === 'backup' && (
         <BackupDialog
           info={info}
+          manager={manager}
           open
           onClose={() => setDialog(null)}
           onDone={(path) => {
@@ -298,12 +303,13 @@ export default function Container() {
       {removing && (
         <RemoveDialog
           info={info}
+          manager={manager}
           open={removing}
           onClose={() => setRemoving(false)}
           onRemoved={() => {
             notify('success', `Removed ${info.name}`);
             // Its kept-alive page would otherwise linger, reporting a missing container.
-            dropPage(`/container/${encodeURIComponent(name)}`);
+            dropPage(containerPage(name, manager));
             navigate('/');
           }}
         />

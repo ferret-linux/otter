@@ -99,6 +99,18 @@ export interface DataContainer {
   image: string;
 }
 
+export type Manager = 'podman' | 'docker' | 'nerdctl';
+
+export interface ManagedContainer extends DataContainer {
+  manager: Manager;
+  rootful: boolean;
+}
+
+export interface AllManagersList {
+  results: ManagedContainer[];
+  errors: { manager: string; rootful: boolean; status_code: string; detail: string }[];
+}
+
 /** `otter inspect --json` */
 export interface InspectInfo {
   id: string;
@@ -271,21 +283,21 @@ export interface OtterApi {
   onStreamLine: (callback: (id: number, line: string) => void) => () => void;
   onStreamEnd: (callback: (id: number, code: number | null) => void) => () => void;
   term: {
-    spawn: (name: string, cols: number, rows: number) => Promise<number>;
+    spawn: (name: string, cols: number, rows: number, manager?: Manager) => Promise<number>;
     attach: (id: number) => Promise<string>;
     write: (id: number, data: string) => Promise<void>;
     resize: (id: number, cols: number, rows: number) => Promise<void>;
     kill: (id: number) => Promise<void>;
-    killFor: (name: string) => Promise<void>;
-    list: () => Promise<TerminalInfo[]>;
+    killFor: (name: string, manager?: Manager) => Promise<void>;
+    list: (manager?: Manager) => Promise<TerminalInfo[]>;
     onData: (callback: (id: number, data: string) => void) => () => void;
     onExit: (callback: (id: number, code: number) => void) => () => void;
   };
   pickFile: (options: PickFileOptions) => Promise<string | null>;
   layout: {
     /** The saved Console layout; an empty one if none is saved or the file is unreadable. */
-    get: () => Promise<ConsoleLayout>;
-    set: (layout: ConsoleLayout) => Promise<void>;
+    get: (manager?: Manager) => Promise<ConsoleLayout>;
+    set: (layout: ConsoleLayout, manager?: Manager) => Promise<void>;
   };
 }
 

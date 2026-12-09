@@ -183,12 +183,13 @@ const enforceRootlessArgs = (args: string[]): string[] => {
   const separator = args.indexOf('--');
   const otterArgs = separator === -1 ? args : args.slice(0, separator);
   if (otterArgs.some(isRootFlag)) return args;
-  const [sub, maybeSub] = args;
+  const offset = args[0]?.startsWith('--container-manager=') ? 1 : 0;
+  const [sub, maybeSub] = args.slice(offset);
   if (sub === 'restore' && otterArgs.includes('--inspect')) return args;
-  if (ROOTLESS_COMMANDS.has(sub)) return [sub, '--root=false', ...args.slice(1)];
+  if (ROOTLESS_COMMANDS.has(sub)) return [...args.slice(0, offset + 1), '--root=false', ...args.slice(offset + 1)];
   const subcommands = ROOTLESS_SUBCOMMANDS[sub];
   if (subcommands && maybeSub !== undefined && subcommands.has(maybeSub)) {
-    return [sub, maybeSub, '--root=false', ...args.slice(2)];
+    return [...args.slice(0, offset + 2), '--root=false', ...args.slice(offset + 2)];
   }
   return args;
 };
@@ -391,6 +392,7 @@ ipcMain.handle('otter:stream-stop', (_event, id: number) => {
 interface TerminalSession {
   id: number;
   name: string;
+  manager?: string;
   proc: pty.IPty;
   buffer: string;
   exited: boolean;
@@ -403,6 +405,12 @@ const CONTAINER_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,254}$/;
 let terminalId = 0;
 const terminals = new Map<number, TerminalSession>();
 
+function validateManager(manager?: string): void {
+  if (manager !== undefined && manager !== 'podman' && manager !== 'docker' && manager !== 'nerdctl') {
+    throw new Error('Unknown container engine');
+  }
+}
+
 const killTerminals = (match: (session: TerminalSession) => boolean): void => {
   for (const [id, session] of terminals) {
     if (!match(session)) continue;
@@ -411,14 +419,15 @@ const killTerminals = (match: (session: TerminalSession) => boolean): void => {
   }
 };
 
-ipcMain.handle('term:spawn', (event, name: string, cols: number, rows: number) => {
+ipcMain.handle('term:spawn', (event, name: string, cols: number, rows: number, manager?: string) => {
   if (typeof name !== 'string' || !CONTAINER_NAME.test(name)) {
     throw new Error(`invalid container name: ${String(name)}`);
   }
+  validateManager(manager);
   // --wait: a container still running its first-time setup is waited for
   // (with otter's own progress lines) instead of refused. The pty only ever
   // runs otter enter, never a host shell.
-  const args = enforceRootlessArgs(['enter', '--wait', name]);
+  const args = enforceRootlessArgs([...(manager ? [`--container-manager=${manager}`] : []), 'enter', '--wait', name]);
   const proc = pty.spawn('otter', args, {
     name: 'xterm-256color',
     cols: Math.max(2, Math.floor(cols) || 80),
@@ -426,7 +435,7 @@ ipcMain.handle('term:spawn', (event, name: string, cols: number, rows: number) =
     cwd: os.homedir(),
     env: { ...process.env, TERM: 'xterm-256color' } as Record<string, string>,
   });
-  const session: TerminalSession = { id: ++terminalId, name, proc, buffer: '', exited: false, exitCode: null, owner: event.sender };
+  const session: TerminalSession = { id: ++terminalId, name, manager, proc, buffer: '', exited: false, exitCode: null, owner: event.sender };
   terminals.set(session.id, session);
   const entry: LogEntry = { id: logId++, ts: Date.now(), command: 'otter', args, status: 'running' };
   broadcastLog(entry);
@@ -463,12 +472,14 @@ ipcMain.handle('term:kill', (_event, id: number) => {
   killTerminals((session) => session.id === id);
 });
 
-ipcMain.handle('term:kill-for', (_event, name: string) => {
-  killTerminals((session) => session.name === name);
+ipcMain.handle('term:kill-for', (_event, name: string, manager?: string) => {
+  killTerminals((session) => session.name === name && session.manager === manager);
 });
 
-ipcMain.handle('term:list', () =>
-  [...terminals.values()].map(({ id, name, exited, exitCode }) => ({ id, name, exited, exitCode })),
+ipcMain.handle('term:list', (_event, manager?: string) =>
+  [...terminals.values()]
+    .filter((session) => session.manager === manager)
+    .map(({ id, name, exited, exitCode }) => ({ id, name, exited, exitCode })),
 );
 
 // ---- Console layout: groups and order of the Console's container list ----
@@ -482,7 +493,10 @@ interface ConsoleLayout {
 
 const LAYOUT_SORTS = new Set(['manual', 'name', 'state']);
 const emptyLayout = (): ConsoleLayout => ({ groups: [], ungrouped: [], sort: 'manual' });
-const layoutPath = (): string => path.join(app.getPath('userData'), 'consoleLayout.json');
+function layoutPath(manager?: string): string {
+  validateManager(manager);
+  return path.join(app.getPath('userData'), manager ? `consoleLayout.${manager}.json` : 'consoleLayout.json');
+}
 
 const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => typeof item === 'string');
@@ -506,9 +520,9 @@ const parseLayout = (value: unknown): ConsoleLayout | null => {
   return { groups: parsed, ungrouped, sort: sort as ConsoleLayout['sort'] };
 };
 
-ipcMain.handle('holt:layout:get', async (): Promise<ConsoleLayout> => {
+ipcMain.handle('holt:layout:get', async (_event, manager?: string): Promise<ConsoleLayout> => {
   try {
-    return parseLayout(JSON.parse(await fs.promises.readFile(layoutPath(), 'utf8'))) ?? emptyLayout();
+    return parseLayout(JSON.parse(await fs.promises.readFile(layoutPath(manager), 'utf8'))) ?? emptyLayout();
   } catch {
     return emptyLayout();
   }
@@ -518,11 +532,11 @@ ipcMain.handle('holt:layout:get', async (): Promise<ConsoleLayout> => {
 // the file is always a complete layout.
 let layoutWrites: Promise<void> = Promise.resolve();
 
-ipcMain.handle('holt:layout:set', (_event, value: unknown): Promise<void> => {
+ipcMain.handle('holt:layout:set', (_event, value: unknown, manager?: string): Promise<void> => {
   const layout = parseLayout(value);
   if (!layout) return Promise.reject(new Error('invalid console layout'));
   const write = async () => {
-    const target = layoutPath();
+    const target = layoutPath(manager);
     const temp = `${target}.tmp`;
     await fs.promises.mkdir(path.dirname(target), { recursive: true });
     await fs.promises.writeFile(temp, `${JSON.stringify(layout, null, 2)}\n`, { mode: 0o600 });

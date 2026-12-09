@@ -7,7 +7,7 @@ import CircularProgress from '@mui/material/CircularProgress';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import TerminalOutlinedIcon from '@mui/icons-material/TerminalOutlined';
-import type { ConsoleLayout, DataContainer, InspectInfo, TerminalInfo } from '../types';
+import type { ConsoleLayout, DataContainer, InspectInfo, Manager, TerminalInfo } from '../types';
 import ContainerList from '../components/console/ContainerList';
 import ConsolePane from '../components/console/ConsolePane';
 import RemoveDialog from '../components/container/RemoveDialog';
@@ -18,6 +18,7 @@ import { useKeepAlive } from '../KeepAlive';
 import { useNotifications } from '../notifications';
 import { errorMessage, runJson } from '../otterJson';
 import useOtterEvents from '../useOtterEvents';
+import { containerPage, managerArgs } from '../boxScope';
 
 /**
  * The Console: your containers on the left, arranged in groups and in your
@@ -25,7 +26,7 @@ import useOtterEvents from '../useOtterEvents';
  * session is `otter enter --wait`; when it exits it ends, and nothing falls
  * back to a host shell. `/console?c=<name>` selects a container.
  */
-export default function Console() {
+export default function Console({ manager }: { manager?: Manager }) {
   const location = useLocation();
   const { notify } = useNotifications();
   const { drop: dropPage } = useKeepAlive();
@@ -38,22 +39,22 @@ export default function Console() {
 
   const load = useCallback(async () => {
     try {
-      setContainers(await runJson<DataContainer[]>(['list', '--json']));
+      setContainers(await runJson<DataContainer[]>(managerArgs(manager, ['list', '--json'])));
       setLoadError(null);
     } catch (err) {
       setLoadError(errorMessage(err));
     }
-  }, []);
+  }, [manager]);
 
   const loadSessions = useCallback(async () => {
-    setSessions(await window.otter.term.list());
-  }, []);
+    setSessions(await window.otter.term.list(manager));
+  }, [manager]);
 
   useEffect(() => {
     void load();
     void loadSessions();
-    void window.otter.layout.get().then(setSaved, () => setSaved(emptyLayout()));
-  }, [load, loadSessions]);
+    void window.otter.layout.get(manager).then(setSaved, () => setSaved(emptyLayout()));
+  }, [load, loadSessions, manager]);
 
   useOtterEvents(load);
   useEffect(() => window.otter.term.onExit(() => void loadSessions()), [loadSessions]);
@@ -88,8 +89,8 @@ export default function Console() {
     const existing = new Set(names);
     const orphaned = new Set(sessions.filter((s) => !existing.has(s.name)).map((s) => s.name));
     if (orphaned.size === 0) return;
-    void Promise.all([...orphaned].map((name) => window.otter.term.killFor(name))).then(loadSessions);
-  }, [containers, names, sessions, loadSessions]);
+    void Promise.all([...orphaned].map((name) => window.otter.term.killFor(name, manager))).then(loadSessions);
+  }, [containers, names, sessions, loadSessions, manager]);
 
   useEffect(() => {
     if (containers && selected && !names.includes(selected)) setSelected(null);
@@ -97,7 +98,7 @@ export default function Console() {
 
   const changeLayout = (next: ConsoleLayout) => {
     setSaved(next);
-    window.otter.layout.set(next).catch((err: unknown) => notify('error', 'Failed to save the console layout', errorMessage(err)));
+    window.otter.layout.set(next, manager).catch((err: unknown) => notify('error', 'Failed to save the console layout', errorMessage(err)));
   };
 
   const liveSessions = useMemo(() => {
@@ -110,7 +111,7 @@ export default function Console() {
 
   const openRemove = async (name: string) => {
     try {
-      setRemoveInfo(await runJson<InspectInfo>(['inspect', '--json', name]));
+      setRemoveInfo(await runJson<InspectInfo>(managerArgs(manager, ['inspect', '--json', name])));
     } catch (err) {
       notify('error', `Failed to inspect ${name}`, errorMessage(err));
     }
@@ -119,7 +120,7 @@ export default function Console() {
   // The page fills the window below the app bar (64px) and main's padding (2 × 24px).
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 112px)', minHeight: 420 }}>
-      <PageHeader title="Console" subtitle="A shell inside your containers, never on the host" />
+      <PageHeader title="Console" subtitle={manager ? `Containers on ${manager}` : 'A shell inside your containers, never on the host'} />
       <Box sx={{ display: 'flex', gap: 2, flexGrow: 1, minHeight: 0 }}>
         <Card sx={{ width: 300, flexShrink: 0 }}>
           {layout && containers ? (
@@ -142,6 +143,7 @@ export default function Console() {
             <ConsolePane
               key={current.name}
               container={current}
+              manager={manager}
               sessions={sessions.filter((s) => s.name === current.name)}
               onSessionsChanged={loadSessions}
               onEntered={refreshSoon}
@@ -158,14 +160,14 @@ export default function Console() {
         {removeInfo && (
           <RemoveDialog
             info={removeInfo}
+            manager={manager}
             open
             onClose={() => setRemoveInfo(null)}
             onRemoved={() => {
               notify('success', `Removed ${removeInfo.name}`);
-              dropPage(`/container/${encodeURIComponent(removeInfo.name)}`);
+              dropPage(containerPage(removeInfo.name, manager));
               setRemoveInfo(null);
               setSelected(null);
-              void load();
               void loadSessions();
             }}
           />

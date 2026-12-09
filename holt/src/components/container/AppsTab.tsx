@@ -21,19 +21,22 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import SearchOutlinedIcon from '@mui/icons-material/SearchOutlined';
 import TerminalOutlinedIcon from '@mui/icons-material/TerminalOutlined';
 import UploadOutlinedIcon from '@mui/icons-material/UploadOutlined';
-import type { AvailableApp, ExportRecord } from '../../types';
+import type { AvailableApp, ExportRecord, Manager } from '../../types';
 import { useNotifications } from '../../notifications';
 import { errorMessage, runJson, runText } from '../../otterJson';
+import { managerArgs } from '../../boxScope';
 
 interface AppsTabProps {
   name: string;
+  manager?: Manager;
+  ownerManager: string;
 }
 
 // Exports and the available-app list come from inside the container; the
 // export index lives on the host. Both are read through otter only.
 const inContainer = (name: string, ...args: string[]) => ['enter', name, '--', 'otter', 'export', ...args];
 
-export default function AppsTab({ name }: AppsTabProps) {
+export default function AppsTab({ name, manager, ownerManager }: AppsTabProps) {
   const { notify } = useNotifications();
   const [apps, setApps] = useState<AvailableApp[] | null>(null);
   const [records, setRecords] = useState<ExportRecord[]>([]);
@@ -47,18 +50,18 @@ export default function AppsTab({ name }: AppsTabProps) {
     setLoading(true);
     try {
       const [available, index] = await Promise.all([
-        runJson<AvailableApp[]>(inContainer(name, '--available', '--json')),
+        runJson<AvailableApp[]>(managerArgs(manager, inContainer(name, '--available', '--json'))),
         runJson<ExportRecord[]>(['index', 'list', '--json']),
       ]);
       setApps(available);
-      setRecords(index.filter((record) => record.owner.container === name && !record.owner.rootful));
+      setRecords(index.filter(({ owner }) => owner.container === name && owner.manager === ownerManager && !owner.rootful));
       setLoadError(null);
     } catch (err) {
       setLoadError(errorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, [name]);
+  }, [manager, name, ownerManager]);
 
   useEffect(() => {
     void load();
@@ -67,7 +70,7 @@ export default function AppsTab({ name }: AppsTabProps) {
   const act = async (key: string, label: string, args: string[]) => {
     setBusy(key);
     try {
-      const { stdout } = await runText(args);
+      const { stdout } = await runText(managerArgs(manager, args));
       if (stdout.trim()) notify('success', label, stdout.trim());
     } catch (err) {
       notify('error', `${label} failed`, errorMessage(err));

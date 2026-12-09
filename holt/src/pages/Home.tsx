@@ -12,6 +12,8 @@ import Tooltip from '@mui/material/Tooltip';
 import CircularProgress from '@mui/material/CircularProgress';
 import Alert from '@mui/material/Alert';
 import Collapse from '@mui/material/Collapse';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import PlayArrowOutlinedIcon from '@mui/icons-material/PlayArrowOutlined';
 import StopOutlinedIcon from '@mui/icons-material/StopOutlined';
@@ -22,7 +24,7 @@ import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined';
 import OpenInNewOutlinedIcon from '@mui/icons-material/OpenInNewOutlined';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import { Link } from 'react-router-dom';
-import type { DataContainer, InspectInfo } from '../types';
+import type { AllManagersList, DataContainer, InspectInfo, Manager } from '../types';
 import type { StartupResult } from '../startup';
 import PageHeader from '../components/PageHeader';
 import RemoveDialog from '../components/container/RemoveDialog';
@@ -33,8 +35,11 @@ import { useKeepAlive } from '../KeepAlive';
 import { errorMessage, runJson } from '../otterJson';
 import { isBusy, lifecycle, stateColor, stateLabel } from '../containerState';
 import { distroIcon } from '../distros';
+import { containerPage, isManager, managerArgs } from '../boxScope';
 
 type Action = 'start' | 'stop' | 'restart' | 'pause';
+type ListScope = 'configured' | 'all';
+type ContainerRow = DataContainer & { manager?: Manager };
 
 interface HomeProps {
   search?: string;
@@ -43,18 +48,22 @@ interface HomeProps {
 
 export default function Home({ search = '', takeStartup }: HomeProps) {
   const { notify } = useNotifications();
-  const initialized = useRef(false);
-  const [all, setAll] = useState<DataContainer[]>([]);
+  const [all, setAll] = useState<ContainerRow[]>([]);
+  const [scope, setScope] = useState<ListScope>('configured');
+  const requestedScope = useRef<ListScope | null>(null);
+  const requestId = useRef(0);
+  const [scopeErrors, setScopeErrors] = useState<AllManagersList['errors']>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<Action | null>(null);
-  const [removeInfo, setRemoveInfo] = useState<InspectInfo | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<{ info: InspectInfo; manager?: Manager } | null>(null);
   const { drop: dropPage } = useKeepAlive();
 
-  const openRemove = async (c: DataContainer) => {
+  const openRemove = async (c: ContainerRow) => {
     try {
-      setRemoveInfo(await runJson<InspectInfo>(['inspect', '--json', c.name]));
+      const info = await runJson<InspectInfo>(managerArgs(c.manager, ['inspect', '--json', c.name]));
+      setRemoveTarget({ info, manager: c.manager });
     } catch (err) {
       notify('error', `Failed to inspect ${c.name}`, errorMessage(err));
     }
@@ -62,38 +71,51 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
 
   // quiet: a background refresh, without the header's loading spinner.
   const load = useCallback(async (quiet = false) => {
+    const id = ++requestId.current;
     if (!quiet) setLoading(true);
     setFailed(false);
     try {
-      const res = await window.otter.run('otter', ['list', '--json']);
-      if (res.stderr && res.stderr.trim()) {
-        notify('warning', 'otter reported', res.stderr.trim());
+      if (scope === 'all') {
+        const list = await runJson<AllManagersList>(['list', '--all-managers', '--json']);
+        if (id !== requestId.current) return;
+        setAll(list.results.filter((row) => !row.rootful && isManager(row.manager)));
+        setScopeErrors(list.errors.filter((entry) => !entry.rootful));
+      } else {
+        const res = await window.otter.run('otter', ['list', '--json']);
+        if (id !== requestId.current) return;
+        if (res.stderr.trim()) notify('warning', 'otter reported', res.stderr.trim());
+        setAll(JSON.parse(res.stdout) as DataContainer[]);
+        setScopeErrors([]);
       }
-      setAll(JSON.parse(res.stdout) as DataContainer[]);
     } catch (err) {
+      if (id !== requestId.current) return;
       const e = err as { message?: string; stderr?: string };
+      setAll([]);
+      setScopeErrors([]);
       setFailed(true);
       notify('error', 'Failed to list containers', e.stderr || e.message || 'Unknown error');
     } finally {
-      if (!quiet) setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
-  }, [notify]);
+  }, [notify, scope]);
 
   useEffect(() => {
-    if (initialized.current) return;
-    initialized.current = true;
-    const initial = takeStartup();
-    if (initial?.status === 'ready') {
-      setAll(initial.containers);
-      if (initial.warning) notify('warning', 'otter reported', initial.warning);
+    if (requestedScope.current === scope) return;
+    const first = requestedScope.current === null;
+    requestedScope.current = scope;
+    const initial = first ? takeStartup() : null;
+    if (initial) {
+      if (initial.status === 'ready') {
+        setAll(initial.containers);
+        if (initial.warning) notify('warning', 'otter reported', initial.warning);
+      } else {
+        setFailed(true);
+      }
       setLoading(false);
-    } else if (initial?.status === 'engine') {
-      setFailed(true);
-      setLoading(false);
-    } else {
-      void load();
+      return;
     }
-  }, [load, notify, takeStartup]);
+    void load();
+  }, [load, notify, scope, takeStartup]);
 
   useOtterEvents(load);
 
@@ -106,10 +128,10 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
     return () => window.clearTimeout(timer);
   }, [changing, all, load]);
 
-  const runAction = async (action: Action, container: DataContainer, force = false) => {
+  const runAction = async (action: Action, container: ContainerRow, force = false) => {
     setBusyAction(action);
     try {
-      const res = await window.otter.run('otter', [action, ...(force ? ['--force'] : []), container.name]);
+      const res = await window.otter.run('otter', managerArgs(container.manager, [action, ...(force ? ['--force'] : []), container.name]));
       if (res.stderr && res.stderr.trim()) {
         notify('warning', `otter reported on ${action} ${container.name}`, res.stderr.trim());
       }
@@ -126,13 +148,13 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
     (c) =>
       !q ||
       c.name.toLowerCase().includes(q) ||
-      c.image.toLowerCase().includes(q),
+      c.image.toLowerCase().includes(q) ||
+      c.manager?.includes(q),
   );
 
-  const actionsFor = (c: DataContainer): { action: Action; label: string; icon: ReactNode; disabled: boolean }[] => {
+  const actionsFor = (c: ContainerRow, allowed: ReturnType<typeof lifecycle>): { action: Action; label: string; icon: ReactNode; disabled: boolean }[] => {
     // A broken container can only be removed.
     if (c.state === 'broken') return [];
-    const allowed = lifecycle(c.state);
     return [
       { action: 'start', label: c.state === 'paused' ? 'Resume' : 'Start', icon: <PlayArrowOutlinedIcon />, disabled: !allowed.start },
       { action: 'stop', label: 'Stop', icon: <StopOutlinedIcon />, disabled: !allowed.stop },
@@ -141,17 +163,18 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
     ];
   };
 
-  const renderRow = (c: DataContainer) => {
-    const isExpanded = expanded === c.name;
-    const actions = actionsFor(c);
+  const renderRow = (c: ContainerRow) => {
+    const route = containerPage(c.name, c.manager);
+    const isExpanded = expanded === route;
     const allowed = lifecycle(c.state);
+    const actions = actionsFor(c, allowed);
     const dotColor = stateColor(c.state);
     const icon = distroIcon(c.image);
     return (
-      <Card key={c.name} variant="outlined" sx={{ mb: 1.5 }}>
+      <Card key={route} variant="outlined" sx={{ mb: 1.5 }}>
         <CardContent
           sx={{ py: 1.5, cursor: 'pointer' }}
-          onClick={() => setExpanded(isExpanded ? null : c.name)}
+          onClick={() => setExpanded(isExpanded ? null : route)}
         >
           <Stack sx={{ flexDirection: 'row', alignItems: 'center', gap: 1.5 }}>
             {icon
@@ -171,15 +194,19 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
               {c.name}
             </Typography>
             <Chip label={stateLabel(c.state)} color={dotColor} size="small" />
-            <ExpandMoreIcon
-              sx={{
-                ml: 'auto',
-                flexShrink: 0,
-                transition: 'transform 150ms ease',
-                transform: isExpanded ? 'rotate(180deg)' : 'none',
-                color: 'text.secondary',
+            {c.manager && <Chip label={c.manager} size="small" />}
+            <IconButton
+              size="small"
+              aria-label={`Actions for ${c.name}${c.manager ? ` on ${c.manager}` : ''}`}
+              aria-expanded={isExpanded}
+              sx={{ ml: 'auto', flexShrink: 0 }}
+              onClick={(event) => {
+                event.stopPropagation();
+                setExpanded(isExpanded ? null : route);
               }}
-            />
+            >
+              <ExpandMoreIcon sx={{ transition: 'transform 150ms ease', transform: isExpanded ? 'rotate(180deg)' : 'none' }} />
+            </IconButton>
           </Stack>
         </CardContent>
         <Collapse in={isExpanded}>
@@ -224,7 +251,7 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
               )}
               <Button
                 component={Link}
-                to={`/container/${encodeURIComponent(c.name)}`}
+                to={route}
                 startIcon={<OpenInNewOutlinedIcon />}
                 sx={{ ml: 'auto' }}
                 onClick={(e) => e.stopPropagation()}
@@ -245,9 +272,34 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
         subtitle="Manage otter containers"
         loading={loading}
         onRefresh={() => void load()}
+        actions={(
+          <ToggleButtonGroup
+            aria-label="Container engine scope"
+            exclusive
+            size="small"
+            value={scope}
+            onChange={(_event, next: ListScope | null) => {
+              if (!next) return;
+              requestId.current++;
+              setExpanded(null);
+              setScopeErrors([]);
+              setAll([]);
+              setScope(next);
+            }}
+          >
+            <ToggleButton value="configured">Configured engine</ToggleButton>
+            <ToggleButton value="all">All engines</ToggleButton>
+          </ToggleButtonGroup>
+        )}
       />
 
-      {!loading && !failed && all.length === 0 && (
+      {scopeErrors.map((error) => (
+        <Alert key={error.manager} severity="warning" sx={{ mb: 1.5 }}>
+          {error.manager} · {error.detail || error.status_code}
+        </Alert>
+      ))}
+
+      {!loading && !failed && scopeErrors.length === 0 && all.length === 0 && (
         <Card variant="outlined" sx={{ textAlign: 'center', py: 6, px: 3 }}>
           <Typography variant="h6" sx={{ fontWeight: 600 }}>
             No containers yet
@@ -283,16 +335,16 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
         <Box>{filtered.map(renderRow)}</Box>
       )}
 
-      {removeInfo && (
+      {removeTarget && (
         <RemoveDialog
-          info={removeInfo}
+          info={removeTarget.info}
+          manager={removeTarget.manager}
           open
-          onClose={() => setRemoveInfo(null)}
+          onClose={() => setRemoveTarget(null)}
           onRemoved={() => {
-            notify('success', `Removed ${removeInfo.name}`);
-            dropPage(`/container/${encodeURIComponent(removeInfo.name)}`);
-            setRemoveInfo(null);
-            void load();
+            notify('success', `Removed ${removeTarget.info.name}`);
+            dropPage(containerPage(removeTarget.info.name, removeTarget.manager));
+            setRemoveTarget(null);
           }}
         />
       )}

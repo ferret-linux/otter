@@ -9,13 +9,16 @@ export default function useOtterEvents(onChange: () => void): void {
   useEffect(() => {
     return window.otter.onLog((entry) => {
       if (entry.status === 'running' || entry.args.includes('--no-apply')) return;
-      if (entry.args[0] === 'restore' && entry.args.includes('--inspect')) return;
-      if (entry.args[0] === 'registry') {
-        const sub = entry.args[1];
-        if (sub === 'pull' || sub === 'remove') onChange();
+      const offset = entry.args[0]?.startsWith('--container-manager=') ? 1 : 0;
+      const command = entry.args[offset];
+      if (command === 'restore' && entry.args.includes('--inspect')) return;
+      const subcommand = entry.args[offset + 1];
+      if (command === 'registry') {
+        if (subcommand === 'pull' || subcommand === 'remove') onChange();
         return;
       }
-      if (CHANGE_ACTIONS.has(entry.args[0])) onChange();
+      if (command === 'settings' && subcommand === 'set') onChange();
+      if (CHANGE_ACTIONS.has(command)) onChange();
     });
   }, [onChange]);
 }

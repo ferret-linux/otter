@@ -23,6 +23,7 @@ import { NotificationProvider } from './notifications';
 import Sidebar, { SIDEBAR_RAIL, SIDEBAR_WIDTH } from './components/Sidebar';
 import { checkStartup } from './startup';
 import type { StartupResult } from './startup';
+import { isManager } from './boxScope';
 
 const Home = lazy(() => import('./pages/Home'));
 const Container = lazy(() => import('./pages/Container'));
@@ -39,6 +40,7 @@ const Verbose = lazy(() => import('./pages/Verbose'));
 const PAGE_PATTERNS = [
   '/',
   '/container/:name',
+  '/container/:manager/:name',
   '/restore',
   '/assemble',
   '/cleanup',
@@ -181,7 +183,10 @@ export default function App() {
           }
           render={(page) => {
             const isVerbose = page.pathname === '/verbose';
-            const troubleshooting = page.pathname === '/settings' || page.pathname === '/';
+            const consoleManager = new URLSearchParams(page.search).get('manager');
+            const scoped = /^\/container\/(podman|docker|nerdctl)\//.test(page.pathname) ||
+              (page.pathname === '/console' && isManager(consoleManager));
+            const troubleshooting = page.pathname === '/settings' || page.pathname === '/' || scoped;
             const allowed = isVerbose || startup?.status === 'ready' || (startup?.status === 'engine' && troubleshooting);
             return (
               <>
@@ -204,11 +209,12 @@ export default function App() {
                   <Routes location={page}>
                     <Route path="/" element={<Home search={query} takeStartup={takeStartup} />} />
                     <Route path="/container/:name" element={<Container />} />
+                    <Route path="/container/:manager/:name" element={<Container />} />
                     <Route path="/restore" element={<Restore />} />
                     <Route path="/assemble" element={<Assemble />} />
                     <Route path="/cleanup" element={<Cleanup />} />
                     <Route path="/create" element={<Create />} />
-                    <Route path="/console" element={<Console />} />
+                    <Route path="/console" element={<Console key={consoleManager} manager={isManager(consoleManager) ? consoleManager : undefined} />} />
                     <Route path="/registry" element={<Registry search={query} />} />
                     <Route path="/settings" element={<Settings version={startup && startup.status !== 'cli' ? startup.version : ''} />} />
                     <Route path="/verbose" element={<Verbose />} />
