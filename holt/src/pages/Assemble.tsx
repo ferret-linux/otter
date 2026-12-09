@@ -21,43 +21,42 @@ import { FORM_WIDTH } from '../theme';
 
 type Mode = 'create' | 'remove';
 
-// Holt manages rootless containers only. assemble has no --root flag (each
-// entry's settings.rootful decides), so rootful boxes are caught in the plan.
-const rootfulBoxes = (envelope: ActionEnvelope): string[] =>
-  envelope.results.filter((result) => result.rootful).map((result) => result.name);
-
-const rootfulMessage = (names: string[]): string =>
-  `Holt only manages rootless containers, but this manifest makes ${names.join(', ')} rootful ` +
-  '(settings.rootful). Use the otter CLI for rootful boxes.';
-
 export default function Assemble() {
   const { notify } = useNotifications();
   const [file, setFile] = useState('');
+  const [boxes, setBoxes] = useState('');
   const [mode, setMode] = useState<Mode>('create');
   const [replace, setReplace] = useState(false);
   const [envelope, setEnvelope] = useState<ActionEnvelope | null>(null);
+  const [previewInput, setPreviewInput] = useState<string>();
   const [busy, setBusy] = useState<'plan' | 'apply' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const reset = () => {
     setEnvelope(null);
+    setPreviewInput(undefined);
     setError(null);
   };
 
   const run = async (apply: boolean) => {
     setBusy(apply ? 'apply' : 'plan');
-    setError(null);
-    const args = ['assemble', mode, '--json', '--file', file];
-    if (!apply) args.push('--no-apply');
-    if (mode === 'create' && replace) args.push('--replace');
+    reset();
     try {
-      const result = await runAction(args);
+      const source = file.trim();
+      const remote = /^https?:\/\//i.test(source);
+      const input = remote ? (apply ? previewInput : await window.otter.fetchManifest(source)) : undefined;
+      if (remote && input === undefined) throw new Error('Preview the manifest before applying it.');
+      const args = ['assemble', mode, '--json', '--rootless-only', '--file', remote ? '-' : source];
+      if (!apply) args.push('--no-apply');
+      if (mode === 'create' && replace) args.push('--replace');
+      const names = [...new Set(boxes.trim().split(/[\s,]+/).filter(Boolean))];
+      if (names.length > 0) args.push('--', ...names);
+      const result = await runAction(args, input);
       setEnvelope(result);
       const failure = envelopeError(result);
-      const rootful = rootfulBoxes(result);
       if (failure) setError(failure);
-      else if (rootful.length > 0) setError(rootfulMessage(rootful));
       else if (apply) notify('success', mode === 'create' ? 'Manifest assembled' : 'Manifest containers removed');
+      else setPreviewInput(input);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -77,7 +76,7 @@ export default function Assemble() {
   };
 
   const planned =
-    envelope?.dry_run === true && envelopeError(envelope) === null && rootfulBoxes(envelope).length === 0;
+    envelope?.dry_run === true && envelopeError(envelope) === null;
 
   return (
     <Box sx={{ maxWidth: FORM_WIDTH }}>
@@ -86,16 +85,32 @@ export default function Assemble() {
         <CardContent>
           <Stack sx={{ gap: 2 }}>
             <Stack sx={{ flexDirection: 'row', gap: 1 }}>
-              <TextField fullWidth size="small" label="Manifest" value={file} slotProps={{ input: { readOnly: true } }} />
+              <TextField
+                fullWidth
+                size="small"
+                label="Manifest path or URL"
+                value={file}
+                disabled={busy !== null}
+                onChange={(event) => { setFile(event.target.value); reset(); }}
+              />
               <Button onClick={() => void choose()} disabled={busy !== null}>
                 Choose…
               </Button>
             </Stack>
+            <TextField
+              size="small"
+              label="Box names"
+              value={boxes}
+              disabled={busy !== null}
+              onChange={(event) => { setBoxes(event.target.value); reset(); }}
+              helperText="Separate names with spaces or commas. Leave blank to select every box."
+            />
             <Stack sx={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
               <ToggleButtonGroup
                 exclusive
                 size="small"
                 value={mode}
+                disabled={busy !== null}
                 onChange={(_event, value: Mode | null) => {
                   if (value) {
                     setMode(value);
@@ -108,13 +123,13 @@ export default function Assemble() {
               </ToggleButtonGroup>
               {mode === 'create' && (
                 <FormControlLabel
-                  control={<Checkbox checked={replace} onChange={(event) => { setReplace(event.target.checked); reset(); }} />}
+                  control={<Checkbox checked={replace} disabled={busy !== null} onChange={(event) => { setReplace(event.target.checked); reset(); }} />}
                   label="Replace containers that already exist"
                 />
               )}
             </Stack>
             <Stack sx={{ flexDirection: 'row', gap: 1 }}>
-              <Button onClick={() => void run(false)} disabled={!file || busy !== null}>
+              <Button onClick={() => void run(false)} disabled={!file.trim() || busy !== null}>
                 Preview
               </Button>
               <Button

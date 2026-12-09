@@ -10,6 +10,7 @@ const subscribe = <T extends unknown[]>(channel: string, callback: (...args: T) 
 
 const api = {
   copyText: (text: string) => ipcRenderer.invoke('holt:copy-text', text),
+  fetchManifest: (url: string) => ipcRenderer.invoke('holt:fetch-manifest', url),
   exec: (args: string[], input?: string) => ipcRenderer.invoke('otter:exec', args, input),
   stream: (args: string[]) => ipcRenderer.invoke('otter:stream', args),
   stopStream: (id: number) => ipcRenderer.invoke('otter:stream-stop', id),

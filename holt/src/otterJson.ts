@@ -21,8 +21,8 @@ const failureText = (result: ExecResult): string =>
  * printing JSON when it exits non-zero (failed checks, failed targets), so a
  * failure only throws when stdout holds no JSON at all.
  */
-export async function runJson<T>(args: string[]): Promise<T> {
-  const result = await window.otter.exec(args);
+export async function runJson<T>(args: string[], input?: string): Promise<T> {
+  const result = await window.otter.exec(args, input);
   try {
     return JSON.parse(result.stdout) as T;
   } catch {
@@ -31,8 +31,8 @@ export async function runJson<T>(args: string[]): Promise<T> {
 }
 
 /** Run an action command with --json and return its envelope. */
-export function runAction(args: string[]): Promise<ActionEnvelope> {
-  return runJson<ActionEnvelope>(args);
+export function runAction(args: string[], input?: string): Promise<ActionEnvelope> {
+  return runJson<ActionEnvelope>(args, input);
 }
 
 /** Run an otter command whose output is text; throws on a non-zero exit. */

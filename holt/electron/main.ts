@@ -118,6 +118,34 @@ ipcMain.handle('otter:expand-env', (_event, value: string) => expandValue(value)
 
 ipcMain.handle('otter:log:get', () => otterLog.slice());
 ipcMain.handle('holt:copy-text', (_event, text: string) => clipboard.writeText(text));
+
+ipcMain.handle('holt:fetch-manifest', async (_event, source: string) => {
+  const url = new URL(source);
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error('Enter an HTTP or HTTPS manifest URL.');
+  }
+  const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    throw new Error(`Could not download the manifest (HTTP ${response.status}).`);
+  }
+  const limit = 2 * 1024 * 1024;
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let size = 0;
+  let manifest = '';
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) return manifest + decoder.decode();
+      size += value.byteLength;
+      if (size > limit) throw new Error('The manifest exceeds 2 MiB.');
+      manifest += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+});
 ipcMain.handle('otter:log:clear', () => {
   otterLog.length = 0;
   logSizes.length = 0;
@@ -140,9 +168,8 @@ const ROOTLESS_COMMANDS = new Set([
   'upgrade', 'lock', 'unlock', 'inspect', 'journal', 'entry', 'cleanup',
   'backup', 'restore', 'clone',
 ]);
-// Commands whose --root flag belongs after a subcommand. `assemble` has no
-// --root flag: each manifest entry's settings.rootful decides, so the
-// Assemble page refuses plans that contain rootful boxes instead.
+// Commands whose --root flag belongs after a subcommand. Assemble uses its
+// own --rootless-only switch because scope belongs to each manifest entry.
 const ROOTLESS_SUBCOMMANDS: Record<string, Set<string>> = {
   registry: new Set(['list', 'pull', 'remove']),
 };
