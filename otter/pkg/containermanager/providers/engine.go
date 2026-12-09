@@ -386,7 +386,7 @@ func startContainer(ctx context.Context, m provider, containerName string) error
 	}
 
 	progress := ui.NewProgress(os.Stderr)
-	bootStart := time.Now()
+	bootStart := readyBootTime()
 	logTimestamp := bootStart.UTC().Format(time.RFC3339Nano)
 
 	_, err = m.run(ctx, []string{"start", containerName}, runOptions{})

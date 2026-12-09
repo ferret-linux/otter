@@ -246,8 +246,12 @@ exec)
     "test /usr/lib/otter/container.ready") exit 1 ;;
     "sh -c")
         # The marker's mtime, read through a GNU-or-BSD stat fallback.
-        [[ "$5" == *'stat -c %Y'*'stat -f %m'* ]] || exit 1
-        echo $(( $(date +%s) + ` + mtimeOffset + ` )) ;;
+        [[ "$5" == *'stat -c %y'*'stat -f %m'* ]] || exit 1
+        if [ ` + mtimeOffset + ` -eq 0 ]; then
+            date '+%Y-%m-%d %H:%M:%S.%N %z'
+        else
+            date -d "@$(( $(date +%s) + ` + mtimeOffset + ` ))" '+%Y-%m-%d %H:%M:%S.%N %z'
+        fi ;;
     *) exit 1 ;;
     esac ;;
 *) exit 1 ;;
@@ -5170,11 +5174,15 @@ import (
 )
 
 // readyMarkerWrittenSince must read the marker's mtime with GNU/busybox stat
-// (-c %Y) and with BSD stat (-f %m, Chimera), or `otter start` never sees
-// the container become ready.
+// (-c %y), modern BSD stat (-f %Fm, Chimera), and legacy BSD stat (-f %m), and
+// distinguish stale markers from new ones written within the same second.
 func TestReadyMarkerStatFlavoursProbe(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "container.ready")
 	if err := os.WriteFile(marker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	markerTime := time.Unix(1796808541, 100_000_000)
+	if err := os.Chtimes(marker, markerTime, markerTime); err != nil {
 		t.Fatal(err)
 	}
 	bsdBin := t.TempDir()
@@ -5185,10 +5193,21 @@ exec ` + mustLookPath(t, "stat") + ` -c %Y "$3"
 	if err := os.WriteFile(filepath.Join(bsdBin, "stat"), []byte(bsdStat), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	bsdFmBin := t.TempDir()
+	bsdFmStat := `#!/bin/sh
+[ "$1" = -f ] && [ "$2" = %Fm ] || { echo "stat: unrecognized option: ${1#-}" >&2; exit 1; }
+exec ` + mustLookPath(t, "stat") + ` -c %.9Y "$3"
+`
+	if err := os.WriteFile(filepath.Join(bsdFmBin, "stat"), []byte(bsdFmStat), 0o755); err != nil {
+		t.Fatal(err)
+	}
 
-	for name, path := range map[string]string{"gnu": os.Getenv("PATH"), "bsd": bsdBin + ":" + os.Getenv("PATH")} {
+	subsecCases := map[string]string{
+		"gnu":    os.Getenv("PATH"),
+		"bsd-fm": bsdFmBin + ":" + os.Getenv("PATH"),
+	}
+	for name, path := range subsecCases {
 		t.Setenv("PATH", path)
-		// Run the exec'd command locally, as the container would.
 		run := func(ctx context.Context, args []string, _ runOptions) (string, error) {
 			if len(args) < 3 || args[0] != "exec" || args[1] != "box" {
 				t.Fatalf("unexpected call %q", args)
@@ -5198,12 +5217,42 @@ exec ` + mustLookPath(t, "stat") + ` -c %Y "$3"
 			out, err := cmd.Output()
 			return string(out), err
 		}
-		if !readyMarkerWrittenSince(context.Background(), run, "box", time.Now().Add(-time.Minute)) {
+		if !readyMarkerWrittenSince(context.Background(), run, "box", markerTime.Add(-10*time.Millisecond)) {
 			t.Errorf("%s stat: a fresh marker was not seen", name)
 		}
-		if readyMarkerWrittenSince(context.Background(), run, "box", time.Now().Add(time.Hour)) {
-			t.Errorf("%s stat: a marker from an earlier boot counted as ready", name)
+		if readyMarkerWrittenSince(context.Background(), run, "box", markerTime.Add(10*time.Millisecond)) {
+			t.Errorf("%s stat: a same-second stale marker counted as ready", name)
 		}
+	}
+
+	// Coarse boot clock must not trail VFS inode mtimes within the same kernel tick.
+	liveMarker := filepath.Join(t.TempDir(), "container.ready")
+	boot := readyBootTime()
+	if err := os.WriteFile(liveMarker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runLive := func(ctx context.Context, args []string, _ runOptions) (string, error) {
+		cmd := exec.CommandContext(ctx, args[2], args[3:]...)
+		cmd.Args[len(cmd.Args)-1] = liveMarker
+		out, err := cmd.Output()
+		return string(out), err
+	}
+	if !readyMarkerWrittenSince(context.Background(), runLive, "box", boot) {
+		t.Errorf("coarse readyBootTime %v was ahead of fresh VFS marker", boot)
+	}
+
+	t.Setenv("PATH", bsdBin+":"+os.Getenv("PATH"))
+	runLegacy := func(ctx context.Context, args []string, _ runOptions) (string, error) {
+		cmd := exec.CommandContext(ctx, args[2], args[3:]...)
+		cmd.Args[len(cmd.Args)-1] = marker
+		out, err := cmd.Output()
+		return string(out), err
+	}
+	if !readyMarkerWrittenSince(context.Background(), runLegacy, "box", markerTime.Add(-time.Minute)) {
+		t.Errorf("bsd -f %%m stat: a fresh marker was not seen")
+	}
+	if readyMarkerWrittenSince(context.Background(), runLegacy, "box", markerTime.Add(time.Hour)) {
+		t.Errorf("bsd -f %%m stat: a marker from an earlier boot counted as ready")
 	}
 }
 
