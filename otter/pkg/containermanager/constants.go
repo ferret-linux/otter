@@ -11,4 +11,6 @@ const (
 	fileAbsentSentinel        = "OTTER_FILE_ABSENT"
 
 	customHomeMarkerName = ".otter-custom-home"
+	// CustomHomeMarker names the box a custom home belongs to.
+	CustomHomeMarker = customHomeMarkerName
 )

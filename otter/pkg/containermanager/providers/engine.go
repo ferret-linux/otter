@@ -212,13 +212,16 @@ func (e *engine) Remove(
 
 // copyHomeScript copies "$1/." into "$2/": archive mode keeps owners, modes
 // and links (never followed), it stays on one filesystem where cp can, and
-// shares blocks through reflinks where the filesystem has them.
+// shares blocks through reflinks where the filesystem has them. The
+// source's owner marker is not the copy's: the box the copy is made for
+// marks it its own.
 const copyHomeScript = `set -e
 flags=-a
 help=$(cp --help 2>&1 || :)
 case $help in *one-file-system*) flags="$flags -x" ;; esac
 case $help in *reflink*) flags="$flags --reflink=auto" ;; esac
-cp $flags "$1/." "$2/"`
+cp $flags "$1/." "$2/"
+rm -f "$2/` + containermanager.CustomHomeMarker + `"`
 
 // CopyHome copies through a throwaway container of opts.Image as its root,
 // else on the host as you (rootful: through the escalation program).

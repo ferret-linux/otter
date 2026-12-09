@@ -8445,6 +8445,10 @@ func TestCopyHomeScriptProbe(t *testing.T) {
 	if err := os.Symlink("/etc/hostname", filepath.Join(from, "link")); err != nil {
 		t.Fatal(err)
 	}
+	// The source's owner marker stays the source's: the copy is the clone's.
+	if err := os.WriteFile(filepath.Join(from, ".otter-custom-home"), []byte("dev\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if out, err := exec.Command("sh", "-c", copyHomeScript, "sh", from, to).CombinedOutput(); err != nil {
 		t.Fatalf("copy script: %v: %s", err, out)
 	}
@@ -8455,6 +8459,12 @@ func TestCopyHomeScriptProbe(t *testing.T) {
 	}
 	if target, err := os.Readlink(filepath.Join(to, "link")); err != nil || target != "/etc/hostname" {
 		t.Errorf("link not kept as a link: %q %v", target, err)
+	}
+	if _, err := os.Lstat(filepath.Join(to, ".otter-custom-home")); !os.IsNotExist(err) {
+		t.Errorf("the source's owner marker was copied: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(from, ".otter-custom-home")); err != nil {
+		t.Errorf("the source lost its owner marker: %v", err)
 	}
 }
 EOF
