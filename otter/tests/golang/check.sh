@@ -260,7 +260,7 @@ esac
 	if err := os.WriteFile(stub, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return &Podman{command: "podman", engine: engine{binary: stub}}
+	return &Podman{engine: engine{binary: stub}}
 }
 
 func TestPodmanStartSeesReadyMarkerWrittenBeforeFirstPoll(t *testing.T) {
@@ -309,7 +309,7 @@ esac
 	if err := os.WriteFile(stub, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return &Podman{command: "podman", engine: engine{binary: stub}}
+	return &Podman{engine: engine{binary: stub}}
 }
 
 func TestPodmanStartGivesUpWhenSetupStalls(t *testing.T) {
@@ -340,7 +340,7 @@ func TestEnterDetachKeysPerEngine(t *testing.T) {
 		manager interface{ execDetachKeys() bool }
 		want    bool
 	}{
-		{&Podman{command: "podman"}, true},
+		{&Podman{}, true},
 		{&Docker{}, true},
 		{&Nerdctl{}, false},
 	} {
@@ -1524,7 +1524,7 @@ func TestProviderHostFsCreateArgvProbe(t *testing.T) {
 		t.Setenv("PROBE_ENGINE_LOG", log)
 		switch cases[i].name {
 		case "podman":
-			cases[i].manager = &Podman{command: podmanCommand("podman"), engine: engine{binary: cases[i].binary}}
+			cases[i].manager = &Podman{engine: engine{binary: cases[i].binary}}
 		case "docker":
 			cases[i].manager = &Docker{engine: engine{binary: cases[i].binary}}
 		case "nerdctl":
@@ -5156,7 +5156,7 @@ func TestProviderInitTmpfsCreateArgvProbe(t *testing.T) {
 			var manager containermanager.ContainerManager
 			switch name {
 			case "podman":
-				manager = &Podman{command: podmanCommand("podman"), engine: engine{binary: binary}}
+				manager = &Podman{engine: engine{binary: binary}}
 			case "docker":
 				manager = &Docker{engine: engine{binary: binary}}
 			case "nerdctl":
@@ -5435,7 +5435,7 @@ func TestProviderInitStopProbe(t *testing.T) {
 			var manager containermanager.ContainerManager
 			switch name {
 			case "podman":
-				manager = &Podman{command: podmanCommand("podman"), engine: engine{binary: binary}}
+				manager = &Podman{engine: engine{binary: binary}}
 			case "docker":
 				manager = &Docker{engine: engine{binary: binary}}
 			case "nerdctl":
@@ -5474,7 +5474,7 @@ func TestProviderInitForceStopProbe(t *testing.T) {
 	t.Setenv("PROBE_STOPPED", filepath.Join(base, "stopped"))
 	t.Setenv("PROBE_INIT", "1")
 	t.Setenv("PROBE_OBJECT", "0")
-	manager := &Podman{command: podmanCommand("podman"), engine: engine{binary: binary}}
+	manager := &Podman{engine: engine{binary: binary}}
 	if err := manager.Stop(context.Background(), []string{"box"}, true); err != nil {
 		t.Fatal(err)
 	}
@@ -6174,7 +6174,7 @@ func TestCreateCommandHomeAnchorProbe(t *testing.T) {
 				var err error
 				switch engineName {
 				case "podman":
-					err = (&Podman{engine: engine{binary: stub}, command: podmanCommandPodman}).Create(context.Background(), opts)
+					err = (&Podman{engine: engine{binary: stub}}).Create(context.Background(), opts)
 				case "docker":
 					err = (&Docker{engine: engine{binary: stub}}).Create(context.Background(), opts)
 				case "nerdctl":
@@ -6646,7 +6646,7 @@ func TestCreateFailureRemovesAnchorProbe(t *testing.T) {
 			var err error
 			switch engineName {
 			case "podman":
-				err = (&Podman{engine: engine{binary: stub}, command: podmanCommandPodman}).Create(context.Background(), opts)
+				err = (&Podman{engine: engine{binary: stub}}).Create(context.Background(), opts)
 			case "docker":
 				err = (&Docker{engine: engine{binary: stub}}).Create(context.Background(), opts)
 			case "nerdctl":
@@ -6983,7 +6983,7 @@ func TestNeedsHomeMappingProbe(t *testing.T) {
 		}
 	}
 
-	got, err := (&Podman{engine: engine{binary: stub(t, "podman", "", 0)}, command: podmanCommandPodman}).NeedsHomeMapping(ctx)
+	got, err := (&Podman{engine: engine{binary: stub(t, "podman", "", 0)}}).NeedsHomeMapping(ctx)
 	check(t, "podman", got, err, false)
 
 	got, err = (&Nerdctl{engine: engine{binary: stub(t, "nerdctl", "", 0)}}).NeedsHomeMapping(ctx)
@@ -7589,7 +7589,7 @@ func TestCheckHomeLayerProbe(t *testing.T) {
 		t.Fatalf("a failed exec must not block enter: %v", err)
 	}
 	bin, log = stub(t, "echo stopped")
-	if err := (&Podman{engine: engine{binary: bin}, command: podmanCommandPodman}).CheckHomeLayer(ctx, "box"); err != nil {
+	if err := (&Podman{engine: engine{binary: bin}}).CheckHomeLayer(ctx, "box"); err != nil {
 		t.Fatalf("podman: %v", err)
 	}
 	if _, err := os.Stat(log); err == nil {
@@ -7863,7 +7863,7 @@ func TestCreateCommandHomeMapBinaryProbe(t *testing.T) {
 			var err error
 			switch engineName {
 			case "podman":
-				err = (&Podman{engine: engine{binary: stub}, command: podmanCommandPodman}).Create(context.Background(), opts)
+				err = (&Podman{engine: engine{binary: stub}}).Create(context.Background(), opts)
 			case "docker":
 				err = (&Docker{engine: engine{binary: stub}}).Create(context.Background(), opts)
 			case "nerdctl":
@@ -8275,7 +8275,7 @@ func TestCreateLabelsPrivateImageProbe(t *testing.T) {
 			var manager containermanager.ContainerManager
 			switch name {
 			case "podman":
-				manager = &Podman{command: podmanCommand("podman"), engine: engine{binary: binary}}
+				manager = &Podman{engine: engine{binary: binary}}
 			case "docker":
 				manager = &Docker{engine: engine{binary: binary}}
 			case "nerdctl":
@@ -8303,7 +8303,7 @@ func TestCreateLabelsPrivateImageProbe(t *testing.T) {
 			}
 		}
 		inspect, err := map[string]containermanager.ContainerManager{
-			"podman":  &Podman{command: podmanCommand("podman"), engine: engine{binary: binary}},
+			"podman":  &Podman{engine: engine{binary: binary}},
 			"docker":  &Docker{engine: engine{binary: binary}},
 			"nerdctl": &Nerdctl{engine: engine{binary: binary}},
 		}[name].InspectContainer(context.Background(), "box")
@@ -8783,7 +8783,7 @@ func TestCopyHomeProbe(t *testing.T) {
 		}
 	}
 
-	podman := &Podman{command: podmanCommand("podman"), engine: engine{binary: fake}}
+	podman := &Podman{engine: engine{binary: fake}}
 	if err := podman.CopyHome(context.Background(), opts); err != nil {
 		t.Fatal(err)
 	}

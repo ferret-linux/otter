@@ -14,28 +14,18 @@ import (
 
 type Podman struct {
 	engine
-
-	command podmanCommand
 }
-
-// podmanCommand represents the executable name for the Podman provider.
-type podmanCommand string
 
 var _ containermanager.ContainerManager = &Podman{}
 
-func newPodman(command podmanCommand, root bool, sudoCommand string) *Podman {
-	binary, err := exec.LookPath(string(command))
+func NewPodman(root bool, sudoCommand string) *Podman {
+	binary, err := exec.LookPath(podmanBinary)
 	if err != nil {
-		binary = string(command)
+		binary = podmanBinary
 	}
 	return &Podman{
-		command: command,
-		engine:  engine{binary: binary, root: root, sudoCommand: sudoCommand},
+		engine: engine{binary: binary, root: root, sudoCommand: sudoCommand},
 	}
-}
-
-func NewPodman(root bool, sudoCommand string) *Podman {
-	return newPodman(podmanCommandPodman, root, sudoCommand)
 }
 
 func (p *Podman) CloneAsRoot() containermanager.ContainerManager {
@@ -45,7 +35,7 @@ func (p *Podman) CloneAsRoot() containermanager.ContainerManager {
 }
 
 func (p *Podman) Name() string {
-	return string(p.command)
+	return podmanBinary
 }
 
 // execDetachKeys reports whether exec accepts --detach-keys.

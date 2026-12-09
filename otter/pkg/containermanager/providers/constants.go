@@ -6,8 +6,6 @@ const (
 	dockerBinary  = "docker"
 	nerdctlBinary = "nerdctl"
 	podmanBinary  = "podman"
-
-	podmanCommandPodman podmanCommand = podmanBinary
 )
 
 // Sleep durations used while waiting for a container's setup to complete.
