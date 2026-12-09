@@ -415,6 +415,15 @@ func sweptRead(ctx context.Context, name string) (*containermanager.InspectResul
 	return result.inspect, result.files
 }
 
+// sweptExists reports whether name exists: a box the sweep has just read
+// does.
+func sweptExists(ctx context.Context, cm containermanager.ContainerManager, name string) bool {
+	if inspect, _ := sweptRead(ctx, name); inspect != nil {
+		return true
+	}
+	return cm.Exists(ctx, name)
+}
+
 // sweptInspect is the sweep's inspect of name, or a fresh one when the
 // sweep did not read it. The same rule as sweptRead applies.
 func sweptInspect(
