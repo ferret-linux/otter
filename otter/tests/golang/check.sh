@@ -232,8 +232,8 @@ func readyStub(t *testing.T, mtimeOffset string) *Podman {
 	script := `#!/usr/bin/env bash
 state="` + state + `"
 case "$1" in
-inspect)
-    if [[ "$5" == json ]]; then
+container)
+    if [[ "$4" == json ]]; then
         printf '[{"Id":"id","State":{"Status":"%s"}}]\n' "$(cat "$state")"
     else
         cat "$state"
@@ -291,8 +291,8 @@ state="` + state + `"
 counter="` + counter + `"
 lines=(` + strings.Join(lines, " ") + `)
 case "$1" in
-inspect)
-    if [[ "$5" == json ]]; then
+container)
+    if [[ "$4" == json ]]; then
         printf '[{"Id":"id","State":{"Status":"%s"}}]\n' "$(cat "$state")"
     else
         cat "$state"
@@ -3406,7 +3406,7 @@ func TestImageStreamAndNoFetchProbe(t *testing.T) {
 	engine := `#!/bin/sh
 printf '%s\n' "$*" >> "$PROBE_ENGINE_LOG"
 case "$1" in
-  inspect)
+  container)
     exit 1
     ;;
   image)

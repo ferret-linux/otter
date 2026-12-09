@@ -5,8 +5,11 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1239,4 +1242,523 @@ func networkFileMounts(hostnameExplicit bool) []string {
 		}
 	}
 	return flags
+}
+
+type inspectOutput struct {
+	ID      string `json:"Id"`
+	Created string `json:"Created"`
+	Image   string `json:"Image"`
+	State   struct {
+		Status   string `json:"Status"`
+		ExitCode int    `json:"ExitCode"`
+	} `json:"State"`
+	Config struct {
+		Image    string            `json:"Image"`
+		Hostname string            `json:"Hostname"`
+		Labels   map[string]string `json:"Labels"`
+		Env      []string          `json:"Env"`
+	} `json:"Config"`
+	HostConfig struct {
+		Memory     int64  `json:"Memory"`
+		MemorySwap int64  `json:"MemorySwap"`
+		NanoCpus   int64  `json:"NanoCpus"`
+		CPUQuota   int64  `json:"CpuQuota"`
+		CPUPeriod  int64  `json:"CpuPeriod"`
+		CpusetCpus string `json:"CpusetCpus"`
+		PidsLimit  *int64 `json:"PidsLimit"`
+	} `json:"HostConfig"`
+	Mounts []inspectMount `json:"Mounts"`
+}
+
+type inspectMount struct {
+	Source      string `json:"Source"`
+	Destination string `json:"Destination"`
+}
+
+type InspectImageOutput struct {
+	ID           string `json:"ID"`
+	Os           string `json:"Os"`
+	Architecture string `json:"Architecture"`
+	Config       struct {
+		Labels map[string]string `json:"Labels"`
+	} `json:"Config"`
+}
+
+// inspectArgs inspect one container as JSON; every engine takes them.
+func inspectArgs(format, containerName string) []string {
+	return []string{"container", "inspect", "--format", format, containerName}
+}
+
+// InspectContainer reads a box's state and the create options its labels,
+// environment and mounts record.
+func (e *engine) InspectContainer(ctx context.Context, containerName string) (*containermanager.InspectResult, error) {
+	inspect, err := e.inspectBox(ctx, containerName)
+	if err != nil {
+		return nil, err
+	}
+	config := containermanager.InspectResult{
+		ContainerID:       inspect.ID,
+		ContainerStatus:   inspect.State.Status,
+		ContainerExitCode: inspect.State.ExitCode,
+		ContainerCreated:  inspect.Created,
+		ContainerImage:    inspect.Config.Image,
+		ContainerHostname: inspect.Config.Hostname,
+	}
+	if image, err := e.inspectImage(ctx, inspect.Image); err == nil {
+		config.ContainerPlatform = image.Os + "/" + image.Architecture
+	}
+
+	host := inspect.HostConfig
+	if host.Memory > 0 {
+		config.Memory = fmt.Sprintf("%dmb", host.Memory/1024/1024)
+	}
+	config.CPUThreads = cpuThreads(host.NanoCpus, host.CPUQuota, host.CPUPeriod)
+	applyResourceLimits(&config, host.Memory, host.MemorySwap, host.CpusetCpus, host.PidsLimit)
+
+	labels := inspect.Config.Labels
+	config.UnshareGroups = labels["otter.unshare_groups"] == "1"
+	config.UnshareIPC = labels["otter.unshare_ipc"] == "1"
+	config.UnshareNetNS = labels["otter.unshare_netns"] == "1"
+	config.UnshareProcess = labels["otter.unshare_process"] == "1"
+	config.UnshareDevsys = labels["otter.unshare_devsys"] == "1"
+	config.UnshareHostFs = labels["otter.unshare_host_fs"] == "1"
+	config.UnshareTmpfs = labels["otter.unshare_tmpfs"] == "1"
+	config.Init = labels["otter.init"] == "1"
+	config.GPU = cmp.Or(labels["otter.gpu"], "mesa")
+	config.PrivateImage = labels[containermanager.LabelPrivateImage]
+	config.CreationToken = labels[containermanager.LabelCreationToken]
+	config.Rootful = labels["otter.rootful"] == "1"
+	config.UsernsNoLimit = labels["otter.userns_nolimit"] == "1"
+
+	for _, env := range inspect.Config.Env {
+		key, value, _ := strings.Cut(env, "=")
+		switch key {
+		case "HOME":
+			config.ContainerHome = value
+		case "PATH":
+			config.ContainerPath = value
+		case "SHELL":
+			config.ContainerShell = value
+		}
+	}
+
+	applyMounts(ctx, &config, inspect.Mounts)
+	return &config, nil
+}
+
+// inspectBox runs the engine's inspect for one box. podman and docker
+// print a list, nerdctl one object.
+func (e *engine) inspectBox(ctx context.Context, containerName string) (inspectOutput, error) {
+	output, err := e.run(ctx, inspectArgs("json", containerName), runOptions{})
+	if err != nil {
+		return inspectOutput{}, inspectError(containerName, err)
+	}
+	var inspect inspectOutput
+	if trimmed := strings.TrimSpace(output); strings.HasPrefix(trimmed, "[") {
+		var inspects []inspectOutput
+		err = json.Unmarshal([]byte(trimmed), &inspects)
+		if len(inspects) > 0 {
+			inspect = inspects[0]
+		}
+	} else {
+		err = json.Unmarshal([]byte(trimmed), &inspect)
+	}
+	if err != nil {
+		return inspectOutput{}, fmt.Errorf("error unmarshaling json into containerInspect: %w", err)
+	}
+	if inspect.ID == "" {
+		return inspectOutput{}, fmt.Errorf("container %q: %w", containerName, containermanager.ErrContainerNotFound)
+	}
+	return inspect, nil
+}
+
+// ContainerImageID is the ID of the image the box was made from.
+func (e *engine) ContainerImageID(ctx context.Context, containerName string) (string, bool) {
+	inspect, err := e.inspectBox(ctx, containerName)
+	if err != nil || inspect.Image == "" {
+		return "", false
+	}
+	return inspect.Image, true
+}
+
+func (e *engine) Exists(ctx context.Context, containerName string) bool {
+	_, err := e.containerStatus(ctx, containerName)
+	return err == nil
+}
+
+func (e *engine) containerStatus(ctx context.Context, containerName string) (string, error) {
+	return inspectStatus(ctx, e.run, inspectArgs("{{.State.Status}}", containerName), containerName)
+}
+
+func (e *engine) inspectImage(ctx context.Context, imageName string) (*InspectImageOutput, error) {
+	out, err := e.run(ctx, []string{"image", "inspect", "--format", "json", imageName}, runOptions{})
+	if err != nil {
+		return nil, err
+	}
+	return decodeInspect[InspectImageOutput](out)
+}
+
+// decodeInspect reads the first entry of an engine's JSON inspect: a list
+// (podman, docker), or, depending on nerdctl's version, one object or JSON
+// lines.
+func decodeInspect[T any](output string) (*T, error) {
+	trimmed := strings.TrimSpace(output)
+	if trimmed == "" {
+		return nil, errors.New("empty image inspect output")
+	}
+	if strings.HasPrefix(trimmed, "[") {
+		var entries []T
+		if err := json.Unmarshal([]byte(trimmed), &entries); err != nil || len(entries) == 0 {
+			return nil, errors.New("failed to parse image inspect output")
+		}
+		return &entries[0], nil
+	}
+	var single T
+	if err := json.Unmarshal([]byte(trimmed), &single); err == nil {
+		return &single, nil
+	}
+	for line := range strings.SplitSeq(trimmed, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || !strings.HasPrefix(line, "{") {
+			continue
+		}
+		var candidate T
+		if err := json.Unmarshal([]byte(line), &candidate); err == nil {
+			return &candidate, nil
+		}
+	}
+	return nil, errors.New("failed to parse image inspect output")
+}
+
+func (e *engine) ImageExists(ctx context.Context, imageName string) bool {
+	_, err := e.inspectImage(ctx, imageName)
+	return err == nil
+}
+
+func (e *engine) ImageID(ctx context.Context, imageName string) (string, bool) {
+	info, err := e.inspectImage(ctx, imageName)
+	if err != nil || info.ID == "" {
+		return "", false
+	}
+	return info.ID, true
+}
+
+func (e *engine) ImageLabel(ctx context.Context, imageName, key string) (string, bool) {
+	info, err := e.inspectImage(ctx, imageName)
+	if err != nil {
+		return "", false
+	}
+	value, ok := info.Config.Labels[key]
+	return value, ok
+}
+
+func (e *engine) InspectImage(ctx context.Context, imageName string) (containermanager.ImageInfo, bool) {
+	image, err := e.inspectImage(ctx, imageName)
+	if err != nil {
+		return containermanager.ImageInfo{}, false
+	}
+	return containermanager.ImageInfo{ID: image.ID, Labels: image.Config.Labels}, true
+}
+
+// SaveImage writes imageName to archivePath in the engine's own format;
+// podman's writes an OCI archive.
+func (e *engine) SaveImage(ctx context.Context, imageName string, archivePath string) error {
+	return e.saveImage(ctx, archivePath, []string{"save", imageName})
+}
+
+func (e *engine) saveImage(ctx context.Context, archivePath string, args []string) error {
+	out, err := os.OpenFile(archivePath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return fmt.Errorf("open image archive: %w", err)
+	}
+	defer out.Close()
+	if err := runImageStream(ctx, e.binary, e.sudoCommand, e.root, args, nil, out); err != nil {
+		return fmt.Errorf("save image: %w", err)
+	}
+	if err := out.Sync(); err != nil {
+		return fmt.Errorf("sync image archive: %w", err)
+	}
+	return nil
+}
+
+// UntagImage removes the reference with rmi --force. docker and nerdctl
+// then drop only that name, or the image record, and leave every container
+// in place; podman's untags instead.
+func (e *engine) UntagImage(ctx context.Context, imageRef string) error {
+	return e.RemoveImage(ctx, imageRef, true)
+}
+
+// loadImage loads archivePath, names the loaded image targetTag and drops
+// the names the load added, with the engine's own untag. byName tags from
+// one of the image's own names: nerdctl lists manifest digests as IDs, but
+// tag needs a named image.
+func (e *engine) loadImage(
+	ctx context.Context, archivePath, targetTag string, untag func(context.Context, string) error, byName bool,
+) error {
+	before, err := e.ListImages(ctx)
+	if err != nil {
+		return fmt.Errorf("list images before load: %w", err)
+	}
+	in, err := os.Open(archivePath)
+	if err != nil {
+		return fmt.Errorf("open image archive: %w", err)
+	}
+	defer in.Close()
+	var output bytes.Buffer
+	if err := runImageStream(ctx, e.binary, e.sudoCommand, e.root, []string{"load"}, in, &output); err != nil {
+		return fmt.Errorf("load image: %w", err)
+	}
+	after, err := e.ListImages(ctx)
+	if err != nil {
+		return fmt.Errorf("list images after load: %w", err)
+	}
+	id, err := loadedImageID(output.String(), before, after)
+	if err != nil {
+		return err
+	}
+	tag := []string{"tag", id, targetTag}
+	if byName {
+		tag = nil
+		for _, image := range after {
+			if image.ID == id && len(image.RepoTags) > 0 {
+				tag = []string{"tag", "--", image.RepoTags[0], targetTag}
+				break
+			}
+		}
+		if tag == nil {
+			return errors.New("loaded image has no local tag")
+		}
+	}
+	if _, err := e.run(ctx, tag, runOptions{}); err != nil {
+		return fmt.Errorf("tag loaded image: %w", err)
+	}
+	return dropLoadedNames(ctx, id, targetTag, before, after, untag)
+}
+
+// dockerContainer represents the JSON output from `docker ps --format '{{json .}}'`.
+type dockerContainer struct {
+	ID     string `json:"ID"`
+	Image  string `json:"Image"`
+	Names  string `json:"Names"`
+	Status string `json:"Status"`
+	Labels string `json:"Labels"`
+}
+
+type runOptions struct {
+	Interactive bool
+	// Stdin feeds the command's standard input (non-interactive runs).
+	Stdin io.Reader
+}
+
+func parseContainerList(output string) ([]containermanager.Container, error) {
+	var containers []containermanager.Container
+
+	for line := range strings.SplitSeq(strings.TrimSpace(output), "\n") {
+		if line == "" {
+			continue
+		}
+
+		var dc dockerContainer
+		if err := json.Unmarshal([]byte(line), &dc); err != nil {
+			return nil, fmt.Errorf("failed to parse container JSON: %w", err)
+		}
+
+		containers = append(containers, containermanager.Container{
+			ID:     dc.ID,
+			Image:  dc.Image,
+			Name:   dc.Names,
+			Status: dc.Status,
+			Labels: parseLabels(dc.Labels),
+		})
+	}
+
+	return containers, nil
+}
+
+func parseLabels(labels string) map[string]string {
+	result := make(map[string]string)
+	if labels == "" {
+		return result
+	}
+
+	for label := range strings.SplitSeq(labels, ",") {
+		key, value, found := strings.Cut(label, "=")
+		if found {
+			result[key] = value
+		}
+	}
+	return result
+}
+
+// engineImage is the common subset of `image ls --format json` output across
+// podman, docker and nerdctl. Engines differ in how they spell the ID, expose
+// tags (RepoTags, Names or Repository/Tag) and attach labels (top-level Labels
+// vs Config.Labels), so all variants are accepted here.
+type engineImage struct {
+	ID         string          `json:"ID"`
+	IDAlt      string          `json:"Id"`
+	RepoTags   []string        `json:"RepoTags"`
+	Names      json.RawMessage `json:"Names"`
+	Repository string          `json:"Repository"`
+	Tag        string          `json:"Tag"`
+	Labels     json.RawMessage `json:"Labels"`
+	Config     struct {
+		Labels json.RawMessage `json:"Labels"`
+	} `json:"Config"`
+}
+
+// parseImageList accepts both a JSON array of objects and newline-delimited
+// JSON objects. Any malformed or unusable row is a hard error: a partial image
+// list must never be treated as complete for cleanup's tag protections. Rows
+// that describe the same image are merged so one-row-per-tag engines cannot
+// bypass the multiple-tag guard.
+func parseImageList(output string) ([]containermanager.ImageSummary, error) {
+	output = strings.TrimSpace(output)
+	if output == "" {
+		return nil, nil
+	}
+
+	var entries []engineImage
+	if strings.HasPrefix(output, "[") {
+		if err := json.Unmarshal([]byte(output), &entries); err != nil {
+			return nil, fmt.Errorf("failed to parse image list JSON: %w", err)
+		}
+	} else {
+		for line := range strings.SplitSeq(output, "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" {
+				continue
+			}
+			var entry engineImage
+			if err := json.Unmarshal([]byte(line), &entry); err != nil {
+				return nil, fmt.Errorf("failed to parse image list JSON line: %w", err)
+			}
+			entries = append(entries, entry)
+		}
+	}
+
+	byID := make(map[string]int)
+	var images []containermanager.ImageSummary
+	for _, entry := range entries {
+		image, ok := normalizeEngineImage(entry)
+		if !ok {
+			return nil, errors.New("failed to parse image list JSON: no usable image entries")
+		}
+		key := imageListID(image.ID)
+		if index, exists := byID[key]; exists {
+			images[index].RepoTags = mergeImageTags(images[index].RepoTags, image.RepoTags)
+			images[index].Labels = mergeImageLabels(images[index].Labels, image.Labels)
+			continue
+		}
+		byID[key] = len(images)
+		images = append(images, image)
+	}
+	return images, nil
+}
+
+func imageListID(id string) string {
+	id = strings.TrimSpace(id)
+	id = strings.TrimPrefix(id, "sha256:")
+	return strings.ToLower(id)
+}
+
+func decodeImageNames(raw json.RawMessage) []string {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	var names []string
+	if err := json.Unmarshal(raw, &names); err == nil {
+		return names
+	}
+	var name string
+	if err := json.Unmarshal(raw, &name); err == nil && name != "" {
+		return []string{name}
+	}
+	return nil
+}
+
+func mergeImageTags(existing, incoming []string) []string {
+	seen := make(map[string]struct{}, len(existing))
+	for _, tag := range existing {
+		if tag != "" {
+			seen[tag] = struct{}{}
+		}
+	}
+	for _, tag := range incoming {
+		if tag == "" {
+			continue
+		}
+		if _, ok := seen[tag]; ok {
+			continue
+		}
+		seen[tag] = struct{}{}
+		existing = append(existing, tag)
+	}
+	return existing
+}
+
+func mergeImageLabels(existing, incoming map[string]string) map[string]string {
+	if len(incoming) == 0 {
+		return existing
+	}
+	if existing == nil {
+		existing = make(map[string]string, len(incoming))
+	}
+	maps.Copy(existing, incoming)
+	return existing
+}
+
+func normalizeEngineImage(entry engineImage) (containermanager.ImageSummary, bool) {
+	id := entry.ID
+	if id == "" {
+		id = entry.IDAlt
+	}
+	if id == "" {
+		return containermanager.ImageSummary{}, false
+	}
+
+	tags := mergeImageTags(nil, entry.RepoTags)
+	tags = mergeImageTags(tags, decodeImageNames(entry.Names))
+	if entry.Repository != "" {
+		if entry.Tag == "" || entry.Tag == "<none>" {
+			tags = mergeImageTags(tags, []string{entry.Repository})
+		} else {
+			tags = mergeImageTags(tags, []string{entry.Repository + ":" + entry.Tag})
+		}
+	} else if len(tags) == 0 && strings.ContainsAny(entry.Tag, "/:") {
+		// Some engines emit a complete ref in Tag with no Repository field.
+		tags = []string{entry.Tag}
+	}
+
+	return containermanager.ImageSummary{
+		ID:       id,
+		RepoTags: tags,
+		Labels:   engineImageLabels(entry),
+	}, true
+}
+
+func engineImageLabels(entry engineImage) map[string]string {
+	var labels map[string]string
+	for _, raw := range []json.RawMessage{entry.Labels, entry.Config.Labels} {
+		labels = mergeImageLabels(labels, decodeImageLabelSet(raw))
+	}
+	if len(labels) == 0 {
+		return nil
+	}
+	return labels
+}
+
+func decodeImageLabelSet(raw json.RawMessage) map[string]string {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	var labels map[string]string
+	if err := json.Unmarshal(raw, &labels); err == nil {
+		return labels
+	}
+	var joined string
+	if err := json.Unmarshal(raw, &joined); err == nil {
+		return parseLabels(joined)
+	}
+	return nil
 }

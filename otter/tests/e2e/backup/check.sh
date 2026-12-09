@@ -140,9 +140,9 @@ case "${1:-}" in
         fi
         printf ']\n'
         ;;
-    inspect)
-        if [[ "${2:-}" != "--type" ]]; then
-            exit 4
+    container)
+        if [[ "${2:-}" != inspect ]]; then
+            exit 0
         fi
         name="${!#}"
         status=exited
@@ -171,7 +171,6 @@ case "${1:-}" in
         : > "$OTTER_FAKE_LOADED"
         ;;
     save) head -c 1024 /dev/zero ;;
-    container) ;;
     tag) record_container "$OTTER_FAKE_TAGS" "${!#}" ;;
     create)
         name="$(create_name "$@")" || {

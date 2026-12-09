@@ -61,6 +61,37 @@ set -euo pipefail
 if [[ -n "${OTTER_FAKE_MANAGER_LOG:-}" ]]; then
     printf '%s\n' "$*" >> "$OTTER_FAKE_MANAGER_LOG"
 fi
+fake_inspect() {
+    name="${@: -1}"
+    if [[ -n "${OTTER_FAKE_READY_FILE:-}" && "$*" == *'{{.State.Status}}'* ]]; then
+        printf 'running\n'
+        exit 0
+    fi
+    if [[ "$name" == "phase5-inspect" ]]; then
+        printf '%s\n' '[{"Id":"cid","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"running"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{"otter.unshare_host_fs":"1"},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{}}]'
+        exit 0
+    fi
+    if [[ "$name" == "planned-box" || "$name" == phase5-* ]]; then
+        exit 1
+    fi
+    if [[ -n "${OTTER_FAKE_PRIVATE_IMAGE:-}" ]]; then
+        printf '%s\n' '[{"Id":"0123456789abcdef0123456789abcdef01234567","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"running"},"Config":{"Image":"localhost/otter/podman-otter-smoke:latest","Hostname":"otter-smoke","Labels":{"otter.private_image":"localhost/otter/podman-otter-smoke:latest"},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{}}]'
+        exit 0
+    fi
+    # With OTTER_FAKE_ANCHOR, the container mounts its home anchor.
+    if [[ -n "${OTTER_FAKE_ANCHOR:-}" ]]; then
+        status=running
+        [[ -n "${OTTER_FAKE_STOPPED:-}" ]] && status=exited
+        printf '[{"Id":"0123456789abcdef0123456789abcdef01234567","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"%s"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{},"Mounts":[{"Source":"%s","Destination":"/home/otter-smoke"}]}]\n' \
+            "$status" "$HOME/.local/share/otter/containers/podman-$name"
+        exit 0
+    fi
+    if [[ -n "${OTTER_FAKE_STOPPED:-}" ]]; then
+        printf '%s\n' '[{"Id":"0123456789abcdef0123456789abcdef01234567","Image":"imgid","State":{"Status":"exited"},"Config":{"Image":"alpine","Hostname":"otter-smoke"},"HostConfig":{}}]'
+        exit 0
+    fi
+    printf '%s\n' '[{"Id":"0123456789abcdef0123456789abcdef01234567","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"running"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{}}]'
+}
 case "${1:-}" in
     ps)
         printf '%s\n' '[{"ID":"0123456789abcdef0123456789abcdef01234567","Image":"docker.io/library/alpine:latest","Names":["otter-smoke"],"Status":"Up 5 minutes","Labels":{"otter.managed_container":"1"}}]'
@@ -96,10 +127,14 @@ case "${1:-}" in
     start|pause|pull|rmi|untag)
         ;;
     container)
-        if [[ "${2:-}" != commit ]]; then
-            printf 'unexpected fake podman container call: %s\n' "$*" >&2
-            exit 1
-        fi
+        case "${2:-}" in
+            commit) ;;
+            inspect) fake_inspect "$@" ;;
+            *)
+                printf 'unexpected fake podman container call: %s\n' "$*" >&2
+                exit 1
+                ;;
+        esac
         ;;
     create)
         if [[ -n "${OTTER_FAKE_CREATE_FAIL:-}" ]]; then
@@ -174,37 +209,6 @@ case "${1:-}" in
         exit 1
         ;;
     logs)
-        ;;
-    inspect)
-        name="${@: -1}"
-        if [[ -n "${OTTER_FAKE_READY_FILE:-}" && "$*" == *'{{.State.Status}}'* ]]; then
-            printf 'running\n'
-            exit 0
-        fi
-        if [[ "$name" == "phase5-inspect" ]]; then
-            printf '%s\n' '[{"Id":"cid","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"running"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{"otter.unshare_host_fs":"1"},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{}}]'
-            exit 0
-        fi
-        if [[ "$name" == "planned-box" || "$name" == phase5-* ]]; then
-            exit 1
-        fi
-        if [[ -n "${OTTER_FAKE_PRIVATE_IMAGE:-}" ]]; then
-            printf '%s\n' '[{"Id":"0123456789abcdef0123456789abcdef01234567","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"running"},"Config":{"Image":"localhost/otter/podman-otter-smoke:latest","Hostname":"otter-smoke","Labels":{"otter.private_image":"localhost/otter/podman-otter-smoke:latest"},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{}}]'
-            exit 0
-        fi
-        # With OTTER_FAKE_ANCHOR, the container mounts its home anchor.
-        if [[ -n "${OTTER_FAKE_ANCHOR:-}" ]]; then
-            status=running
-            [[ -n "${OTTER_FAKE_STOPPED:-}" ]] && status=exited
-            printf '[{"Id":"0123456789abcdef0123456789abcdef01234567","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"%s"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{},"Mounts":[{"Source":"%s","Destination":"/home/otter-smoke"}]}]\n' \
-                "$status" "$HOME/.local/share/otter/containers/podman-$name"
-            exit 0
-        fi
-        if [[ -n "${OTTER_FAKE_STOPPED:-}" ]]; then
-            printf '%s\n' '[{"Id":"0123456789abcdef0123456789abcdef01234567","Image":"imgid","State":{"Status":"exited"},"Config":{"Image":"alpine","Hostname":"otter-smoke"},"HostConfig":{}}]'
-            exit 0
-        fi
-        printf '%s\n' '[{"Id":"0123456789abcdef0123456789abcdef01234567","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"running"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{}}]'
         ;;
     update)
         ;;
@@ -494,6 +498,8 @@ import sys
 log = open(sys.argv[1], encoding="utf-8").read().splitlines()
 for line in log:
     verb = line.split(" ", 1)[0]
+    if line.startswith("container inspect "):
+        verb = "inspect"
     if verb not in {"ps", "image", "inspect", "cp"}:
         sys.exit("forbidden manager call in plan mode: " + line)
     if verb == "cp" and not line.endswith(":/usr/lib/otter/markers -"):
