@@ -67,9 +67,11 @@ type ClonePlan struct {
 	Exports        []string          `json:"exports"`
 
 	sourceID string
-	create   CreateOptions
-	home     cloneHomePlan
-	exports  []ExportRecord
+	// sourcePaused: the source is started, then paused again, after.
+	sourcePaused bool
+	create       CreateOptions
+	home         cloneHomePlan
+	exports      []ExportRecord
 }
 
 // CloneCommand makes a new box from an existing one.
@@ -204,6 +206,7 @@ func (c *CloneCommand) Plan(ctx context.Context, opts CloneOptions) (*ClonePlan,
 		From:           from,
 		SourceRunning:  running,
 		WouldStop:      from == cloneFromBox && running,
+		sourcePaused:   inspect.ContainerStatus == containermanager.StatePaused,
 		ChangedOptions: changed,
 		Home:           home.Path,
 		HomeAction:     home.Action,
@@ -283,10 +286,12 @@ func (r *cloneRun) steps(ctx context.Context) (*CloneResult, error) {
 	cm, plan := r.c.cm, r.plan
 	if plan.WouldStop {
 		r.c.progress.Next("stopping '%s'", plan.Source)
+		// Set first: a stop that fails may still have stopped it (an
+		// engine call killed as it finished), and rollback checks.
+		r.stopped = true
 		if err := cm.Stop(ctx, []string{plan.Source}, false); err != nil {
 			return nil, fmt.Errorf("failed to stop '%s': %w", plan.Source, err)
 		}
-		r.stopped = true
 	}
 	if err := r.prepareHome(ctx); err != nil {
 		return nil, err
@@ -314,7 +319,7 @@ func (r *cloneRun) steps(ctx context.Context) (*CloneResult, error) {
 	}
 	if r.stopped {
 		r.stopped = false
-		if err := startContainer(ctx, cm, plan.Source); err != nil {
+		if err := r.startSource(ctx); err != nil {
 			return result, fmt.Errorf("cloned '%s', but could not start '%s' again: %w", plan.Name, plan.Source, err)
 		}
 		result.RestartedSource = true
@@ -387,11 +392,35 @@ func (r *cloneRun) rollback(ctx context.Context) {
 	for _, step := range slices.Backward(r.undos) {
 		step(ctx)
 	}
-	if r.stopped {
-		if err := startContainer(ctx, r.c.cm, r.plan.Source); err != nil {
+	if r.stopped && !r.sourceUp(ctx) {
+		if err := r.startSource(ctx); err != nil {
 			ui.DefaultLogger.Warn("could not start the source again", "name", r.plan.Source, "error", err)
 		}
 	}
+}
+
+// startSource starts the source again, and pauses it if it was paused.
+func (r *cloneRun) startSource(ctx context.Context) error {
+	if err := startContainer(ctx, r.c.cm, r.plan.Source); err != nil {
+		return err
+	}
+	if r.plan.sourcePaused {
+		if err := r.c.cm.Pause(ctx, r.plan.Source); err != nil {
+			return fmt.Errorf("started it, but could not pause it again: %w", err)
+		}
+	}
+	return nil
+}
+
+// sourceUp reports whether the source still runs or is paused, as after a
+// stop that failed before it stopped.
+func (r *cloneRun) sourceUp(ctx context.Context) bool {
+	inspect, err := r.c.cm.InspectContainer(ctx, r.plan.Source)
+	if err != nil {
+		return false
+	}
+	state, _ := containermanager.ParseEngineStatus(inspect.ContainerStatus)
+	return state == containermanager.StateRunning || state == containermanager.StatePaused
 }
 
 // prepareHome makes the clone's home folder and copies the source's home

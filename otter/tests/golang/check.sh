@@ -8828,6 +8828,10 @@ type cloneProbeManager struct {
 	onCommit func()
 	// cancel runs right after the source is stopped.
 	cancel context.CancelFunc
+	// stopErr fails the stop; stopKeepsRunning fails it before the box
+	// stopped, else after (an engine call killed as it finished).
+	stopErr          error
+	stopKeepsRunning bool
 }
 
 func (m *cloneProbeManager) call(format string) { m.calls = append(m.calls, format) }
@@ -8870,12 +8874,21 @@ func (m *cloneProbeManager) WriteMarkers(_ context.Context, name string, files m
 
 func (m *cloneProbeManager) Stop(_ context.Context, names []string, _ bool) error {
 	m.call("stop " + strings.Join(names, " "))
+	if m.stopErr != nil && m.stopKeepsRunning {
+		return m.stopErr
+	}
 	for _, name := range names {
 		m.boxes[name].status = "exited"
 	}
 	if m.cancel != nil {
 		m.cancel()
 	}
+	return m.stopErr
+}
+
+func (m *cloneProbeManager) Pause(_ context.Context, name string) error {
+	m.call("pause " + name)
+	m.boxes[name].status = "paused"
 	return nil
 }
 
@@ -9135,6 +9148,47 @@ func TestCloneRollbackProbe(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, "boxes", "dev-clone")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the cancelled clone's home survived: %v", err)
+	}
+}
+
+// A stop that fails once the source has stopped (Ctrl-C killing the
+// engine call) still starts it again; one that fails before doesn't.
+func TestCloneFailedStopProbe(t *testing.T) {
+	m, _ := cloneProbeSetup(t, "running")
+	m.stopErr = errors.New("signal: interrupt")
+	if _, err := cloneProbeRun(m, CloneOptions{Source: "dev", Stop: true}); err == nil {
+		t.Fatal("a failed stop must fail the clone")
+	}
+	if last := m.calls[len(m.calls)-1]; last != "start dev" || m.boxes["dev"].status == "exited" {
+		t.Errorf("stopped, then failed: calls %v", m.calls)
+	}
+	m, _ = cloneProbeSetup(t, "running")
+	m.stopErr, m.stopKeepsRunning = errors.New("engine refused"), true
+	if _, err := cloneProbeRun(m, CloneOptions{Source: "dev", Stop: true}); err == nil {
+		t.Fatal("a failed stop must fail the clone")
+	}
+	if slices.Contains(m.calls, "start dev") {
+		t.Errorf("failed while running: calls %v", m.calls)
+	}
+}
+
+// A paused source is left paused, as it was found, after the clone and
+// after a failed one.
+func TestClonePausedSourceProbe(t *testing.T) {
+	m, _ := cloneProbeSetup(t, "paused")
+	if _, err := cloneProbeRun(m, CloneOptions{Source: "dev", Stop: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.calls[len(m.calls)-2:]; !slices.Equal(got, []string{"start dev", "pause dev"}) || m.boxes["dev"].status != "paused" {
+		t.Errorf("after the clone: calls %v, status %s", m.calls, m.boxes["dev"].status)
+	}
+	m, _ = cloneProbeSetup(t, "paused")
+	m.failCreate = true
+	if _, err := cloneProbeRun(m, CloneOptions{Source: "dev", Stop: true}); err == nil {
+		t.Fatal("the clone must fail")
+	}
+	if m.boxes["dev"].status != "paused" {
+		t.Errorf("after a failed clone: calls %v, status %s", m.calls, m.boxes["dev"].status)
 	}
 }
 
@@ -9565,7 +9619,7 @@ func TestDipProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'clone command' pkg/commands zz_clone_command_probe_test.go \
-    'TestClone(Box|ImageOfClone|RunningSource|Rollback|Refusals|RootfulValidation|Plan|RestartFailureKeepsClone|CreateLeftovers|ValidatesFirst|HomeCopyRollback|ExportPaths)Probe|TestCreateEphemeralMarkerProbe|TestDip(LeftoverHome|Interrupted|InvalidCreate)?Probe'
+    'TestClone(Box|ImageOfClone|RunningSource|Rollback|FailedStop|PausedSource|Refusals|RootfulValidation|Plan|RestartFailureKeepsClone|CreateLeftovers|ValidatesFirst|HomeCopyRollback|ExportPaths)Probe|TestCreateEphemeralMarkerProbe|TestDip(LeftoverHome|Interrupted|InvalidCreate)?Probe'
 
 cat > "$tmp/zz_manifest_clone_probe_test.go" <<'EOF'
 package manifest
