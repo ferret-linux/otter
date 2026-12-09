@@ -47,20 +47,22 @@ func (c *ListCommand) Run(ctx context.Context, jsonOutput bool) error {
 	if sweeper == nil {
 		sweeper = NewSweeper(c.containerManager)
 	}
-	swept, err := sweeper.All(ctx, true)
+	containers, err := c.containerManager.ListContainers(ctx)
 	if err != nil {
-		return fmt.Errorf("failed to sweep ephemeral containers: %w", err)
+		return fmt.Errorf("failed while listing containers: %w", err)
 	}
 	infos := map[string]*EphemeralInfo{}
-	for _, row := range swept {
-		if row.info != nil && row.Action != SweepRemoved {
+	removed := map[string]bool{}
+	for _, row := range sweeper.sweep(ctx, containers, true) {
+		switch {
+		case row.Action == SweepRemoved:
+			removed[row.Name] = true
+		case row.info != nil:
 			infos[row.Name] = row.info
 		}
 	}
-	result, err := c.Execute(ctx, ListOptions{})
-	if err != nil {
-		return fmt.Errorf("failed to execute list command: %w", err)
-	}
+	containers = slices.DeleteFunc(containers, func(c containermanager.Container) bool { return removed[c.Name] })
+	result := &ListResult{Containers: otterContainers(containers)}
 	states := ResolveListStates(ctx, c.containerManager, result.Containers)
 	w := c.out
 	if w == nil {
@@ -81,22 +83,23 @@ func (c *ListCommand) Execute(ctx context.Context, _ ListOptions) (*ListResult, 
 	if err != nil {
 		return nil, fmt.Errorf("failed while listing containers: %w", err)
 	}
+	return &ListResult{Containers: otterContainers(containers)}, nil
+}
 
-	var otterContainers []containermanager.Container
+// otterContainers are otter's boxes among containers, sorted by name to keep
+// `otter list` output stable for downstream UIs; see
+// https://github.com/89luca89/distrobox/issues/2071.
+func otterContainers(containers []containermanager.Container) []containermanager.Container {
+	var boxes []containermanager.Container
 	for _, container := range containers {
 		if container.IsOtterContainer() {
-			otterContainers = append(otterContainers, container)
+			boxes = append(boxes, container)
 		}
 	}
-
-	// Sort by container name to keep `otter list` output stable for downstream UIs; see https://github.com/89luca89/distrobox/issues/2071.
-	slices.SortFunc(otterContainers, func(a, b containermanager.Container) int {
+	slices.SortFunc(boxes, func(a, b containermanager.Container) int {
 		return strings.Compare(a.Name, b.Name)
 	})
-
-	result := &ListResult{Containers: otterContainers}
-
-	return result, nil
+	return boxes
 }
 
 // printListJSON prints the containers with their resolved states (see

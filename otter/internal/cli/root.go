@@ -549,7 +549,8 @@ func withSweep(_ *config.Values, cmd *cli.Command) *cli.Command {
 		if !ok || strings.Contains(name, ",") || planModeFromContext(ctx) || c.Bool(flagNoApply) {
 			return ctx, nil
 		}
-		if err := commands.SweepNamed(ctx, cm, name); err != nil {
+		ctx, err := commands.SweepBefore(ctx, cm, name)
+		if err != nil {
 			return nil, err //nolint:wrapcheck // the sweep's own message
 		}
 		return ctx, nil

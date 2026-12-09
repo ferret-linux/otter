@@ -45,6 +45,10 @@ type SweepResult struct {
 	Ephemeral bool
 	Removed   bool
 	Reason    string
+	// Policy is an ephemeral box's policy kind, and Running whether the
+	// box ran when the sweep read it.
+	Policy  string
+	Running bool
 }
 
 // Sweeper applies ephemeral boxes' removal policies. There is no daemon:
@@ -155,7 +159,13 @@ func (s *Sweeper) One(ctx context.Context, name string) (SweepResult, error) {
 	if err != nil || box.unreadable != nil || !box.ephemeral {
 		return SweepResult{}, nil //nolint:nilerr // a box that can't be read is never removed
 	}
-	result := SweepResult{Ephemeral: true}
+	result := SweepResult{
+		Ephemeral: true,
+		Policy:    box.marker.Policy.Kind,
+	}
+	if state, _ := containermanager.ParseEngineStatus(box.inspect.ContainerStatus); state == containermanager.StateRunning {
+		result.Running = true
+	}
 	if due, _ := ephemeral.Decide(box.marker, box.facts); !due {
 		return result, nil
 	}
@@ -164,8 +174,11 @@ func (s *Sweeper) One(ctx context.Context, name string) (SweepResult, error) {
 }
 
 // hasStopPolicy reports whether a running box is ephemeral with the stop
-// policy.
+// policy, from the command's sweep when it read the box.
 func (s *Sweeper) hasStopPolicy(ctx context.Context, name string) bool {
+	if result, ok := swept(ctx, name); ok {
+		return result.Running && result.Policy == ephemeral.KindStop
+	}
 	inspect, err := s.cm.InspectContainer(ctx, name)
 	if err != nil {
 		return false
@@ -188,6 +201,12 @@ func (s *Sweeper) All(ctx context.Context, apply bool) ([]SweepRow, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list containers: %w", err)
 	}
+	return s.sweep(ctx, containers, apply), nil
+}
+
+// sweep sweeps the otter boxes among containers, a listing the caller
+// already has.
+func (s *Sweeper) sweep(ctx context.Context, containers []containermanager.Container, apply bool) []SweepRow {
 	rows := make([]*SweepRow, len(containers))
 	var group errgroup.Group
 	group.SetLimit(readyConcurrency)
@@ -220,7 +239,7 @@ func (s *Sweeper) All(ctx context.Context, apply bool) ([]SweepRow, error) {
 		}
 		out = append(out, *row)
 	}
-	return out, nil
+	return out
 }
 
 // examine reads one box for a sweep: nil for a box that is not ephemeral.
@@ -345,15 +364,34 @@ func (e *RemovedError) Error() string {
 // SweepNamed sweeps the box a command names, and reports a removal as an
 // error so the command doesn't run on a box that is gone.
 func SweepNamed(ctx context.Context, cm containermanager.ContainerManager, name string) error {
+	_, err := SweepBefore(ctx, cm, name)
+	return err
+}
+
+// SweepBefore is SweepNamed for a command about to run: the context it
+// returns carries what the sweep read, so the command need not read the
+// box's policy again.
+func SweepBefore(
+	ctx context.Context, cm containermanager.ContainerManager, name string,
+) (context.Context, error) {
 	if name == "" {
-		return nil
+		return ctx, nil
 	}
 	result, err := NewSweeper(cm).One(ctx, name)
 	if err != nil {
-		return err
+		return ctx, err
 	}
 	if result.Removed {
-		return &RemovedError{Name: name, Reason: result.Reason}
+		return ctx, &RemovedError{Name: name, Reason: result.Reason}
 	}
-	return nil
+	return context.WithValue(ctx, sweptKey{name}, result), nil
+}
+
+// sweptKey keys the sweep's result for one box in a command's context.
+type sweptKey struct{ name string }
+
+// swept is the sweep's result for name, if this command's sweep read it.
+func swept(ctx context.Context, name string) (SweepResult, bool) {
+	result, ok := ctx.Value(sweptKey{name}).(SweepResult)
+	return result, ok
 }
