@@ -6,10 +6,12 @@
 #     session's exit code through;
 #   - closing the terminal under a dip's shell ends the session, and the
 #     box goes;
-#   - runs:2 goes after its second session; stop after otter stop, on the
-#     next list; boot once the marker's boot-id is another boot's; idle
+#   - an exit box with a second session open is kept until that ends too;
+#   - runs:2 goes after its second session; stop when otter stop stops it;
+#     boot once the marker's boot-id is another boot's; idle
 #     once its last session ended long enough ago;
 #   - modify --ephemeral / --no-ephemeral, and a --home of your own kept;
+#   - dip --clone copies a normal box, and only the copy goes;
 #   - a locked box is kept until it is unlocked;
 #   - cleanup plans an orphaned ephemeral home, and removes it in CI.
 #
@@ -71,7 +73,7 @@ if [[ "$runtime" == nerdctl ]]; then
     box_flags+=(--additional-flags "--net=host")
 fi
 
-names=(exit code hup term runs stop boot idle mod locked)
+names=(exit code hup term two runs stop boot idle mod src copy locked)
 boxes=()
 for n in "${names[@]}"; do
     boxes+=("otter-eph-$n-$suffix")
@@ -226,6 +228,28 @@ except subprocess.TimeoutExpired:
 PYTHON
     gone "$name"
 }
+# two_sessions <box> holds a dip's session open while a second session in
+# the box ends, then lets the first end.
+two_sessions() {
+    local _
+    dip --image "$image" "${box_flags[@]}" --name "$1" -- sleep 20 >/dev/null 2>&1 &
+    for _ in $(seq 1 180); do
+        if "${E2E_ENGINE[@]}" exec --user root "$1" sh -c 'ls /run/otter/sessions | grep -q .' >/dev/null 2>&1; then
+            break
+        fi
+        sleep 1
+    done
+    if ! otter_cmd enter "$1" -- true >/dev/null 2>&1; then
+        echo 'the second session failed'
+        wait
+        return 1
+    fi
+    printf 'after the second session: '
+    present "$1" || { wait; return 1; }
+    wait
+    printf 'after the first: '
+    gone "$1"
+}
 inspect_field() {
     otter_cmd inspect --json "$1" |
         python3 -c 'import json, sys; j = json.load(sys.stdin); print(eval(sys.argv[1]))' "$2"
@@ -253,6 +277,9 @@ run_step 'and its home' 'missing' missing_path "$(eph_home "$b")"
 b="$(box term)"
 run_step 'SIGTERM on a running dip session removes the box' 'gone' term_cleanup "$b"
 run_step 'and its home after SIGTERM' 'missing' missing_path "$(eph_home "$b")"
+b="$(box two)"
+run_step 'a box with a session still open is kept' 'after the second session: present' two_sessions "$b"
+run_step 'it went when the last session ended' 'gone' gone "$b"
 
 # --- runs:2 -------------------------------------------------------------------
 b="$(box runs)"
@@ -271,9 +298,9 @@ run_step 'its home went with it' 'missing' missing_path "$(eph_home "$b")"
 b="$(box stop)"
 run_step 'dip with stop' '' dip --image "$image" "${box_flags[@]}" --name "$b" --rm-policy stop -- true
 run_step 'a running box is kept' 'present' present "$b"
-run_step 'stop the box' '' otter_cmd stop "$b"
-run_step 'list removes the stopped box' "$b removed: it stopped" otter_cmd list
+run_step 'otter stop removes it' "$b removed: it stopped" otter_cmd stop "$b"
 run_step 'the stopped box went' 'gone' gone "$b"
+run_step 'and its home' 'missing' missing_path "$(eph_home "$b")"
 
 # --- boot ---------------------------------------------------------------------
 b="$(box boot)"
@@ -314,6 +341,16 @@ run_step 'make it ephemeral with exit' 'ephemeral: none → exit (now)' otter_cm
 run_step 'its next session ends it, keeping your home' 'is not an ephemeral home' otter_cmd enter "$b" -- true
 run_step 'the box went' 'gone' gone "$b"
 run_step 'a home of your own is kept' 'exists' existing_path "$own"
+
+# --- clone --------------------------------------------------------------------
+src="$(box src)"
+b="$(box copy)"
+run_step 'create a normal box to copy' '' otter_cmd create --image "$image" --no-entry "${box_flags[@]}" "$src"
+run_step 'dip --clone runs a command in a copy' '' dip --clone "$src" --name "$b" -- true
+run_step 'the copy went' 'gone' gone "$b"
+run_step "and the copy's home" 'missing' missing_path "$(eph_home "$b")"
+run_step 'the box it copied is kept' 'present' present "$src"
+run_step 'remove the copied box' '' otter_cmd remove --force "$src"
 
 # --- locked -------------------------------------------------------------------
 b="$(box locked)"
