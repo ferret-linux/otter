@@ -98,7 +98,7 @@ hold_if_requested /usr/lib/otter/hold "${hold_key}"
 
 # Internal image variant identity. otter sets this once at create time from
 # registry metadata; users never set it. Unknown or empty values are treated
-# as generic so old containers and third-party images keep working.
+# as generic so third-party images keep working.
 image_variant="${OTTER_IMAGE_VARIANT:-generic}"
 case "${image_variant}" in
 	generic | free | nonfree | negativo17) ;;
