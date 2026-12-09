@@ -42,6 +42,8 @@ are out of scope, as is `otter completion`.
 - [ ] **List**: `list --all-managers`, containers from every installed engine.
 - [ ] **Docs**: otter's bundled offline docs (`otter docs`) can't be browsed in
   Holt.
+- [ ] **Ephemeral boxes**: `otter ephemeral`, its policies, `ephemeral list` and
+  `ephemeral sweep`. Holt can't create or show them.
 
 ### Tools inside containers
 
@@ -63,8 +65,9 @@ Registry, Settings (all 13 keys), backup formats (picked by the file extension),
 
 These need otter first; Holt follows.
 
-- [ ] **Ephemeral containers**: distrobox `ephemeral` creates a container that is
-  removed when you exit it.
+- [x] **Ephemeral containers**: distrobox `ephemeral` creates a container that is
+  removed when you exit it. Done: `otter ephemeral` with idle and stop policies,
+  `ephemeral list` and `ephemeral sweep`. Holt doesn't expose it yet (section 1).
 - [ ] **Dry run for create and enter**: distrobox prints the container engine
   command without running it (`--dry-run`). otter previews only `remove`,
   `restore`, `cleanup` and `assemble`.
