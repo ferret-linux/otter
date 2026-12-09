@@ -7561,7 +7561,7 @@ type homeLayerEnterManager struct {
 }
 
 func (m *homeLayerEnterManager) InspectContainer(context.Context, string) (*containermanager.InspectResult, error) {
-	return &containermanager.InspectResult{ContainerStatus: containermanager.RunningStatus}, nil
+	return &containermanager.InspectResult{ContainerID: "box-id", ContainerStatus: containermanager.RunningStatus}, nil
 }
 func (m *homeLayerEnterManager) FileExistsInContainer(context.Context, string, string) (bool, error) {
 	return false, nil
@@ -7593,8 +7593,21 @@ func TestEnterHomeLayerProbe(t *testing.T) {
 		t.Fatalf("enter with a live layer: err = %v entered = %v", err, mgr.entered)
 	}
 }
+
+// A box another otter is removing (a sweep elsewhere found it due) is
+// refused by name, not entered as it goes.
+func TestEnterBeingRemovedProbe(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	release := holdOperation("box-id", containermanager.StateRemoving)
+	defer release()
+	mgr := &homeLayerEnterManager{}
+	_, err := NewEnterCommand(mgr).Execute(context.Background(), EnterOptions{ContainerName: "box", JSON: true})
+	if err == nil || !strings.Contains(err.Error(), "another otter is removing 'box'") || mgr.entered {
+		t.Fatalf("enter during a removal: err = %v entered = %v", err, mgr.entered)
+	}
+}
 EOF
-overlay_probe 'enter home layer probe' pkg/commands zz_enter_home_layer_probe_test.go TestEnterHomeLayerProbe
+overlay_probe 'enter home layer probe' pkg/commands zz_enter_home_layer_probe_test.go 'TestEnterHomeLayerProbe|TestEnterBeingRemovedProbe'
 
 cat > "$tmp/zz_remove_home_engine_probe_test.go" <<'EOF'
 package providers

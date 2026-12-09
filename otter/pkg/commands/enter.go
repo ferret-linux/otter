@@ -14,6 +14,7 @@ import (
 
 	"github.com/ferret-linux/otter/internal/userenv"
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/oplock"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
@@ -96,6 +97,10 @@ func (c *EnterCommand) Execute(ctx context.Context, opts EnterOptions) (*EnterRe
 	inspectResult, err := c.containerManager.InspectContainer(ctx, opts.ContainerName)
 	if err != nil {
 		return nil, fmt.Errorf("container '%s' not found", opts.ContainerName)
+	}
+	// Another otter may be removing it (a sweep elsewhere found it due).
+	if op, held := oplock.Current(inspectResult.ContainerID); held && op == containermanager.StateRemoving {
+		return nil, fmt.Errorf("another otter is removing '%s'", opts.ContainerName)
 	}
 	if isBroken(ctx, c.containerManager, opts.ContainerName, inspectResult) {
 		return nil, BrokenError(opts.ContainerName)
