@@ -624,31 +624,6 @@
       "build_number": 565
     },
     {
-      "name": "debian-unstable",
-      "official_image": "ghcr.io/ferret-linux/debian-otr:unstable",
-      "family": "debian",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-08T21:58:37Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 660501548,
-          "disk_size": 1778429796
-        },
-        "arm64": {
-          "compressed_size": 634962247,
-          "disk_size": 1802013561
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:unstable",
-      "build_number": 632
-    },
-    {
       "name": "artix",
       "official_image": "ghcr.io/ferret-linux/artix-otr:openrc",
       "family": "artix",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
       "build_number": 59
+    },
+    {
+      "name": "debian-unstable",
+      "official_image": "ghcr.io/ferret-linux/debian-otr:unstable",
+      "family": "debian",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-09T01:59:07Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 660506568,
+          "disk_size": 1778429804
+        },
+        "arm64": {
+          "compressed_size": 634960909,
+          "disk_size": 1802013559
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:unstable",
+      "build_number": 633
     }
   ]
 }
