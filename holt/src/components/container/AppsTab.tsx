@@ -16,6 +16,7 @@ import TextField from '@mui/material/TextField';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import AppsOutlinedIcon from '@mui/icons-material/AppsOutlined';
+import LaunchOutlinedIcon from '@mui/icons-material/LaunchOutlined';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import SearchOutlinedIcon from '@mui/icons-material/SearchOutlined';
 import TerminalOutlinedIcon from '@mui/icons-material/TerminalOutlined';
@@ -76,8 +77,16 @@ export default function AppsTab({ name }: AppsTabProps) {
     }
   };
 
-  const iconFor = (app: AvailableApp): string | undefined =>
-    records.find((record) => record.kind === 'app' && record.source === app.path)?.icon;
+  const launch = async (app: AvailableApp, path: string) => {
+    setBusy(`launch:${app.id}`);
+    try {
+      await runText(['index', 'launch', '--', path]);
+    } catch (err) {
+      notify('error', `Failed to launch ${app.name}`, errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const q = filter.trim().toLowerCase();
   const shownApps = (apps ?? []).filter(
@@ -135,12 +144,25 @@ export default function AppsTab({ name }: AppsTabProps) {
         ) : (
           <List dense>
             {shownApps.map((app) => {
-              const icon = iconFor(app);
+              const record = records.find((entry) => entry.kind === 'app' && entry.source === app.path);
               return (
                 <ListItem
                   key={app.id}
                   secondaryAction={
                     <Stack sx={{ flexDirection: 'row', gap: 1 }}>
+                      {record && app.exported && (
+                        <Tooltip title={`Launch ${app.name}`}>
+                          <span>
+                            <IconButton
+                              aria-label={`Launch ${app.name}`}
+                              disabled={busy !== null}
+                              onClick={() => void launch(app, record.path)}
+                            >
+                              {busy === `launch:${app.id}` ? <CircularProgress size={20} /> : <LaunchOutlinedIcon />}
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                      )}
                       {app.exported && (
                         <Tooltip title="Regenerate the exported launcher">
                           <span>
@@ -176,7 +198,7 @@ export default function AppsTab({ name }: AppsTabProps) {
                   }
                 >
                   <ListItemAvatar>
-                    <Avatar variant="rounded" src={icon ? `file://${icon}` : undefined} sx={{ bgcolor: 'action.hover' }}>
+                    <Avatar variant="rounded" src={record?.icon ? `file://${record.icon}` : undefined} sx={{ bgcolor: 'action.hover' }}>
                       <AppsOutlinedIcon />
                     </Avatar>
                   </ListItemAvatar>
