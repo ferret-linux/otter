@@ -55,8 +55,15 @@ func isBroken(ctx context.Context, cm containermanager.ContainerManager, name st
 // BrokenError instead of the engine's or the setup watcher's wording:
 // before starting when its last exit already says so, and after a failed
 // start when otter-init has just found or recorded the broken marker.
-func startContainer(ctx context.Context, cm containermanager.ContainerManager, name string) error {
-	if inspect, err := cm.InspectContainer(ctx, name); err == nil {
+// inspect is a read of the box the caller has just made, nil to read it
+// here; a caller that has changed the box since its read passes nil.
+func startContainer(
+	ctx context.Context, cm containermanager.ContainerManager, name string, inspect *containermanager.InspectResult,
+) error {
+	if inspect == nil {
+		inspect, _ = cm.InspectContainer(ctx, name)
+	}
+	if inspect != nil {
 		if isBroken(ctx, cm, name, inspect) {
 			return BrokenError(name)
 		}
@@ -76,7 +83,7 @@ func startContainer(ctx context.Context, cm containermanager.ContainerManager, n
 		return fmt.Errorf("create hold directory: %w", err)
 	}
 	if err := cm.Start(ctx, name); err != nil {
-		if inspect, inspectErr := cm.InspectContainer(ctx, name); inspectErr == nil && isBroken(ctx, cm, name, inspect) {
+		if after, inspectErr := cm.InspectContainer(ctx, name); inspectErr == nil && isBroken(ctx, cm, name, after) {
 			return BrokenError(name)
 		}
 		return fmt.Errorf("failed to start container '%s': %w", name, err)

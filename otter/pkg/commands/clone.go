@@ -441,7 +441,7 @@ func (r *cloneRun) rollback(ctx context.Context) {
 
 // startSource starts the source again, and pauses it if it was paused.
 func (r *cloneRun) startSource(ctx context.Context) error {
-	if err := startContainer(ctx, r.c.cm, r.plan.Source); err != nil {
+	if err := startContainer(ctx, r.c.cm, r.plan.Source, nil); err != nil {
 		return err
 	}
 	if r.plan.sourcePaused {
@@ -525,7 +525,7 @@ func (r *cloneRun) exports(ctx context.Context) ([]string, error) {
 		return []string{}, nil
 	}
 	cm, name := r.c.cm, r.plan.Name
-	if err := startContainer(ctx, cm, name); err != nil {
+	if err := startContainer(ctx, cm, name, nil); err != nil {
 		return nil, err
 	}
 	enter := NewEnterCommand(cm)

@@ -125,11 +125,7 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 
 	// The sweep has just read the box, and backup reads it before changing
 	// anything.
-	inspect, markerFiles := sweptRead(ctx, opts.Name)
-	var inspectErr error
-	if inspect == nil {
-		inspect, inspectErr = c.containerManager.InspectContainer(ctx, opts.Name)
-	}
+	inspect, inspectErr := sweptInspect(ctx, c.containerManager, opts.Name)
 	if inspectErr != nil {
 		code := StatusCodeManagerError
 		if errors.Is(inspectErr, containermanager.ErrContainerNotFound) {
@@ -146,6 +142,7 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 		return fail(StatusCodeInvalidState, detail, errors.New(detail))
 	}
 	desktopBaseDir := userenv.LoadTargetUserEnvironment(ctx).DesktopEntryBaseDir
+	_, markerFiles := sweptRead(ctx, opts.Name)
 	var record *CreateRecord
 	var recordErr error
 	if markerFiles == nil {

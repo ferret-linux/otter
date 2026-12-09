@@ -58,5 +58,7 @@ func (c *StartCommand) Execute(ctx context.Context, opts *StartOptions) (*BatchR
 }
 
 func (c *StartCommand) startOne(ctx context.Context, containerName string) error {
-	return startContainer(ctx, c.containerManager, containerName)
+	// Nothing has changed the box since the sweep read it.
+	inspect, _ := sweptRead(ctx, containerName)
+	return startContainer(ctx, c.containerManager, containerName, inspect)
 }

@@ -184,22 +184,18 @@ func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error
 
 	// The sweep before this command has just read the box; inspect changes
 	// nothing, so it shows that read.
-	result, markerFiles := sweptRead(ctx, opts.ContainerName)
-	if result == nil {
-		var err error
-		result, err = c.containerManager.InspectContainer(ctx, opts.ContainerName)
-		if errors.Is(err, containermanager.ErrContainerNotFound) {
-			return fmt.Errorf("container '%s' not found", opts.ContainerName)
-		}
-		if err != nil {
-			return fmt.Errorf("failed to inspect container: %w", err)
-		}
+	result, err := sweptInspect(ctx, c.containerManager, opts.ContainerName)
+	if errors.Is(err, containermanager.ErrContainerNotFound) {
+		return fmt.Errorf("container '%s' not found", opts.ContainerName)
+	}
+	if err != nil {
+		return fmt.Errorf("failed to inspect container: %w", err)
 	}
 	if image, ok := c.containerManager.InspectImage(ctx, result.ImageID); ok {
 		result.ContainerPlatform = image.Platform
 	}
+	_, markerFiles := sweptRead(ctx, opts.ContainerName)
 	if markerFiles == nil {
-		var err error
 		markerFiles, err = c.containerManager.ReadMarkers(ctx, opts.ContainerName)
 		if err != nil {
 			return fmt.Errorf("could not verify lock state for %q: %w", opts.ContainerName, err)

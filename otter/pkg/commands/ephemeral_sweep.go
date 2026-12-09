@@ -414,3 +414,14 @@ func sweptRead(ctx context.Context, name string) (*containermanager.InspectResul
 	result, _ := swept(ctx, name)
 	return result.inspect, result.files
 }
+
+// sweptInspect is the sweep's inspect of name, or a fresh one when the
+// sweep did not read it. The same rule as sweptRead applies.
+func sweptInspect(
+	ctx context.Context, cm containermanager.ContainerManager, name string,
+) (*containermanager.InspectResult, error) {
+	if inspect, _ := sweptRead(ctx, name); inspect != nil {
+		return inspect, nil
+	}
+	return cm.InspectContainer(ctx, name) //nolint:wrapcheck // callers word it
+}

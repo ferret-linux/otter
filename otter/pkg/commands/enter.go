@@ -85,16 +85,11 @@ func (c *EnterCommand) Execute(ctx context.Context, opts EnterOptions) (*EnterRe
 	}
 
 	// A box whose policy is due is removed instead of entered.
-	sweeper := NewSweeper(c.containerManager)
-	swept, err := sweeper.One(ctx, opts.ContainerName)
+	ctx, err := SweepBefore(ctx, c.containerManager, opts.ContainerName)
 	if err != nil {
 		return nil, err
 	}
-	if swept.Removed {
-		return nil, &RemovedError{Name: opts.ContainerName, Reason: swept.Reason}
-	}
-
-	inspectResult, err := c.containerManager.InspectContainer(ctx, opts.ContainerName)
+	inspectResult, err := sweptInspect(ctx, c.containerManager, opts.ContainerName)
 	if err != nil {
 		return nil, fmt.Errorf("container '%s' not found", opts.ContainerName)
 	}
@@ -109,7 +104,7 @@ func (c *EnterCommand) Execute(ctx context.Context, opts EnterOptions) (*EnterRe
 		if !opts.JSON {
 			ui.DefaultLogger.Info("starting...", containerValue, opts.ContainerName)
 		}
-		if err := startContainer(ctx, c.containerManager, opts.ContainerName); err != nil {
+		if err := startContainer(ctx, c.containerManager, opts.ContainerName, inspectResult); err != nil {
 			return nil, err
 		}
 		inspectResult.ContainerStatus = containermanager.RunningStatus
@@ -138,8 +133,8 @@ func (c *EnterCommand) Execute(ctx context.Context, opts EnterOptions) (*EnterRe
 	}
 
 	removed := false
-	if swept.Ephemeral && !opts.Background {
-		removed, err = c.enterEphemeral(ctx, sweeper, cmdOpts, opts.JSON)
+	if result, _ := swept(ctx, opts.ContainerName); result.Ephemeral && !opts.Background {
+		removed, err = c.enterEphemeral(ctx, NewSweeper(c.containerManager), cmdOpts, opts.JSON)
 	} else {
 		err = c.containerManager.Enter(ctx, cmdOpts)
 	}
