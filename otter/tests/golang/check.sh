@@ -8562,7 +8562,7 @@ import (
 )
 
 type cloneProbeBox struct {
-	id, status, image, private, home string
+	id, status, image, private, home, creationToken string
 	exit                             int
 	markers                          map[string][]byte
 }
@@ -8578,6 +8578,8 @@ type cloneProbeManager struct {
 	// createThenFail makes the container, then fails, as a create that
 	// fails after the engine call does.
 	createThenFail bool
+	// raceCreate supplies a competing container after the name checks.
+	raceCreate bool
 	// failStart fails a start of the named box.
 	failStart string
 	// onCommit runs after the commit, as another process might.
@@ -8607,6 +8609,7 @@ func (m *cloneProbeManager) InspectContainer(_ context.Context, name string) (*c
 	return &containermanager.InspectResult{
 		ContainerID: box.id, ContainerStatus: box.status, ContainerExitCode: box.exit,
 		ContainerImage: box.image, PrivateImage: box.private, ContainerHostname: hostname,
+		CreationToken: box.creationToken,
 		ContainerCustomHomeSource: box.home,
 	}, nil
 }
@@ -8671,6 +8674,10 @@ func (m *cloneProbeManager) ImageID(_ context.Context, ref string) (string, bool
 
 func (m *cloneProbeManager) Create(_ context.Context, opts containermanager.CreateOptions) error {
 	m.call("create " + opts.ContainerName + " " + opts.ContainerImage + " private=" + opts.PrivateImage)
+	if m.raceCreate {
+		m.boxes[opts.ContainerName] = &cloneProbeBox{id: "other-id", status: "exited", markers: map[string][]byte{}}
+		return errors.New("name is already in use")
+	}
 	if m.failCreate {
 		return errors.New("probe create failure")
 	}
@@ -8680,6 +8687,7 @@ func (m *cloneProbeManager) Create(_ context.Context, opts containermanager.Crea
 	m.boxes[opts.ContainerName] = &cloneProbeBox{
 		id: opts.ContainerName + "-id", status: "created", image: opts.ContainerImage,
 		private: opts.PrivateImage, home: opts.ContainerUserCustomHome, markers: map[string][]byte{},
+		creationToken: opts.CreationToken,
 	}
 	if m.createThenFail {
 		return errors.New("probe failure after the container was made")
@@ -8688,6 +8696,14 @@ func (m *cloneProbeManager) Create(_ context.Context, opts containermanager.Crea
 }
 
 func (m *cloneProbeManager) Remove(_ context.Context, name string, opts containermanager.RmOptions) error {
+	if m.boxes[name] == nil {
+		for key, box := range m.boxes {
+			if box.id == name {
+				name = key
+				break
+			}
+		}
+	}
 	m.call("rm " + name)
 	if m.removed == nil {
 		m.removed = map[string]containermanager.RmOptions{}
@@ -8980,6 +8996,34 @@ func TestCloneCreateLeftoversProbe(t *testing.T) {
 	}
 	if m.boxes["dev-clone"] == nil || m.boxes["dev-clone"].id != "other-id" || cloneProbeIndex(m.calls, "rm dev-clone") >= 0 {
 		t.Errorf("the other box was removed: calls %v", m.calls)
+	}
+
+	for _, from := range []string{"box", "image"} {
+		m, _ = cloneProbeSetup(t, "exited")
+		m.raceCreate = true
+		if _, err := cloneProbeRun(m, CloneOptions{Source: "dev", From: from}); err == nil {
+			t.Fatalf("%s: clone succeeded despite the engine's name conflict", from)
+		}
+		if box := m.boxes["dev-clone"]; box == nil || box.id != "other-id" {
+			t.Errorf("%s: rollback removed the competing container: %v", from, m.calls)
+		}
+	}
+
+	m, home := cloneProbeSetup(t, "running")
+	folder := filepath.Join(home, "boxes", "dev-clone")
+	m.cancel = func() {
+		if err := os.Mkdir(folder, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(folder, "work"), []byte("keep"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := cloneProbeRun(m, CloneOptions{Source: "dev", Stop: true}); err == nil {
+		t.Fatal("clone adopted a home created after planning")
+	}
+	if data, err := os.ReadFile(filepath.Join(folder, "work")); err != nil || string(data) != "keep" {
+		t.Errorf("clone modified the competing home: %q, %v", data, err)
 	}
 }
 

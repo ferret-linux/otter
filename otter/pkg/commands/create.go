@@ -37,6 +37,8 @@ type CreateCommand struct {
 }
 
 type CreateOptions struct {
+	// creationToken lets clone identify the container during rollback.
+	creationToken string
 	// Ephemeral is the ephemeral marker the box starts with (see
 	// pkg/ephemeral); nil for a normal box.
 	Ephemeral []byte
@@ -228,6 +230,7 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 			ContainerName:             containerName,
 			ContainerImage:            containerImage,
 			PrivateImage:              opts.PrivateImage,
+			CreationToken:             opts.creationToken,
 			ContainerUserCustomHome:   containerUserCustomHome,
 			TargetUserHome:            targetUserHome,
 			ContainerHostname:         containerHostname,

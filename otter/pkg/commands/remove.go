@@ -35,6 +35,7 @@ type RmCommand struct {
 }
 
 type RmOptions struct {
+	expectedID     string
 	Force          bool
 	BypassLock     bool
 	All            bool
@@ -295,6 +296,13 @@ func (c *RmCommand) removeContainer(
 	if err != nil {
 		return fmt.Errorf("error inspecting the container: %w", err)
 	}
+	target := container.Name
+	if options.expectedID != "" {
+		if inspectOutput.ContainerID != options.expectedID {
+			return fmt.Errorf("container '%s' was replaced before removal", container.Name)
+		}
+		target = options.expectedID
+	}
 
 	// The rootful label is only readable while the container exists. Capture
 	// the complete owner tuple now so later cleanup targets the right index.
@@ -326,7 +334,7 @@ func (c *RmCommand) removeContainer(
 		cmOptions.HomeCleanupImage = homeCleanupImage(ctx, c.containerManager, container.Name)
 	}
 
-	err = c.containerManager.Remove(ctx, container.Name, cmOptions)
+	err = c.containerManager.Remove(ctx, target, cmOptions)
 	if err != nil {
 		// Providers can remove the container before a later home-removal
 		// failure, in which case its export records should still be cleaned

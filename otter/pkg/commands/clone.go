@@ -2,11 +2,13 @@ package commands
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -325,12 +327,14 @@ func (r *cloneRun) create(ctx context.Context) (*CreateResult, error) {
 	if cm.Exists(ctx, name) {
 		return nil, fmt.Errorf("a box named '%s' already exists", name)
 	}
+	r.plan.create.creationToken = rand.Text()
 	r.undo(func(ctx context.Context) {
-		if !cm.Exists(ctx, name) {
+		inspect, err := cm.InspectContainer(ctx, name)
+		if err != nil || inspect.CreationToken != r.plan.create.creationToken {
 			return
 		}
-		err := NewRmCommand(cm).removeContainer(ctx, containermanager.Container{Name: name},
-			RmOptions{Force: true, JSON: true}, r.userHome)
+		err = NewRmCommand(cm).removeContainer(ctx, containermanager.Container{Name: name},
+			RmOptions{Force: true, JSON: true, expectedID: inspect.ContainerID}, r.userHome)
 		if err != nil {
 			ui.DefaultLogger.Warn("could not remove the clone", "name", name, "error", err)
 		}
@@ -392,7 +396,11 @@ func (r *cloneRun) prepareHome(ctx context.Context) error {
 	home := r.plan.home
 	if home.Create {
 		//nolint:gosec // 0755: a home folder
-		if err := os.MkdirAll(home.Path, 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(home.Path), 0o755); err != nil {
+			return fmt.Errorf("failed to make the parent of the clone's home: %w", err)
+		}
+		//nolint:gosec // 0755: a home folder
+		if err := os.Mkdir(home.Path, 0o755); err != nil {
 			return fmt.Errorf("failed to make the clone's home: %w", err)
 		}
 		r.undo(func(context.Context) {

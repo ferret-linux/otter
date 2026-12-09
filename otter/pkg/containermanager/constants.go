@@ -1,5 +1,8 @@
 package containermanager
 
+// LabelCreationToken lets failed operations identify their own container.
+const LabelCreationToken = "otter.creation_token"
+
 const (
 	RunningStatus = "running"
 	PausedStatus  = "paused"

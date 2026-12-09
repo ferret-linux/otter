@@ -508,6 +508,9 @@ func (d *Docker) makeCreateCommand(
 
 	// Add additional flags
 	options = append(options, containerAdditionalFlags...)
+	if opts.CreationToken != "" {
+		options = append(options, "--label", containermanager.LabelCreationToken+"="+opts.CreationToken)
+	}
 
 	// Add additional volumes
 	for _, vol := range containerAdditionalVolumes {
@@ -883,6 +886,7 @@ func (d *Docker) InspectContainer(ctx context.Context, containerName string) (*c
 	config.Init = labels["otter.init"] == "1"
 	config.GPU = labels["otter.gpu"]
 	config.PrivateImage = labels[containermanager.LabelPrivateImage]
+	config.CreationToken = labels[containermanager.LabelCreationToken]
 	if config.GPU == "" {
 		config.GPU = "mesa"
 	}

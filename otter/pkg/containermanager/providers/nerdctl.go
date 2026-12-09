@@ -368,6 +368,9 @@ func (n *Nerdctl) makeCreateCommand(
 	}
 
 	options = append(options, containerAdditionalFlags...)
+	if opts.CreationToken != "" {
+		options = append(options, "--label", containermanager.LabelCreationToken+"="+opts.CreationToken)
+	}
 
 	for _, vol := range containerAdditionalVolumes {
 		options = append(options, "--volume", vol)
@@ -609,6 +612,7 @@ func (n *Nerdctl) InspectContainer(ctx context.Context, containerName string) (*
 	config.Init = labels["otter.init"] == "1"
 	config.GPU = labels["otter.gpu"]
 	config.PrivateImage = labels[containermanager.LabelPrivateImage]
+	config.CreationToken = labels[containermanager.LabelCreationToken]
 	if config.GPU == "" {
 		config.GPU = "mesa"
 	}
