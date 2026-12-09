@@ -380,7 +380,11 @@ func (ac *AssembleCommand) makeItem(
 ) error {
 	if cm.Exists(ctx, item.Name) {
 		// A box whose policy is due goes, and the manifest makes it again.
-		if swept, err := NewSweeper(cm).One(ctx, item.Name); err != nil || !swept.Removed {
+		swept, err := NewSweeper(cm).One(ctx, item.Name)
+		if err != nil {
+			return fmt.Errorf("box %q is due for removal, but removing it failed: %w", item.Name, err)
+		}
+		if !swept.Removed {
 			return fmt.Errorf("box %q already exists; use --replace to replace it", item.Name)
 		}
 	}

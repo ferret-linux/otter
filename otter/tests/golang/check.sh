@@ -11081,6 +11081,7 @@ import (
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/ephemeral"
+	"github.com/ferret-linux/otter/pkg/manifest"
 )
 
 type sweepProbeBox struct {
@@ -11097,6 +11098,8 @@ type sweepProbeManager struct {
 	containermanager.ContainerManager
 	boxes map[string]*sweepProbeBox
 	calls []string
+	// removeErr fails every removal.
+	removeErr error
 }
 
 func (m *sweepProbeManager) Name() string { return "podman" }
@@ -11170,6 +11173,9 @@ func (m *sweepProbeManager) Stop(_ context.Context, names []string, _ bool) erro
 
 func (m *sweepProbeManager) Remove(_ context.Context, name string, opts containermanager.RmOptions) error {
 	m.call("rm " + name)
+	if m.removeErr != nil {
+		return m.removeErr
+	}
 	if opts.RemoveHome {
 		m.call("rmhome " + opts.ContainerHome)
 		_ = os.RemoveAll(opts.ContainerHome)
@@ -11270,6 +11276,24 @@ func TestStopAppliesStopPolicyProbe(t *testing.T) {
 	}
 	if details["tide"] != "stopped and removed: it stopped" || details["pool"] != "stopped" {
 		t.Errorf("details = %v", details)
+	}
+}
+
+// assemble on an item whose box exists: a box that isn't due is refused
+// with --replace's hint; a due box whose removal fails says so instead.
+func TestAssembleSweepFailureProbe(t *testing.T) {
+	e := sweepProbeSetup(t)
+	e.box(t, "kept", "running", "idle:2d", 0)
+	e.box(t, "due", "running", "exit", 1)
+	ac := &AssembleCommand{}
+	if err := ac.makeItem(t.Context(), e.m, manifest.Item{Name: "kept"}, "", false, true); err == nil ||
+		!strings.Contains(err.Error(), "use --replace") {
+		t.Errorf("a box that isn't due: %v", err)
+	}
+	e.m.removeErr = errors.New("device busy")
+	if err := ac.makeItem(t.Context(), e.m, manifest.Item{Name: "due"}, "", false, true); err == nil ||
+		!strings.Contains(err.Error(), "device busy") || strings.Contains(err.Error(), "use --replace") {
+		t.Errorf("a due box that can't be removed: %v", err)
 	}
 }
 
@@ -11728,7 +11752,7 @@ func TestSweepBrokenProbe(t *testing.T) {
 	}
 }
 EOF
-overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|Replacement|SessionEnded|Enter|NeverStarted|Broken)Probe|TestListEphemeralProbe|TestStopAppliesStopPolicyProbe|TestInspectEphemeralProbe|TestCleanupEphemeral(Homes|Boxes)Probe'
+overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|Replacement|SessionEnded|Enter|NeverStarted|Broken)Probe|TestListEphemeralProbe|TestStopAppliesStopPolicyProbe|TestAssembleSweepFailureProbe|TestInspectEphemeralProbe|TestCleanupEphemeral(Homes|Boxes)Probe'
 
 cat > "$tmp/zz_enter_signal_probe_test.go" <<'EOF'
 package commands
