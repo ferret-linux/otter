@@ -8672,6 +8672,9 @@ func (m *cloneProbeManager) Create(_ context.Context, opts containermanager.Crea
 	if m.failCreate {
 		return errors.New("probe create failure")
 	}
+	if err := containermanager.EnsureCustomHome(opts.ContainerUserCustomHome, opts.ContainerName, opts.TargetUserHome); err != nil {
+		return err
+	}
 	m.boxes[opts.ContainerName] = &cloneProbeBox{
 		id: opts.ContainerName + "-id", status: "created", image: opts.ContainerImage,
 		private: opts.PrivateImage, home: opts.ContainerUserCustomHome, markers: map[string][]byte{},
@@ -9143,6 +9146,19 @@ func TestDipInterruptedProbe(t *testing.T) {
 	}
 }
 
+func TestDipInvalidCreateProbe(t *testing.T) {
+	m, home := cloneProbeSetup(t, "exited")
+	opts := DipOptions{Name: "invalid", Create: CreateOptions{ContainerImage: "docker.io/x:1", Memory: "invalid"}}
+	_, err, entered := dipProbeRun(t, m, &config.Values{}, opts, nil)
+	if err == nil || len(entered) != 0 {
+		t.Fatalf("an invalid create returned %v after %d sessions", err, len(entered))
+	}
+	path := ephemeral.HomeDir(containermanager.OtterDataDir(home), opts.Name)
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("an invalid create left its home at %s: %v", path, err)
+	}
+}
+
 func TestDipProbe(t *testing.T) {
 	m, home := cloneProbeSetup(t, "exited")
 	code, err, entered := dipProbeRun(t, m, &config.Values{}, DipOptions{
@@ -9229,7 +9245,7 @@ func TestDipProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'clone command' pkg/commands zz_clone_command_probe_test.go \
-    'TestClone(Box|ImageOfClone|RunningSource|Rollback|Refusals|Plan|RestartFailureKeepsClone|CreateLeftovers|ValidatesFirst|HomeCopyRollback|ExportPaths)Probe|TestCreateEphemeralMarkerProbe|TestDip(LeftoverHome|Interrupted)?Probe'
+    'TestClone(Box|ImageOfClone|RunningSource|Rollback|Refusals|Plan|RestartFailureKeepsClone|CreateLeftovers|ValidatesFirst|HomeCopyRollback|ExportPaths)Probe|TestCreateEphemeralMarkerProbe|TestDip(LeftoverHome|Interrupted|InvalidCreate)?Probe'
 
 cat > "$tmp/zz_manifest_clone_probe_test.go" <<'EOF'
 package manifest

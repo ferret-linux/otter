@@ -397,17 +397,15 @@ func (ac *AssembleCommand) makeItem(
 	opts.ContainerUserCustomHome = home
 	if marker != nil {
 		opts.Ephemeral, opts.GenerateEntry = marker, false
-		if item.Home == "" {
-			if err := containermanager.EnsureCustomHome(home, item.Name, userHome); err != nil {
-				return fmt.Errorf("make the home of '%s': %w", item.Name, err)
-			}
-		}
 	}
 	createCmd := ac.createCmd
 	if rootful {
 		createCmd = ac.createCmdRoot
 	}
-	_, err = createCmd.Execute(ctx, opts)
+	result, err := createCmd.Execute(ctx, opts)
+	if err == nil && result.AlreadyExisted {
+		return &ContainerAlreadyExistsError{ContainerName: item.Name}
+	}
 	return err
 }
 

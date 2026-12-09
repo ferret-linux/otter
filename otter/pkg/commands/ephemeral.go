@@ -179,12 +179,13 @@ func (c *DipCommand) create(ctx context.Context, opts DipOptions, name, userHome
 	create.Ephemeral = marker
 	if create.ContainerUserCustomHome == "" {
 		create.ContainerUserCustomHome = ephemeral.HomeDir(containermanager.OtterDataDir(userHome), name)
-		if err := containermanager.EnsureCustomHome(create.ContainerUserCustomHome, name, userHome); err != nil {
-			return fmt.Errorf("make the box's home: %w", err)
-		}
 	}
-	if _, err := NewCreateCommand(c.cfg, c.cm, c.progress).Execute(ctx, create); err != nil {
+	result, err := NewCreateCommand(c.cfg, c.cm, c.progress).Execute(ctx, create)
+	if err != nil {
 		return fmt.Errorf("create '%s': %w", name, err)
+	}
+	if result.AlreadyExisted {
+		return &ContainerAlreadyExistsError{ContainerName: name}
 	}
 	return nil
 }
