@@ -1068,22 +1068,16 @@ func restoreExportDestination(record backupfmt.ExportRecord, paths *exportPaths,
 		if err != nil {
 			return "", fmt.Errorf("archive has an unsafe binary export path: %w", err)
 		}
-		dir, err := restoreExpandPath(restoreArchiveText(record.ExportPath, filepath.Dir(dest)), userHome)
+		dir, err := restoreExpandPath(record.ExportPath, userHome)
 		if err != nil {
 			return "", fmt.Errorf("archive has an unsafe binary export path: %w", err)
 		}
-		name := record.ExportedAs
-		if name == "" {
-			name = filepath.Base(dest)
+		if !restoreSafeExportName(record.ExportedAs) {
+			return "", fmt.Errorf("archive has an unsafe binary export name %q", record.ExportedAs)
 		}
-		if !restoreSafeExportName(name) {
-			return "", fmt.Errorf("archive has an unsafe binary export name %q", name)
-		}
-		// Older fixtures used the full destination as export_path; accept
-		// that shape, but never let export_path redirect regeneration to a
-		// directory other than the claimed destination's parent. The
-		// generator always receives the basename of dest as --as.
-		if dir != dest && dir != filepath.Dir(dest) {
+		// export_path is the destination's folder; the generator always
+		// receives the basename of dest as --as.
+		if dir != filepath.Dir(dest) {
 			return "", fmt.Errorf("archive binary export path '%s' disagrees with '%s'", record.Path, record.ExportPath)
 		}
 		return dest, nil

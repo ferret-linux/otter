@@ -8857,6 +8857,23 @@ func TestExportRegenProbe(t *testing.T) {
 		t.Error("an unknown export kind must be an error")
 	}
 
+	// A binary's export_path is the folder backup writes; nothing else is
+	// taken.
+	record := backupfmt.ExportRecord{Kind: exportKindBinary, Path: "/home/u/.local/bin/rg",
+		ExportPath: "/home/u/.local/bin", ExportedAs: "rg"}
+	if dest, err := restoreExportDestination(record, nil, "/home/u"); err != nil || dest != "/home/u/.local/bin/rg" {
+		t.Errorf("binary destination = %q, %v", dest, err)
+	}
+	for _, bad := range []backupfmt.ExportRecord{
+		{Kind: exportKindBinary, Path: "/home/u/.local/bin/rg", ExportPath: "/home/u/.local/bin/rg", ExportedAs: "rg"},
+		{Kind: exportKindBinary, Path: "/home/u/.local/bin/rg", ExportedAs: "rg"},
+		{Kind: exportKindBinary, Path: "/home/u/.local/bin/rg", ExportPath: "/home/u/.local/bin"},
+	} {
+		if _, err := restoreExportDestination(bad, nil, "/home/u"); err == nil {
+			t.Errorf("accepted export_path %q, exported_as %q", bad.ExportPath, bad.ExportedAs)
+		}
+	}
+
 	owner := ExportOwner{Container: "dev", Manager: "podman"}
 	binRecord := ExportRecord{Kind: exportKindBinary, Owner: owner, Path: "/home/u/.local/bin/rg"}
 	if got := cloneExportDest(binRecord, "work"); got != "/home/u/.local/bin/rg-work" {
