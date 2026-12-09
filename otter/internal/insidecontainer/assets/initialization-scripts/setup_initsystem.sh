@@ -319,6 +319,9 @@ EOF
 sleep 1
 mkdir -p /run/user/\$(id -ru)
 chmod 700 /run/user/\$(id -ru)
+# Without keep-id (rootless docker and nerdctl) the host's runtime dir
+# belongs to the box's root and the user can't read it: nothing to link.
+[ -r /run/host/run/user/\$(id -ru) ] && [ -x /run/host/run/user/\$(id -ru) ] || exit 0
 ln -sf /run/host/run/user/\$(id -ru)/wayland-* /run/user/\$(id -ru)/
 ln -sf /run/host/run/user/\$(id -ru)/pipewire-* /run/user/\$(id -ru)/
 ln -sf /run/host/run/user/\$(id -ru)/bus /run/user/\$(id -ru)/bus

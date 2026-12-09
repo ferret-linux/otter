@@ -477,6 +477,28 @@ grep -Fq '/run/host/run/user/' "$tmp/user-integration" ||
 	fail 'shared user-integration lost its host socket links'
 pass 'generated user-integration is marker-gated'
 
+# Without keep-id (rootless docker and nerdctl) the host's runtime dir
+# belongs to the box's root, so the user can't read it: user-integration
+# links nothing and still succeeds, or an init box never becomes ready.
+ui_host="$tmp/ui-host" ui_run="$tmp/ui-run"
+sed -e "s|/run/host/run/user/|$ui_host/|g" -e "s|/run/user/|$ui_run/|g" -e '/^sleep 1$/d' \
+	"$tmp/user-integration" > "$tmp/user-integration-local"
+mkdir -p "$ui_host/$(id -ru)" "$ui_run"
+: > "$ui_host/$(id -ru)/wayland-0"
+sh "$tmp/user-integration-local" 2> "$tmp/ui.err" || fail "user-integration failed on a readable runtime dir: $(cat "$tmp/ui.err")"
+[ -L "$ui_run/$(id -ru)/wayland-0" ] || fail 'user-integration did not link the host Wayland socket'
+rm -rf "${ui_run:?}/$(id -ru)"
+chmod 000 "$ui_host/$(id -ru)"
+if [ -r "$ui_host/$(id -ru)" ]; then
+	printf 'SKIP unreadable runtime dir: this user reads mode-000 directories\n'
+else
+	sh "$tmp/user-integration-local" 2> "$tmp/ui.err" ||
+		fail "user-integration failed on an unreadable host runtime dir: $(cat "$tmp/ui.err")"
+	[ -d "$ui_run/$(id -ru)" ] || fail 'user-integration did not create the runtime dir'
+fi
+chmod 700 "$ui_host/$(id -ru)"
+pass 'user-integration succeeds when the host runtime dir is not readable'
+
 call_sites="$(grep -Ec '^[[:space:]]*write_user_integration_script[[:space:]]*$' "$initsystem")"
 [ "$call_sites" -eq 6 ] || fail "user-integration wiring changed ($call_sites call sites)"
 grep -Fxq "Defaults env_keep += 'OTTER_UNSHARE_HOST_FS'" \
