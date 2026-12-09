@@ -22,7 +22,7 @@ const isInt = (value: string): boolean => /^-?\d+$/.test(value.trim());
 
 type FieldValue = string | boolean;
 
-export default function Settings() {
+export default function Settings({ version }: { version: string }) {
   const { notify } = useNotifications();
   const [entries, setEntries] = useState<SettingsEntry[]>([]);
   const [values, setValues] = useState<Record<string, FieldValue>>({});
@@ -225,6 +225,12 @@ export default function Settings() {
           </Box>
         </CardContent>
       </Card>
+      {version && (
+        <Box component="details" sx={{ mt: 2 }}>
+          <Typography component="summary" variant="body2" sx={{ cursor: 'pointer' }}>Otter version</Typography>
+          <Typography component="pre" variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{version}</Typography>
+        </Box>
+      )}
     </Box>
   );
 }

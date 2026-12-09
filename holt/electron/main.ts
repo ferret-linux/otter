@@ -197,6 +197,7 @@ interface RunOutcome {
   stdout: string;
   stderr: string;
   exitCode: number | null;
+  spawnCode?: string;
 }
 
 const runCommand = (options: RunOptions): Promise<RunOutcome> => {
@@ -257,7 +258,7 @@ const runCommand = (options: RunOptions): Promise<RunOutcome> => {
       sendStep(null);
       finish('error', undefined, '', err.message);
       if (resolveOnError) {
-        resolve({ stdout: '', stderr: err.message, exitCode: null });
+        resolve({ stdout: '', stderr: err.message, exitCode: null, spawnCode: (err as NodeJS.ErrnoException).code });
         return;
       }
       reject(new Error(err.message));

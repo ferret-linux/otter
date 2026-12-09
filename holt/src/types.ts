@@ -209,6 +209,7 @@ export interface ExecResult {
   stdout: string;
   stderr: string;
   exitCode: number | null;
+  spawnCode?: string;
 }
 
 export interface TerminalInfo {

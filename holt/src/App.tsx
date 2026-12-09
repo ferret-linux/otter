@@ -1,7 +1,10 @@
-import { lazy, useEffect, useState } from 'react';
+import { lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { styled } from '@mui/material/styles';
 import { RADIUS } from './theme';
 import Box from '@mui/material/Box';
+import Alert from '@mui/material/Alert';
+import Button from '@mui/material/Button';
+import Stack from '@mui/material/Stack';
 import CircularProgress from '@mui/material/CircularProgress';
 import AppBar from '@mui/material/AppBar';
 import Toolbar from '@mui/material/Toolbar';
@@ -14,10 +17,12 @@ import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import MenuOutlinedIcon from '@mui/icons-material/MenuOutlined';
 import MenuOpenOutlinedIcon from '@mui/icons-material/MenuOpenOutlined';
-import { Route, Routes, useLocation } from 'react-router-dom';
+import { Link, Route, Routes, useLocation } from 'react-router-dom';
 import KeepAliveRoutes from './KeepAlive';
 import { NotificationProvider } from './notifications';
 import Sidebar, { SIDEBAR_RAIL, SIDEBAR_WIDTH } from './components/Sidebar';
+import { checkStartup } from './startup';
+import type { StartupResult } from './startup';
 
 const Home = lazy(() => import('./pages/Home'));
 const Container = lazy(() => import('./pages/Container'));
@@ -71,7 +76,32 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [main, setMain] = useState<HTMLElement | null>(null);
   const [collapsed, setCollapsed] = useSidebarCollapsed();
+  const [attempt, setAttempt] = useState(0);
+  const [startup, setStartup] = useState<StartupResult | null>(null);
+  const pending = useRef<Promise<StartupResult> | null>(null);
+  const usedStartup = useRef<StartupResult | null>(null);
   const showTools = location.pathname === '/' || location.pathname === '/registry';
+
+  useEffect(() => {
+    let active = true;
+    pending.current ??= checkStartup();
+    void pending.current.then((result) => {
+      if (active) setStartup(result);
+    });
+    return () => { active = false; };
+  }, [attempt]);
+
+  const retry = () => {
+    pending.current = null;
+    setStartup(null);
+    setAttempt((value) => value + 1);
+  };
+
+  const takeStartup = useCallback(() => {
+    if (usedStartup.current === startup) return null;
+    usedStartup.current = startup;
+    return startup;
+  }, [startup]);
 
   return (
     <NotificationProvider>
@@ -149,20 +179,44 @@ export default function App() {
               <CircularProgress />
             </Box>
           }
-          render={(page) => (
-            <Routes location={page}>
-              <Route path="/" element={<Home search={query} />} />
-              <Route path="/container/:name" element={<Container />} />
-              <Route path="/restore" element={<Restore />} />
-              <Route path="/assemble" element={<Assemble />} />
-              <Route path="/cleanup" element={<Cleanup />} />
-              <Route path="/create" element={<Create />} />
-              <Route path="/console" element={<Console />} />
-              <Route path="/registry" element={<Registry search={query} />} />
-              <Route path="/settings" element={<Settings />} />
-              <Route path="/verbose" element={<Verbose />} />
-            </Routes>
-          )}
+          render={(page) => {
+            const isVerbose = page.pathname === '/verbose';
+            const troubleshooting = page.pathname === '/settings' || page.pathname === '/';
+            const allowed = isVerbose || startup?.status === 'ready' || (startup?.status === 'engine' && troubleshooting);
+            return (
+              <>
+                {!startup && !isVerbose && <CircularProgress aria-label="Checking Otter" />}
+                {startup && startup.status !== 'ready' && !isVerbose && (
+                  <Alert severity="error" sx={{ mb: 2, whiteSpace: 'pre-wrap' }}>
+                    <Typography sx={{ fontWeight: 600 }} gutterBottom>
+                      {startup.status === 'cli' ? 'Holt could not start Otter' : 'Holt could not list containers using the configured engine'}
+                    </Typography>
+                    <Typography variant="body2">{startup.detail}</Typography>
+                    <Stack direction="row" sx={{ gap: 1, mt: 1 }}>
+                      <Button color="error" onClick={retry}>Try again</Button>
+                      {startup.status === 'engine' && page.pathname !== '/settings' && (
+                        <Button component={Link} to="/settings">Settings</Button>
+                      )}
+                    </Stack>
+                  </Alert>
+                )}
+                {allowed && (
+                  <Routes location={page}>
+                    <Route path="/" element={<Home search={query} takeStartup={takeStartup} />} />
+                    <Route path="/container/:name" element={<Container />} />
+                    <Route path="/restore" element={<Restore />} />
+                    <Route path="/assemble" element={<Assemble />} />
+                    <Route path="/cleanup" element={<Cleanup />} />
+                    <Route path="/create" element={<Create />} />
+                    <Route path="/console" element={<Console />} />
+                    <Route path="/registry" element={<Registry search={query} />} />
+                    <Route path="/settings" element={<Settings version={startup && startup.status !== 'cli' ? startup.version : ''} />} />
+                    <Route path="/verbose" element={<Verbose />} />
+                  </Routes>
+                )}
+              </>
+            );
+          }}
         />
       </Box>
     </Box>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
@@ -23,6 +23,7 @@ import OpenInNewOutlinedIcon from '@mui/icons-material/OpenInNewOutlined';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import { Link } from 'react-router-dom';
 import type { DataContainer, InspectInfo } from '../types';
+import type { StartupResult } from '../startup';
 import PageHeader from '../components/PageHeader';
 import RemoveDialog from '../components/container/RemoveDialog';
 import ForceActions from '../components/container/ForceActions';
@@ -37,10 +38,12 @@ type Action = 'start' | 'stop' | 'restart' | 'pause';
 
 interface HomeProps {
   search?: string;
+  takeStartup: () => StartupResult | null;
 }
 
-export default function Home({ search = '' }: HomeProps) {
+export default function Home({ search = '', takeStartup }: HomeProps) {
   const { notify } = useNotifications();
+  const initialized = useRef(false);
   const [all, setAll] = useState<DataContainer[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -77,8 +80,20 @@ export default function Home({ search = '' }: HomeProps) {
   }, [notify]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (initialized.current) return;
+    initialized.current = true;
+    const initial = takeStartup();
+    if (initial?.status === 'ready') {
+      setAll(initial.containers);
+      if (initial.warning) notify('warning', 'otter reported', initial.warning);
+      setLoading(false);
+    } else if (initial?.status === 'engine') {
+      setFailed(true);
+      setLoading(false);
+    } else {
+      void load();
+    }
+  }, [load, notify, takeStartup]);
 
   useOtterEvents(load);
 
