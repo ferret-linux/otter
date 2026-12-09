@@ -239,7 +239,8 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		withRootRootful,
 		withContainerManager,
 	}
-	backupOpts := []func(*config.Values, *cli.Command) *cli.Command{
+	// Backup and modify sweep only after validating their inputs.
+	namedContainerOpts := []func(*config.Values, *cli.Command) *cli.Command{
 		withUsageErrorHandler,
 		withRootRootful,
 		withContainerManager,
@@ -290,7 +291,7 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		opts    []func(*config.Values, *cli.Command) *cli.Command
 	}{
 		{newAssembleCommand, noRootOpts},
-		{newBackupCommand, backupOpts},
+		{newBackupCommand, namedContainerOpts},
 		{newCleanupCommand, cleanupOpts},
 		{newCloneCommand, rootPrivilegesOpts},
 		{newCreateCommand, rootPrivilegesOpts},
@@ -304,7 +305,7 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		{newJournalCommand, rootfulContainerNameOpts},
 		{newListCommand, allManagersOpts},
 		{newLockCommand, rootfulContainerNameOpts},
-		{newModifyCommand, rootfulContainerNameOpts},
+		{newModifyCommand, namedContainerOpts},
 		{newPauseCommand, rootfulContainerNameOpts},
 		{newRegistryCommand, nil},
 		{newRemoveCommand, planRootfulContainerNameOpts},

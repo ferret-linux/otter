@@ -246,6 +246,9 @@ b="$(box boot)"
 run_step 'dip with boot' '' dip --image "$image" "${box_flags[@]}" --name "$b" --rm-policy boot -- true
 run_step 'a sweep keeps it this boot' 'kept' otter_cmd dip sweep --json
 run_step 'make its marker an earlier boot' 'boot-id=an-earlier-boot' set_marker "$b" boot-id an-earlier-boot
+expect_fail_step 'invalid modify options are rejected before sweeping' 'invalid --memory' \
+    otter_cmd modify --memory invalid "$b"
+run_step 'the invalid modify kept the box' 'present' present "$b"
 run_step 'sweep --no-apply shows it would go' 'would remove' otter_cmd dip sweep --no-apply
 run_step 'sweep --no-apply kept it' 'present' present "$b"
 run_step 'sweep removes it' 'the host rebooted' otter_cmd dip sweep

@@ -9652,6 +9652,8 @@ type modifyProbeManager struct {
 
 func (m *modifyProbeManager) Name() string                             { return "docker" }
 func (m *modifyProbeManager) IsSetupDone(context.Context, string) bool { return true }
+// A session keeps the box alive while the policy is edited.
+func (m *modifyProbeManager) OpenSessions(context.Context, string) (int, error) { return 1, nil }
 func (m *modifyProbeManager) Exists(context.Context, string) bool      { return !m.missing }
 func (m *modifyProbeManager) NeedsHomeMapping(context.Context) (bool, error) {
 	return m.mapping, nil
@@ -10042,6 +10044,7 @@ func TestModifyNoEphemeralHomeProbe(t *testing.T) {
 
 func TestModifyEphemeralProbe(t *testing.T) {
 	cmd, cm, _ := modifyProbeSetup(t)
+	cm.inspect.ContainerStatus = containermanager.StateRunning
 	ctx := t.Context()
 	res, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", Ephemeral: "idle:2d"})
 	if err != nil || len(res.Changes) != 1 ||

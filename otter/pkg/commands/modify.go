@@ -116,9 +116,6 @@ type modifyPlan struct {
 // plan checks opts against the box and works out every change. All
 // refusals happen here, before anything is changed.
 func (c *ModifyCommand) plan(ctx context.Context, opts ModifyOptions) (*modifyPlan, error) {
-	if err := validateModifyOptions(opts); err != nil {
-		return nil, err
-	}
 	inspect, err := c.cm.InspectContainer(ctx, opts.Name)
 	if errors.Is(err, containermanager.ErrContainerNotFound) {
 		return nil, fmt.Errorf("no box named '%s'", opts.Name)
@@ -409,6 +406,14 @@ func (p *modifyPlan) add(option, from, to, applies string) {
 // home mapping, then the restart if asked. A failure says which changes
 // were already made.
 func (c *ModifyCommand) Execute(ctx context.Context, opts ModifyOptions) (*ModifyResult, error) {
+	if err := validateModifyOptions(opts); err != nil {
+		return nil, err
+	}
+	if !opts.NoApply {
+		if err := SweepNamed(ctx, c.cm, opts.Name); err != nil {
+			return nil, err
+		}
+	}
 	plan, err := c.plan(ctx, opts)
 	if err != nil {
 		return nil, err
