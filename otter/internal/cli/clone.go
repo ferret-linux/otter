@@ -73,7 +73,7 @@ func cloneAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) erro
 			Shared:    cmd.Bool("shared-home"),
 			Duplicate: cmd.Bool("duplicate-home"),
 		},
-		Overrides: cloneOverridesFromCLI(cmd, cfg),
+		Overrides: cloneOverridesFromCLI(cmd),
 	}
 	var progress *ui.Progress
 	if opts.JSON {
@@ -89,7 +89,7 @@ func cloneAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) erro
 
 // cloneOverridesFromCLI reads the create flags given to clone. --home is
 // the clone's home choice, not an override.
-func cloneOverridesFromCLI(cmd *cli.Command, cfg *config.Values) commands.CloneOverrides {
+func cloneOverridesFromCLI(cmd *cli.Command) commands.CloneOverrides {
 	set := map[string]bool{}
 	for _, flag := range commands.CloneOverrideFlags() {
 		if flag != "home" && cmd.IsSet(flag) {
@@ -106,5 +106,5 @@ func cloneOverridesFromCLI(cmd *cli.Command, cfg *config.Values) commands.CloneO
 			}
 		}
 	}
-	return commands.CloneOverrides{Options: createOptionsFromCLI(cmd, cfg), Set: set}
+	return commands.CloneOverrides{Options: createOptionsFromCLI(cmd), Set: set}
 }

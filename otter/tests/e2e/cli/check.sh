@@ -1432,6 +1432,19 @@ expect_ok 'create keeps host bridge by default' 'successfully created' \
     "$OTTER" --container-manager=podman create --image=alpine --no-entry phase5-shared
 phase5_expect_create_argv phase5-shared otter.unshare_host_fs=0 no yes
 
+expect_ok 'enable userns-nolimit default for override check' 'changed userns-nolimit=true' \
+    "$OTTER" settings set userns-nolimit true
+: > "$OTTER_FAKE_MANAGER_LOG"
+expect_ok 'create --no-userns-limit=false overrides settings.userns-nolimit' 'successfully created' \
+    "$OTTER" --container-manager=podman create --image=alpine --no-entry --no-userns-limit=false phase5-userns-false
+phase5_expect_create_argv phase5-userns-false otter.userns_nolimit=0 no yes
+: > "$OTTER_FAKE_MANAGER_LOG"
+expect_ok 'create honors settings.userns-nolimit when flag omitted' 'successfully created' \
+    "$OTTER" --container-manager=podman create --image=alpine --no-entry phase5-userns-true
+phase5_expect_create_argv phase5-userns-true otter.userns_nolimit=1 no yes
+expect_ok 'restore userns-nolimit default' 'userns-nolimit=false' \
+    "$OTTER" settings set userns-nolimit false
+
 : > "$OTTER_FAKE_MANAGER_LOG"
 expect_ok 'create --unshare-host-fs' 'successfully created' \
     "$OTTER" --container-manager=podman create --unshare-host-fs --image=alpine --no-entry phase5-unshared

@@ -63,7 +63,7 @@ func ephemeralAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) 
 			}
 		}
 	}
-	create := createOptionsFromCLI(cmd, cfg)
+	create := createOptionsFromCLI(cmd)
 	opts := commands.DipOptions{
 		Name:               cmd.String(flagName),
 		Policy:             cmd.String("rm-policy"),
@@ -72,7 +72,7 @@ func ephemeralAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) 
 		CloneFrom:          cmd.String("from"),
 		CloneStop:          cmd.Bool("stop"),
 		CloneDuplicateHome: cmd.Bool("duplicate-home"),
-		CloneOverrides:     cloneOverridesFromCLI(cmd, cfg),
+		CloneOverrides:     cloneOverridesFromCLI(cmd),
 		Command:            args,
 	}
 	var progress *ui.Progress

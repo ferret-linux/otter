@@ -37,7 +37,7 @@ func createAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) err
 	if len(args) > 1 {
 		return errors.New("too many arguments; expected one container name")
 	}
-	opts := createOptionsFromCLI(cmd, cfg)
+	opts := createOptionsFromCLI(cmd)
 	opts.ContainerName = firstName(args)
 
 	var progress *ui.Progress
@@ -153,6 +153,9 @@ func createFlags(cfg *config.Values) []cli.Flag {
 			Name:    "no-userns-limit",
 			Aliases: []string{"l"},
 			Usage:   "Skip the size-capped userns range for podman",
+			// settings.userns-nolimit is the default; an explicit
+			// --no-userns-limit=false still restores the limit.
+			Value: cfg.DefaultUsernsNoLimit,
 		},
 		&cli.StringFlag{
 			Name:    "platform",
@@ -220,7 +223,7 @@ func createFlags(cfg *config.Values) []cli.Flag {
 }
 
 // createOptionsFromCLI reads create's flags into create options.
-func createOptionsFromCLI(cmd *cli.Command, cfg *config.Values) commands.CreateOptions {
+func createOptionsFromCLI(cmd *cli.Command) commands.CreateOptions {
 	initSystem := cmd.Bool("initsystem")
 	return commands.CreateOptions{
 		ContainerImage:          cmd.String("image"),
@@ -239,7 +242,7 @@ func createOptionsFromCLI(cmd *cli.Command, cfg *config.Values) commands.CreateO
 		ContainerUserCustomHome: cmd.String("home"),
 		Init:                    initSystem,
 		GPU:                     cmd.String("gpu"),
-		NoUsernsLimit:           cmd.Bool("no-userns-limit") || cfg.DefaultUsernsNoLimit,
+		NoUsernsLimit:           cmd.Bool("no-userns-limit"),
 		Memory:                  cmd.String("memory"),
 		CPUThreads:              cmd.Int("cpu-threads"),
 		Swap:                    cmd.String("swap"),
