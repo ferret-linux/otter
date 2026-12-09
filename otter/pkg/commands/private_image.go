@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
@@ -22,6 +23,10 @@ func privateImageInUse(ctx context.Context, cm containermanager.ContainerManager
 	for _, container := range containers {
 		id, ok := cm.ContainerImageID(ctx, container.Name)
 		if !ok {
+			// The container may have disappeared since the engine listed it.
+			if _, err := cm.InspectContainer(ctx, container.Name); errors.Is(err, containermanager.ErrContainerNotFound) {
+				continue
+			}
 			return false, fmt.Errorf("could not resolve the image of %s", container.Name)
 		}
 		if imageIDMatches(id, imageID) {

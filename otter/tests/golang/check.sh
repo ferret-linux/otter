@@ -8082,6 +8082,9 @@ type privateImageProbeManager struct {
 	images     map[string]string
 	removeErr  error
 	calls      []string
+	// staleName appeared in the engine list, but its image can't be read.
+	staleName string
+	inspectErr error
 }
 
 func (m *privateImageProbeManager) ListContainers(context.Context) ([]containermanager.Container, error) {
@@ -8089,7 +8092,14 @@ func (m *privateImageProbeManager) ListContainers(context.Context) ([]containerm
 	for name := range m.containers {
 		out = append(out, containermanager.Container{Name: name})
 	}
+	if m.staleName != "" {
+		out = append(out, containermanager.Container{Name: m.staleName})
+	}
 	return out, nil
+}
+
+func (m *privateImageProbeManager) InspectContainer(context.Context, string) (*containermanager.InspectResult, error) {
+	return nil, m.inspectErr
 }
 
 func (m *privateImageProbeManager) ContainerImageID(_ context.Context, name string) (string, bool) {
@@ -8126,6 +8136,15 @@ func TestImageInUseProbe(t *testing.T) {
 	m.containers = map[string]string{}
 	if used, err := privateImageInUse(context.Background(), m, ref); err != nil || used {
 		t.Errorf("no containers: used=%v err=%v", used, err)
+	}
+	m.staleName = "disappeared"
+	m.inspectErr = containermanager.ErrContainerNotFound
+	if used, err := privateImageInUse(context.Background(), m, ref); err != nil || used {
+		t.Errorf("an already removed container: used=%v err=%v", used, err)
+	}
+	m.inspectErr = errors.New("engine unavailable")
+	if _, err := privateImageInUse(context.Background(), m, ref); err == nil {
+		t.Error("an unreadable container must prevent image cleanup")
 	}
 	delete(m.images, ref)
 	if used, err := privateImageInUse(context.Background(), m, ref); err != nil || used {
