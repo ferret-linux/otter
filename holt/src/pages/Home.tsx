@@ -25,6 +25,7 @@ import { Link } from 'react-router-dom';
 import type { DataContainer, InspectInfo } from '../types';
 import PageHeader from '../components/PageHeader';
 import RemoveDialog from '../components/container/RemoveDialog';
+import ForceActions from '../components/container/ForceActions';
 import { useNotifications } from '../notifications';
 import useOtterEvents from '../useOtterEvents';
 import { useKeepAlive } from '../KeepAlive';
@@ -90,10 +91,10 @@ export default function Home({ search = '' }: HomeProps) {
     return () => window.clearTimeout(timer);
   }, [changing, all, load]);
 
-  const runAction = async (action: Action, container: DataContainer) => {
+  const runAction = async (action: Action, container: DataContainer, force = false) => {
     setBusyAction(action);
     try {
-      const res = await window.otter.run('otter', [action, container.name]);
+      const res = await window.otter.run('otter', [action, ...(force ? ['--force'] : []), container.name]);
       if (res.stderr && res.stderr.trim()) {
         notify('warning', `otter reported on ${action} ${container.name}`, res.stderr.trim());
       }
@@ -128,6 +129,7 @@ export default function Home({ search = '' }: HomeProps) {
   const renderRow = (c: DataContainer) => {
     const isExpanded = expanded === c.name;
     const actions = actionsFor(c);
+    const allowed = lifecycle(c.state);
     const dotColor = stateColor(c.state);
     const icon = distroIcon(c.image);
     return (
@@ -184,6 +186,14 @@ export default function Home({ search = '' }: HomeProps) {
                   </span>
                 </Tooltip>
               ))}
+              {(allowed.stop || allowed.restart) && (
+                <ForceActions
+                  canStop={allowed.stop}
+                  canRestart={allowed.restart}
+                  busy={busyAction !== null}
+                  onForce={(action) => void runAction(action, c, true)}
+                />
+              )}
               {c.state === 'broken' && (
                 <Tooltip title="Remove">
                   <IconButton

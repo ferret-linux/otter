@@ -39,6 +39,7 @@ import LogsTab from '../components/container/LogsTab';
 import HealthTab from '../components/container/HealthTab';
 import AppsTab from '../components/container/AppsTab';
 import RemoveDialog from '../components/container/RemoveDialog';
+import ForceActions from '../components/container/ForceActions';
 import CloneDialog from '../components/container/CloneDialog';
 import BackupDialog from '../components/container/BackupDialog';
 
@@ -200,6 +201,19 @@ export default function Container() {
           </Tooltip>
           <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
           {lifecycle.map(actionButton)}
+          {(allowed.stop || allowed.restart) && (
+            <ForceActions
+              canStop={allowed.stop}
+              canRestart={allowed.restart}
+              busy={busy !== null}
+              onForce={(action) => void run({
+                key: action,
+                label: action === 'stop' ? 'Force stop' : 'Force restart',
+                icon: null,
+                args: [action, '--json', '--force', name],
+              })}
+            />
+          )}
           <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
           {manage.map(actionButton)}
           <Tooltip title={info.entry ? 'Change desktop entry icon' : 'Pin with a custom icon'}>
