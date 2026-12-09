@@ -73,7 +73,7 @@ if [[ "$runtime" == nerdctl ]]; then
     box_flags+=(--additional-flags "--net=host")
 fi
 
-names=(exit code hup term two runs stop boot idle mod src copy locked)
+names=(exit code hup term two runs stop boot idle idle2 mod src copy locked)
 boxes=()
 for n in "${names[@]}"; do
     boxes+=("otter-eph-$n-$suffix")
@@ -319,6 +319,13 @@ run_step 'the box from an earlier boot went' 'gone' gone "$b"
 b="$(box idle)"
 run_step 'dip with idle:1m' '' dip --image "$image" "${box_flags[@]}" --name "$b" --rm-policy idle:1m -- true
 run_step 'a box used just now is kept' 'present' present "$b"
+b2="$(box idle2)"
+run_step 'dip a second with idle:1m' '' dip --image "$image" "${box_flags[@]}" --name "$b2" --rm-policy idle:1m -- true
+run_step 'the second one idled long ago' 'last-session-end=2000-01-01T00:00:00Z' \
+    set_marker "$b2" last-session-end 2000-01-01T00:00:00Z
+expect_fail_step 'a batch sweeps every box it names' "'$b2' was removed: idle for 1m" otter_cmd start "$b" "$b2"
+run_step 'the second idle box went' 'gone' gone "$b2"
+run_step 'the first was kept' 'present' present "$b"
 run_step 'its last session ended long ago' 'last-session-end=2000-01-01T00:00:00Z' \
     set_marker "$b" last-session-end 2000-01-01T00:00:00Z
 expect_fail_step 'naming the box sweeps it' "'$b' was removed: idle for 1m" otter_cmd inspect "$b"

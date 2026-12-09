@@ -11530,6 +11530,47 @@ func TestSweepSessionEndedProbe(t *testing.T) {
 	}
 }
 
+// A batch command applies every box's policy, not only the first one's,
+// and acts on the boxes left with the sweep's read: a named box that was
+// due fails as removed, and under --all it is skipped.
+func TestSweepBatchProbe(t *testing.T) {
+	for _, all := range []bool{false, true} {
+		e := sweepProbeSetup(t)
+		e.box(t, "kept", "running", "", 0)
+		e.box(t, "due", "exited", "stop", 0)
+		e.m.calls = nil
+		var ran []string
+		run := batchRun{cm: e.m, action: "start", json: true, all: all, sweeper: e.s}
+		outcome := run.run(t.Context(), []string{"kept", "due"},
+			func(ctx context.Context, name string, result ActionResult) (bool, ActionResult, error) {
+				ran = append(ran, name)
+				if inspect, files := sweptRead(ctx, name); inspect == nil || files == nil {
+					t.Errorf("all=%t: %s ran without the sweep's read", all, name)
+				}
+				result.Status = ActionChanged
+				return false, result, nil
+			})
+		if !slices.Equal(ran, []string{"kept"}) {
+			t.Errorf("all=%t: ran %v", all, ran)
+		}
+		if _, ok := e.m.boxes["due"]; ok {
+			t.Errorf("all=%t: the due box is still there", all)
+		}
+		if len(outcome.Results) != 2 || outcome.Results[0].Action != "start" || outcome.Results[0].Manager != e.m.Name() {
+			t.Fatalf("all=%t: results %+v", all, outcome.Results)
+		}
+		due := outcome.Results[1]
+		if all {
+			if due.Status != ActionSkipped || due.Detail != "removed: it stopped" || outcome.Skipped != 1 || len(outcome.Failed) != 0 {
+				t.Errorf("--all: due row %+v, outcome %+v", due, outcome)
+			}
+		} else if due.Status != ActionFailed || due.StatusCode != StatusCodeNotFound ||
+			due.Detail != "'due' was removed: it stopped" || !slices.Equal(outcome.Failed, []string{"due"}) {
+			t.Errorf("named: due row %+v, outcome %+v", due, outcome)
+		}
+	}
+}
+
 // enter on a box that is due removes it and says so instead of entering.
 func TestSweepEnterProbe(t *testing.T) {
 	e := sweepProbeSetup(t)
@@ -11826,7 +11867,7 @@ func TestSweepBrokenProbe(t *testing.T) {
 	}
 }
 EOF
-overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|Replacement|SessionEnded|Enter|NeverStarted|Broken)Probe|TestListEphemeralProbe|TestStopAppliesStopPolicyProbe|TestAssembleSweepFailureProbe|TestInspectEphemeralProbe|TestCleanupEphemeral(Homes|Boxes)Probe'
+overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|Batch|Replacement|SessionEnded|Enter|NeverStarted|Broken)Probe|TestListEphemeralProbe|TestStopAppliesStopPolicyProbe|TestAssembleSweepFailureProbe|TestInspectEphemeralProbe|TestCleanupEphemeral(Homes|Boxes)Probe'
 
 cat > "$tmp/zz_enter_signal_probe_test.go" <<'EOF'
 package commands

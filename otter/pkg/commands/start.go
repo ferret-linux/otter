@@ -32,8 +32,8 @@ func (c *StartCommand) Execute(ctx context.Context, opts *StartOptions) (*BatchR
 		return nil, err
 	}
 
-	outcome := runBatchWithResults(ctx, containerNames, func(ctx context.Context, name string) (bool, ActionResult, error) {
-		result := batchActionResult(name, "start", c.containerManager, opts.Rootful)
+	run := batchRun{cm: c.containerManager, action: "start", rootful: opts.Rootful, json: opts.JSON, all: opts.All}
+	outcome := run.run(ctx, containerNames, func(ctx context.Context, name string, result ActionResult) (bool, ActionResult, error) {
 		if err := c.startOne(ctx, name); err != nil {
 			result.Status = ActionFailed
 			result.StatusCode = StatusCodeManagerError

@@ -54,8 +54,8 @@ func (c *PauseCommand) Execute(ctx context.Context, opts *PauseOptions) (*BatchR
 		return nil, errors.New("please specify a container name or use --all")
 	}
 
-	outcome := runBatchWithResults(ctx, containerNames, func(ctx context.Context, name string) (bool, ActionResult, error) {
-		result := batchActionResult(name, "pause", c.containerManager, opts.Rootful)
+	run := batchRun{cm: c.containerManager, action: "pause", rootful: opts.Rootful, json: opts.JSON, all: opts.All}
+	outcome := run.run(ctx, containerNames, func(ctx context.Context, name string, result ActionResult) (bool, ActionResult, error) {
 		if skipNotRunning[name] {
 			result.Status = ActionSkipped
 			result.StatusCode = StatusCodeInvalidState

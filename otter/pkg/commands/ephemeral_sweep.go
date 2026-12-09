@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"strings"
 	"time"
@@ -165,21 +166,57 @@ func (s *Sweeper) One(ctx context.Context, name string) (SweepResult, error) {
 	if err != nil {
 		return SweepResult{}, nil //nolint:nilerr // a box that can't be read is never removed
 	}
+	return s.apply(ctx, name, box)
+}
+
+// Each is One for several boxes, keyed by name: it reads them in parallel,
+// then applies their policies one at a time, as a sweep of every box does.
+// A box that is gone has no entry; errs holds each box whose policy could
+// not be applied.
+func (s *Sweeper) Each(ctx context.Context, names []string) (map[string]SweepResult, map[string]error) {
+	boxes := make([]*sweptBox, len(names))
+	var group errgroup.Group
+	group.SetLimit(readyConcurrency)
+	for i, name := range names {
+		group.Go(func() error {
+			if box, err := s.read(ctx, name, false); err == nil {
+				boxes[i] = &box
+			}
+			return nil
+		})
+	}
+	_ = group.Wait()
+
+	results, errs := map[string]SweepResult{}, map[string]error{}
+	for i, box := range boxes {
+		if box == nil {
+			continue
+		}
+		result, err := s.apply(ctx, names[i], *box)
+		if err != nil {
+			errs[names[i]] = err
+			continue
+		}
+		results[names[i]] = result
+	}
+	return results, errs
+}
+
+// apply applies the policy of a box just read. A normal or unreadable box
+// is left alone.
+func (s *Sweeper) apply(ctx context.Context, name string, box sweptBox) (SweepResult, error) {
+	result := SweepResult{inspect: box.inspect, files: box.files}
 	if box.unreadable != nil || !box.ephemeral {
-		return SweepResult{inspect: box.inspect, files: box.files}, nil //nolint:nilerr // a box that can't be read is never removed
+		return result, nil //nolint:nilerr // unreadable markers veto removal
 	}
-	result := SweepResult{
-		Ephemeral: true,
-		Policy:    box.marker.Policy.Kind,
-		inspect:   box.inspect,
-		files:     box.files,
-	}
+	result.Ephemeral, result.Policy = true, box.marker.Policy.Kind
 	if state, _ := containermanager.ParseEngineStatus(box.inspect.ContainerStatus); state == containermanager.StateRunning {
 		result.Running = true
 	}
 	if due, _ := ephemeral.Decide(box.marker, box.facts); !due {
 		return result, nil
 	}
+	var err error
 	result.Removed, result.Reason, err = s.remove(ctx, name, box.inspect.ContainerID)
 	return result, err
 }
@@ -381,29 +418,47 @@ func SweepNamed(ctx context.Context, cm containermanager.ContainerManager, name 
 
 // SweepBefore is SweepNamed for a command about to run: the context it
 // returns carries what the sweep read, so the command need not read the
-// box's policy again.
+// box again.
 func SweepBefore(
 	ctx context.Context, cm containermanager.ContainerManager, name string,
 ) (context.Context, error) {
 	if name == "" {
 		return ctx, nil
 	}
-	result, err := NewSweeper(cm).One(ctx, name)
-	if err != nil {
-		return ctx, err
-	}
-	if result.Removed {
-		return ctx, &RemovedError{Name: name, Reason: result.Reason}
-	}
-	return context.WithValue(ctx, sweptKey{name}, result), nil
+	ctx, gone := NewSweeper(cm).Before(ctx, []string{name})
+	return ctx, gone[name]
 }
 
-// sweptKey keys the sweep's result for one box in a command's context.
-type sweptKey struct{ name string }
+// Before sweeps the boxes a command is about to act on. The context it
+// returns carries each kept box's read; gone holds each box the sweep
+// removed, as a *RemovedError, or could not apply the policy of.
+func (s *Sweeper) Before(ctx context.Context, names []string) (context.Context, map[string]error) {
+	results, gone := s.Each(ctx, names)
+	reads := maps.Clone(sweptReads(ctx))
+	if reads == nil {
+		reads = make(map[string]SweepResult, len(results))
+	}
+	for name, result := range results {
+		if result.Removed {
+			gone[name] = &RemovedError{Name: name, Reason: result.Reason}
+			continue
+		}
+		reads[name] = result
+	}
+	return context.WithValue(ctx, sweptKey{}, reads), gone
+}
+
+// sweptKey keys, in a command's context, what its sweep read of each box.
+type sweptKey struct{}
+
+func sweptReads(ctx context.Context) map[string]SweepResult {
+	reads, _ := ctx.Value(sweptKey{}).(map[string]SweepResult)
+	return reads
+}
 
 // swept is the sweep's result for name, if this command's sweep read it.
 func swept(ctx context.Context, name string) (SweepResult, bool) {
-	result, ok := ctx.Value(sweptKey{name}).(SweepResult)
+	result, ok := sweptReads(ctx)[name]
 	return result, ok
 }
 

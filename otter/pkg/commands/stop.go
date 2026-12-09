@@ -40,8 +40,8 @@ func (c *StopCommand) Execute(ctx context.Context, opts *StopOptions) (*BatchRes
 		return nil, err
 	}
 
-	outcome := runBatchWithResults(ctx, containerNames, func(ctx context.Context, name string) (bool, ActionResult, error) {
-		result := batchActionResult(name, "stop", c.containerManager, opts.Rootful)
+	run := batchRun{cm: c.containerManager, action: "stop", rootful: opts.Rootful, json: opts.JSON, all: opts.All, sweeper: c.sweeper}
+	outcome := run.run(ctx, containerNames, func(ctx context.Context, name string, result ActionResult) (bool, ActionResult, error) {
 		// Read while it runs: a stopped box's markers cost a quick start
 		// on rootless nerdctl.
 		stopPolicy := c.sweeper.hasStopPolicy(ctx, name)

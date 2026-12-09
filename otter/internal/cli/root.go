@@ -239,7 +239,8 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		withRootRootful,
 		withContainerManager,
 	}
-	// Backup and modify sweep only after validating their inputs.
+	// These sweep for themselves: backup and modify after validating their
+	// inputs, the batch commands each box as they run it.
 	namedContainerOpts := []func(*config.Values, *cli.Command) *cli.Command{
 		withUsageErrorHandler,
 		withRootRootful,
@@ -304,18 +305,18 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		{newInspectCommand, rootfulContainerNameOpts},
 		{newJournalCommand, rootfulContainerNameOpts},
 		{newListCommand, allManagersOpts},
-		{newLockCommand, rootfulContainerNameOpts},
+		{newLockCommand, namedContainerOpts},
 		{newModifyCommand, namedContainerOpts},
-		{newPauseCommand, rootfulContainerNameOpts},
+		{newPauseCommand, namedContainerOpts},
 		{newRegistryCommand, nil},
 		{newRemoveCommand, planRootfulContainerNameOpts},
-		{newRestartCommand, rootfulContainerNameOpts},
+		{newRestartCommand, namedContainerOpts},
 		{newRestoreCommand, planRestoreOpts},
 		{newSettingsCommand, docsOpts},
-		{newStartCommand, rootfulContainerNameOpts},
-		{newStopCommand, rootfulContainerNameOpts},
-		{newUnlockCommand, rootfulContainerNameOpts},
-		{newUpgradeCommand, rootfulContainerNameOpts},
+		{newStartCommand, namedContainerOpts},
+		{newStopCommand, namedContainerOpts},
+		{newUnlockCommand, namedContainerOpts},
+		{newUpgradeCommand, namedContainerOpts},
 	}
 
 	commands := make([]*cli.Command, len(specs))
