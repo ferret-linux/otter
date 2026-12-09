@@ -114,7 +114,8 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 		return fail(StatusCodeInvalidInput, formatErr.Error(), formatErr)
 	}
 
-	if err := SweepNamed(ctx, c.containerManager, opts.Name); err != nil {
+	ctx, err = SweepBefore(ctx, c.containerManager, opts.Name)
+	if err != nil {
 		code := StatusCodeManagerError
 		if _, removed := errors.AsType[*RemovedError](err); removed {
 			code = StatusCodeNotFound
@@ -122,7 +123,13 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 		return fail(code, err.Error(), err)
 	}
 
-	inspect, inspectErr := c.containerManager.InspectContainer(ctx, opts.Name)
+	// The sweep has just read the box, and backup reads it before changing
+	// anything.
+	inspect, markerFiles := sweptRead(ctx, opts.Name)
+	var inspectErr error
+	if inspect == nil {
+		inspect, inspectErr = c.containerManager.InspectContainer(ctx, opts.Name)
+	}
 	if inspectErr != nil {
 		code := StatusCodeManagerError
 		if errors.Is(inspectErr, containermanager.ErrContainerNotFound) {
@@ -138,8 +145,15 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 		detail := fmt.Sprintf("container must be stopped for backup (status %q)", inspect.ContainerStatus)
 		return fail(StatusCodeInvalidState, detail, errors.New(detail))
 	}
-	record, markerFiles, recordErr := readCreateRecord(ctx, c.containerManager, inspect,
-		managerName, opts.Name, opts.Rootful, userenv.LoadTargetUserEnvironment(ctx).DesktopEntryBaseDir)
+	desktopBaseDir := userenv.LoadTargetUserEnvironment(ctx).DesktopEntryBaseDir
+	var record *CreateRecord
+	var recordErr error
+	if markerFiles == nil {
+		record, markerFiles, recordErr = readCreateRecord(ctx, c.containerManager, inspect,
+			managerName, opts.Name, opts.Rootful, desktopBaseDir)
+	} else {
+		record, recordErr = createRecord(inspect, markerFiles, managerName, opts.Name, opts.Rootful, desktopBaseDir)
+	}
 	if recordErr != nil {
 		return fail(StatusCodeManagerError, recordErr.Error(), recordErr)
 	}

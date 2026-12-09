@@ -73,9 +73,21 @@ func readCreateRecord(
 	if err != nil {
 		return nil, nil, fmt.Errorf("read the create options of %s: %w", name, err)
 	}
+	record, err := createRecord(inspect, files, manager, name, rootful, desktopBaseDir)
+	return record, files, err
+}
+
+// createRecord is readCreateRecord on marker files already read.
+func createRecord(
+	inspect *containermanager.InspectResult,
+	files map[string][]byte,
+	manager, name string,
+	rootful bool,
+	desktopBaseDir string,
+) (*CreateRecord, error) {
 	markers, err := containermanager.ParseMarkers(files)
 	if err != nil {
-		return nil, nil, fmt.Errorf("read the create options of %s: %w", name, err)
+		return nil, fmt.Errorf("read the create options of %s: %w", name, err)
 	}
 	var origin *containermanager.CloneOrigin
 	if markers.ClonedFrom != (containermanager.CloneOrigin{}) {
@@ -114,7 +126,7 @@ func readCreateRecord(
 			HostFS:  inspect.UnshareHostFs,
 			Tmpfs:   inspect.UnshareTmpfs,
 		},
-	}, files, nil
+	}, nil
 }
 
 // recordShell turns the engine's shell path into create's --shell name.

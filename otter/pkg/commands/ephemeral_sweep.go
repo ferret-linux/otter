@@ -49,6 +49,10 @@ type SweepResult struct {
 	// box ran when the sweep read it.
 	Policy  string
 	Running bool
+	// inspect and files are what the sweep read of a box it kept, for the
+	// command that runs next; files is nil when the markers were unreadable.
+	inspect *containermanager.InspectResult
+	files   map[string][]byte
 }
 
 // Sweeper applies ephemeral boxes' removal policies. There is no daemon:
@@ -86,6 +90,7 @@ func (s *Sweeper) home(ctx context.Context) string {
 // sweptBox is what a sweep read about one box.
 type sweptBox struct {
 	inspect   *containermanager.InspectResult
+	files     map[string][]byte
 	marker    ephemeral.Marker
 	ephemeral bool
 	facts     ephemeral.Facts
@@ -108,6 +113,7 @@ func (s *Sweeper) read(ctx context.Context, name string, ownLock bool) (sweptBox
 		box.unreadable = fmt.Errorf("read its markers: %w", err)
 		return box, nil
 	}
+	box.files = files
 	marker, ok, err := ephemeral.ParseMarker(files[containermanager.MarkerEphemeral])
 	if err != nil {
 		box.unreadable = err
@@ -156,12 +162,17 @@ func (s *Sweeper) read(ctx context.Context, name string, ownLock bool) (sweptBox
 // left alone.
 func (s *Sweeper) One(ctx context.Context, name string) (SweepResult, error) {
 	box, err := s.read(ctx, name, false)
-	if err != nil || box.unreadable != nil || !box.ephemeral {
+	if err != nil {
 		return SweepResult{}, nil //nolint:nilerr // a box that can't be read is never removed
+	}
+	if box.unreadable != nil || !box.ephemeral {
+		return SweepResult{inspect: box.inspect, files: box.files}, nil //nolint:nilerr // a box that can't be read is never removed
 	}
 	result := SweepResult{
 		Ephemeral: true,
 		Policy:    box.marker.Policy.Kind,
+		inspect:   box.inspect,
+		files:     box.files,
 	}
 	if state, _ := containermanager.ParseEngineStatus(box.inspect.ContainerStatus); state == containermanager.StateRunning {
 		result.Running = true
@@ -394,4 +405,12 @@ type sweptKey struct{ name string }
 func swept(ctx context.Context, name string) (SweepResult, bool) {
 	result, ok := ctx.Value(sweptKey{name}).(SweepResult)
 	return result, ok
+}
+
+// sweptRead is the inspect and markers this command's sweep read of name,
+// nil for what it did not read. Only a command that reads the box without
+// changing it may use them in place of its own read.
+func sweptRead(ctx context.Context, name string) (*containermanager.InspectResult, map[string][]byte) {
+	result, _ := swept(ctx, name)
+	return result.inspect, result.files
 }

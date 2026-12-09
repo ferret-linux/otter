@@ -182,23 +182,32 @@ func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error
 		return errors.New("inspect only accepts a single container name")
 	}
 
-	result, err := c.containerManager.InspectContainer(ctx, opts.ContainerName)
-	if errors.Is(err, containermanager.ErrContainerNotFound) {
-		return fmt.Errorf("container '%s' not found", opts.ContainerName)
-	}
-	if err != nil {
-		return fmt.Errorf("failed to inspect container: %w", err)
+	// The sweep before this command has just read the box; inspect changes
+	// nothing, so it shows that read.
+	result, markerFiles := sweptRead(ctx, opts.ContainerName)
+	if result == nil {
+		var err error
+		result, err = c.containerManager.InspectContainer(ctx, opts.ContainerName)
+		if errors.Is(err, containermanager.ErrContainerNotFound) {
+			return fmt.Errorf("container '%s' not found", opts.ContainerName)
+		}
+		if err != nil {
+			return fmt.Errorf("failed to inspect container: %w", err)
+		}
 	}
 	if image, ok := c.containerManager.InspectImage(ctx, result.ImageID); ok {
 		result.ContainerPlatform = image.Platform
 	}
-
-	locked, err := readLockState(ctx, c.containerManager, opts.ContainerName)
-	if err != nil {
-		return err
+	if markerFiles == nil {
+		var err error
+		markerFiles, err = c.containerManager.ReadMarkers(ctx, opts.ContainerName)
+		if err != nil {
+			return fmt.Errorf("could not verify lock state for %q: %w", opts.ContainerName, err)
+		}
 	}
+	locked := containermanager.Locked(markerFiles)
 
-	record, markerFiles, err := readCreateRecord(ctx, c.containerManager, result,
+	record, err := createRecord(result, markerFiles,
 		opts.Manager, opts.ContainerName, result.Rootful, inspectDesktopBaseDir(ctx, opts))
 	if err != nil {
 		return err
