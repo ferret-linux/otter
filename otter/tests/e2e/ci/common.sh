@@ -159,6 +159,28 @@ check_session_pipes() {
     printf 'pipes end quietly\n'
 }
 
+# Check that a host terminal does not allocate a terminal for a foreground command.
+check_enter_no_tty() {
+    python3 - "${E2E_OTTER[@]}" enter "${E2E_ROOT_FLAGS[@]}" --no-tty "$1" -- \
+        sh -c 'if [ -t 0 ] || [ -t 1 ]; then exit 99; fi; exit 7' <<'PY'
+import os
+import pty
+import subprocess
+import sys
+
+master, slave = pty.openpty()
+try:
+    result = subprocess.run(sys.argv[1:], stdin=slave, stdout=slave,
+                            stderr=subprocess.PIPE, text=True, timeout=30, check=False)
+finally:
+    os.close(slave)
+    os.close(master)
+if result.returncode != 7:
+    sys.exit(f"enter --no-tty returned {result.returncode}, expected 7: {result.stderr}")
+print("no terminal allocated and exit status preserved")
+PY
+}
+
 # check_options <name> <volume> <package>: inspect --json records them.
 check_options() {
     "${E2E_OTTER[@]}" inspect "${E2E_ROOT_FLAGS[@]}" --json "$1" | python3 -c '
@@ -370,6 +392,8 @@ run_distro_e2e() {
         run_step 'restart' 'restarted' "${E2E_OTTER[@]}" restart "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER"
         run_step 'enter' 'otter-e2e-entered' \
             "${E2E_OTTER[@]}" enter "${E2E_ROOT_FLAGS[@]}" "$E2E_CONTAINER" -- printf 'otter-e2e-entered\n'
+        run_step 'enter --no-tty' 'no terminal allocated and exit status preserved' \
+            check_enter_no_tty "$E2E_CONTAINER"
         run_step 'a session ends with its command' 'leftover reaped by the session' \
             check_session_leftover "$E2E_CONTAINER"
         run_step 'pipes in a session end quietly' 'pipes end quietly' check_session_pipes "$E2E_CONTAINER"
