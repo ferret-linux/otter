@@ -72,7 +72,9 @@ func ResolveListStates(
 		engineState, exitCode := containermanager.ParseEngineStatus(c.Status)
 		op, held := oplock.Current(c.ID)
 		if held || engineState != containermanager.StateRunning {
+			mu.Lock()
 			states[c.ID] = ResolveState(engineState, exitCode, op, held, nil)
+			mu.Unlock()
 			continue
 		}
 		group.Go(func() error {
