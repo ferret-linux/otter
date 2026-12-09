@@ -69,9 +69,12 @@ type ClonePlan struct {
 	sourceID string
 	// sourcePaused: the source is started, then paused again, after.
 	sourcePaused bool
-	create       CreateOptions
-	home         cloneHomePlan
-	exports      []ExportRecord
+	// replacedImage is the ID of an unused image the clone's image name
+	// held: put back on rollback, freed once the clone is made.
+	replacedImage string
+	create        CreateOptions
+	home          cloneHomePlan
+	exports       []ExportRecord
 }
 
 // CloneCommand makes a new box from an existing one.
@@ -169,13 +172,23 @@ func (c *CloneCommand) Plan(ctx context.Context, opts CloneOptions) (*ClonePlan,
 		return nil, err
 	}
 
+	replacedImage := ""
 	if from == cloneFromBox {
 		ref, err := containermanager.PrivateImageRef(containermanager.ContainerKey(c.cm.Name(), opts.Rootful, name))
 		if err != nil {
 			return nil, fmt.Errorf("name the clone's image: %w", err)
 		}
-		if _, taken := c.cm.ImageID(ctx, ref); taken {
-			return nil, fmt.Errorf("an image named %s already exists; remove it, or pick another name with --as", ref)
+		// An image left under the name that no box uses is taken over, as
+		// restore does.
+		if id, taken := c.cm.ImageID(ctx, ref); taken {
+			used, err := privateImageInUse(ctx, c.cm, ref)
+			if err != nil {
+				return nil, fmt.Errorf("check the image %s: %w", ref, err)
+			}
+			if used {
+				return nil, fmt.Errorf("an image named %s is used by another box; pick another name with --as", ref)
+			}
+			replacedImage = id
 		}
 		create.ContainerImage = ref
 		create.PrivateImage = ref
@@ -207,6 +220,7 @@ func (c *CloneCommand) Plan(ctx context.Context, opts CloneOptions) (*ClonePlan,
 		SourceRunning:  running,
 		WouldStop:      from == cloneFromBox && running,
 		sourcePaused:   inspect.ContainerStatus == containermanager.StatePaused,
+		replacedImage:  replacedImage,
 		ChangedOptions: changed,
 		Home:           home.Path,
 		HomeAction:     home.Action,
@@ -313,6 +327,8 @@ func (r *cloneRun) steps(ctx context.Context) (*CloneResult, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("clone cancelled: %w", err)
 	}
+	// The image the name held before is freed once nothing uses it.
+	removePrivateImage(ctx, cm, plan.replacedImage, r.opts.JSON)
 	result := &CloneResult{
 		Name: plan.Name, Source: plan.Source, From: plan.From, Image: created.ContainerImage,
 		Home: plan.Home, HomeAction: plan.HomeAction, Entry: plan.create.GenerateEntry, Exports: exports,
@@ -374,11 +390,21 @@ func (r *cloneRun) commit(ctx context.Context) error {
 		return fmt.Errorf("failed to copy '%s': %w", plan.Source, err)
 	}
 	r.undo(func(ctx context.Context) {
-		if _, ok := cm.ImageID(ctx, ref); !ok {
+		id, ok := cm.ImageID(ctx, ref)
+		if !ok {
 			return
 		}
-		if err := cm.RemoveImage(ctx, ref, false); err != nil {
-			ui.DefaultLogger.Warn("could not remove the clone's image", "image", ref, "error", err)
+		copied := ref
+		if plan.replacedImage != "" {
+			// The name goes back to the image it held; the copy goes by ID.
+			if err := cm.TagImage(ctx, plan.replacedImage, ref); err != nil {
+				ui.DefaultLogger.Warn("could not put the image name back", "image", ref, "error", err)
+				return
+			}
+			copied = id
+		}
+		if err := cm.RemoveImage(ctx, copied, false); err != nil {
+			ui.DefaultLogger.Warn("could not remove the clone's image", "image", copied, "error", err)
 		}
 	})
 	return nil

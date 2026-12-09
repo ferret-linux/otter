@@ -8962,6 +8962,12 @@ func (m *cloneProbeManager) Commit(_ context.Context, id, tag string) error {
 	return nil
 }
 
+func (m *cloneProbeManager) TagImage(_ context.Context, src, dst string) error {
+	m.call("tag " + src + " " + dst)
+	m.images[dst] = src
+	return nil
+}
+
 func (m *cloneProbeManager) ImageID(_ context.Context, ref string) (string, bool) {
 	id, ok := m.images[ref]
 	return id, ok
@@ -9232,6 +9238,30 @@ func TestClonePausedSourceProbe(t *testing.T) {
 	}
 }
 
+// An image left under the clone's image name that no box uses is taken
+// over, as restore does: freed once the clone is made, put back if it
+// fails.
+func TestCloneLeftoverImageProbe(t *testing.T) {
+	const ref = "localhost/otter/podman-dev-clone:latest"
+	m, _ := cloneProbeSetup(t, "running")
+	m.images[ref] = "leftover-id"
+	if _, err := cloneProbeRun(m, CloneOptions{Source: "dev", Stop: true}); err != nil {
+		t.Fatal(err)
+	}
+	if m.images[ref] != "committed-image-id" || !slices.Contains(m.calls, "rmi leftover-id") {
+		t.Errorf("after the clone: images %v, calls %v", m.images, m.calls)
+	}
+	m, _ = cloneProbeSetup(t, "running")
+	m.images[ref] = "leftover-id"
+	m.failCreate = true
+	if _, err := cloneProbeRun(m, CloneOptions{Source: "dev", Stop: true}); err == nil {
+		t.Fatal("the clone must fail")
+	}
+	if m.images[ref] != "leftover-id" || slices.Contains(m.calls, "rmi leftover-id") {
+		t.Errorf("after a failed clone: images %v, calls %v", m.images, m.calls)
+	}
+}
+
 func TestCloneRefusalsProbe(t *testing.T) {
 	cases := map[string]func(m *cloneProbeManager, home string) CloneOptions{
 		"existing --as": func(m *cloneProbeManager, _ string) CloneOptions {
@@ -9250,8 +9280,10 @@ func TestCloneRefusalsProbe(t *testing.T) {
 				Set:     map[string]bool{"additional-packages": true},
 			}}
 		},
-		"private image name taken": func(m *cloneProbeManager, _ string) CloneOptions {
+		"private image used by another box": func(m *cloneProbeManager, _ string) CloneOptions {
 			m.images["localhost/otter/podman-dev-clone:latest"] = "leftover-id"
+			m.boxes["other"] = &cloneProbeBox{id: "other-id", status: "exited", image: "localhost/otter/podman-dev-clone:latest",
+				markers: map[string][]byte{}}
 			return CloneOptions{Source: "dev", Stop: true}
 		},
 		"--stop with --from image": func(*cloneProbeManager, string) CloneOptions {
@@ -9659,7 +9691,7 @@ func TestDipProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'clone command' pkg/commands zz_clone_command_probe_test.go \
-    'TestClone(Box|ImageOfClone|RunningSource|Rollback|FailedStop|PausedSource|Refusals|RootfulValidation|Plan|RestartFailureKeepsClone|CreateLeftovers|ValidatesFirst|HomeCopyRollback|ExportPaths)Probe|TestCreateEphemeralMarkerProbe|TestDip(LeftoverHome|Interrupted|InvalidCreate)?Probe'
+    'TestClone(Box|ImageOfClone|RunningSource|Rollback|FailedStop|PausedSource|LeftoverImage|Refusals|RootfulValidation|Plan|RestartFailureKeepsClone|CreateLeftovers|ValidatesFirst|HomeCopyRollback|ExportPaths)Probe|TestCreateEphemeralMarkerProbe|TestDip(LeftoverHome|Interrupted|InvalidCreate)?Probe'
 
 cat > "$tmp/zz_manifest_clone_probe_test.go" <<'EOF'
 package manifest
