@@ -63,8 +63,16 @@ if [[ -n "${OTTER_FAKE_MANAGER_LOG:-}" ]]; then
 fi
 fake_inspect() {
     name="${@: -1}"
-    if [[ -n "${OTTER_FAKE_READY_FILE:-}" && "$*" == *'{{.State.Status}}'* ]]; then
-        printf 'running\n'
+    # The status alone, as the engine prints it for --format {{.State.Status}}.
+    if [[ "$*" == *'{{.State.Status}}'* ]]; then
+        if [[ "$name" == "planned-box" || ( "$name" == phase5-* && "$name" != phase5-inspect ) ]]; then
+            exit 1
+        fi
+        if [[ -n "${OTTER_FAKE_STOPPED:-}" && -z "${OTTER_FAKE_READY_FILE:-}" ]]; then
+            printf 'exited\n'
+        else
+            printf 'running\n'
+        fi
         exit 0
     fi
     if [[ "$name" == "phase5-inspect" ]]; then

@@ -25,6 +25,8 @@ type Container struct {
 type ImageInfo struct {
 	ID     string
 	Labels map[string]string
+	// Platform is the image's os/architecture.
+	Platform string
 }
 
 // ImageSummary is the read-only image data returned by ListImages. Labels are
@@ -50,9 +52,13 @@ type InspectResult struct {
 	HomeAnchor string
 	// HomeTarget is the host directory the anchor points at: the custom home,
 	// or the user's home for a shared one. Empty when the anchor is missing.
-	HomeTarget        string
-	ContainerPath     string
-	ContainerImage    string
+	HomeTarget     string
+	ContainerPath  string
+	ContainerImage string
+	// ImageID is the ID of the image the container runs.
+	ImageID string
+	// ContainerPlatform is left to callers that need it: it costs an image
+	// inspect, which only otter inspect shows.
 	ContainerPlatform string
 	ContainerCreated  string
 	ContainerHostname string

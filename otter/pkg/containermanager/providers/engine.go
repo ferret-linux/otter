@@ -449,18 +449,18 @@ func (e *engine) WriteToContainer(ctx context.Context, containerName string, src
 // startContainer starts a stopped container (or unpauses a paused one) and
 // waits for otter-init to finish its setup.
 func startContainer(ctx context.Context, m provider, containerName string) error {
-	inspectResult, err := m.InspectContainer(ctx, containerName)
+	status, err := m.containerStatus(ctx, containerName)
 	if err != nil {
 		if errors.Is(err, containermanager.ErrContainerNotFound) {
 			return fmt.Errorf("container '%s' not found", containerName)
 		}
 		return fmt.Errorf("failed to inspect container '%s': %w", containerName, err)
 	}
-	if inspectResult.ContainerStatus == containermanager.RunningStatus {
+	if status == containermanager.RunningStatus {
 		ui.DefaultLogger.Info("container is already running", "container", containerName)
 		return nil
 	}
-	if inspectResult.ContainerStatus == containermanager.PausedStatus {
+	if status == containermanager.PausedStatus {
 		return m.Unpause(ctx, containerName) //nolint:wrapcheck // Unpause names the container in its error
 	}
 
@@ -473,8 +473,8 @@ func startContainer(ctx context.Context, m provider, containerName string) error
 		return err
 	}
 
-	inspectResult, err = m.InspectContainer(ctx, containerName)
-	if err != nil || inspectResult.ContainerStatus != containermanager.RunningStatus {
+	status, err = m.containerStatus(ctx, containerName)
+	if err != nil || status != containermanager.RunningStatus {
 		logs, err := m.run(ctx, []string{"logs", containerName}, runOptions{})
 		if err != nil {
 			return fmt.Errorf("could not inspect container logs: %w", err)
@@ -541,8 +541,8 @@ func stopContainers(ctx context.Context, m provider, containerNames []string, fo
 				return err
 			},
 			func(ctx context.Context, name string) bool {
-				result, err := m.InspectContainer(ctx, name)
-				return err == nil && result.ContainerStatus == containermanager.RunningStatus
+				status, err := m.containerStatus(ctx, name)
+				return err == nil && status == containermanager.RunningStatus
 			},
 			containermanager.InitShutdownTimeout,
 		)
@@ -1302,10 +1302,8 @@ func (e *engine) InspectContainer(ctx context.Context, containerName string) (*c
 		ContainerExitCode: inspect.State.ExitCode,
 		ContainerCreated:  inspect.Created,
 		ContainerImage:    inspect.Config.Image,
+		ImageID:           inspect.Image,
 		ContainerHostname: inspect.Config.Hostname,
-	}
-	if image, err := e.inspectImage(ctx, inspect.Image); err == nil {
-		config.ContainerPlatform = image.Os + "/" + image.Architecture
 	}
 
 	host := inspect.HostConfig
@@ -1457,7 +1455,9 @@ func (e *engine) InspectImage(ctx context.Context, imageName string) (containerm
 	if err != nil {
 		return containermanager.ImageInfo{}, false
 	}
-	return containermanager.ImageInfo{ID: image.ID, Labels: image.Config.Labels}, true
+	return containermanager.ImageInfo{
+		ID: image.ID, Labels: image.Config.Labels, Platform: image.Os + "/" + image.Architecture,
+	}, true
 }
 
 // SaveImage writes imageName to archivePath in the engine's own format;

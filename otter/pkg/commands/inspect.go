@@ -182,13 +182,15 @@ func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error
 		return errors.New("inspect only accepts a single container name")
 	}
 
-	if !c.containerManager.Exists(ctx, opts.ContainerName) {
+	result, err := c.containerManager.InspectContainer(ctx, opts.ContainerName)
+	if errors.Is(err, containermanager.ErrContainerNotFound) {
 		return fmt.Errorf("container '%s' not found", opts.ContainerName)
 	}
-
-	result, err := c.containerManager.InspectContainer(ctx, opts.ContainerName)
 	if err != nil {
 		return fmt.Errorf("failed to inspect container: %w", err)
+	}
+	if image, ok := c.containerManager.InspectImage(ctx, result.ImageID); ok {
+		result.ContainerPlatform = image.Platform
 	}
 
 	locked, err := readLockState(ctx, c.containerManager, opts.ContainerName)
