@@ -140,30 +140,60 @@ dip_field() {
     otter_cmd dip list --json |
         python3 -c 'import json, sys; print([r.get(sys.argv[2], "") for r in json.load(sys.stdin) if r["name"] == sys.argv[1]])' "$1" "$2"
 }
-# closed_terminal <box> runs an interactive dip in a terminal of its own,
-# closes that terminal once the session is up, and waits for the box to go.
+# Close the PTY itself after the interactive shell announces it is ready.
+# Closing script(1)'s stdin only sends EOF and can leave sudo's PTY open.
 closed_terminal() {
-    local fifo="$work/terminal-in" cmd i
-    mkfifo "$fifo"
-    printf -v cmd '%q ' "${E2E_OTTER[@]}" dip "${E2E_ROOT_FLAGS[@]}" --image "$image" "${box_flags[@]}" --name "$1"
-    script -qfc "$cmd" /dev/null <"$fifo" >/dev/null 2>&1 &
-    exec 3>"$fifo"
-    for i in $(seq 1 180); do
-        if "${E2E_ENGINE[@]}" exec --user root "$1" sh -c 'ls /run/otter/sessions | grep -q .' >/dev/null 2>&1; then
+    local name="$1"
+    python3 - "${E2E_OTTER[@]}" dip "${E2E_ROOT_FLAGS[@]}" --image "$image" "${box_flags[@]}" \
+        --name "$name" -- sh -ic 'printf "%s\n" otter-session-ready; exec sh -i' <<'PYTHON' || return 1
+import errno
+import os
+import pty
+import select
+import signal
+import sys
+import time
+
+pid, terminal = pty.fork()
+if pid == 0:
+    os.execvp(sys.argv[1], sys.argv[1:])
+
+output = bytearray()
+ready = False
+try:
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        if not select.select([terminal], [], [], 1)[0]:
+            continue
+        try:
+            chunk = os.read(terminal, 4096)
+        except OSError as exc:
+            if exc.errno != errno.EIO:
+                raise
             break
-        fi
-        sleep 1
-    done
-    echo "session up after ${i}s"
-    exec 3>&-
-    wait
-    for i in $(seq 1 60); do
-        if gone "$1" >/dev/null; then
+        if not chunk:
             break
-        fi
-        sleep 1
-    done
-    gone "$1"
+        output.extend(chunk)
+        if b"otter-session-ready" in output:
+            ready = True
+            break
+finally:
+    os.close(terminal)
+
+deadline = time.monotonic() + 45
+while time.monotonic() < deadline:
+    if os.waitpid(pid, os.WNOHANG)[0]:
+        if ready:
+            sys.exit(0)
+        sys.stderr.buffer.write(output)
+        sys.exit("the interactive shell never became ready")
+    time.sleep(0.1)
+os.kill(pid, signal.SIGKILL)
+os.waitpid(pid, 0)
+sys.stderr.buffer.write(output)
+sys.exit("otter did not exit after its terminal closed")
+PYTHON
+    gone "$name"
 }
 inspect_field() {
     otter_cmd inspect --json "$1" |

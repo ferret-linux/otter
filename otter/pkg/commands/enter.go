@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"os"
@@ -9,8 +10,11 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
+	"github.com/ferret-linux/otter/internal/userenv"
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/ttyutil"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
@@ -155,12 +159,9 @@ func finishEnter(err error, name string, background, quiet bool) (*EnterResult, 
 	return &EnterResult{}, nil
 }
 
-// enterEphemeral runs a session in an ephemeral box and counts it when it
-// ends, even if the terminal closes (SIGHUP) or otter is asked to stop
-// (SIGTERM): otter outlives the signal and waits. A shell ends with its
-// terminal; a command that never reads it runs on to its end, as under
-// nohup, and the policy applies then. A background session runs on
-// detached; a sweep catches its end.
+// enterEphemeral counts a foreground session even when its terminal closes.
+// Some engine clients leave their remote session running after a hangup, so
+// forward SIGHUP to the registered session when it has a terminal.
 func (c *EnterCommand) enterEphemeral(
 	ctx context.Context,
 	sweeper *Sweeper,
@@ -168,12 +169,49 @@ func (c *EnterCommand) enterEphemeral(
 	quiet bool,
 ) (bool, error) {
 	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, syscall.SIGHUP, syscall.SIGTERM)
+	signal.Notify(signals, syscall.SIGHUP)
 	defer signal.Stop(signals)
+	done := make(chan struct{})
+	handled := make(chan struct{})
+	token := ""
+	if ttyutil.IsTTY() {
+		token = rand.Text()
+		cmdOpts.AddEnv = append(cmdOpts.AddEnv, "OTTER_SESSION_TOKEN="+token)
+	}
+	go c.forwardHangup(ctx, signals, done, handled, cmdOpts.InspectResult, token)
 	err := c.containerManager.Enter(ctx, cmdOpts)
+	close(done)
+	<-handled
 	ended, endErr := sweeper.SessionEnded(context.WithoutCancel(ctx), cmdOpts.ContainerName, cmdOpts.InspectResult.ContainerID)
 	if endErr != nil && !quiet {
 		ui.DefaultLogger.Warn("could not count the session", containerValue, cmdOpts.ContainerName, "error", endErr)
 	}
 	return ended.Removed, err //nolint:wrapcheck // the caller wraps the session's error
+}
+
+func (c *EnterCommand) forwardHangup(
+	ctx context.Context, signals <-chan os.Signal, done <-chan struct{}, handled chan<- struct{},
+	inspect *containermanager.InspectResult, token string,
+) {
+	defer close(handled)
+	select {
+	case <-signals:
+	case <-done:
+		// The engine client can exit on the same signal that closed the terminal.
+		select {
+		case <-signals:
+		default:
+			return
+		}
+	}
+	if token == "" {
+		return
+	}
+	user := "root"
+	if !inspect.UnshareGroups {
+		user = userenv.LoadUserEnvironment(ctx).User
+	}
+	hangupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
+	_ = c.containerManager.HangupSession(hangupCtx, inspect.ContainerID, user, token)
 }

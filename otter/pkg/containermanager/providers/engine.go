@@ -118,6 +118,28 @@ func (e *engine) OpenSessions(ctx context.Context, containerName string) (int, e
 	return n, nil
 }
 
+// hangupSession looks up a single live session by the token its launcher
+// wrote. The exec uses the same user as the session launcher.
+const hangupSession = `for file in "` + containermanager.SessionsDir + `"/*; do
+	pid=${file##*/}
+	case "$pid" in ''|0*|*[!0-9]*) continue ;; esac
+	[ -f "$file" ] && [ ! -L "$file" ] || continue
+	IFS= read -r token < "$file" || continue
+	[ "$token" = "$1" ] || continue
+	kill -HUP "$pid" 2>/dev/null || exit 0
+	tries=0
+	while [ "$tries" -lt 20 ] && kill -0 "$pid" 2>/dev/null; do
+		sleep 0.1 || break
+		tries=$((tries+1))
+	done
+	break
+done`
+
+func (e *engine) HangupSession(ctx context.Context, containerID, user, token string) error {
+	_, err := e.run(ctx, []string{"exec", "--user", user, containerID, "sh", "-c", hangupSession, "otter-hangup", token}, runOptions{})
+	return err
+}
+
 func (e *engine) IsSetupDone(ctx context.Context, containerName string) bool {
 	// A borked container must never be reported as ready, even if a stale
 	// ready marker survived a failed marker removal during init.

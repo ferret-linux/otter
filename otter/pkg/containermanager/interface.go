@@ -88,6 +88,8 @@ type ContainerManager interface {
 	// OpenSessions counts the sessions open in a running box (see
 	// SessionsDir).
 	OpenSessions(ctx context.Context, containerName string) (int, error)
+	// HangupSession forwards a terminal hangup to one registered session.
+	HangupSession(ctx context.Context, containerID, user, token string) error
 	// WriteMarkers writes marker files into containermanager.MarkerDir of a
 	// running or stopped container.
 	WriteMarkers(ctx context.Context, containerName string, files map[string][]byte) error

@@ -447,11 +447,11 @@ func GetWorkDir(hostHome, containerHome string, noWorkDir, unshareHostFs bool) (
 // pid; otter-init empties it on every boot.
 const SessionsDir = "/run/otter/sessions"
 
-// sessionRegister writes the session's pid, then becomes the session. A
-// box without the folder (a non-otter image) still enters: true is a
+// sessionRegister writes the session's token to a file named by its pid,
+// then becomes the session. A box without the folder still enters: printf is a
 // regular builtin, and a failed redirection on one doesn't end a POSIX
 // shell, as it would on ':'.
-const sessionRegister = `true 2>/dev/null >"` + SessionsDir + `/$$"; exec "$@"`
+const sessionRegister = `printf '%s\n' "${OTTER_SESSION_TOKEN:-}" 2>/dev/null >"` + SessionsDir + `/$$"; unset OTTER_SESSION_TOKEN; exec "$@"`
 
 // OpenSessionsScript prints how many registered sessions are still alive,
 // deleting the files of those that are not. It runs as root in the box.
