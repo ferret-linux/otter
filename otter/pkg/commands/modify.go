@@ -452,6 +452,11 @@ func (r *modifyRun) apply(ctx context.Context) error {
 	name, plan := r.opts.Name, r.plan
 	if plan.update != nil {
 		if err := r.c.cm.Update(ctx, name, *plan.update); err != nil {
+			if r.c.cm.Name() == managerPodman {
+				// podman can store a limit whose update it refused.
+				return fmt.Errorf("change the limits of '%s': %w; podman may have kept the new values anyway, "+
+					"so check them with 'otter inspect %s' before it starts again", name, err, name)
+			}
 			return fmt.Errorf("change the limits of '%s': %w", name, err)
 		}
 		for _, change := range plan.changes {

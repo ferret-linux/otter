@@ -10061,7 +10061,9 @@ package commands
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10082,9 +10084,13 @@ type modifyProbeManager struct {
 	calls    []string
 	updates  []containermanager.UpdateOptions
 	missing  bool
+	// engine is the engine's name, docker unless set; updateErr fails
+	// the limits update.
+	engine    string
+	updateErr error
 }
 
-func (m *modifyProbeManager) Name() string                             { return "docker" }
+func (m *modifyProbeManager) Name() string                             { return cmp.Or(m.engine, "docker") }
 func (m *modifyProbeManager) IsSetupDone(context.Context, string) bool { return true }
 // A session keeps the box alive while the policy is edited.
 func (m *modifyProbeManager) OpenSessions(context.Context, string) (int, error) { return 1, nil }
@@ -10118,7 +10124,7 @@ func (m *modifyProbeManager) WriteMarkers(_ context.Context, _ string, files map
 func (m *modifyProbeManager) Update(_ context.Context, name string, opts containermanager.UpdateOptions) error {
 	m.calls = append(m.calls, "update "+name)
 	m.updates = append(m.updates, opts)
-	return nil
+	return m.updateErr
 }
 func (m *modifyProbeManager) Stop(_ context.Context, names []string, _ bool) error {
 	m.calls = append(m.calls, "stop "+strings.Join(names, " "))
@@ -10383,6 +10389,19 @@ func TestModifyNoApplyProbe(t *testing.T) {
 // A rootless limit whose cgroup controller isn't delegated is refused
 // before the engine is asked: podman keeps a failed update's value, and the
 // box then never starts.
+// podman can keep a limit whose update it refused: a failed update there
+// says so, and how to check.
+func TestModifyFailedUpdateProbe(t *testing.T) {
+	for engine, warns := range map[string]bool{"podman": true, "docker": false} {
+		cmd, cm, _ := modifyProbeSetup(t)
+		cm.engine, cm.updateErr = engine, errors.New("cgroup refused")
+		_, err := cmd.Execute(t.Context(), ModifyOptions{Name: "dev", Memory: "4g"})
+		if err == nil || strings.Contains(err.Error(), "otter inspect dev") != warns {
+			t.Errorf("%s: %v", engine, err)
+		}
+	}
+}
+
 func TestModifyRootlessLimitsProbe(t *testing.T) {
 	restore := cgroupControllers
 	t.Cleanup(func() { cgroupControllers = restore })
