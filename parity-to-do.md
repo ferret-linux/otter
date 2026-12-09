@@ -24,22 +24,20 @@ are out of scope, as is `otter completion`.
 - [ ] **Bulk actions**: `--all` on `start`, `stop`, `pause`, `restart`, `upgrade`,
   `lock`, `unlock`, `entry` and `remove`, and `upgrade --running`. Holt acts on one
   container at a time.
-- [ ] **Create**: `--additional-packages` and `--unshare-host-fs`.
-- [ ] **Remove preview**: `remove --no-apply`. Restore, Cleanup and Assemble
-  preview; Remove doesn't.
-- [ ] **Force stop and restart**: `stop --force`, `restart --force`.
-- [ ] **Logs** (`journal`): `--since`, `--until` and `--timestamps`. Holt always
-  shows the last 500 lines.
-- [ ] **Desktop entry icon**: `entry --icon`.
-- [ ] **Assemble from a URL**: otter accepts one, but Holt's Manifest field is a
-  read-only file picker.
-- [ ] **Assemble selected boxes**: otter takes box names after the manifest;
-  Holt always applies every box.
-- [ ] **Archive metadata**: `restore --inspect`.
+- [x] **Create**: `--additional-packages` and `--unshare-host-fs`.
+- [x] **Remove preview**: `remove --no-apply` in the Remove dialog.
+- [x] **Force stop and restart**: `stop --force`, `restart --force`.
+- [x] **Logs** (`journal`): `--since`, `--until` and `--timestamps`.
+- [x] **Desktop entry icon**: `entry --icon`.
+- [x] **Assemble from a URL**: paste the URL into the Manifest field. Apply
+  uses the manifest downloaded for the preview.
+- [x] **Assemble selected boxes**: enter the box names for preview and apply.
+- [x] **Archive metadata**: `restore --inspect`.
 - [ ] **Export index**: `index prune`, `index rebuild` and `--scan-path`. Holt
   uses only `index list` and `index delete`.
-- [ ] **Cleanup**: `--scan-path` and `--all-managers`.
-- [ ] **List**: `list --all-managers`, containers from every installed engine.
+- [x] **Cleanup**: `--scan-path` and `--all-managers`.
+- [x] **List**: `list --all-managers`, rootless containers from every installed
+  engine. Details and Console use the engine selected in the list.
 - [ ] **Docs**: otter's bundled offline docs (`otter docs`) can't be browsed in
   Holt.
 - [ ] **Ephemeral boxes**: `otter ephemeral`, its policies, `ephemeral list` and
@@ -78,8 +76,7 @@ These need otter first; Holt follows.
 - [ ] **Environment overrides for settings**: distrobox's `DBX_*` variables
   override any setting. otter's `OTTER_*` variables are internal, set inside
   containers.
-- [ ] **Foreground without a TTY**: distrobox `enter --no-tty`. otter's
-  `--background` also drops the TTY but detaches.
+- [x] **Foreground without a TTY**: `otter enter --no-tty`.
 
 Not applicable:
 
@@ -101,18 +98,17 @@ manifest `include`, nerdctl and the config file layering.
   cannot cancel an operation.
 - [ ] **Install a package file**: pick a `.deb`, `.rpm` or similar and install it
   into a container. otter has no command for this either.
-- [ ] **Launch an exported app** from the GUI.
+- [x] **Launch an exported app** from the GUI.
 - [ ] **External terminal**: open a container in the user's terminal, from a
   configurable list. Holt only has its built-in Console.
 - [ ] **Create preview**: show the generated command before creating. Needs a
   dry run in otter first (section 2).
-- [ ] **Distro icons** in the container list.
+- [x] **Distro icons** in the container list.
 - [ ] **Sort by last used**.
-- [ ] **First-run check**: DistroShelf detects a missing container engine or CLI
-  and shows versions. Holt shows a raw error on every page when `otter` isn't on
-  `PATH`.
+- [x] **First-run check**: Holt checks for Otter and queries the configured
+  rootless engine. Settings shows the Otter version.
 - [ ] **Stop all and upgrade all**: the same as the bulk actions in section 1.
-- [ ] **Copy image URL**.
+- [x] **Copy image URL**.
 
 Not counted:
 
@@ -125,4 +121,3 @@ Not counted:
 
 1. Live updates (section 3): no otter changes needed, and the most visible gap.
 2. Bulk actions (section 1): otter already supports `--all`.
-3. First-run check for a missing `otter` (section 3).
