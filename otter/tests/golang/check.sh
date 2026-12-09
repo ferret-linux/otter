@@ -5472,6 +5472,7 @@ image = "alpine"
 name  = "on"
 image = "alpine"
 settings.entry = true
+isolation.userns-nolimit = false
 
 [[container]]
 name    = "child"
@@ -5491,9 +5492,15 @@ include = "on"
 	if byName["unset"].Settings.Entry != nil {
 		t.Fatal("unset settings.entry must stay nil so preferences.no-entry applies")
 	}
+	if byName["unset"].Isolation.UsernsNoLimit != nil {
+		t.Fatal("unset isolation.userns-nolimit must stay nil so settings.userns-nolimit applies")
+	}
 	for _, name := range []string{"on", "child"} {
 		if e := byName[name].Settings.Entry; e == nil || !*e {
 			t.Fatalf("%s: explicit settings.entry = true was lost", name)
+		}
+		if u := byName[name].Isolation.UsernsNoLimit; u == nil || *u {
+			t.Fatalf("%s: explicit isolation.userns-nolimit = false was lost (%v)", name, u)
 		}
 	}
 }
@@ -11547,3 +11554,49 @@ func TestEnterEphemeralSignalProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'enter ephemeral signal' pkg/commands zz_enter_signal_probe_test.go TestEnterEphemeralSignalProbe
+
+cat > "$tmp/zz_assemble_userns_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/config"
+	"github.com/ferret-linux/otter/pkg/manifest"
+)
+
+func TestAssembleUsernsNoLimitOverrideProbe(t *testing.T) {
+	ac := &AssembleCommand{cfg: &config.Values{DefaultUsernsNoLimit: true}}
+	gpu := "none"
+	off := false
+	on := true
+	base := manifest.Item{
+		Name:      "box",
+		Image:     "alpine",
+		ForcePull: &off,
+		Hardware:  manifest.Hardware{GPU: &gpu},
+		Isolation: manifest.Isolation{
+			Netns: &off, IPC: &off, Process: &off, Devsys: &off,
+			Groups: &off, All: &off, HostFs: &off, Tmpfs: &off,
+		},
+	}
+
+	if got := ac.itemCreateOptions(base, false, false).NoUsernsLimit; !got {
+		t.Fatalf("unset isolation.userns-nolimit with DefaultUsernsNoLimit=true: got %v, want true", got)
+	}
+
+	explicitOff := base
+	explicitOff.Isolation.UsernsNoLimit = &off
+	if got := ac.itemCreateOptions(explicitOff, false, false).NoUsernsLimit; got {
+		t.Fatalf("explicit isolation.userns-nolimit=false with DefaultUsernsNoLimit=true: got %v, want false", got)
+	}
+
+	ac.cfg.DefaultUsernsNoLimit = false
+	explicitOn := base
+	explicitOn.Isolation.UsernsNoLimit = &on
+	if got := ac.itemCreateOptions(explicitOn, false, false).NoUsernsLimit; !got {
+		t.Fatalf("explicit isolation.userns-nolimit=true with DefaultUsernsNoLimit=false: got %v, want true", got)
+	}
+}
+EOF
+overlay_probe 'assemble userns-nolimit override' pkg/commands zz_assemble_userns_probe_test.go TestAssembleUsernsNoLimitOverrideProbe

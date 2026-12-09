@@ -55,10 +55,11 @@ func Parse(ctx context.Context, filepath string) ([]Item, error) {
 // includes, so it defaults to false (new(bool) conveniently yields a
 // pointer to false) or, for GPU, to "mesa".
 //
-// Settings.Rootful, Settings.InitSystem and Settings.Entry are deliberately
-// left nil: for those, nil is a meaningful "not specified" sentinel that lets
-// assemble fall back to the user's config defaults (settings.rootful,
-// settings.init-system, preferences.no-entry), while a non-nil pointer
+// Settings.Rootful, Settings.InitSystem, Settings.Entry, and
+// Isolation.UsernsNoLimit are deliberately left nil: for those, nil is a
+// meaningful "not specified" sentinel that lets assemble fall back to the
+// user's config defaults (settings.rootful, settings.init-system,
+// preferences.no-entry, settings.userns-nolimit), while a non-nil pointer
 // records an explicit choice.
 //
 // A clone item keeps the rest nil too: nil is "keep the source's option",
@@ -103,9 +104,6 @@ func finalizeBoolDefaults(item *Item) {
 	}
 	if item.Isolation.Tmpfs == nil {
 		item.Isolation.Tmpfs = new(bool)
-	}
-	if item.Isolation.UsernsNoLimit == nil {
-		item.Isolation.UsernsNoLimit = new(bool)
 	}
 }
 

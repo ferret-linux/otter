@@ -409,17 +409,21 @@ func (ac *AssembleCommand) makeItem(
 	return err
 }
 
+// manifestBoolOrDefault returns *value when explicitly set in the manifest,
+// falling back to defaultVal when the manifest left the field unset.
+func manifestBoolOrDefault(value *bool, defaultVal bool) bool {
+	if value != nil {
+		return *value
+	}
+	return defaultVal
+}
+
 // itemCreateOptions is create's options for a manifest item, with the
 // user's defaults for what the item leaves out.
 func (ac *AssembleCommand) itemCreateOptions(item manifest.Item, rootful, jsonOutput bool) CreateOptions {
-	generateEntry := !ac.cfg.DefaultNoEntry
-	if item.Settings.Entry != nil {
-		generateEntry = *item.Settings.Entry
-	}
-	initSystem := ac.cfg.DefaultInitSystem
-	if item.Settings.InitSystem != nil {
-		initSystem = *item.Settings.InitSystem
-	}
+	generateEntry := manifestBoolOrDefault(item.Settings.Entry, !ac.cfg.DefaultNoEntry)
+	initSystem := manifestBoolOrDefault(item.Settings.InitSystem, ac.cfg.DefaultInitSystem)
+	noUsernsLimit := manifestBoolOrDefault(item.Isolation.UsernsNoLimit, ac.cfg.DefaultUsernsNoLimit)
 	return CreateOptions{
 		ContainerName:           item.Name,
 		ContainerImage:          item.Image,
@@ -440,7 +444,7 @@ func (ac *AssembleCommand) itemCreateOptions(item manifest.Item, rootful, jsonOu
 		HomeMapping:             item.HomeMapping,
 		Init:                    initSystem,
 		GPU:                     *item.Hardware.GPU,
-		NoUsernsLimit:           *item.Isolation.UsernsNoLimit || ac.cfg.DefaultUsernsNoLimit,
+		NoUsernsLimit:           noUsernsLimit,
 		Memory:                  item.Hardware.Memory,
 		Swap:                    item.Hardware.Swap,
 		Cpuset:                  item.Hardware.Cpuset,
@@ -684,10 +688,7 @@ func (ac *AssembleCommand) setupBox(ctx context.Context, item manifest.Item, jso
 		return err
 	}
 
-	rootful := ac.cfg.DefaultRootful
-	if item.Settings.Rootful != nil {
-		rootful = *item.Settings.Rootful
-	}
+	rootful := manifestBoolOrDefault(item.Settings.Rootful, ac.cfg.DefaultRootful)
 	startNow := item.StartNow != nil && *item.StartNow
 	cm := ac.containerManager
 	enterCmd := ac.enterCmd
