@@ -37,6 +37,7 @@ type EnterOptions struct {
 	CustomCommand   []string
 	AddEnv          []string
 	Background      bool
+	NoTTY           bool
 	CleanPath       bool
 	EmptyEnv        bool
 	NoWorkDir       bool
@@ -123,6 +124,7 @@ func (c *EnterCommand) Execute(ctx context.Context, opts EnterOptions) (*EnterRe
 		CustomCommand:   opts.CustomCommand,
 		AddEnv:          opts.AddEnv,
 		Background:      opts.Background,
+		NoTTY:           opts.NoTTY,
 		CleanPath:       opts.CleanPath,
 		EmptyEnv:        opts.EmptyEnv,
 		NoWorkDir:       opts.NoWorkDir,

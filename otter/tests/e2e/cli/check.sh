@@ -849,6 +849,54 @@ for status in 0 7; do
     pass "enter -- command keeps stdout and exit status $status"
 done
 
+ENTER_BIN="$SCRATCH/enter-bin"
+mkdir -p "$ENTER_BIN"
+for manager in podman docker nerdctl; do
+    ln -s "$FAKE_BIN/podman" "$ENTER_BIN/$manager"
+done
+OTTER_FAKE_ENTER_EXIT=7 python3 - "$OTTER" "$OTTER_FAKE_MANAGER_LOG" "$FAKE_ESCALATOR" "$ENTER_BIN" <<'PY'
+import os
+import pathlib
+import pty
+import subprocess
+import sys
+
+log = pathlib.Path(sys.argv[2])
+engine_env = {**os.environ, "PATH": sys.argv[4] + os.pathsep + os.environ["PATH"]}
+
+
+def check_enter(manager, root, no_tty):
+    flags = [f"--root={str(root).lower()}"]
+    if no_tty:
+        flags.append("--no-tty")
+    offset = log.stat().st_size
+    master, slave = pty.openpty()
+    try:
+        result = subprocess.run(
+            [sys.argv[1], f"--container-manager={manager}", f"--sudo-command={sys.argv[3]}", "enter", *flags,
+             "otter-smoke", "--", "otter-fake-enter-command"],
+            stdin=slave, stdout=slave, stderr=subprocess.PIPE, text=True, timeout=10, env=engine_env,
+        )
+    finally:
+        os.close(slave)
+        os.close(master)
+    if result.returncode != 7:
+        sys.exit(f"{manager} enter {flags} returned {result.returncode}, expected 7: {result.stderr}")
+    calls = log.read_bytes()[offset:].decode().splitlines()
+    exec_args = next(line.split() for line in calls if line.endswith(" otter-fake-enter-command"))
+    if ("--tty" in exec_args) == no_tty:
+        sys.exit(f"{manager} enter {flags} allocated the wrong terminal: {exec_args}")
+    if "--interactive" not in exec_args or "--detach" in exec_args:
+        sys.exit(f"{manager} enter {flags} did not stay in the foreground: {exec_args}")
+
+
+for manager in ("podman", "docker", "nerdctl"):
+    for root in (False, True):
+        for no_tty in (False, True):
+            check_enter(manager, root, no_tty)
+PY
+pass 'enter --no-tty keeps foreground behavior in all six fake manager modes'
+
 # enter on a container still setting up: refused without --wait; --wait
 # waits for setup, then enters.
 READY_FILE="$SCRATCH/otter-smoke.ready"

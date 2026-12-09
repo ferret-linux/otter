@@ -143,6 +143,7 @@ type EnterOptions struct {
 	CustomCommand   []string
 	AddEnv          []string
 	Background      bool
+	NoTTY           bool
 	NoWorkDir       bool
 	CleanPath       bool
 	EmptyEnv        bool

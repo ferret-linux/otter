@@ -346,7 +346,7 @@ func TestEnterDetachKeysPerEngine(t *testing.T) {
 	} {
 		args, err := enterCommand(context.Background(),
 			&containermanager.InspectResult{ContainerHome: "/home/u", UnshareGroups: true},
-			containermanager.EnterOptions{ContainerName: "box", NoWorkDir: true}, tc.manager.execDetachKeys())
+			containermanager.EnterOptions{ContainerName: "box", NoWorkDir: true}, tc.manager.execDetachKeys(), false)
 		if err != nil {
 			t.Fatal(err)
 		}

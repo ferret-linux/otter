@@ -21,6 +21,10 @@ func newEnterCommand(_ *config.Values) *cli.Command {
 		DisableSliceFlagSeparator: true,
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
+				Name:  "no-tty",
+				Usage: "Run without a pseudo-TTY",
+			},
+			&cli.BoolFlag{
 				Name:    "clean-path",
 				Aliases: []string{"c"},
 				Usage:   "Reset PATH to FHS standard",
@@ -76,6 +80,7 @@ func enterAction(ctx context.Context, cmd *cli.Command) error {
 		CustomCommand:   cmd.Args().Tail(),
 		AddEnv:          cmd.StringSlice("add-env"),
 		Background:      cmd.Bool("background"),
+		NoTTY:           cmd.Bool("no-tty"),
 		CleanPath:       cmd.Bool("clean-path"),
 		EmptyEnv:        cmd.Bool("empty-env"),
 		NoWorkDir:       cmd.Bool("no-workdir"),

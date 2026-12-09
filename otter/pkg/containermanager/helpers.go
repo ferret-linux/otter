@@ -472,8 +472,7 @@ func ParseOpenSessions(out string) (int, error) {
 }
 
 // BuildCommandArgs returns the in-container command for enter. tty reports
-// whether the exec gets a terminal (not --background, and stdin and stdout are
-// both terminals); it must match the exec's own --tty decision.
+// whether the engine exec allocates a terminal.
 func BuildCommandArgs(customCommand []string, user string, tty bool, unshareGroups bool) []string {
 	args := customCommand
 	if len(args) == 0 {

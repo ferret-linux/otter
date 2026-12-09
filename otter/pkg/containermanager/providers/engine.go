@@ -574,13 +574,14 @@ func enterContainer(ctx context.Context, m provider, options containermanager.En
 		return fmt.Errorf("container '%s' is not running, use 'otter start' first", options.ContainerName)
 	}
 
-	command, err := enterCommand(ctx, inspectResult, options, m.execDetachKeys())
+	tty := !options.Background && !options.NoTTY && ttyutil.IsTTY()
+	command, err := enterCommand(ctx, inspectResult, options, m.execDetachKeys(), tty)
 	if err != nil {
 		return err
 	}
 
 	user := userenv.LoadUserEnvironment(ctx).User
-	commandArgs := containermanager.BuildCommandArgs(options.CustomCommand, user, !options.Background && ttyutil.IsTTY(), inspectResult.UnshareGroups)
+	commandArgs := containermanager.BuildCommandArgs(options.CustomCommand, user, tty, inspectResult.UnshareGroups)
 
 	runOpt := runOptions{Interactive: true}
 	if options.Background {
@@ -716,7 +717,7 @@ func enterCommand(
 	ctx context.Context,
 	containerConfig *containermanager.InspectResult,
 	opts containermanager.EnterOptions,
-	detachKeys bool,
+	detachKeys, tty bool,
 ) ([]string, error) {
 	cmd := []string{"exec"}
 	switch {
@@ -736,8 +737,7 @@ func enterCommand(
 	}
 	cmd = append(cmd, "--user="+user)
 
-	// Allocate a TTY only when stdin and stdout are terminals.
-	if !opts.Background && ttyutil.IsTTY() {
+	if tty {
 		cmd = append(cmd, "--tty")
 	}
 
