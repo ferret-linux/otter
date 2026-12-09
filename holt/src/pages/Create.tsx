@@ -35,6 +35,7 @@ const UNSHARE_FLAGS = [
   { key: 'unshareGroups', flag: '--unshare-groups', label: 'Additional groups' },
   { key: 'unshareDevsys', flag: '--unshare-devsys', label: 'Devices & sysfs' },
   { key: 'unshareProcess', flag: '--unshare-process', label: 'Process namespace' },
+  { key: 'unshareHostFs', flag: '--unshare-host-fs', label: 'Host filesystem (/run/host)' },
   { key: 'unshareTmpfs', flag: '--unshare-tmpfs', label: 'Temporary files (/tmp)' },
 ] as const;
 
@@ -49,6 +50,7 @@ export default function Create() {
   const [name, setName] = useState('');
   const [image, setImage] = useState('');
   const [shell, setShell] = useState('bash');
+  const [packages, setPackages] = useState('');
   const [hostname, setHostname] = useState('');
   const [home, setHome] = useState('');
   const [platform, setPlatform] = useState('');
@@ -110,6 +112,9 @@ export default function Create() {
     if (cn) args.push(cn);
     args.push('--image', ci);
     args.push('--shell', cs);
+    for (const pkg of packages.trim().split(/\s+/)) {
+      if (pkg) args.push('--additional-packages', pkg);
+    }
     if (chost) args.push('--hostname', chost);
     if (ch) args.push('--home', ch);
     if (cpl) args.push('--platform', cpl);
@@ -289,6 +294,12 @@ export default function Create() {
                   <MenuItem value="linux/arm64">linux/arm64</MenuItem>
                 </Select>
               </FormControl>
+              <TextField
+                label="Additional packages"
+                value={packages}
+                onChange={(e) => setPackages(e.target.value)}
+                helperText="Separate package names with spaces."
+              />
             </Box>
 
             <Stack direction="row" spacing={3} sx={{ mt: 2, flexWrap: 'wrap' }}>
@@ -375,14 +386,14 @@ export default function Create() {
                 </Typography>
                 <FormControlLabel
                   control={<Switch checked={unshareAll} onChange={(e) => setUnshareAll(e.target.checked)} />}
-                  label="Unshare all namespaces"
+                  label="Enable all isolation options"
                 />
                 {UNSHARE_FLAGS.map((f) => (
                   <FormControlLabel
                     key={f.key}
                     control={
                       <Switch
-                        checked={unshare[f.key]}
+                        checked={unshareAll || unshare[f.key]}
                         onChange={(e) =>
                           setUnshare((u) => ({ ...u, [f.key]: e.target.checked }))
                         }
