@@ -41,31 +41,6 @@
       "build_number": 499
     },
     {
-      "name": "gentoo",
-      "official_image": "ghcr.io/ferret-linux/gentoo-otr:stage3",
-      "family": "gentoo",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-09T06:38:50Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 2050215080,
-          "disk_size": 5159530706
-        },
-        "arm64": {
-          "compressed_size": 1576676420,
-          "disk_size": 4175388369
-        }
-      },
-      "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
-      "build_number": 562
-    },
-    {
       "name": "rhel",
       "official_image": "ghcr.io/ferret-linux/rhel-otr:stable",
       "family": "rhel",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
       "build_number": 59
+    },
+    {
+      "name": "gentoo",
+      "official_image": "ghcr.io/ferret-linux/gentoo-otr:stage3",
+      "family": "gentoo",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-09T18:59:18Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 2050471224,
+          "disk_size": 5160246523
+        },
+        "arm64": {
+          "compressed_size": 1577292656,
+          "disk_size": 4176519421
+        }
+      },
+      "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
+      "build_number": 563
     }
   ]
 }
