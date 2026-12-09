@@ -10332,6 +10332,11 @@ func TestModifyRestartAndMappingProbe(t *testing.T) {
 	if !slices.Equal(cm.calls, []string{"marker home-mapping=fuse", "stop dev", "start dev"}) {
 		t.Errorf("restart calls = %q", cm.calls)
 	}
+	// The start is otter's own: the hold folder every box mounts is made
+	// again if it went missing.
+	if _, err := os.Stat(containermanager.HoldDir(home)); err != nil {
+		t.Errorf("the restart did not make the hold folder: %v", err)
+	}
 
 	// Without --restart a running box keeps its home until it starts again.
 	cmd, cm, home = modifyProbeSetup(t)

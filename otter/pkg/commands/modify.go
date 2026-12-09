@@ -486,7 +486,7 @@ func (r *modifyRun) apply(ctx context.Context) error {
 	if err := r.c.cm.Stop(ctx, []string{name}, false); err != nil {
 		return r.partial(fmt.Errorf("restart '%s': %w", name, err))
 	}
-	if err := r.c.cm.Start(ctx, name); err != nil {
+	if err := startContainer(ctx, r.c.cm, name); err != nil {
 		return r.partial(fmt.Errorf("start '%s' again: %w", name, err))
 	}
 	return nil
