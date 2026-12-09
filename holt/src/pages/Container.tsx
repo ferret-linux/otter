@@ -22,6 +22,7 @@ import SystemUpdateAltOutlinedIcon from '@mui/icons-material/SystemUpdateAltOutl
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
+import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import TerminalOutlinedIcon from '@mui/icons-material/TerminalOutlined';
 import RefreshIcon from '@mui/icons-material/Refresh';
@@ -156,6 +157,20 @@ export default function Container() {
     </Tooltip>
   );
 
+  const chooseEntryIcon = async () => {
+    try {
+      const icon = await window.otter.pickFile({
+        title: 'Choose a desktop entry icon',
+        filters: [{ name: 'Images', extensions: ['svg', 'png', 'xpm'] }],
+      });
+      if (icon) {
+        await run({ key: 'entry', label: 'Set desktop entry icon', icon: null, args: ['entry', '--json', '--icon', icon, name] });
+      }
+    } catch (err) {
+      notify('error', 'Failed to choose an icon', errorMessage(err));
+    }
+  };
+
   return (
     <Box>
       <Button component={Link} to="/" startIcon={<ArrowBackIcon />} sx={{ mb: 1 }}>
@@ -170,7 +185,7 @@ export default function Container() {
         <Typography color="text.secondary" variant="body2" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {info.image}
         </Typography>
-        <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center' }}>
+        <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', flexWrap: 'wrap', maxWidth: '100%', rowGap: 0.5 }}>
           <Tooltip title="Open in Console">
             <span>
               <IconButton
@@ -187,6 +202,17 @@ export default function Container() {
           {lifecycle.map(actionButton)}
           <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
           {manage.map(actionButton)}
+          <Tooltip title={info.entry ? 'Change desktop entry icon' : 'Pin with a custom icon'}>
+            <span>
+              <IconButton
+                aria-label={info.entry ? 'Change desktop entry icon' : 'Pin with a custom icon'}
+                disabled={broken || busy !== null}
+                onClick={() => void chooseEntryIcon()}
+              >
+                <ImageOutlinedIcon />
+              </IconButton>
+            </span>
+          </Tooltip>
           <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
           <Tooltip title="Clone">
             <span>
