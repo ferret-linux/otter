@@ -9201,7 +9201,9 @@ func TestClonePlanProbe(t *testing.T) {
 	m, _ := cloneProbeSetup(t, "running")
 	plan, err := NewCloneCommand(&config.Values{}, m, ui.NewDevNullProgress()).Plan(context.Background(), CloneOptions{
 		Source: "dev", Stop: true, NoApply: true,
-		Overrides: CloneOverrides{Options: CreateOptions{Memory: "8g"}, Set: map[string]bool{"memory": true}},
+		// --unshare-ipc=false is what the box already has: not a change.
+		Overrides: CloneOverrides{Options: CreateOptions{Memory: "8g"},
+			Set: map[string]bool{"memory": true, "unshare-ipc": true}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -9412,10 +9414,17 @@ func TestDipLeftoverHomeProbe(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), left) || len(entered) != 0 || len(cloneProbeMutated(m.calls)) != 0 {
 		t.Errorf("--name onto a leftover home: %v, entered %v, calls %q", err, entered, m.calls)
 	}
-	// With a home of its own, the name is free.
+	// With a home of its own, the name is free, and the leftover is left.
+	elsewhere := filepath.Join(home, "elsewhere")
 	if _, err, _ := dipProbeRun(t, m, &config.Values{}, DipOptions{Name: "proj",
-		Create: CreateOptions{ContainerImage: "docker.io/x:1", ContainerUserCustomHome: filepath.Join(home, "elsewhere")}}, nil); err != nil {
+		Create: CreateOptions{ContainerImage: "docker.io/x:1", ContainerUserCustomHome: elsewhere}}, nil); err != nil {
 		t.Errorf("--name with --home: %v", err)
+	}
+	if box := m.boxes["proj"]; box == nil || box.home != elsewhere {
+		t.Errorf("--name with --home made %+v", box)
+	}
+	if data, err := os.ReadFile(filepath.Join(left, "work")); err != nil || string(data) != "months of it" {
+		t.Errorf("the leftover home changed: %q, %v", data, err)
 	}
 
 	m, home = cloneProbeSetup(t, "exited")

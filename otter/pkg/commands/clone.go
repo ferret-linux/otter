@@ -129,7 +129,8 @@ func (c *CloneCommand) Plan(ctx context.Context, opts CloneOptions) (*ClonePlan,
 	if err != nil {
 		return nil, err
 	}
-	create, err := applyCloneOverrides(createOptionsFromRecord(record), opts.Overrides, from)
+	recorded := createOptionsFromRecord(record)
+	create, err := applyCloneOverrides(recorded, opts.Overrides, from)
 	if err != nil {
 		return nil, err
 	}
@@ -190,9 +191,12 @@ func (c *CloneCommand) Plan(ctx context.Context, opts CloneOptions) (*ClonePlan,
 		}
 	}
 
+	// A flag given with the value the box already has changes nothing.
 	changed := map[string]string{}
-	for key := range opts.Overrides.Set {
-		changed[key] = cloneOverrideValue(key, opts.Overrides.Options)
+	for key, set := range opts.Overrides.Set {
+		if value := cloneOverrideValue(key, opts.Overrides.Options); set && value != cloneOverrideValue(key, recorded) {
+			changed[key] = value
+		}
 	}
 	return &ClonePlan{
 		Name:           name,
