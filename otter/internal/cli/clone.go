@@ -97,12 +97,16 @@ func cloneOverridesFromCLI(cmd *cli.Command) commands.CloneOverrides {
 		}
 	}
 	for flag, implied := range cloneImpliedFlags {
-		if cmd.IsSet(flag) {
+		if !cmd.IsSet(flag) {
+			continue
+		}
+		if slices.Contains(commands.CloneOverrideFlags(), flag) {
+			set[flag] = true
+		}
+		// Off, it implies nothing: the box keeps what it had on its own.
+		if cmd.Bool(flag) {
 			for _, name := range implied {
 				set[name] = true
-			}
-			if slices.Contains(commands.CloneOverrideFlags(), flag) {
-				set[flag] = true
 			}
 		}
 	}

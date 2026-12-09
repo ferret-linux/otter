@@ -10757,6 +10757,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
 )
 
@@ -10794,8 +10795,35 @@ func TestWithSweepNoApplyProbe(t *testing.T) {
 		t.Errorf("--no-apply swept the box (%d reads)", n)
 	}
 }
+
+// --initsystem and --unshare-all set the flags they imply only when on:
+// =false leaves what the box had on its own.
+func TestCloneImpliedFlagsProbe(t *testing.T) {
+	overrides := func(args ...string) map[string]bool {
+		t.Helper()
+		var set map[string]bool
+		cmd := newCloneCommand(&config.Values{})
+		cmd.Action = func(_ context.Context, c *cli.Command) error {
+			set = cloneOverridesFromCLI(c).Set
+			return nil
+		}
+		if err := cmd.Run(context.Background(), append(append([]string{"clone"}, args...), "dev")); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		return set
+	}
+	if set := overrides("--initsystem"); !set["unshare-process"] || !set["initsystem"] {
+		t.Errorf("--initsystem: %v", set)
+	}
+	if set := overrides("--initsystem=false"); set["unshare-process"] || set["unshare-groups"] || !set["initsystem"] {
+		t.Errorf("--initsystem=false: %v", set)
+	}
+	if set := overrides("--unshare-all=false"); len(set) != 0 {
+		t.Errorf("--unshare-all=false: %v", set)
+	}
+}
 EOF
-overlay_probe 'cli sweep' internal/cli zz_cli_sweep_probe_test.go TestWithSweepNoApplyProbe
+overlay_probe 'cli sweep' internal/cli zz_cli_sweep_probe_test.go 'TestWithSweepNoApplyProbe|TestCloneImpliedFlagsProbe'
 
 cat > "$tmp/zz_ephemeral_sweep_probe_test.go" <<'EOF'
 package commands
