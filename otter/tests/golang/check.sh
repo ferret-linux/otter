@@ -8678,6 +8678,46 @@ func TestCopyHomeProbe(t *testing.T) {
 	}
 }
 
+// A path with a colon, which -v would split, is mounted through a link of
+// a safe name, as homes are through their anchors.
+func TestCopyHomeColonProbe(t *testing.T) {
+	base := t.TempDir()
+	log := filepath.Join(base, "argv")
+	t.Setenv("PROBE_ENGINE_LOG", log)
+	fake := filepath.Join(base, "engine")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$PROBE_ENGINE_LOG\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	from, to := filepath.Join(base, "dev:1"), filepath.Join(base, "dev:1-clone")
+	d := &Docker{engine: engine{binary: fake}}
+	if err := d.CopyHome(context.Background(), containermanager.CopyHomeOptions{From: from, To: to, Image: "sha256:abc"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.RemoveHomeCopy(context.Background(), containermanager.RemoveHomeCopyOptions{Path: to, Image: "sha256:abc", Keep: true}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs := 0
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		if !strings.HasPrefix(line, "run ") {
+			continue
+		}
+		runs++
+		if strings.Contains(line, "dev:1") {
+			t.Errorf("a path with a colon reached -v: %s", line)
+		}
+		if !strings.Contains(line, ":/from:ro") && !strings.Contains(line, ":/otter-home") {
+			t.Errorf("no mount: %s", line)
+		}
+	}
+	if runs != 2 {
+		t.Errorf("%d engine runs, want 2: %s", runs, raw)
+	}
+}
+
 // The copy script itself, run on the host: owners, modes and links are
 // kept, links are never followed.
 func TestCopyHomeScriptProbe(t *testing.T) {
@@ -8714,7 +8754,7 @@ func TestCopyHomeScriptProbe(t *testing.T) {
 	}
 }
 EOF
-overlay_probe 'home copies' pkg/containermanager/providers zz_copy_home_probe_test.go 'TestCopyHomeProbe|TestCopyHomeScriptProbe'
+overlay_probe 'home copies' pkg/containermanager/providers zz_copy_home_probe_test.go 'TestCopyHome(Colon)?Probe|TestCopyHomeScriptProbe'
 
 cat > "$tmp/zz_export_regen_probe_test.go" <<'EOF'
 package commands

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -272,9 +273,14 @@ rm -f "$2/` + containermanager.CustomHomeMarker + `"`
 // else on the host as you (rootful: through the escalation program).
 func (e *engine) CopyHome(ctx context.Context, opts containermanager.CopyHomeOptions) error {
 	if opts.Image != "" {
-		_, err := e.run(ctx, []string{
+		from, to, done, err := mountSources(opts.From, opts.To)
+		if err != nil {
+			return err
+		}
+		defer done()
+		_, err = e.run(ctx, []string{
 			"run", "--rm", "--net", "none", "--user", "0:0", "--entrypoint", "/bin/sh",
-			"-v", opts.From + ":/from:ro", "-v", opts.To + ":/to", opts.Image,
+			"-v", from + ":/from:ro", "-v", to + ":/to", opts.Image,
 			"-c", copyHomeScript, "sh", "/from", "/to",
 		}, runOptions{})
 		if err != nil {
@@ -293,6 +299,37 @@ func (e *engine) CopyHome(ctx context.Context, opts containermanager.CopyHomeOpt
 	return nil
 }
 
+// mountSources gives each path a name -v can take: one with a colon, which
+// -v would split, is given through a link of a safe name, as homes are
+// through their anchors. An empty path stays empty. done removes the links.
+func mountSources(first, second string) (string, string, func(), error) {
+	dir := ""
+	done := func() {
+		if dir != "" {
+			_ = os.RemoveAll(dir)
+		}
+	}
+	paths := []*string{&first, &second}
+	for i, path := range paths {
+		if !strings.Contains(*path, ":") {
+			continue
+		}
+		if dir == "" {
+			var err error
+			if dir, err = os.MkdirTemp("", "otter-mount-"); err != nil {
+				return "", "", func() {}, fmt.Errorf("make a link for %s: %w", *path, err)
+			}
+		}
+		link := filepath.Join(dir, strconv.Itoa(i))
+		if err := os.Symlink(*path, link); err != nil {
+			done()
+			return "", "", func() {}, fmt.Errorf("make a link for %s: %w", *path, err)
+		}
+		*path = link
+	}
+	return first, second, done, nil
+}
+
 // emptyHomeScript deletes what is in "$1": find -delete never follows a
 // link, and -xdev never leaves the folder's filesystem.
 const emptyHomeScript = `find "$1" -xdev -mindepth 1 -delete`
@@ -302,9 +339,14 @@ const emptyHomeScript = `find "$1" -xdev -mindepth 1 -delete`
 // as CopyHome copied.
 func (e *engine) RemoveHomeCopy(ctx context.Context, opts containermanager.RemoveHomeCopyOptions) error {
 	if opts.Image != "" {
+		path, _, done, err := mountSources(opts.Path, "")
+		if err != nil {
+			return err
+		}
+		defer done()
 		if _, err := e.run(ctx, []string{
 			"run", "--rm", "--net", "none", "--user", "0:0", "--entrypoint", "/bin/sh",
-			"-v", opts.Path + ":/otter-home", opts.Image, "-c", emptyHomeScript, "sh", "/otter-home",
+			"-v", path + ":/otter-home", opts.Image, "-c", emptyHomeScript, "sh", "/otter-home",
 		}, runOptions{}); err != nil {
 			return fmt.Errorf("empty %s through the engine: %w", opts.Path, err)
 		}
