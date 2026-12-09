@@ -12,6 +12,7 @@ import List from '@mui/material/List';
 import ListItem from '@mui/material/ListItem';
 import ListItemText from '@mui/material/ListItemText';
 import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import PageHeader from '../components/PageHeader';
 import { useNotifications } from '../notifications';
@@ -30,6 +31,8 @@ interface CleanupReport {
 export default function Cleanup() {
   const { notify } = useNotifications();
   const [images, setImages] = useState(false);
+  const [allManagers, setAllManagers] = useState(false);
+  const [scanPaths, setScanPaths] = useState('');
   const [report, setReport] = useState<CleanupReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,6 +43,10 @@ export default function Cleanup() {
     const args = ['cleanup', '--json'];
     if (!apply) args.push('--no-apply');
     if (images) args.push('--images');
+    if (allManagers) args.push('--all-managers');
+    for (const path of scanPaths.split('\n').map((line) => line.trim()).filter(Boolean)) {
+      args.push('--scan-path', path);
+    }
     try {
       const result = await runJson<CleanupReport>(args);
       setReport(result);
@@ -60,8 +67,21 @@ export default function Cleanup() {
         <CardContent>
           <Stack sx={{ gap: 2 }}>
             <FormControlLabel
-              control={<Checkbox checked={images} onChange={(event) => { setImages(event.target.checked); setReport(null); }} />}
+              control={<Checkbox checked={images} disabled={busy} onChange={(event) => { setImages(event.target.checked); setReport(null); }} />}
               label="Also delete otter images no container uses"
+            />
+            <FormControlLabel
+              control={<Checkbox checked={allManagers} disabled={busy} onChange={(event) => { setAllManagers(event.target.checked); setReport(null); }} />}
+              label="Scan all installed container managers"
+            />
+            <TextField
+              label="Additional export paths"
+              helperText="Enter one directory per line."
+              multiline
+              minRows={2}
+              disabled={busy}
+              value={scanPaths}
+              onChange={(event) => { setScanPaths(event.target.value); setReport(null); }}
             />
             <Stack sx={{ flexDirection: 'row', gap: 1 }}>
               <Button onClick={() => void run(false)} disabled={busy}>
