@@ -588,13 +588,15 @@ def check_init_custom_home_marker() -> None:
         link = anchors / "podman-box"
         marker = tmp / "container.custom-home"
 
-        def record(target: str | None, link_arg: str = str(link), host_root: str = str(host)) -> str | None:
+        def record(
+            target: str | None, link_arg: str = str(link), host_root: str = str(host), upgrade: str = "0"
+        ) -> str | None:
             link.unlink(missing_ok=True)
             if target is not None:
                 link.symlink_to(target)
             subprocess.run(
                 ["sh", "-c", f'. "{helper}"; record_custom_home "$@"', "sh",
-                 link_arg, host_root, "/home/u", str(marker)],
+                 link_arg, host_root, "/home/u", str(marker), upgrade],
                 check=True,
             )
             return marker.read_text(encoding="utf-8") if marker.exists() else None
@@ -613,6 +615,10 @@ def check_init_custom_home_marker() -> None:
         # --unshare-host-fs: no host bridge, the anchor mount alone decides.
         if (actual := record("/srv/box-home", host_root=str(tmp / "no-bridge"))) != "/srv/box-home\n":
             raise SystemExit(f"record_custom_home without the host bridge: {actual!r}")
+        if (actual := record("/home/u", upgrade="1")) != "/srv/box-home\n":
+            raise SystemExit(f"record_custom_home changed the live home during upgrade: {actual!r}")
+        if (actual := record("/home/u")) is not None:
+            raise SystemExit(f"record_custom_home kept the old home on the next boot: {actual!r}")
     source = (CONTAINER_ASSETS / "otter-init").read_text(encoding="utf-8")
     if ('record_custom_home "/usr/lib/otter/anchors/${hold_key}" /run/host' not in source
             or "OTTER_CUSTOM_HOME" in source or "OTTER_HOME_ANCHOR" in source):
