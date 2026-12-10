@@ -6,7 +6,6 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import CircularProgress from '@mui/material/CircularProgress';
-import Divider from '@mui/material/Divider';
 import IconButton from '@mui/material/IconButton';
 import Stack from '@mui/material/Stack';
 import Tab from '@mui/material/Tab';
@@ -44,6 +43,7 @@ import ForceActions from '../components/container/ForceActions';
 import CloneDialog from '../components/container/CloneDialog';
 import BackupDialog from '../components/container/BackupDialog';
 import { containerPage, isManager, managerArgs } from '../boxScope';
+import { surfaces } from '../theme';
 
 type TabKey = 'overview' | 'logs' | 'health' | 'apps';
 
@@ -53,6 +53,15 @@ interface HeaderAction {
   icon: ReactNode;
   args: string[];
   disabled?: boolean;
+}
+
+/** A tonal pill holding a group of related toolbar buttons. */
+function ToolGroup({ children }: { children: ReactNode }) {
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', bgcolor: surfaces.high, borderRadius: 1, p: 0.25 }}>
+      {children}
+    </Box>
+  );
 }
 
 export default function Container() {
@@ -204,76 +213,81 @@ export default function Container() {
         <Typography color="text.secondary" variant="body2" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {info.image}
         </Typography>
-        <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', flexWrap: 'wrap', maxWidth: '100%', rowGap: 0.5 }}>
-          <Tooltip title="Open in Console">
-            <span>
-              <IconButton
-                component={Link}
-                to={`/console?${new URLSearchParams(manager ? { c: name, manager } : { c: name })}`}
-                aria-label="Open in Console"
-                disabled={broken}
-              >
-                <TerminalOutlinedIcon />
-              </IconButton>
-            </span>
-          </Tooltip>
-          <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
-          {lifecycle.map(actionButton)}
-          {(allowed.stop || allowed.restart) && (
-            <ForceActions
-              canStop={allowed.stop}
-              canRestart={allowed.restart}
-              busy={busy !== null}
-              onForce={(action) => void run({
-                key: action,
-                label: action === 'stop' ? 'Force stop' : 'Force restart',
-                icon: null,
-                args: [action, '--json', '--force', name],
-              })}
-            />
-          )}
-          <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
-          {manage.map(actionButton)}
-          <Tooltip title={info.entry ? 'Change desktop entry icon' : 'Pin with a custom icon'}>
-            <span>
-              <IconButton
-                aria-label={info.entry ? 'Change desktop entry icon' : 'Pin with a custom icon'}
-                disabled={broken || busy !== null}
-                onClick={() => void chooseEntryIcon()}
-              >
-                <ImageOutlinedIcon />
-              </IconButton>
-            </span>
-          </Tooltip>
-          <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
-          <Tooltip title="Clone">
-            <span>
-              <IconButton aria-label="Clone" disabled={broken || busy !== null} onClick={() => setDialog('clone')}>
-                <ContentCopyOutlinedIcon />
-              </IconButton>
-            </span>
-          </Tooltip>
-          <Tooltip title="Back up">
-            <span>
-              <IconButton aria-label="Back up" disabled={broken || busy !== null} onClick={() => setDialog('backup')}>
-                <ArchiveOutlinedIcon />
-              </IconButton>
-            </span>
-          </Tooltip>
-          <Tooltip title="Remove">
-            <span>
-              <IconButton aria-label="Remove" disabled={busy !== null} onClick={() => setRemoving(true)}>
-                <DeleteOutlineIcon />
-              </IconButton>
-            </span>
-          </Tooltip>
-          <Tooltip title="Refresh">
-            <span>
-              <IconButton aria-label="Refresh" disabled={loading} onClick={() => void load()}>
-                {loading ? <CircularProgress size={20} /> : <RefreshIcon />}
-              </IconButton>
-            </span>
-          </Tooltip>
+        <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', flexWrap: 'wrap', maxWidth: '100%', gap: 1 }}>
+          <ToolGroup>
+            <Tooltip title="Open in Console">
+              <span>
+                <IconButton
+                  component={Link}
+                  to={`/console?${new URLSearchParams(manager ? { c: name, manager } : { c: name })}`}
+                  aria-label="Open in Console"
+                  disabled={broken}
+                >
+                  <TerminalOutlinedIcon />
+                </IconButton>
+              </span>
+            </Tooltip>
+          </ToolGroup>
+          <ToolGroup>
+            {lifecycle.map(actionButton)}
+            {(allowed.stop || allowed.restart) && (
+              <ForceActions
+                canStop={allowed.stop}
+                canRestart={allowed.restart}
+                busy={busy !== null}
+                onForce={(action) => void run({
+                  key: action,
+                  label: action === 'stop' ? 'Force stop' : 'Force restart',
+                  icon: null,
+                  args: [action, '--json', '--force', name],
+                })}
+              />
+            )}
+          </ToolGroup>
+          <ToolGroup>
+            {manage.map(actionButton)}
+            <Tooltip title={info.entry ? 'Change desktop entry icon' : 'Pin with a custom icon'}>
+              <span>
+                <IconButton
+                  aria-label={info.entry ? 'Change desktop entry icon' : 'Pin with a custom icon'}
+                  disabled={broken || busy !== null}
+                  onClick={() => void chooseEntryIcon()}
+                >
+                  <ImageOutlinedIcon />
+                </IconButton>
+              </span>
+            </Tooltip>
+          </ToolGroup>
+          <ToolGroup>
+            <Tooltip title="Clone">
+              <span>
+                <IconButton aria-label="Clone" disabled={broken || busy !== null} onClick={() => setDialog('clone')}>
+                  <ContentCopyOutlinedIcon />
+                </IconButton>
+              </span>
+            </Tooltip>
+            <Tooltip title="Back up">
+              <span>
+                <IconButton aria-label="Back up" disabled={broken || busy !== null} onClick={() => setDialog('backup')}>
+                  <ArchiveOutlinedIcon />
+                </IconButton>
+              </span>
+            </Tooltip>
+            <Tooltip title="Remove">
+              <span>
+                <IconButton aria-label="Remove" disabled={busy !== null} onClick={() => setRemoving(true)}>
+                  <DeleteOutlineIcon />
+                </IconButton>
+              </span>
+            </Tooltip>
+            <Tooltip title="Refresh">
+              <span>
+                <IconButton aria-label="Refresh" disabled={loading} onClick={() => void load()}>
+                  {loading ? <CircularProgress size={20} /> : <RefreshIcon />}
+                </IconButton>
+              </span>
+            </Tooltip>
+          </ToolGroup>
         </Box>
       </Stack>
 
