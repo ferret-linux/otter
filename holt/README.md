@@ -46,8 +46,8 @@ daemon, Holt says so, shows the containers it last knew marked "last
 known", lists read-only through `otter list` when asked, and reconnects on
 its own once the daemon runs (`otter daemon run`, or `otter daemon
 install` to run it as a service). The configured engine is otter's
-`container-manager`; with `autodetect`, the first engine the daemon
-covers, in otter's order.
+`container-manager`; with `autodetect`, the first of podman, nerdctl and
+docker that the daemon covers, as otter's autodetect picks.
 
 The menu button at the top left collapses the sidebar to its icons, with
 each page's name in a tooltip; Holt remembers the choice.

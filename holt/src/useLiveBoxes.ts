@@ -29,10 +29,13 @@ export function useLiveState(): LiveState | null {
   return state;
 }
 
+/** The order otter's autodetect tries engines in (otter docs: Hidden APIs). */
+const AUTODETECT_ORDER: Manager[] = ['podman', 'nerdctl', 'docker'];
+
 /**
  * The engine otter uses when none is named: container-manager, or with
- * autodetect the stream's first rootless engine, as the daemon lists
- * engines in otter's own order.
+ * autodetect the first, in autodetect's order, of the engines the stream
+ * covers.
  */
 export function useConfiguredManager(live: LiveState | null): Manager | undefined {
   const [setting, setSetting] = useState<string | null>(null);
@@ -50,8 +53,7 @@ export function useConfiguredManager(live: LiveState | null): Manager | undefine
     });
   }, [read]);
   if (isManager(setting)) return setting;
-  const first = live?.scopes.find((scope) => !scope.rootful)?.manager;
-  return isManager(first) ? first : undefined;
+  return AUTODETECT_ORDER.find((manager) => live?.scopes.some((scope) => !scope.rootful && scope.manager === manager));
 }
 
 export interface BoxList {

@@ -29,9 +29,10 @@ test.
 
 - Holt shows rootless rows only: the configured engine's, or every
   engine's in the All engines view. The configured engine is
-  `container-manager` from `otter settings get`; `autodetect` is the
-  stream's first rootless scope, since scopes come in otter's engine
-  order.
+  `container-manager` from `otter settings get`; with `autodetect` it is
+  the first of podman, nerdctl and docker, autodetect's documented order,
+  that the stream covers. The stream sorts scopes by engine name, so
+  its order can't be used.
 - One watch client per window, started when the window's renderer first
   asks and killed when the window closes. The daemons keep running.
 - stdout is decoded as UTF-8 across chunks; a line over 64 Mi characters
