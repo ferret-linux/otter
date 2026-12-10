@@ -39,8 +39,14 @@ init system remain responsible for their own processes.
   Otter and keeps its rootless scope. Provider code consumes native structured
   engine data. Human-readable output is for display.
 - Podman, Docker, and nerdctl must work in rootful and rootless modes.
-  Service templates cover the same named init families as Otter's in-box
-  service support.
+  Service templates cover systemd, OpenRC, runit, and dinit, the host
+  inits with native supervision. On other inits users supervise
+  `otter daemon run` themselves.
+- JSON follows Otter's two shapes. Actions (`install`, `uninstall`) use the
+  action envelope. Reads (`status`, `watch`) use `results` and `errors`
+  like `list --all-managers --json`, plus a `scopes` array. Every error,
+  request-level or per scope, has the `ActionError` shape: `manager`,
+  `rootful`, `status_code`, and `detail`.
 
 ## CLI
 
@@ -106,13 +112,14 @@ provider construction, engine calls, and any required privilege escalation.
 ### Status
 
 `daemon status` reports whether the worker is running, its enabled jobs,
-engine scopes, readiness, and the latest error per scope. Its JSON includes a
+engine scopes, readiness, and the latest error per scope. Its JSON has a
 top-level `state` (`stopped`, `starting`, `ready`, `degraded`, or
 `unreachable`), a `jobs` array containing `ephemeral`, `updates`, or both,
-and a `scopes` array. Each scope has `manager`, `rootful`,
-and `state`, plus `last_reconciled_at` and an error when applicable. A
-confirmed stopped worker is a successful status query. An inaccessible
-endpoint yields a structured error and a failing exit status. A worker with
+a `scopes` array, and an `errors` array. Each scope has `manager`,
+`rootful`, `state`, and `last_reconciled_at`, the same scope row `watch`
+emits. A failed scope's latest error is in `errors`. A confirmed stopped
+worker is a successful status query. An inaccessible endpoint yields a
+`daemon_unavailable` error and a failing exit status. A worker with
 every requested scope unavailable fails startup after a bounded attempt.
 While one healthy scope remains, retry failed scopes independently.
 
@@ -198,22 +205,19 @@ removal leaves all container and policy data available to a future worker.
 
 | Init value | Native template and behavior |
 | --- | --- |
-| `systemd` | Service unit supervised in foreground, with restart on failure and normal SIGTERM shutdown. User or system unit. |
-| `openrc` | `openrc-run` service script with `supervise-daemon` and explicit runlevel registration. User scope where the actual supervisor provides it. |
-| `runit` | Service directory with an executable `run` script. Install inactive and use the selected `runsvdir` for registration and control. |
-| `dinit` | Native `process` service using dinit's command, user scope, and restart controls. |
-| `sysvinit-lsb` | LSB init script with native startup links and PID-verified start, stop, and status. A system service launches the worker as its owner. |
-| `sysvinit-bsd` | Slackware-style rc script with managed startup and shutdown hooks. A system service launches the worker as its owner. |
+| `systemd` | Service unit supervised in foreground, with restart on failure and normal SIGTERM shutdown. Registered with `systemctl enable`. |
+| `openrc` | `openrc-run` script with `supervisor=supervise-daemon` and restart on failure. Registered with `rc-update add` in the default runlevel. |
+| `runit` | Service directory with an executable `run` script, installed under the distro's service directory. Registered by linking it into the selected `runsvdir`. |
+| `dinit` | `type = process` service with `restart = true`. Registered with `dinitctl enable`. |
 
-The two SysV layouts are one init family, so this covers five named
-families. Template coverage follows the named in-box service adapters.
-SysV service scripts provide start and stop through their respective layouts
-and report worker crashes through status. On Slackware, manage only the
-recorded startup and shutdown blocks in the host rc hooks. Preserve adjacent
-administrator content when adding or removing a block. Use an installed,
-running user supervisor for user-scoped services. The installer reports unavailable
-modes and offers the supported system invocation where appropriate. Changes
-to login policy and user lingering are administered separately.
+These four supervise the worker natively: they restart it on failure and
+stop it with a signal on shutdown, with no PID files or rc-file edits.
+SysV-style inits have no supervisor, so a generated script would need its
+own PID tracking and restart logic; `install` reports them as unsupported
+and names `otter daemon run` for the user's own supervision. The installer
+reports an unavailable scope and the supported invocation where one
+exists. Changes to login policy and user lingering are administered
+separately.
 
 Embed templates alongside Otter's other generated assets and test every
 rendered format. For processes launched at login or boot, resolve the
@@ -260,8 +264,10 @@ policy. Unknown setup state protects the box until it can be resolved.
 
 `dip`, apply for ephemeral manifests, and `modify --ephemeral` require a
 ready cleanup job covering the target scope before creating or converting a
-box. A configuration or manifest preview remains read-only and can report the
-required scope while the daemon is stopped. Ordinary boxes and existing
+box. Without one, the error names the missing scope and the exact
+`otter daemon install --jobs ephemeral … --enable-now` invocation that
+covers it. A configuration or manifest preview remains read-only and can
+report the required scope while the daemon is stopped. Ordinary boxes and existing
 sessions work independently of daemon availability. If the worker goes
 down after preflight, durable registration makes the box discoverable after
 restart. If registration fails, the creating command rolls back its own
@@ -310,7 +316,10 @@ removal check.
 ### Operation ownership
 
 Serialize each box's work across daemon goroutines and CLI processes on the
-same user, engine, mode, and container ID. Change `oplock` to allow nesting
+same user, engine, mode, and container ID. Lock files live in the account's
+`~/.local/share/otter/ops`, resolved from its home, so a service and every
+login session share them whatever their runtime directory. Key each file
+by manager, mode, and full ID. Change `oplock` to allow nesting
 through an explicit guard passed to the inner operation. The current
 process-wide reentrancy would grant concurrent goroutines the same box.
 Bound lock acquisition and keep it cancellable. Calls waiting on one box
@@ -415,12 +424,11 @@ Each subsequent line uses the same envelope:
 
 Both single-manager and all-manager snapshots include the manager, mode, and
 ephemeral metadata on each row. Use the full engine ID as part of the row's
-identity. Scope errors use `manager`, `rootful`, `status_code`, and `detail`.
-An empty successful scope has a ready entry and zero results. While the
-initial scan runs, its scope is `starting`. A failed scope carries an error
-so clients can distinguish failure from absence. Ordinary `list --json`
-emits a single result. Human watch output uses the normal list format for
-updates.
+identity. Scope errors use the `ActionError` shape. An empty successful
+scope has a ready entry and zero results. While the initial scan runs, its
+scope is `starting`. A failed scope carries an error so clients can
+distinguish failure from absence. Ordinary `list --json` emits a single
+result. Human watch output uses the normal list format for updates.
 
 Require the `updates` job and coverage of every requested scope. If the
 worker covers only the configured engine, an all-manager request reports
@@ -476,6 +484,9 @@ its canonical lock and verifying directory ownership.
   targeting a replacement box.
 - One init installation convention would simplify packaging. Native templates
   keep supervision, enablement, and shutdown appropriate for each host init.
+  Templates stop at inits that supervise: a SysV script would reimplement
+  supervision, and Slackware's rc hooks would mean editing
+  administrator-owned files.
 
 ## Implementation and verification plan
 
@@ -504,8 +515,9 @@ its canonical lock and verifying directory ownership.
    with the worker stopped. Confirm that ephemeral boxes expire on schedule
    while both Holt and the interactive CLI are closed. Exercise manual
    preview and apply through their public entry points.
-5. **Add service install and uninstall.** Golden-test templates for five init
-   families, including both SysV layouts. Exercise enable, start, restart
+5. **Add service install and uninstall.** Golden-test templates for
+   systemd, OpenRC, runit, and dinit, and the unsupported-init error.
+   Exercise enable, start, restart
    where the supervisor supports it, normal stop, and uninstall in isolated
    hosts. Test repeat install, changed contents, inactive runit installation,
    replacement of a live service, noninteractive rootful access, and partial
@@ -533,5 +545,3 @@ its canonical lock and verifying directory ownership.
 - [OpenRC supervision guide](https://github.com/OpenRC/openrc/blob/master/supervise-daemon-guide.md)
 - [runit service supervision](https://www.smarden.org/runit/runsv.8)
 - [Dinit service descriptions](https://davmac.org/projects/dinit/man-pages-html/dinit-service.5.html)
-- [Debian SysV service policy](https://www.debian.org/doc/debian-policy/ch-opersys.html)
-- [Slackware startup and shutdown hooks](https://docs.slackware.com/howtos%3Amisc%3Aget_acquainted_with_slackware)
