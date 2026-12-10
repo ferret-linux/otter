@@ -33,8 +33,6 @@ are out of scope, as is `otter completion`.
   uses the manifest downloaded for the preview.
 - [x] **Assemble selected boxes**: enter the box names for preview and apply.
 - [x] **Archive metadata**: `restore --inspect`.
-- [ ] **Export index**: `index prune`, `index rebuild` and `--scan-path`. Holt
-  uses only `index list` and `index delete`.
 - [x] **Cleanup**: `--scan-path` and `--all-managers`.
 - [x] **List**: `list --all-managers`, rootless containers from every installed
   engine. Details and Console use the engine selected in the list.
