@@ -1511,8 +1511,7 @@ func (c *IndexDeleteCommand) Execute(ctx context.Context, opts IndexDeleteOption
 		var record *ExportRecord
 		for _, candidate := range paths.loadAllRecords() {
 			if candidate.Path == exportPath {
-				recordCopy := candidate
-				record = &recordCopy
+				record = new(candidate)
 				break
 			}
 		}
@@ -1547,8 +1546,7 @@ func (c *IndexDeleteCommand) Execute(ctx context.Context, opts IndexDeleteOption
 			return fmt.Errorf("refusing to delete %s: ownership metadata does not match the export index", exportPath)
 		}
 
-		deleted := *metadata
-		recordToDelete := recordFromMetadata(exportPath, &deleted)
+		recordToDelete := recordFromMetadata(exportPath, new(*metadata))
 		if record != nil {
 			recordToDelete = *record
 		}

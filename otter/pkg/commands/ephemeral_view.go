@@ -46,8 +46,7 @@ func newEphemeralInfo(m ephemeral.State, locked bool) *EphemeralInfo {
 		LockedPause: locked,
 	}
 	if !m.LastSessionEnd.IsZero() {
-		end := m.LastSessionEnd.Format(time.RFC3339)
-		info.LastSessionEnd = &end
+		info.LastSessionEnd = new(m.LastSessionEnd.Format(time.RFC3339))
 	}
 	return info
 }

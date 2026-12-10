@@ -92,8 +92,7 @@ func finalizeBoolDefaults(item *Item) {
 		item.ForcePull = new(bool)
 	}
 	if item.Hardware.GPU == nil {
-		gpuDefault := "mesa"
-		item.Hardware.GPU = &gpuDefault
+		item.Hardware.GPU = new("mesa")
 	}
 	if item.Isolation.Netns == nil {
 		item.Isolation.Netns = new(bool)

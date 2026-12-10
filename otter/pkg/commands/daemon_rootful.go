@@ -210,15 +210,13 @@ func (f *systemFeed) fail(err error) {
 }
 
 func rootfulError(manager, code, detail string) *daemon.Error {
-	rootful := true
-	return &daemon.Error{Manager: manager, Rootful: &rootful, StatusCode: code, Detail: detail}
+	return &daemon.Error{Manager: manager, Rootful: new(true), StatusCode: code, Detail: detail}
 }
 
 // setFed sets a fed scope from the system daemon's scope.
 func (s *daemonScope) setFed(scope daemon.Scope, scopeErr *daemon.Error, rows []daemon.Row) {
 	if scopeErr != nil {
-		rootful := true
-		scopeErr.Rootful = &rootful
+		scopeErr.Rootful = new(true)
 	}
 	s.mu.Lock()
 	if scope.LastReconciledAt != nil {

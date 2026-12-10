@@ -1047,8 +1047,7 @@ func (p *cleanupPlanner) queueTemps(root string, referenced map[string]struct{})
 		// changes into an export between plan and apply fails closed.
 		var planned *exportMetadata
 		if metadata, err := readExportMetadata(path); err == nil && metadata.Kind != "" {
-			snapshot := *metadata
-			planned = &snapshot
+			planned = new(*metadata)
 		}
 		p.queueRemove("artifact", managerHost, path, "leftover otter temp/backup artifact", path, func() error {
 			current, err := readExportMetadata(path)

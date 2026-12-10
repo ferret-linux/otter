@@ -222,8 +222,7 @@ func settledView(
 	view := record
 	view.Sessions = maps.Clone(record.Sessions)
 	if view.Ephemeral != nil {
-		state := *view.Ephemeral
-		view.Ephemeral = &state
+		view.Ephemeral = new(*view.Ephemeral)
 	}
 	dir, err := receiptDirOf(ctx, inspect)
 	if err != nil {

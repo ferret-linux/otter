@@ -289,9 +289,8 @@ func (s *daemonScope) fail(err error) {
 	if engineNotRunning(err) {
 		code = StatusCodeEngineNotRunning
 	}
-	rootful := s.key.Rootful
 	s.set(daemon.ScopeFailed, &daemon.Error{
-		Manager: s.key.Manager, Rootful: &rootful, StatusCode: code, Detail: SanitizeDetail(err.Error()),
+		Manager: s.key.Manager, Rootful: new(s.key.Rootful), StatusCode: code, Detail: SanitizeDetail(err.Error()),
 	}, nil)
 }
 
