@@ -78,7 +78,7 @@ func PlanInstall(ctx context.Context, h Host, o InstallOptions) ([]Step, error) 
 	var steps []Step
 	changed := map[string]bool{}
 	for _, u := range units {
-		files, fileChange, err := planFiles(h, o, u, records)
+		files, fileChange, err := planFiles(h, o, u, records[u.Account])
 		if err != nil {
 			return nil, err
 		}
@@ -114,15 +114,14 @@ func PlanInstall(ctx context.Context, h Host, o InstallOptions) ([]Step, error) 
 }
 
 // planFiles returns the steps that write the unit's service files and its
-// record, and whether a file changes.
-func planFiles(h Host, o InstallOptions, u Unit, records map[string]*Record) ([]Step, bool, error) {
+// record, old being its earlier install's, and whether a file changes.
+func planFiles(h Host, o InstallOptions, u Unit, old *Record) ([]Step, bool, error) {
 	t := o.Target
 	files, err := Render(t.Init, t.ServiceDir, u)
 	if err != nil {
 		return nil, false, err
 	}
 	service := u.ServiceName(t.Init)
-	old := records[u.Account]
 	if old != nil && old.Init != t.Init {
 		return nil, false, fmt.Errorf("%s is installed for %s: uninstall it first", service, old.Init)
 	}
@@ -144,7 +143,7 @@ func planFiles(h Host, o InstallOptions, u Unit, records map[string]*Record) ([]
 			return nil, false, fmt.Errorf("read %s: %w", f.Path, err)
 		case bytes.Equal(cur, f.Data):
 			step.Change = !hasMode(h.path(f.Path), f.Mode)
-		case !ownedFile(records, f.Path, cur):
+		case !old.owns(f.Path, cur):
 			return nil, false, fmt.Errorf("%s isn't as otter wrote it: move it away, then install again", f.Path)
 		case !o.Replace:
 			return nil, false, fmt.Errorf("%s is from an earlier install: --replace updates it", f.Path)
@@ -163,7 +162,7 @@ func planFiles(h Host, o InstallOptions, u Unit, records map[string]*Record) ([]
 		if err != nil {
 			continue
 		}
-		if !ownedFile(records, f.Path, cur) {
+		if !old.owns(f.Path, cur) {
 			steps = append(steps, Step{Service: service, Kind: StepRemove, Path: f.Path,
 				Detail: "kept: changed since otter wrote it"})
 			continue
@@ -207,10 +206,7 @@ func PlanUninstall(ctx context.Context, h Host, account string) ([]Step, error) 
 	var steps []Step
 	removed := false
 	for _, r := range going {
-		delete(records, r.Account)
-	}
-	for _, r := range going {
-		s, gone := planRemove(ctx, h, r, records)
+		s, gone := planRemove(ctx, h, r)
 		steps = append(steps, s...)
 		removed = removed || gone
 	}
@@ -221,9 +217,9 @@ func PlanUninstall(ctx context.Context, h Host, account string) ([]Step, error) 
 	return steps, nil
 }
 
-// planRemove returns the steps that stop, disable and remove one service;
-// remaining are the records that stay. It reports whether a file goes.
-func planRemove(ctx context.Context, h Host, r *Record, remaining map[string]*Record) ([]Step, bool) {
+// planRemove returns the steps that stop, disable and remove one service,
+// and reports whether a file goes.
+func planRemove(ctx context.Context, h Host, r *Record) ([]Step, bool) {
 	op := ops{h, Target{Init: r.Init, ServiceDir: r.ServiceDir, RunsvDir: r.RunsvDir}}
 	service := r.Service
 	steps := []Step{
@@ -239,9 +235,7 @@ func planRemove(ctx context.Context, h Host, r *Record, remaining map[string]*Re
 		switch {
 		case err != nil:
 			step.Detail = "already gone"
-		case listedFile(remaining, f.Path):
-			step.Detail = "kept: another service uses it"
-		case !ownedFile(map[string]*Record{"": r}, f.Path, cur) && !ownedFile(remaining, f.Path, cur):
+		case !r.owns(f.Path, cur):
 			step.Detail = "kept: changed since otter wrote it"
 		default:
 			step.Change, removed = true, true
@@ -298,26 +292,6 @@ func loadRecords(h Host) (map[string]*Record, error) {
 		}
 	}
 	return records, nil
-}
-
-// ownedFile reports whether a record lists the file at p as holding data.
-func ownedFile(records map[string]*Record, p string, data []byte) bool {
-	for _, r := range records {
-		if r.owns(p, data) {
-			return true
-		}
-	}
-	return false
-}
-
-// listedFile reports whether a record lists a file at p.
-func listedFile(records map[string]*Record, p string) bool {
-	for _, r := range records {
-		if r.lists(p) {
-			return true
-		}
-	}
-	return false
 }
 
 // oldFiles are the files of an old record an install no longer writes.

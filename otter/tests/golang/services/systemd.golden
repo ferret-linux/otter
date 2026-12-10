@@ -12,14 +12,14 @@ RestartSec=2
 
 [Install]
 WantedBy=multi-user.target
-=== /etc/systemd/system/otter-daemon@.service 644
+=== /etc/systemd/system/otter-daemon@dev.service 644
 # Made by otter daemon install; otter daemon uninstall removes it.
 [Unit]
-Description=Otter user daemon for %i
+Description=Otter user daemon for dev
 After=network.target otter-daemon.service
 
 [Service]
-User=%i
+User=dev
 Environment="PATH=/usr/local/bin:/usr/bin"
 ExecStart="/usr/bin/otter" daemon run
 Restart=always
@@ -27,14 +27,14 @@ RestartSec=2
 
 [Install]
 WantedBy=multi-user.target
-=== /etc/systemd/system/otter-daemon@.service 644
+=== /etc/systemd/system/otter-daemon@dev.service 644
 # Made by otter daemon install; otter daemon uninstall removes it.
 [Unit]
-Description=Otter user daemon for %i
+Description=Otter user daemon for dev
 After=network.target otter-daemon.service
 
 [Service]
-User=%i
+User=dev
 Environment="PATH=/usr/bin"
 ExecStart="/opt/my otter/$$x%%i" daemon run
 Restart=always

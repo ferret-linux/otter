@@ -28,8 +28,11 @@ the action envelope of `pkg/commands`.
 ## Global Constraints
 
 - Services: the system daemon `otter-daemon`; the user daemon
-  `otter-daemon@<account>` on systemd (template `otter-daemon@.service`
-  with `User=%i`) and `otter-daemon.<account>` elsewhere. All restart
+  `otter-daemon@<account>` on systemd and `otter-daemon.<account>`
+  elsewhere. Each account's systemd unit is a file of its own,
+  `otter-daemon@<account>.service`, not the spec's `otter-daemon@.service`
+  template: the unit holds the account's engine folders and the otter it
+  installed, which a template shared by every account can't. All restart
   whenever the daemon exits.
 - Inits: `systemd`, `openrc`, `runit`, `dinit`; `--init auto` resolves the
   active one, and any other init is refused naming `otter daemon run`.
@@ -91,8 +94,7 @@ true`, `type = process`. The non-systemd user daemon gets `HOME`, `USER`,
 folders under the host root; runit also finds its `runsvdir` folders, and
 more than one is ambiguous, naming `--runit-dir`. `Plan(host, opts)` reads
 the records and installed files and returns the actions for install or
-uninstall. A shared file (the systemd template) is removed only with the
-last account.
+uninstall. No file is shared between services.
 
 - [x] Probes: detection of each init and of an unsupported one; first
   install; repeat install unchanged; changed contents refused then

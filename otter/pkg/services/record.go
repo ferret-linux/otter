@@ -104,11 +104,6 @@ func (r *Record) owns(p string, data []byte) bool {
 	return slices.ContainsFunc(r.Files, func(f RecordFile) bool { return f.Path == p && f.SHA256 == sum })
 }
 
-// lists reports whether the record lists a file at p.
-func (r *Record) lists(p string) bool {
-	return r != nil && slices.ContainsFunc(r.Files, func(f RecordFile) bool { return f.Path == p })
-}
-
 func hash(data []byte) string {
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])

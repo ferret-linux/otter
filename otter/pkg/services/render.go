@@ -109,7 +109,7 @@ func Render(init Init, dir string, u Unit) ([]File, error) {
 		if u.Account == "" {
 			return renderFiles(data, file{path.Join(dir, name+".service"), 0o644, "systemd-system.tmpl"})
 		}
-		return renderFiles(data, file{path.Join(dir, SystemService+"@.service"), 0o644, "systemd-user.tmpl"})
+		return renderFiles(data, file{path.Join(dir, name+".service"), 0o644, "systemd-user.tmpl"})
 	case OpenRC:
 		return renderFiles(data, file{path.Join(dir, name), 0o755, "openrc.tmpl"})
 	case Runit:

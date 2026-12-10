@@ -14944,6 +14944,7 @@ cat > "$tmp/zz_services_plan_probe_test.go" <<'EOF'
 package services
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io/fs"
@@ -15158,7 +15159,7 @@ func TestServicesInstallProbe(t *testing.T) {
 	}
 	want := []string{
 		"write otter-daemon /etc/systemd/system/otter-daemon.service", "record otter-daemon " + RecordDir + "/system.json",
-		"write otter-daemon@dev /etc/systemd/system/otter-daemon@.service",
+		"write otter-daemon@dev /etc/systemd/system/otter-daemon@dev.service",
 		"record otter-daemon@dev " + RecordDir + "/user-dev.json", "reload",
 		"enable otter-daemon", "start otter-daemon", "enable otter-daemon@dev", "start otter-daemon@dev",
 	}
@@ -15215,13 +15216,16 @@ func TestServicesInstallProbe(t *testing.T) {
 	}
 	o = moved
 
-	// A second account shares the system daemon and the template.
+	// A second account shares the system daemon, and has a unit of its own
+	// with its engines' folders.
 	_, ann := probeUnits("ann")
-	ann.Executable = "/opt/otter/otter"
+	ann.Executable, ann.Path = "/opt/otter/otter", "/opt/engines:/usr/bin"
 	o.User = ann
 	fake.calls = nil
 	if got := changes(install(t, h, o)); !slices.Equal(got, []string{
-		"record otter-daemon@ann " + RecordDir + "/user-ann.json", "enable otter-daemon@ann", "start otter-daemon@ann",
+		"write otter-daemon@ann /etc/systemd/system/otter-daemon@ann.service",
+		"record otter-daemon@ann " + RecordDir + "/user-ann.json", "reload", "enable otter-daemon@ann",
+		"start otter-daemon@ann",
 	}) {
 		t.Fatalf("a second account: %q", got)
 	}
@@ -15239,11 +15243,12 @@ func TestServicesInstallProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := changes(steps); !slices.Equal(got, []string{"stop otter-daemon@dev", "disable otter-daemon@dev",
-		"record otter-daemon@dev " + RecordDir + "/user-dev.json"}) {
+		"remove otter-daemon@dev /etc/systemd/system/otter-daemon@dev.service",
+		"record otter-daemon@dev " + RecordDir + "/user-dev.json", "reload"}) {
 		t.Fatalf("uninstall dev: %q", got)
 	}
-	if !exists(filepath.Join(h.Root, "/etc/systemd/system/otter-daemon@.service")) {
-		t.Fatal("the template went with the first account")
+	if unit, _ := os.ReadFile(filepath.Join(h.Root, "/etc/systemd/system/otter-daemon@ann.service")); !bytes.Contains(unit, []byte("PATH=/opt/engines:/usr/bin")) {
+		t.Fatalf("ann's unit after dev's uninstall: %q", unit)
 	}
 
 	// The last account takes the system daemon's service with it.
