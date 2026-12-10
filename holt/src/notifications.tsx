@@ -15,7 +15,6 @@ import Typography from '@mui/material/Typography';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import Badge from '@mui/material/Badge';
-import Divider from '@mui/material/Divider';
 import ListItem from '@mui/material/ListItem';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
@@ -258,7 +257,6 @@ function NotificationPanel() {
   const { notifs, markRead, remove, clearAll, setPanelOpen } = useNotifications();
   return (
     <Paper
-      elevation={8}
       sx={{
         position: 'fixed',
         // Beside the sidebar, whatever its width (App sets the variable).
@@ -270,15 +268,15 @@ function NotificationPanel() {
         height: 'min(480px, calc(100vh - 120px))',
         display: 'flex',
         flexDirection: 'column',
-        borderRadius: 1,
         overflow: 'hidden',
-        bgcolor: surfaces.high,
-        border: 1,
-        borderColor: 'divider',
+        bgcolor: surfaces.highest,
+        boxShadow: floatingShadow,
+        transformOrigin: 'bottom left',
+        animation: `${riseIn} ${FADE_MS}ms ease-out`,
       }}
     >
-      <Stack direction="row" sx={{ alignItems: 'center', px: 2, py: 1.25, gap: 1 }}>
-        <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+      <Stack direction="row" sx={{ alignItems: 'center', pl: 2, pr: 1, py: 1, gap: 1 }}>
+        <Typography variant="subtitle1" sx={{ fontWeight: 500 }}>
           Notifications
         </Typography>
         {notifs.length > 0 && (
@@ -303,8 +301,7 @@ function NotificationPanel() {
           <CloseOutlinedIcon fontSize="small" />
         </IconButton>
       </Stack>
-      <Divider />
-      <Box sx={{ flex: 1, overflow: 'auto', minHeight: 60 }}>
+      <Box sx={{ flex: 1, overflow: 'auto', minHeight: 60, px: 1, pb: 1 }}>
         {notifs.length === 0 ? (
           <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 4, px: 2 }}>
             No notifications yet.
@@ -316,19 +313,22 @@ function NotificationPanel() {
               direction="row"
               spacing={1.5}
               sx={{
-                px: 2,
-                py: 1.25,
+                pl: 1.5,
+                pr: 0.5,
+                py: 1,
+                mb: 0.5,
+                borderRadius: 1,
                 alignItems: 'flex-start',
                 cursor: 'pointer',
-                ...(n.read ? {} : { bgcolor: 'action.hover' }),
-                '&:hover': { bgcolor: 'action.selected' },
+                transition: 'background-color 150ms',
+                '&:hover': { bgcolor: 'action.hover' },
               }}
               onClick={() => markRead(n.id)}
             >
               {kindIcon(n.kind)}
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                  <Typography variant="body2" sx={{ fontWeight: n.read ? 400 : 700 }}>
+                  <Typography variant="body2" sx={{ fontWeight: n.read ? 400 : 500 }}>
                     {n.title}
                   </Typography>
                   {!n.read && (
