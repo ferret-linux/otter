@@ -27,7 +27,7 @@ type EphemeralInfo struct {
 	LockedPause    bool    `json:"locked_pause"`
 }
 
-func newEphemeralInfo(m ephemeral.Marker, locked bool) *EphemeralInfo {
+func newEphemeralInfo(m ephemeral.State, locked bool) *EphemeralInfo {
 	info := &EphemeralInfo{
 		Policy:      m.Policy.String(),
 		Created:     m.Created.Format(time.RFC3339),

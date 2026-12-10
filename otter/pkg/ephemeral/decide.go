@@ -26,7 +26,7 @@ type Facts struct {
 // setting up, is never due; one whose first setup failed always is. A
 // box that broke on a later boot (a failed upgrade) is kept: its home may
 // hold work.
-func Decide(m Marker, f Facts) (bool, string) {
+func Decide(m State, f Facts) (bool, string) {
 	if f.Locked {
 		return false, ""
 	}
@@ -70,7 +70,7 @@ func Decide(m Marker, f Facts) (bool, string) {
 	return false, ""
 }
 
-func idleSince(m Marker) time.Time {
+func idleSince(m State) time.Time {
 	if !m.LastSessionEnd.IsZero() {
 		return m.LastSessionEnd
 	}
@@ -79,7 +79,7 @@ func idleSince(m Marker) time.Time {
 
 // Progress says how far a box is toward its removal: 2/5 runs, idle 3h of
 // 2d, until reboot.
-func Progress(m Marker, f Facts) string {
+func Progress(m State, f Facts) string {
 	if f.Locked {
 		return "paused: locked"
 	}

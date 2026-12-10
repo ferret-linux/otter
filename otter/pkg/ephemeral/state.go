@@ -18,28 +18,28 @@ const (
 	keyLastSessionEnd = "last-session-end"
 )
 
-// Marker is what makes a box ephemeral: its policy and the counters the
-// policy is judged on.
-type Marker struct {
-	Policy         Policy
-	Created        time.Time
-	BootID         string
-	Runs           int
-	LastSessionEnd time.Time
+// State is what makes a box ephemeral: its policy and the counters the
+// policy is judged on. The box's host record holds it.
+type State struct {
+	Policy         Policy    `json:"policy"`
+	Created        time.Time `json:"created"`
+	BootID         string    `json:"boot_id"`
+	Runs           int       `json:"runs"`
+	LastSessionEnd time.Time `json:"last_session_end,omitzero"`
 	// extra keeps the lines of keys this otter doesn't know, in order.
 	extra []string
 }
 
-// NewMarker makes a box ephemeral now.
-func NewMarker(policy Policy, now time.Time, bootID string) Marker {
-	return Marker{Policy: policy, Created: now, BootID: bootID}
+// NewState makes a box ephemeral now.
+func NewState(policy Policy, now time.Time, bootID string) State {
+	return State{Policy: policy, Created: now, BootID: bootID}
 }
 
 // ParseMarker reads a marker. ok is false for an empty one, which means
 // the box is not ephemeral. A marker that doesn't parse is an error: the
 // box is then never removed.
-func ParseMarker(data []byte) (Marker, bool, error) {
-	var m Marker
+func ParseMarker(data []byte) (State, bool, error) {
+	var m State
 	if len(bytes.TrimSpace(data)) == 0 {
 		return m, false, nil
 	}
@@ -63,7 +63,7 @@ func ParseMarker(data []byte) (Marker, bool, error) {
 	return m, true, nil
 }
 
-func setMarkerKey(m *Marker, key, value string) error {
+func setMarkerKey(m *State, key, value string) error {
 	var err error
 	switch key {
 	case keyPolicy:
@@ -89,7 +89,7 @@ func setMarkerKey(m *Marker, key, value string) error {
 }
 
 // Bytes writes the marker, keeping the keys this otter doesn't know.
-func (m Marker) Bytes() []byte {
+func (m State) Bytes() []byte {
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "%s=%s\n", keyPolicy, m.Policy)
 	if !m.Created.IsZero() {

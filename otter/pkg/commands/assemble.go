@@ -540,7 +540,7 @@ func assembleEphemeral(item manifest.Item, userHome, previousHome string) ([]byt
 	if err != nil {
 		return nil, "", fmt.Errorf("container '%s': ephemeral: %w", item.Name, err)
 	}
-	marker := ephemeral.NewMarker(policy, time.Now(), hostBootID()).Bytes()
+	marker := ephemeral.NewState(policy, time.Now(), hostBootID()).Bytes()
 	reuse := item.ReuseHome != nil && *item.ReuseHome
 	shared := item.SharedHome != nil && *item.SharedHome
 	if item.Home != "" || (item.Clone != "" && (reuse || shared)) {

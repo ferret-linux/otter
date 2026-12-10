@@ -22,7 +22,6 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
-	"regexp"
 	"sync"
 	"syscall"
 	"time"
@@ -36,10 +35,6 @@ const maxOpLength = 64
 // pollInterval is how often a waiting Hold or Wait tries the lock again;
 // polling, unlike a blocking flock, stops when the context ends.
 const pollInterval = 20 * time.Millisecond
-
-// validName accepts lock file names without path separators or leading
-// dots, so a key can never address a file outside the lock dir.
-var validName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
 
 // dir returns the ops folder in otter's data dir. The runtime dir differs
 // between a desktop session, an ssh login and a service (or is unset), so
@@ -57,9 +52,9 @@ func dir() (string, error) {
 }
 
 func path(key containermanager.BoxKey) (string, error) {
-	name := key.String()
-	if key.ID == "" || !validName.MatchString(name) {
-		return "", fmt.Errorf("invalid box id %q for an operation lock", key.ID)
+	name, err := key.FileName()
+	if err != nil {
+		return "", fmt.Errorf("operation lock: %w", err)
 	}
 	lockDir, err := dir()
 	if err != nil {

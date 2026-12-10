@@ -395,7 +395,7 @@ func (c *ModifyCommand) planEphemeral(ctx context.Context, plan *modifyPlan, opt
 	if ok {
 		marker.Policy = policy
 	} else {
-		marker = ephemeral.NewMarker(policy, time.Now(), hostBootID())
+		marker = ephemeral.NewState(policy, time.Now(), hostBootID())
 	}
 	plan.ephemeral, plan.setEphemeral = marker.Bytes(), true
 	plan.add(modifyOptionEphemeral, from, policy.String(), modifyNow)

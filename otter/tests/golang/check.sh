@@ -6409,6 +6409,89 @@ func TestAtomicFileProbe(t *testing.T) {
 EOF
 overlay_probe 'atomic file probe' pkg/atomicfile zz_atomicfile_probe_test.go TestAtomicFileProbe
 
+cat > "$tmp/zz_box_record_probe_test.go" <<'EOF'
+package hoststate
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/ephemeral"
+)
+
+func TestBoxRecordProbe(t *testing.T) {
+	dir := t.TempDir()
+	key := containermanager.BoxKey{Manager: "podman", ID: "abc123"}
+	if r, ok, err := Load(dir, key); err != nil || ok || r != (Record{}) {
+		t.Fatalf("missing record: %+v %v %v", r, ok, err)
+	}
+
+	policy, err := ephemeral.ParsePolicy("idle:2h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	created := time.Date(2026, 12, 10, 8, 0, 0, 0, time.UTC)
+	want := Record{
+		CreationToken: "tok",
+		Locked:        true,
+		Ephemeral:     &ephemeral.State{Policy: policy, Created: created, BootID: "boot", Runs: 2},
+	}
+	if err := Save(dir, key, want); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := Load(dir, key)
+	if err != nil || !ok || got.CreationToken != "tok" || !got.Locked || got.Ephemeral == nil ||
+		got.Ephemeral.Policy != policy || !got.Ephemeral.Created.Equal(created) || got.Ephemeral.Runs != 2 {
+		t.Fatalf("round trip: %+v %v %v", got, ok, err)
+	}
+	if _, ok, _ := Load(dir, containermanager.BoxKey{Manager: "podman", Rootful: true, ID: "abc123"}); ok {
+		t.Fatal("the rootful box with the same ID reads the rootless box's record")
+	}
+
+	path := filepath.Join(dir, "boxes", "podman-abc123.json")
+	for name, content := range map[string]string{
+		"malformed":      "{",
+		"unknown key":    `{"creation_token":"tok","locked":false,"extra":1}`,
+		"invalid policy": `{"creation_token":"tok","locked":false,"ephemeral":{"policy":"never","created":"2026-12-10T08:00:00Z","boot_id":"b","runs":0}}`,
+	} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := Load(dir, key); err == nil {
+			t.Fatalf("%s record loaded", name)
+		}
+	}
+
+	target := filepath.Join(dir, "elsewhere.json")
+	if err := os.WriteFile(target, []byte(`{"creation_token":"tok","locked":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Load(dir, key); err == nil {
+		t.Fatal("a symlinked record loaded")
+	}
+
+	if err := Delete(dir, key); err != nil {
+		t.Fatal(err)
+	}
+	if err := Delete(dir, key); err != nil {
+		t.Fatalf("deleting a missing record: %v", err)
+	}
+	if err := Save(dir, containermanager.BoxKey{Manager: "podman", ID: "../x"}, Record{}); err == nil {
+		t.Fatal("a path-like ID was saved")
+	}
+}
+EOF
+overlay_probe 'box record probe' pkg/hoststate zz_box_record_probe_test.go TestBoxRecordProbe
+
 cat > "$tmp/zz_create_home_anchor_probe_test.go" <<'EOF'
 package providers
 
@@ -11126,7 +11209,7 @@ func TestEphemeralMarkerProbe(t *testing.T) {
 	if err != nil || !ok || again.Runs != 3 || again.BootID != "abc" {
 		t.Errorf("round trip: %+v, %v, %v", again, ok, err)
 	}
-	fresh := NewMarker(Policy{Kind: KindExit}, created, "boot-1")
+	fresh := NewState(Policy{Kind: KindExit}, created, "boot-1")
 	if s := string(fresh.Bytes()); strings.Contains(s, "last-session-end") || !strings.Contains(s, "runs=0\n") {
 		t.Errorf("a new marker: %q", s)
 	}
@@ -11139,12 +11222,12 @@ func TestEphemeralMarkerProbe(t *testing.T) {
 
 func TestEphemeralDecideProbe(t *testing.T) {
 	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
-	mk := func(policy string, runs int, lastEnd time.Time) Marker {
+	mk := func(policy string, runs int, lastEnd time.Time) State {
 		p, err := ParsePolicy(policy)
 		if err != nil {
 			t.Fatal(err)
 		}
-		m := NewMarker(p, now.Add(-72*time.Hour), "boot-1")
+		m := NewState(p, now.Add(-72*time.Hour), "boot-1")
 		m.Runs, m.LastSessionEnd = runs, lastEnd
 		return m
 	}
@@ -11153,7 +11236,7 @@ func TestEphemeralDecideProbe(t *testing.T) {
 	with := func(f Facts, change func(*Facts)) Facts { change(&f); return f }
 	cases := []struct {
 		name   string
-		m      Marker
+		m      State
 		f      Facts
 		remove bool
 	}{
@@ -11638,7 +11721,7 @@ func (e *sweepProbeEnv) box(t *testing.T, name, status, policy string, runs int)
 		if err != nil {
 			t.Fatal(err)
 		}
-		m := ephemeral.NewMarker(p, e.now.Add(-time.Hour), "boot-1")
+		m := ephemeral.NewState(p, e.now.Add(-time.Hour), "boot-1")
 		m.Runs = runs
 		marker = m.Bytes()
 	}
@@ -11969,7 +12052,7 @@ func TestListEphemeralProbe(t *testing.T) {
 func TestInspectEphemeralProbe(t *testing.T) {
 	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
 	p, _ := ephemeral.ParsePolicy("runs:5")
-	m := ephemeral.NewMarker(p, now.Add(-time.Hour), "boot-1")
+	m := ephemeral.NewState(p, now.Add(-time.Hour), "boot-1")
 	m.Runs = 2
 	m.LastSessionEnd = now.Add(-time.Minute)
 	files := map[string][]byte{containermanager.MarkerEphemeral: m.Bytes()}
@@ -12277,7 +12360,7 @@ func TestEnterEphemeralSignalProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 	mkMgr := func(sessions int, enterFn func(context.Context) error) (*enterSignalProbeManager, *Sweeper) {
-		m := ephemeral.NewMarker(policy, now.Add(-time.Hour), "boot-1")
+		m := ephemeral.NewState(policy, now.Add(-time.Hour), "boot-1")
 		mgr := &enterSignalProbeManager{
 			sessions: sessions,
 			markers: map[string][]byte{

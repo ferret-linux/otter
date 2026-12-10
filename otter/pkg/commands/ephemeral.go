@@ -99,7 +99,7 @@ func (c *DipCommand) Execute(ctx context.Context, opts DipOptions) (int, error) 
 	if err != nil {
 		return 0, err
 	}
-	marker := ephemeral.NewMarker(policy, time.Now(), hostBootID()).Bytes()
+	marker := ephemeral.NewState(policy, time.Now(), hostBootID()).Bytes()
 	if opts.Clone != "" {
 		err = c.clone(ctx, opts, name, userHome, marker)
 	} else {

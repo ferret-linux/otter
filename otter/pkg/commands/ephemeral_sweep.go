@@ -92,7 +92,7 @@ func (s *Sweeper) home(ctx context.Context) string {
 type sweptBox struct {
 	inspect   *containermanager.InspectResult
 	files     map[string][]byte
-	marker    ephemeral.Marker
+	marker    ephemeral.State
 	ephemeral bool
 	facts     ephemeral.Facts
 	// unreadable says why the marker could not be read or parsed; such a

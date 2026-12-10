@@ -4,6 +4,7 @@
 package ephemeral
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -105,6 +106,29 @@ func (p Policy) String() string {
 		return "idle:" + FormatDuration(p.Idle)
 	}
 	return p.Kind
+}
+
+// MarshalJSON encodes the policy as a string, the form String writes.
+func (p Policy) MarshalJSON() ([]byte, error) {
+	data, err := json.Marshal(p.String())
+	if err != nil {
+		return nil, fmt.Errorf("encode policy: %w", err)
+	}
+	return data, nil
+}
+
+// UnmarshalJSON decodes a policy string as ParsePolicy reads it.
+func (p *Policy) UnmarshalJSON(data []byte) error {
+	var text string
+	if err := json.Unmarshal(data, &text); err != nil {
+		return fmt.Errorf("decode policy: %w", err)
+	}
+	policy, err := ParsePolicy(text)
+	if err != nil {
+		return err
+	}
+	*p = policy
+	return nil
 }
 
 // Describe says when the policy removes a box.

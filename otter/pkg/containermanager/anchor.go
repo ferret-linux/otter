@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -44,6 +45,19 @@ type BoxKey struct {
 // String is the key in ContainerKey's form, with the ID for the name.
 func (k BoxKey) String() string {
 	return ContainerKey(k.Manager, k.Rootful, k.ID)
+}
+
+// validFileName accepts names without path separators or leading dots, so
+// a key can never address a file outside the folder it names a file in.
+var validFileName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
+
+// FileName is String, checked to be safe as a file name.
+func (k BoxKey) FileName() (string, error) {
+	name := k.String()
+	if k.Manager == "" || k.ID == "" || !validFileName.MatchString(name) {
+		return "", fmt.Errorf("invalid box key %q", name)
+	}
+	return name, nil
 }
 
 // OtterDataDir is otter's data directory in userHome.
