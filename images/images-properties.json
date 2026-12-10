@@ -121,30 +121,6 @@
       "build_number": 69
     },
     {
-      "name": "homebrew",
-      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
-      "family": "homebrew",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-10T07:03:30Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 837480000,
-          "disk_size": 2036445152
-        },
-        "arm64": {
-          "compressed_size": 797148594,
-          "disk_size": 1978818029
-        }
-      },
-      "build_number": 524
-    },
-    {
       "name": "alma-nonfree",
       "official_image": "ghcr.io/ferret-linux/alma-otr:nonfree",
       "family": "alma",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
       "build_number": 60
+    },
+    {
+      "name": "homebrew",
+      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
+      "family": "homebrew",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-10T10:46:06Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 837016126,
+          "disk_size": 2035973604
+        },
+        "arm64": {
+          "compressed_size": 797174819,
+          "disk_size": 1978840557
+        }
+      },
+      "build_number": 525
     }
   ]
 }
