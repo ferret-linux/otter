@@ -25,11 +25,17 @@ const (
 	TypeOK    = "ok"
 )
 
-// Requests a client makes once the hellos are exchanged.
+// Requests a client makes once the hellos are exchanged. The user daemon
+// serves subscribe, status and run_pass; the system daemon subscribe and
+// the box requests.
 const (
-	RequestSubscribe = "subscribe"
-	RequestStatus    = "status"
-	RequestRunPass   = "run_pass"
+	RequestSubscribe     = "subscribe"
+	RequestStatus        = "status"
+	RequestRunPass       = "run_pass"
+	RequestInspect       = "inspect"
+	RequestProbeSessions = "probe_sessions"
+	RequestStop          = "stop"
+	RequestRemove        = "remove"
 )
 
 // Status codes of request errors.
@@ -69,9 +75,36 @@ type Hello struct {
 	Kind string `json:"kind,omitempty"`
 }
 
-// Request asks a daemon for something.
+// Request asks a daemon for something. A box request names its box by
+// engine and full ID; stop and remove also carry its creation token, and
+// probe_sessions the session PIDs it asks after.
 type Request struct {
-	Type string `json:"type"`
+	Type          string `json:"type"`
+	Manager       string `json:"manager,omitempty"`
+	ID            string `json:"id,omitempty"`
+	CreationToken string `json:"creation_token,omitempty"`
+	PIDs          []int  `json:"pids,omitempty"`
+}
+
+// Box is a rootful box as the system daemon's inspect reads it: what a
+// removal decision needs, with its state resolved as list resolves it.
+type Box struct {
+	ID            string `json:"id"`
+	Status        string `json:"status"`
+	ExitCode      int    `json:"exit_code"`
+	State         string `json:"state"`
+	CreationToken string `json:"creation_token"`
+	CustomHome    string `json:"custom_home"`
+}
+
+// BoxReply answers a box request: the box for inspect, the boot ID and
+// live sessions for probe_sessions, nothing more for stop and remove.
+type BoxReply struct {
+	Type   string         `json:"type"`
+	Errors []Error        `json:"errors"`
+	Box    *Box           `json:"box,omitempty"`
+	BootID string         `json:"boot_id,omitempty"`
+	Alive  map[int]uint64 `json:"alive,omitempty"`
 }
 
 // Reply answers a request that returns nothing but whether it worked.

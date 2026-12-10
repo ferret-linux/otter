@@ -14058,6 +14058,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -14080,6 +14081,8 @@ type daemonProbeManager struct {
 	events chan string
 	// streamErr ends the event stream.
 	streamErr chan error
+	// stopped and removed are the boxes Stop and Remove were given.
+	stopped, removed []string
 }
 
 func newDaemonProbeManager(name string) *daemonProbeManager {
@@ -14103,6 +14106,46 @@ func (m *daemonProbeManager) own(id, owner, token string) {
 	defer m.mu.Unlock()
 	m.boxes[id].Labels[containermanager.LabelOwnerUID] = owner
 	m.boxes[id].Labels[containermanager.LabelCreationToken] = token
+}
+
+// InspectContainer reads a box by ID, or by a prefix of it, as engines do.
+func (m *daemonProbeManager) InspectContainer(_ context.Context, id string) (*containermanager.InspectResult, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c, ok := m.boxes[id]
+	for full, box := range m.boxes {
+		if !ok && id != "" && strings.HasPrefix(full, id) {
+			c, ok = box, true
+		}
+	}
+	if !ok {
+		return nil, containermanager.ErrContainerNotFound
+	}
+	return &containermanager.InspectResult{ContainerID: c.ID, ContainerStatus: c.Status, ContainerCustomHomeSource: "/home/x",
+		OwnerUID: c.Labels[containermanager.LabelOwnerUID], CreationToken: c.Labels[containermanager.LabelCreationToken]}, nil
+}
+
+func (m *daemonProbeManager) SessionProbe(_ context.Context, _ string, pids []int) (string, map[int]uint64, error) {
+	alive := map[int]uint64{}
+	for _, pid := range pids {
+		alive[pid] = 7
+	}
+	return "probe-boot", alive, nil
+}
+
+func (m *daemonProbeManager) Stop(_ context.Context, names []string, _ bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.stopped = append(m.stopped, names...)
+	return nil
+}
+
+func (m *daemonProbeManager) Remove(_ context.Context, id string, _ containermanager.RmOptions) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.removed = append(m.removed, id)
+	delete(m.boxes, id)
+	return nil
 }
 
 func (m *daemonProbeManager) ListContainers(context.Context) ([]containermanager.Container, error) {
@@ -14309,7 +14352,7 @@ func contains(s, sub string) bool { return strings.Contains(s, sub) }
 
 // startSystemDaemon runs a system daemon over managers on a scratch
 // folder, as this account: only RunSystemDaemon insists on root.
-func startSystemDaemon(t *testing.T, managers ...*daemonProbeManager) (string, chan error) {
+func startSystemDaemon(t *testing.T, managers ...*daemonProbeManager) (*systemDaemon, string) {
 	t.Helper()
 	byName := map[string]*daemonProbeManager{}
 	var installed []string
@@ -14337,7 +14380,7 @@ func startSystemDaemon(t *testing.T, managers ...*daemonProbeManager) (string, c
 		cancel()
 		<-done
 	})
-	return dir, done
+	return d, dir
 }
 
 // The system daemon refuses to run but as root; it opens its socket to
@@ -14358,7 +14401,7 @@ func TestSystemDaemonProbe(t *testing.T) {
 	podman.own("mine", me, "token-mine")
 	podman.add("theirs", "Up 2 minutes")
 	podman.own("theirs", "4242", "token-theirs")
-	dir, _ := startSystemDaemon(t, podman)
+	_, dir := startSystemDaemon(t, podman)
 
 	var c *daemon.Conn
 	until(t, "the system daemon", func() bool {
@@ -14416,6 +14459,125 @@ func TestSystemDaemonProbe(t *testing.T) {
 	}
 }
 
+// askSystem makes one box request of the system daemon in dir.
+func askSystem(t *testing.T, dir string, req daemon.Request) daemon.BoxReply {
+	t.Helper()
+	var c *daemon.Conn
+	until(t, "the system daemon", func() bool {
+		var err error
+		c, err = daemon.Open(t.Context(), dir, mustBuildID(t), daemon.KindSystem)
+		return err == nil
+	})
+	defer c.Close()
+	if err := c.Send(req); err != nil {
+		t.Fatal(err)
+	}
+	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
+	line, err := c.Receive()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reply daemon.BoxReply
+	if err := json.Unmarshal(line, &reply); err != nil {
+		t.Fatal(err)
+	}
+	return reply
+}
+
+// The system daemon serves an account's box requests on its own boxes
+// only, by full ID, and stops or removes a box only with its creation
+// token: a box of another account, a stale token or a box replaced under
+// the same name is never touched. Root may act on any box.
+func TestSystemDaemonRequestsProbe(t *testing.T) {
+	me := itoa(os.Getuid())
+	mine, theirs := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	podman := newDaemonProbeManager("podman")
+	podman.add(mine, "Up 2 minutes")
+	podman.own(mine, me, "token-a")
+	podman.add(theirs, "Up 2 minutes")
+	podman.own(theirs, "4242", "token-b")
+	d, dir := startSystemDaemon(t, podman)
+	refusedWith := func(what string, reply daemon.BoxReply, detail string) {
+		t.Helper()
+		if reply.Type != daemon.TypeError || len(reply.Errors) != 1 || reply.Errors[0].StatusCode != daemon.CodeRefused ||
+			!strings.Contains(reply.Errors[0].Detail, detail) {
+			t.Errorf("%s: %+v, want refused: %s", what, reply, detail)
+		}
+	}
+	ok := func(what string, reply daemon.BoxReply) daemon.BoxReply {
+		t.Helper()
+		if reply.Type != daemon.TypeOK {
+			t.Errorf("%s: %+v", what, reply)
+		}
+		return reply
+	}
+
+	box := ok("inspect", askSystem(t, dir, daemon.Request{Type: daemon.RequestInspect, Manager: "podman", ID: mine})).Box
+	if box == nil || box.ID != mine || box.State != containermanager.StateRunning || box.CreationToken != "token-a" ||
+		box.CustomHome != "/home/x" {
+		t.Errorf("inspect: %+v", box)
+	}
+	probe := ok("probe", askSystem(t, dir, daemon.Request{Type: daemon.RequestProbeSessions, Manager: "podman", ID: mine,
+		PIDs: []int{5}}))
+	if probe.BootID != "probe-boot" || probe.Alive[5] != 7 {
+		t.Errorf("probe_sessions: %+v", probe)
+	}
+	for _, kind := range []string{daemon.RequestInspect, daemon.RequestProbeSessions, daemon.RequestStop, daemon.RequestRemove} {
+		refusedWith(kind+" of another account's box",
+			askSystem(t, dir, daemon.Request{Type: kind, Manager: "podman", ID: theirs, CreationToken: "token-b"}),
+			"another account's")
+		refusedWith(kind+" by a short ID",
+			askSystem(t, dir, daemon.Request{Type: kind, Manager: "podman", ID: mine[:12], CreationToken: "token-a"}),
+			"no box has the ID")
+	}
+	refusedWith("an unknown engine", askSystem(t, dir, daemon.Request{Type: daemon.RequestStop, Manager: "lxc", ID: mine,
+		CreationToken: "token-a"}), "no engine named")
+	for _, kind := range []string{daemon.RequestStop, daemon.RequestRemove} {
+		for _, token := range []string{"", "token-old"} {
+			refusedWith(kind+" with token "+strconv.Quote(token),
+				askSystem(t, dir, daemon.Request{Type: kind, Manager: "podman", ID: mine, CreationToken: token}),
+				"creation token differs")
+		}
+	}
+	// A box with no creation token can't be named by one.
+	tokenless := strings.Repeat("d", 64)
+	podman.add(tokenless, "Up 2 minutes")
+	podman.own(tokenless, me, "")
+	refusedWith("stop of a box without a token", askSystem(t, dir, daemon.Request{Type: daemon.RequestStop,
+		Manager: "podman", ID: tokenless}), "creation token differs")
+	if len(podman.stopped)+len(podman.removed) != 0 {
+		t.Fatalf("refused requests touched boxes: stopped %v, removed %v", podman.stopped, podman.removed)
+	}
+	ok("stop", askSystem(t, dir, daemon.Request{Type: daemon.RequestStop, Manager: "podman", ID: mine, CreationToken: "token-a"}))
+	if !slices.Equal(podman.stopped, []string{mine}) {
+		t.Fatalf("stopped %v", podman.stopped)
+	}
+
+	// The box is replaced under its name: the old ID and token name nothing.
+	podman.mu.Lock()
+	delete(podman.boxes, mine)
+	podman.mu.Unlock()
+	replacement := strings.Repeat("c", 64)
+	podman.add(replacement, "Up 1 second")
+	podman.own(replacement, me, "token-c")
+	refusedWith("remove of a replaced box", askSystem(t, dir, daemon.Request{Type: daemon.RequestRemove, Manager: "podman",
+		ID: mine, CreationToken: "token-a"}), "no box has the ID")
+	refusedWith("remove of the replacement with the old token", askSystem(t, dir, daemon.Request{
+		Type: daemon.RequestRemove, Manager: "podman", ID: replacement, CreationToken: "token-a"}), "creation token differs")
+	if len(podman.removed) != 0 {
+		t.Fatalf("removed %v", podman.removed)
+	}
+	ok("remove", askSystem(t, dir, daemon.Request{Type: daemon.RequestRemove, Manager: "podman", ID: replacement,
+		CreationToken: "token-c"}))
+	if r := d.boxRequest(t.Context(), daemon.Request{Type: daemon.RequestRemove, Manager: "podman", ID: theirs,
+		CreationToken: "token-b"}, 0); r.Type != daemon.TypeOK {
+		t.Fatalf("root's remove: %+v", r)
+	}
+	if !slices.Equal(podman.removed, []string{replacement, theirs}) {
+		t.Fatalf("removed %v", podman.removed)
+	}
+}
+
 func mustBuildID(t *testing.T) string {
 	t.Helper()
 	id, err := daemon.BuildID()
@@ -14425,4 +14587,4 @@ func mustBuildID(t *testing.T) string {
 	return id
 }
 EOF
-overlay_probe 'user daemon' pkg/commands zz_daemon_server_probe_test.go 'TestUserDaemon(Fails)?Probe|TestSystemDaemonProbe'
+overlay_probe 'user daemon' pkg/commands zz_daemon_server_probe_test.go 'TestUserDaemon(Fails)?Probe|TestSystemDaemon(Requests)?Probe'

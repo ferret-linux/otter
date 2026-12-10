@@ -106,10 +106,10 @@ refuses (`request_refused`) when it is gone, its owner label is not the
 peer's UID (unless the peer is root), or, for `stop` and `remove`, its
 creation-token label differs.
 
-- [ ] Probes: each request from the owner works; from another UID, with a
+- [x] Probes: each request from the owner works; from another UID, with a
   wrong token, or for a replaced box (same name, new ID) is refused with
   the engine untouched; root may act on any box.
-- [ ] Implement; commit.
+- [x] Implement; commit.
 
 ### Task 4: the user daemon's rootful scopes
 

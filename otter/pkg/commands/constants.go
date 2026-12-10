@@ -37,6 +37,7 @@ const (
 	actionCreate   = "create"
 	actionReplace  = "replace"
 	verbRemoved    = "removed"
+	verbStopped    = "stopped"
 	managerDocker  = "docker"
 	managerHost    = "host"
 	managerNerdctl = "nerdctl"
