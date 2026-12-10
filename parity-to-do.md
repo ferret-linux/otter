@@ -78,9 +78,10 @@ manifest `include`, nerdctl and the config file layering.
 
 ## 3. DistroShelf features Holt lacks
 
-- [ ] **Live updates**: DistroShelf follows podman's event stream and reloads when
+- [x] **Live updates**: DistroShelf follows podman's event stream and reloads when
   its window regains focus. Holt refreshes only after commands it ran itself, so a
-  container started or removed from a terminal shows up only after Refresh.
+  container started or removed from a terminal shows up only after Refresh. Done:
+  Holt follows the user daemon's stream (`otter daemon watch --json`).
 - [ ] **Live resource use**: CPU percentage and memory use per container.
 - [ ] **Task manager**: running tasks with their output, a Stop button to cancel
   one, and Clear ended tasks. Holt has the Verbose log and notifications, but
