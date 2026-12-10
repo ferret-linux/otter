@@ -41,25 +41,33 @@ def render_help(text):
     return text.replace("{R}", "\033[0m")
 
 HELP_TEXT = """\
-{2}╭───────────────────────────────────────────────────────╮{R}
-{2}│{R}{1}⦿ Use any Linux distribution inside your terminal{R}      {2}│{R}
-{2}├───────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Usage:{R}                                               {2}│{R}
-{2}│{R}  {5}otter <command> [args]{R}                               {2}│{R}
-{2}├───────────────────────────────────────────────────────┤{R}
-{2}│{R}{1}● Commands ➜{R}                                           {2}│{R}
-{2}│{R}{3}▸ Host Integration:{R}                                    {2}│{R}
-{2}│{R} {4}export{R}    {2}┆{R} {4}ex{R}  {5}Export apps or binaries to the host{R}   {2}│{R}
-{2}│{R} {4}redirect{R}  {2}┆{R} {4}rd{R}  {5}Redirect a command to run on the host{R} {2}│{R}
-{2}│{R} {4}host-exec{R} {2}┆{R} {4}hex{R} {5}Run a command on the host from otter{R}  {2}│{R}
-{2}│{R}{3}▸ Health & Management:{R}                                 {2}│{R}
-{2}│{R} {4}doctor{R}    {2}┆{R} {4}dr{R}  {5}Diagnose the container's health{R}       {2}│{R}
-{2}│{R} {4}service{R}   {2}┆{R} {4}svc{R} {5}Manage a service inside the container{R} {2}│{R}
-{2}├───────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Extras:{R}                                              {2}│{R}
-{2}│{R} {4}--help{R}    {2}┆{R} {4}-h{R}  {5}Show this help message{R}                {2}│{R}
-{2}│{R} {4}--version{R} {2}┆{R} {4}-V{R}  {5}Show version information{R}              {2}│{R}
-{2}╰───────────────────────────────────────────────────────╯{R}"""
+{2}╭──────────────────────────────────────────────────────╮{R}
+{2}│{R} {1}⦿  Otter's tools for use inside a container  ⦿{R}       {2}│{R}
+{2}├──────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Usage:{R}                                             {2}│{R}
+{2}│{R} {3}❯{R} {1}otter{R} {0}⟮command⟯{R} {4}⟮arguments...⟯{R} {3}⟮options...⟯{R}        {2}│{R}
+{2}├──────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}● Commands ➜{R}                                         {2}│{R}
+{2}│{R} {3}▸ Host Integration :{R}                                 {2}│{R}
+{2}│{R} {0}export{R}    {2}╷{R} {0}ex{R}   {5}Export apps or binaries to the host{R} {2}│{R}
+{2}│{R} {0}redirect{R}  {2}┆{R} {0}rd{R}   {5}Give a host command a local name{R}    {2}│{R}
+{2}│{R} {0}host-exec{R} {2}╵{R} {0}hex{R}  {5}Run a command on the host{R}           {2}│{R}
+{2}│{R} {3}▸ Health & Services :{R}                                {2}│{R}
+{2}│{R} {0}doctor{R}    {2}╷{R} {0}dr{R}   {5}Check this container's health{R}       {2}│{R}
+{2}│{R} {0}service{R}   {2}┆{R} {0}svc{R}  {5}Manage the init system's services{R}   {2}│{R}
+{2}├──────────┴───────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Extras:{R}                                            {2}│{R}
+{2}│{R} {4}--help{R}    {2}╷{R} {4}-h{R}  {5}Show this help message{R}               {2}│{R}
+{2}│{R} {4}--version{R} {2}┆{R} {4}-V{R}  {5}Print version information{R}            {2}│{R}
+{2}├──────────┴───────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Notes:{R}                                             {2}│{R}
+{2}│{R} {5}Run 'otter ⟮command⟯ --help' for full details.{R}       {2}│{R}
+{2}│{R} {5}Commands that manage containers run on the host.{R}     {2}│{R}
+{2}├──────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ See also:{R}                                          {2}│{R}
+{2}│{R} {5}See "Commands › {R}{3}otter{R}{5}" in documentation.{R}             {2}│{R}
+{2}│{R} {5}Run 'otter docs' on the host to browse the docs.{R}     {2}│{R}
+{2}╰──────────────────────────────────────────────────────╯{R}"""
 
 if len(sys.argv) < 2 or sys.argv[1] in ("--help", "-h"):
     print(render_help(HELP_TEXT))

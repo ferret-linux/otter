@@ -102,65 +102,62 @@ def render_help(text):
 
 HELP_TEXT = """\
 {2}╭─────────────────────────────────────────────────────────────────╮{R}
-{2}│{R}{1}⦿ Export container apps and binaries to your host{R}                {2}│{R}
+{2}│{R} {1}⦿  Export container apps and binaries to the host  ⦿{R}            {2}│{R}
 {2}├─────────────────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Usage:{R}                                                         {2}│{R}
-{2}│{R}  {5}otter ex     <--app|--bin> [options]{R}                           {2}│{R}
-{2}│{R}  {5}otter export <--app|--bin> [options]{R}                           {2}│{R}
+{2}│{R} {3}▸ Usage:{R}                                                        {2}│{R}
+{2}│{R} {5}otter ex     ⟮--app|--bin⟯ ⟮target⟯ ⟮options...⟯{R}                {2}│{R}
+{2}│{R} {5}otter export ⟮--app|--bin⟯ ⟮target⟯ ⟮options...⟯{R}                {2}│{R}
 {2}├─────────────────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Examples:{R}                                                      {2}│{R}
-{2}│{R}  {5}otter ex -a firefox{R}                                            {2}│{R}
-{2}│{R}  {5}otter ex -a code --skip-ask{R}                                    {2}│{R}
-{2}│{R}  {5}otter ex -a firefox --refresh{R}                                   {2}│{R}
-{2}│{R}  {5}otter ex -b /usr/bin/docker -S{R}                                 {2}│{R}
-{2}│{R}  {5}otter ex -b /usr/bin/htop -n htop-custom{R}                       {2}│{R}
-{2}│{R}  {5}otter ex -b /usr/bin/htop --refresh{R}                            {2}│{R}
-{2}│{R}  {5}otter ex -b /usr/bin/zeditor -ep ~/.local/bin{R}                  {2}│{R}
-{2}│{R}  {5}otter export --app firefox --delete{R}                            {2}│{R}
-{2}│{R}  {5}otter export --bin /usr/bin/htop --as htop-custom{R}              {2}│{R}
+{2}│{R} {3}▸ Examples:{R}                                                     {2}│{R}
+{2}│{R} {5}otter ex -a firefox{R}                                             {2}│{R}
+{2}│{R} {5}otter ex -a code --skip-ask{R}                                     {2}│{R}
+{2}│{R} {5}otter ex -b /usr/bin/htop -R{R}                                    {2}│{R}
+{2}│{R} {5}otter ex -b /usr/bin/docker -S{R}                                  {2}│{R}
+{2}│{R} {5}otter export --app firefox --delete{R}                             {2}│{R}
+{2}│{R} {5}otter ex -b /usr/bin/zeditor -ep ~/.local/bin{R}                   {2}│{R}
+{2}│{R} {5}otter export --bin /usr/bin/htop --as htop-custom{R}               {2}│{R}
 {2}├─────────────────────────────────────────────────────────────────┤{R}
-{2}│{R}{1}● Options ➜{R}                                                      {2}│{R}
-{2}│{R}{3}▸ Export Target:{R}                                                 {2}│{R}
-{2}│{R} {4}--app{R}          {2}┆{R} {4}-a{R}   {5}Name of the application to export{R}         {2}│{R}
-{2}│{R} {4}--bin{R}          {2}┆{R} {4}-b{R}   {5}Absolute path of the binary to export{R}     {2}│{R}
-{2}│{R}{3}▸ Configuration:{R}                                                 {2}│{R}
-{2}│{R} {4}--as{R}           {2}┆{R} {4}-n{R}   {5}Custom name for the exported binary{R}       {2}│{R}
-{2}│{R} {4}--sudo{R}         {2}┆{R} {4}-S{R}   {5}Run the exported item as sudo{R}             {2}│{R}
-{2}│{R} {4}--export-path{R}  {2}┆{R} {4}-ep{R}  {5}Path where to export the binary{R}           {2}│{R}
-{2}│{R} {4}--export-label{R} {2}┆{R} {4}-el{R}  {5}Label to append to exported application{R}   {2}│{R}
-{2}│{R} {4}--skip-ask{R}     {2}┆{R}       {5}Pick the top-ranked app without prompting{R} {2}│{R}
-{2}│{R}{3}▸ Execution:{R}                                                     {2}│{R}
-{2}│{R} {4}--enter-flags{R}  {2}┆{R} {4}-nf{R}  {5}Flags to pass to otter enter{R}              {2}│{R}
-{2}│{R} {4}--extra-flags{R}  {2}┆{R} {4}-ef{R}  {5}Extra flags to append to the command{R}      {2}│{R}
-{2}│{R}{3}▸ Management:{R}                                                    {2}│{R}
-{2}│{R} {4}--json{R}          {2}┆{R} {4}-j{R}   {5}Print --available as JSON{R}                {2}│{R}
-{2}│{R} {4}--delete{R}        {2}┆{R} {4}-dl{R}  {5}Delete an exported application or binary{R} {2}│{R}
-{2}│{R} {4}--refresh{R}       {2}┆{R} {4}-R{R}   {5}Regenerate an existing export in place{R}    {2}│{R}
+{2}│{R} {3}● Options ➜{R}                                                     {2}│{R}
+{2}│{R} {3}▸ Target:{R}                                                       {2}│{R}
+{2}│{R} {4}--app{R}           {2}╷{R} {4}-a{R}   {5}App name or .desktop file to export{R}      {2}│{R}
+{2}│{R} {4}--bin{R}           {2}╵{R} {4}-b{R}   {5}Absolute path of a binary to export{R}      {2}│{R}
+{2}│{R} {3}▸ Configuration:{R}                                                {2}│{R}
+{2}│{R} {4}--as{R}            {2}╷{R} {4}-n{R}   {5}Export the binary under this name{R}        {2}│{R}
+{2}│{R} {4}--sudo{R}          {2}┆{R} {4}-S{R}   {5}Run the exported app or binary with sudo{R} {2}│{R}
+{2}│{R} {4}--skip-ask{R}      {2}┆{R}      {5}Pick the top-ranked app without asking{R}   {2}│{R}
+{2}│{R} {4}--export-path{R}   {2}┆{R} {4}-ep{R}  {5}Folder for the exported binary{R}           {2}│{R}
+{2}│{R} {4}--export-label{R}  {2}╵{R} {4}-el{R}  {5}Label added to the app's name{R}            {2}│{R}
+{2}│{R} {3}▸ Execution:{R}                                                    {2}│{R}
+{2}│{R} {4}--enter-flags{R}   {2}╷{R} {4}-nf{R}  {5}Flags passed to 'otter enter'{R}            {2}│{R}
+{2}│{R} {4}--extra-flags{R}   {2}╵{R} {4}-ef{R}  {5}Flags appended to the command{R}            {2}│{R}
+{2}│{R} {3}▸ Management:{R}                                                   {2}│{R}
+{2}│{R} {4}--json{R}          {2}╷{R} {4}-j{R}   {5}Print --available as JSON{R}                {2}│{R}
+{2}│{R} {4}--delete{R}        {2}┆{R} {4}-dl{R}  {5}Delete an exported app or binary{R}         {2}│{R}
+{2}│{R} {4}--refresh{R}       {2}┆{R} {4}-R{R}   {5}Rebuild an export in place{R}               {2}│{R}
 {2}│{R} {4}--available{R}     {2}┆{R} {4}-av{R}  {5}List apps that can be exported{R}           {2}│{R}
-{2}│{R} {4}--list-apps{R}     {2}┆{R} {4}-la{R}  {5}List apps exported from container{R}        {2}│{R}
-{2}│{R} {4}--list-binaries{R} {2}┆{R} {4}-lb{R}  {5}List binaries exported from container{R}    {2}│{R}
+{2}│{R} {4}--list-apps{R}     {2}┆{R} {4}-la{R}  {5}List apps exported from here{R}             {2}│{R}
+{2}│{R} {4}--list-binaries{R} {2}┆{R} {4}-lb{R}  {5}List binaries exported from here{R}         {2}│{R}
+{2}├────────────────┴────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Extras:{R}                                                       {2}│{R}
+{2}│{R} {4}--help{R}          {2}╷{R} {4}-h{R}   {5}Show this help message{R}                   {2}│{R}
+{2}│{R} {4}--version{R}       {2}┆{R} {4}-V{R}   {5}Print version information{R}                {2}│{R}
+{2}├────────────────┴────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Notes:{R}                                                        {2}│{R}
+{2}│{R} {4}--bin{R}        {5}  Never overwrites a file otter doesn't own.{R}       {2}│{R}
+{2}│{R} {5}               Use --as to export under another name.{R}           {2}│{R}
+{2}│{R} {4}--refresh{R}    {5}  Regenerates the wrapper or desktop file{R}          {2}│{R}
+{2}│{R} {5}               and cleans up its old icons.{R}                     {2}│{R}
+{2}│{R} {4}--skip-ask{R}   {5}  Needed without a terminal when an app{R}            {2}│{R}
+{2}│{R} {5}               matches more than one desktop file.{R}              {2}│{R}
+{2}│{R} {4}--export-path{R}{5}  Relative to the host home, not this{R}              {2}│{R}
+{2}│{R} {5}               container's home.{R}                                {2}│{R}
+{2}│{R} {5}Exports belong to this container and its manager;{R}               {2}│{R}
+{2}│{R} {5}no other container can overwrite or delete them.{R}                {2}│{R}
 {2}├─────────────────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Extras:{R}                                                        {2}│{R}
-{2}│{R} {4}--help{R}    {2}┆{R} {4}-h{R}  {5}Show this help message{R}                          {2}│{R}
-{2}│{R} {4}--version{R} {2}┆{R} {4}-V{R}  {5}Show version information{R}                        {2}│{R}
-{2}├─────────────────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Notes:{R}                                                         {2}│{R}
-{2}│{R} {4}ownership{R}       {5}Exports belong to this container, its runtime{R}   {2}│{R}
-{2}│{R}                 {5}and its rootful/rootless mode. A different{R}      {2}│{R}
-{2}│{R}                 {5}owner can never overwrite or delete them.{R}        {2}│{R}
-{2}│{R} {4}--bin{R}           {5}Refuses to overwrite a file otter does not own.{R}  {2}│{R}
-{2}│{R}                 {5}Use --as to export under a different name.{R}       {2}│{R}
-{2}│{R} {4}--refresh{R}       {5}Reuses the existing source and regenerates{R}      {2}│{R}
-{2}│{R}                 {5}the wrapper/desktop file, cleaning old icons.{R}    {2}│{R}
-{2}│{R} {4}--skip-ask{R}      {5}Required for non-interactive exports that{R}       {2}│{R}
-{2}│{R}                 {5}match more than one desktop file.{R}                {2}│{R}
-{2}│{R} {4}--export-path{R}   {5}Defaults relative to the real host home{R}         {2}│{R}
-{2}│{R}                 {5}(OTTER_HOST_HOME), never the container home.{R}     {2}│{R}
-{2}├─────────────────────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ See also:{R}                                                      {2}│{R}
-{2}│{R} {4}--app{R}  {5}You can also provide a path to the desktop file directly.{R}{2}│{R}
-{2}│{R}        {5}Useful when export fails — desktop files are usually at{R}  {2}│{R}
-{2}│{R}        {5}'/usr/share/applications' inside the container.{R}          {2}│{R}
+{2}│{R} {3}▸ See also:{R}                                                     {2}│{R}
+{2}│{R} {5}See "Commands › {R}{3}export{R}{5}" in documentation.{R}                       {2}│{R}
+{2}│{R} {5}See "Commands › {R}{3}index{R}{5}" in documentation.{R}                        {2}│{R}
+{2}│{R} {5}Run 'otter docs' on the host to browse the docs.{R}                {2}│{R}
 {2}╰─────────────────────────────────────────────────────────────────╯{R}"""
 
 

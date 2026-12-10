@@ -11,28 +11,36 @@
 show_help()
 {
 	cat << EOF
-╭────────────────────────────────────────────────────────────────╮
-│▸ Options:                                                      │
-│ --name                ┆ -n   User name                         │
-│ --user                ┆ -u   UID of the user                   │
-│ --home                ┆ -d   Path to the user's home directory │
-│ --init                ┆ -i   Whether to use init or not        │
-│ --group               ┆ -g   GID of the user                   │
-│ --nvidia                     Integrate host's Nvidia drivers   │
-│ --upgrade             ┆ -U   Run init in upgrade mode          │
-│ --rootful                    Mark container as rootful         │
-│ --hold-key                   Hold for otter instead of setup   │
-├────────────────────────────────────────────────────────────────┤
-│▸ Extras:                                                       │
-│ --help    ┆ -h  Show this help message                         │
-│ --verbose ┆ -v  Show more verbose output                       │
-│ --version ┆ -V  Show version information                       │
-├────────────────────────────────────────────────────────────────┤
-│▸ See also:                                                     │
-│  otter-init is intended for internal use only, never           │
-│  meant to be called directly. Its purpose is to set            │
-│  up containers & handle upgrades.                              │
-╰────────────────────────────────────────────────────────────────╯
+╭─────────────────────────────────────────────────────────╮
+│ ⦿  Set up and start this container  ⦿                   │
+├─────────────────────────────────────────────────────────┤
+│ ▸ Usage:                                                │
+│ otter-init ⟮options...⟯                                 │
+├─────────────────────────────────────────────────────────┤
+│ ▸ Options:                                              │
+│ --name     ╷ -n  Name of the container's user           │
+│ --user     ┆ -u  UID of the user                        │
+│ --home     ┆ -d  Home folder of the user                │
+│ --init     ┆ -i  1 to set up the init system, else 0    │
+│ --group    ┆ -g  GID of the user                        │
+│ --nvidia   ┆     1 to bring in the host's NVIDIA driver │
+│ --upgrade  ┆ -U  Run setup again as an upgrade          │
+│ --rootful  ┆     Mark the container as rootful          │
+│ --hold-key ┆     Wait while otter holds this key        │
+├───────────┴─────────────────────────────────────────────┤
+│ ▸ Extras:                                               │
+│ --help     ╷ -h  Show this help message                 │
+│ --verbose  ┆ -v  Show more verbose output               │
+│ --version  ┆ -V  Print version information              │
+├───────────┴─────────────────────────────────────────────┤
+│ ▸ Notes:                                                │
+│ otter runs it as the container's entrypoint;            │
+│ it isn't meant to be run by hand.                       │
+├─────────────────────────────────────────────────────────┤
+│ ▸ See also:                                             │
+│ See "Concepts › How Otter Works" in docs.               │
+│ Run 'otter docs' on the host to browse the docs.        │
+╰─────────────────────────────────────────────────────────╯
 EOF
 }
 

@@ -107,32 +107,35 @@ def render_help(text):
     return text.replace("{R}", "\033[0m")
 
 HELP_TEXT = """\
-{2}╭─────────────────────────────────────────────────╮{R}
-{2}│{R}{1}⦿ Run commands directly on the host system{R}       {2}│{R}
-{2}├─────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Usage:{R}                                         {2}│{R}
-{2}│{R}  {5}otter hex       [options] <command> [args]{R}     {2}│{R}
-{2}│{R}  {5}otter host-exec [options] <command> [args]{R}     {2}│{R}
-{2}├─────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Examples:{R}                                      {2}│{R}
-{2}│{R}  {5}otter hex ls{R}                                   {2}│{R}
-{2}│{R}  {5}otter hex bash -l{R}                              {2}│{R}
-{2}│{R}  {5}otter host-exec podman ps -a{R}                   {2}│{R}
-{2}│{R}  {5}otter host-exec flatpak remotes{R}                {2}│{R}
-{2}├─────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Options:{R}                                       {2}│{R}
-{2}│{R} {4}--yes{R} {2}┆{R} {4}-Y{R}  {5}Automatic host-spawn installation{R}   {2}│{R}
-{2}├─────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Extras:{R}                                        {2}│{R}
-{2}│{R} {4}--help{R}    {2}┆{R} {4}-h{R}  {5}Show this help message{R}          {2}│{R}
-{2}│{R} {4}--version{R} {2}┆{R} {4}-V{R}  {5}Show version information{R}        {2}│{R}
-{2}├─────────────────────────────────────────────────┤{R}
-{2}│{R}{3}▸ Notes:{R}                                         {2}│{R}
-{2}│{R} {4}--yes{R}  {5}Auto-confirmed in non-interactive shells.{R}{2}│{R}
-{2}│{R}        {5}When auto confirmed, host-spawn will be{R}  {2}│{R}
-{2}│{R}        {5}installed in the container, as{R}           {2}│{R}
-{2}│{R}        {5}otter-host-exec needs it to work.{R}        {2}│{R}
-{2}╰─────────────────────────────────────────────────╯{R}"""
+{2}╭───────────────────────────────────────────────────────╮{R}
+{2}│{R} {1}⦿  Run commands on the host from this container  ⦿{R}    {2}│{R}
+{2}├───────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Usage:{R}                                              {2}│{R}
+{2}│{R} {5}otter hex       ⟮options...⟯ ⟮command⟯ ⟮arguments...⟯{R} {2}│{R}
+{2}│{R} {5}otter host-exec ⟮options...⟯ ⟮command⟯ ⟮arguments...⟯{R} {2}│{R}
+{2}├───────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Examples:{R}                                           {2}│{R}
+{2}│{R} {5}otter hex ls{R}                                          {2}│{R}
+{2}│{R} {5}otter hex bash -l{R}                                     {2}│{R}
+{2}│{R} {5}otter host-exec podman ps -a{R}                          {2}│{R}
+{2}│{R} {5}otter host-exec flatpak remotes{R}                       {2}│{R}
+{2}├───────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Options:{R}                                            {2}│{R}
+{2}│{R} {4}--yes{R}     {2}╷{R} {4}-Y{R}  {5}Install host-spawn without asking{R}     {2}│{R}
+{2}├──────────┴────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Extras:{R}                                             {2}│{R}
+{2}│{R} {4}--help{R}    {2}╷{R} {4}-h{R}  {5}Show this help message{R}                {2}│{R}
+{2}│{R} {4}--version{R} {2}┆{R} {4}-V{R}  {5}Print version information{R}             {2}│{R}
+{2}├──────────┴────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Notes:{R}                                              {2}│{R}
+{2}│{R} {5}Needs host-spawn, which it installs when missing;{R}     {2}│{R}
+{2}│{R} {5}without a terminal it installs without asking.{R}        {2}│{R}
+{2}│{R} {5}Runs in the matching host folder, or the host home.{R}   {2}│{R}
+{2}├───────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ See also:{R}                                           {2}│{R}
+{2}│{R} {5}See "Commands › {R}{3}host-exec{R}{5}" in documentation.{R}          {2}│{R}
+{2}│{R} {5}Run 'otter docs' on the host to browse the docs.{R}      {2}│{R}
+{2}╰───────────────────────────────────────────────────────╯{R}"""
 
 if not host_command:
     def _parser_error(message):

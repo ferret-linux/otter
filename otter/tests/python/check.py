@@ -95,24 +95,29 @@ def check_holt_settings_migration() -> None:
         raise SystemExit("settings must not be added to Holt ROOTLESS_COMMANDS")
 
 
-def check_help_boxes(help_files: list[pathlib.Path]) -> None:
+def check_help_box(name: str, text: str) -> None:
+    """Every row of a help box closes its border at the same width."""
     closing = {"╭": "╮", "├": "┤", "╰": "╯"}
+    widths: set[int] = set()
+    for number, raw in enumerate(text.splitlines(), 1):
+        line = COLOR_TOKEN.sub("", raw)
+        if not line:
+            continue
+        if line[0] in closing:
+            if line[-1] != closing[line[0]]:
+                raise SystemExit(f"{name}:{number}: mismatched box border: {line}")
+            widths.add(len(line))
+        elif line[0] == "│":
+            if line[-1] != "│":
+                raise SystemExit(f"{name}:{number}: mismatched box border: {line}")
+            widths.add(len(line))
+    if len(widths) > 1:
+        raise SystemExit(f"{name}: inconsistent border widths: {sorted(widths)}")
+
+
+def check_help_boxes(help_files: list[pathlib.Path]) -> None:
     for help_file in help_files:
-        widths: set[int] = set()
-        for number, raw in enumerate(help_file.read_text(encoding="utf-8").splitlines(), 1):
-            line = COLOR_TOKEN.sub("", raw)
-            if not line:
-                continue
-            if line[0] in closing:
-                if line[-1] != closing[line[0]]:
-                    raise SystemExit(f"{help_file.name}:{number}: mismatched box border: {line}")
-                widths.add(len(line))
-            elif line[0] == "│":
-                if line[-1] != "│":
-                    raise SystemExit(f"{help_file.name}:{number}: mismatched box border: {line}")
-                widths.add(len(line))
-        if len(widths) > 1:
-            raise SystemExit(f"{help_file.name}: inconsistent border widths: {sorted(widths)}")
+        check_help_box(help_file.name, help_file.read_text(encoding="utf-8"))
 
 
 def check_hidden_flags() -> None:
@@ -225,7 +230,28 @@ def check_container_help_plain() -> None:
             )
         if result.returncode != 0 or "\033[" in result.stdout or "Usage" not in result.stdout:
             raise SystemExit(f"{name} --help piped: exit {result.returncode}, coloured or empty:\n{result.stdout[:300]}")
+        check_container_help_template(name, result.stdout)
+    parse_args = CONTAINER_ASSETS / "initialization-scripts" / "helpers" / "parse_args.sh"
+    result = subprocess.run(["sh", "-c", '. "$1"; show_help', "sh", str(parse_args)],
+                            capture_output=True, text=True, timeout=30)
+    check_container_help_template("otter-init", result.stdout)
     print("ok   in-box help piped elsewhere is plain")
+    print("ok   in-box help follows otter's help template")
+
+
+def check_container_help_template(name: str, text: str) -> None:
+    """In-box help is laid out as otter's own help screens are."""
+    check_help_box(name, text)
+    lines = text.splitlines()
+    if not re.fullmatch(r"│ ⦿  \S.*\S  ⦿ +│", lines[1]):
+        raise SystemExit(f"{name}: title is not '⦿  title  ⦿': {lines[1]}")
+    if re.search(r"<[a-z|-]+>|\[[a-z.]+\]", text):
+        raise SystemExit(f"{name}: placeholders use <x> or [x] rather than ⟮x⟯")
+    for heading in ("▸ Usage:", "▸ Extras:", "▸ See also:"):
+        if f"│ {heading}" not in text:
+            raise SystemExit(f"{name}: no '{heading}' section")
+    if not re.search(r'See "(Commands|Concepts) › [A-Za-z -]+" in (documentation|docs)\.', text):
+        raise SystemExit(f"{name}: See also does not point at its documentation page")
 
 
 def check_container_python_syntax() -> None:
