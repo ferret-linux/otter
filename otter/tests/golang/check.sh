@@ -10666,7 +10666,7 @@ func holdUserDaemon(t *testing.T) {
 	if running, _ := daemon.Running(dir); running {
 		return
 	}
-	endpoint, err := daemon.Listen(dir, "probe")
+	endpoint, err := daemon.Listen(dir, "probe", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -11211,7 +11211,7 @@ func holdUserDaemon(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	endpoint, err := daemon.Listen(dir, "probe")
+	endpoint, err := daemon.Listen(dir, "probe", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -13390,7 +13390,7 @@ func serveUserDaemonPass(t *testing.T, dir string, sw *Sweeper) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	endpoint, err := daemon.Listen(dir, buildID)
+	endpoint, err := daemon.Listen(dir, buildID, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -13647,12 +13647,12 @@ func TestDaemonEndpointProbe(t *testing.T) {
 	if len(filepath.Join(dir, socketFile)) <= 108 {
 		t.Fatalf("the path is too short to test: %d", len(dir))
 	}
-	first, err := Listen(dir, "build-a")
+	first, err := Listen(dir, "build-a", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var running *RunningError
-	if _, err := Listen(dir, "build-a"); !errors.As(err, &running) || running.PID != os.Getpid() {
+	if _, err := Listen(dir, "build-a", false); !errors.As(err, &running) || running.PID != os.Getpid() {
 		t.Fatalf("a second daemon: %v", err)
 	}
 	if address, err := Published(dir); err != nil || address.BuildID != "build-a" || address.PID != os.Getpid() {
@@ -13708,7 +13708,7 @@ func TestDaemonEndpointProbe(t *testing.T) {
 	if _, err := Open(t.Context(), dir, "build-a", KindUser); !errors.As(err, &daemonErr) || daemonErr.StatusCode != CodeUnavailable {
 		t.Fatalf("no daemon: %v", err)
 	}
-	second, err := Listen(dir, "build-a")
+	second, err := Listen(dir, "build-a", false)
 	if err != nil {
 		t.Fatalf("a daemon after the first closed: %v", err)
 	}
@@ -13751,7 +13751,7 @@ func TestDaemonWatchExecutableProbe(t *testing.T) {
 // soon it closes: the client reads why even when its hello can't be sent.
 func TestDaemonRefusalProbe(t *testing.T) {
 	dir := t.TempDir()
-	endpoint, err := Listen(dir, "build")
+	endpoint, err := Listen(dir, "build", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -13787,6 +13787,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -13823,7 +13824,7 @@ func roundTrip(t *testing.T, u Update) Update {
 // snapshot shows, with 1,000 boxes over two scopes and random edits.
 func TestDaemonStoreReplayProbe(t *testing.T) {
 	store := NewStore()
-	sub := store.Subscribe()
+	sub := store.Subscribe(nil)
 	defer sub.Close()
 	random := rand.New(rand.NewPCG(1, 2))
 	scopes := []Scope{{Manager: "podman", State: ScopeReady}, {Manager: "docker", State: ScopeReady}}
@@ -13899,7 +13900,7 @@ func TestDaemonStoreSubscriberProbe(t *testing.T) {
 	scope := Scope{Manager: "podman", State: ScopeReady}
 	row := Row{ID: "a", Name: "a", Manager: "podman", State: "running"}
 	store.SetScope(scope, nil, []Row{row})
-	sub := store.Subscribe()
+	sub := store.Subscribe(nil)
 	if u, _ := sub.Next(t.Context()); u.Type != TypeSnapshot || len(u.Results) != 1 {
 		t.Fatalf("first update %+v", u)
 	}
@@ -13937,8 +13938,91 @@ func TestDaemonStoreSubscriberProbe(t *testing.T) {
 		t.Fatalf("an empty change: %s", data)
 	}
 }
+
+// A subscriber that keeps only its own rows replays to its own part of a
+// fresh snapshot, and never sees another owner's row, added, changed or
+// removed; scopes reach it all the same.
+func TestDaemonStoreFilterProbe(t *testing.T) {
+	store := NewStore()
+	mine := func(row Row) bool { return row.OwnerUID == "1000" }
+	sub := store.Subscribe(mine)
+	defer sub.Close()
+	random := rand.New(rand.NewPCG(3, 4))
+	scope := Scope{Manager: "podman", Rootful: true, State: ScopeReady}
+	rowOf := func(i int, state string) Row {
+		return Row{ID: fmt.Sprintf("%064d", i), Name: fmt.Sprintf("box-%d", i), State: state, Manager: "podman",
+			Rootful: true, Ephemeral: json.RawMessage("null"), OwnerUID: fmt.Sprint(1000 + i%2),
+			CreationToken: fmt.Sprint("token-", i)}
+	}
+	var state map[Key]Row
+	removedOthers, scopes := 0, 0
+	drain := func() {
+		for {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond)
+			u, err := sub.Next(ctx)
+			cancel()
+			if err != nil {
+				return
+			}
+			u = roundTrip(t, u)
+			scopes += len(u.Scopes)
+			for _, row := range u.Results {
+				if !mine(row) {
+					t.Fatalf("another owner's row reached the subscriber: %+v", row)
+				}
+			}
+			for _, key := range u.Removed {
+				if i, _ := strconv.Atoi(key.ID); i%2 == 1 {
+					removedOthers++
+				}
+			}
+			state = apply(state, u)
+		}
+	}
+	store.SetScope(scope, nil, []Row{rowOf(0, "running"), rowOf(1, "running")})
+	drain()
+	for range 1000 {
+		i := random.IntN(100)
+		switch random.IntN(4) {
+		case 0:
+			store.DeleteRow(rowOf(i, "").Key())
+		case 1:
+			store.SetRow(rowOf(i, "stopped"))
+		case 2:
+			store.SetRow(rowOf(i, "running"))
+		default:
+			var rows []Row
+			for _, row := range store.Snapshot().Results {
+				if random.IntN(10) != 0 {
+					rows = append(rows, row)
+				}
+			}
+			store.SetScope(scope, nil, rows)
+		}
+		if random.IntN(5) == 0 {
+			drain()
+		}
+	}
+	store.SetScope(Scope{Manager: "podman", Rootful: true, State: ScopeFailed}, &Error{StatusCode: "x", Detail: "y"}, nil)
+	drain()
+	if removedOthers != 0 {
+		t.Fatalf("%d removals of another owner's rows reached the subscriber", removedOthers)
+	}
+	if scopes < 2 {
+		t.Fatalf("the subscriber heard %d scope changes", scopes)
+	}
+	want := map[Key]Row{}
+	for _, row := range store.Snapshot().Results {
+		if mine(row) {
+			want[row.Key()] = row
+		}
+	}
+	if !reflect.DeepEqual(state, want) || len(want) == 0 {
+		t.Fatalf("replayed %d rows, the owner has %d", len(state), len(want))
+	}
+}
 EOF
-overlay_probe 'daemon store' pkg/daemon zz_daemon_store_probe_test.go 'TestDaemonStore(Replay|Subscriber)Probe'
+overlay_probe 'daemon store' pkg/daemon zz_daemon_store_probe_test.go 'TestDaemonStore(Replay|Subscriber|Filter)Probe'
 
 cat > "$tmp/zz_daemon_events_probe_test.go" <<'EOF'
 package providers
@@ -14011,6 +14095,14 @@ func (m *daemonProbeManager) add(id, status string) {
 	defer m.mu.Unlock()
 	m.boxes[id] = containermanager.Container{ID: id, Name: "box-" + id, Status: status, Image: "alpine",
 		Labels: map[string]string{"otter.managed_container": "1"}}
+}
+
+// own gives a box the owner and creation-token labels otter sets.
+func (m *daemonProbeManager) own(id, owner, token string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.boxes[id].Labels[containermanager.LabelOwnerUID] = owner
+	m.boxes[id].Labels[containermanager.LabelCreationToken] = token
 }
 
 func (m *daemonProbeManager) ListContainers(context.Context) ([]containermanager.Container, error) {
@@ -14127,7 +14219,9 @@ func TestUserDaemonProbe(t *testing.T) {
 		len(reply.Errors) != 1 || reply.Errors[0].Manager != "docker" {
 		t.Fatalf("run_pass: %s %v", line, err)
 	}
-	if err := RunUserDaemon(t.Context(), UserDaemonOptions{Installed: []string{"podman"}}); err == nil ||
+	if err := RunUserDaemon(t.Context(), UserDaemonOptions{Installed: []string{"podman"},
+		Build: func(string, bool, string) (containermanager.ContainerManager, error) { return podman, nil },
+	}); err == nil ||
 		err.Error() != "the user daemon is already running (PID "+itoa(os.Getpid())+")" {
 		t.Fatalf("a second daemon: %v", err)
 	}
@@ -14196,13 +14290,14 @@ func TestUserDaemonFailsProbe(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	endpoint, err := daemon.Listen(dir, "build")
+	endpoint, err := daemon.Listen(dir, "build", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer endpoint.Close()
-	d := &userDaemon{dir: dir, buildID: "build", uid: os.Getuid() + 1, store: daemon.NewStore(), log: os.Stderr}
-	go d.accept(t.Context(), endpoint)
+	d := &userDaemon{daemonCore: daemonCore{kind: daemon.KindUser, buildID: "build", store: daemon.NewStore(), log: os.Stderr},
+		uid: os.Getuid() + 1}
+	go d.accept(t.Context(), endpoint, d.serve)
 	var daemonErr *daemon.Error
 	if _, err := daemon.Open(t.Context(), dir, "build", daemon.KindUser); !errors.As(err, &daemonErr) ||
 		daemonErr.StatusCode != daemon.CodeRefused {
@@ -14211,5 +14306,123 @@ func TestUserDaemonFailsProbe(t *testing.T) {
 }
 
 func contains(s, sub string) bool { return strings.Contains(s, sub) }
+
+// startSystemDaemon runs a system daemon over managers on a scratch
+// folder, as this account: only RunSystemDaemon insists on root.
+func startSystemDaemon(t *testing.T, managers ...*daemonProbeManager) (string, chan error) {
+	t.Helper()
+	byName := map[string]*daemonProbeManager{}
+	var installed []string
+	for _, m := range managers {
+		byName[m.name] = m
+		installed = append(installed, m.name)
+	}
+	dir := filepath.Join(t.TempDir(), "run-otter")
+	d, err := newSystemDaemon(SystemDaemonOptions{
+		Dir: dir, Installed: installed, Log: os.Stderr,
+		Build: func(name string, root bool, _ string) (containermanager.ContainerManager, error) {
+			if !root {
+				t.Errorf("the system daemon built a rootless %s", name)
+			}
+			return byName[name], nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- d.serveScopes(ctx, dir, true, d.serve) }()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+	return dir, done
+}
+
+// The system daemon refuses to run but as root; it opens its socket to
+// every account and streams each account only the rootful boxes it owns,
+// with their owner and creation token.
+func TestSystemDaemonProbe(t *testing.T) {
+	if os.Geteuid() != 0 {
+		if err := RunSystemDaemon(t.Context(), SystemDaemonOptions{}); !errors.Is(err, errSystemNeedsRoot) {
+			t.Fatalf("as an account: %v", err)
+		}
+	}
+	if ownedBy(0) != nil {
+		t.Fatal("root does not own every box")
+	}
+	me := itoa(os.Getuid())
+	podman := newDaemonProbeManager("podman")
+	podman.add("mine", "Up 2 minutes")
+	podman.own("mine", me, "token-mine")
+	podman.add("theirs", "Up 2 minutes")
+	podman.own("theirs", "4242", "token-theirs")
+	dir, _ := startSystemDaemon(t, podman)
+
+	var c *daemon.Conn
+	until(t, "the system daemon", func() bool {
+		var err error
+		c, err = daemon.Open(t.Context(), dir, mustBuildID(t), daemon.KindSystem)
+		return err == nil
+	})
+	defer c.Close()
+	for path, want := range map[string]os.FileMode{dir: 0o755, filepath.Join(dir, "daemon.sock"): 0o666} {
+		if info, err := os.Stat(path); err != nil || info.Mode().Perm() != want {
+			t.Fatalf("%s: %v %v, want %v", path, info.Mode(), err, want)
+		}
+	}
+	if err := c.Send(daemon.Request{Type: daemon.RequestSubscribe}); err != nil {
+		t.Fatal(err)
+	}
+	next := func() daemon.Update {
+		t.Helper()
+		_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
+		line, err := c.Receive()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var u daemon.Update
+		if err := json.Unmarshal(line, &u); err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	snap := next()
+	for snap.Type == daemon.TypeSnapshot && len(snap.Scopes) == 1 && snap.Scopes[0].State == daemon.ScopeStarting {
+		snap = next()
+	}
+	if len(snap.Results) != 1 || snap.Results[0].ID != "mine" || !snap.Results[0].Rootful ||
+		snap.Results[0].OwnerUID != me || snap.Results[0].CreationToken != "token-mine" {
+		t.Fatalf("first rows %+v", snap)
+	}
+	podman.add("theirs2", "Created")
+	podman.own("theirs2", "4242", "t")
+	podman.events <- "theirs2"
+	podman.add("mine2", "Created")
+	podman.own("mine2", me, "t")
+	podman.events <- "mine2"
+	if u := next(); len(u.Results) != 1 || u.Results[0].ID != "mine2" || len(u.Removed) != 0 {
+		t.Fatalf("after two new boxes: %+v", u)
+	}
+	podman.mu.Lock()
+	delete(podman.boxes, "theirs")
+	delete(podman.boxes, "mine")
+	podman.mu.Unlock()
+	podman.events <- "theirs"
+	podman.events <- "mine"
+	if u := next(); len(u.Results) != 0 || len(u.Removed) != 1 || u.Removed[0].ID != "mine" {
+		t.Fatalf("after two boxes went: %+v", u)
+	}
+}
+
+func mustBuildID(t *testing.T) string {
+	t.Helper()
+	id, err := daemon.BuildID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
 EOF
-overlay_probe 'user daemon' pkg/commands zz_daemon_server_probe_test.go 'TestUserDaemon(Fails)?Probe'
+overlay_probe 'user daemon' pkg/commands zz_daemon_server_probe_test.go 'TestUserDaemon(Fails)?Probe|TestSystemDaemonProbe'

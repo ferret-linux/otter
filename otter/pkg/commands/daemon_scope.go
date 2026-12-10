@@ -41,6 +41,10 @@ type daemonScope struct {
 	store *daemon.Store
 	// recordDir is the machine folder of the box records.
 	recordDir string
+	// system is true for the system daemon's scopes: their rows carry each
+	// box's owner and creation token instead of its ephemeral state, which
+	// the owner's records hold, and they run no passes.
+	system bool
 
 	// sweeper applies the policies in the scope's passes, and after waits
 	// for the next one.
@@ -213,16 +217,19 @@ func (s *daemonScope) rows(ctx context.Context, boxes []containermanager.Contain
 	states := ResolveListStates(ctx, s.cm, boxes)
 	rows := make([]daemon.Row, 0, len(boxes))
 	for _, c := range boxes {
-		ephemeralJSON := json.RawMessage("null")
-		if info := listedEphemeral(s.recordDir, s.key.Manager, c); info != nil {
+		row := daemon.Row{
+			ID: c.ID, Name: c.Name, State: states[c.ID], Image: c.Image,
+			Manager: s.key.Manager, Rootful: s.key.Rootful, Ephemeral: json.RawMessage("null"),
+		}
+		if s.system {
+			row.OwnerUID = c.Labels[containermanager.LabelOwnerUID]
+			row.CreationToken = c.Labels[containermanager.LabelCreationToken]
+		} else if info := listedEphemeral(s.recordDir, s.key.Manager, c); info != nil {
 			if data, err := json.Marshal(info); err == nil {
-				ephemeralJSON = data
+				row.Ephemeral = data
 			}
 		}
-		rows = append(rows, daemon.Row{
-			ID: c.ID, Name: c.Name, State: states[c.ID], Image: c.Image,
-			Manager: s.key.Manager, Rootful: s.key.Rootful, Ephemeral: ephemeralJSON,
-		})
+		rows = append(rows, row)
 	}
 	return rows
 }

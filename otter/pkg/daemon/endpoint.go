@@ -26,6 +26,9 @@ const (
 	addressFile = "daemon.json"
 )
 
+// SystemDir is the system daemon's folder: its lock, socket and address.
+const SystemDir = "/run/otter"
+
 // RunningError is returned when another daemon already serves the folder.
 type RunningError struct {
 	// PID is the running daemon's, 0 when it has not published one yet.
@@ -49,18 +52,28 @@ type Address struct {
 // socket and the published address.
 type Endpoint struct {
 	dir      string
+	shared   bool
 	lock     *os.File
 	listener *net.UnixListener
 }
 
 // Listen claims dir for a daemon built as buildID: it takes the folder's
 // lock, listens on its socket and publishes the daemon's address. Another
-// daemon holding the lock gives a *RunningError.
-func Listen(dir, buildID string) (*Endpoint, error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+// daemon holding the lock gives a *RunningError. A shared endpoint, the
+// system daemon's, is one every account can reach and check.
+func Listen(dir, buildID string, shared bool) (*Endpoint, error) {
+	dirMode, fileMode := os.FileMode(0o700), os.FileMode(0o600)
+	if shared {
+		dirMode, fileMode = 0o755, 0o644
+	}
+	if err := os.MkdirAll(dir, dirMode); err != nil {
 		return nil, fmt.Errorf("make the daemon folder: %w", err)
 	}
-	lock, err := os.OpenFile(filepath.Join(dir, lockFile), os.O_RDWR|os.O_CREATE|syscall.O_CLOEXEC, 0o600)
+	// A folder made before keeps its mode otherwise.
+	if err := os.Chmod(dir, dirMode); err != nil {
+		return nil, fmt.Errorf("make the daemon folder: %w", err)
+	}
+	lock, err := os.OpenFile(filepath.Join(dir, lockFile), os.O_RDWR|os.O_CREATE|syscall.O_CLOEXEC, fileMode)
 	if err != nil {
 		return nil, fmt.Errorf("open the daemon lock: %w", err)
 	}
@@ -75,7 +88,7 @@ func Listen(dir, buildID string) (*Endpoint, error) {
 		}
 		return nil, fmt.Errorf("take the daemon lock: %w", err)
 	}
-	e := &Endpoint{dir: dir, lock: lock}
+	e := &Endpoint{dir: dir, shared: shared, lock: lock}
 	if err := e.listen(buildID); err != nil {
 		_ = e.Close()
 		return nil, err
@@ -111,6 +124,13 @@ func (e *Endpoint) listen(buildID string) error {
 		}
 		listener.SetUnlinkOnClose(false)
 		e.listener = listener
+		if e.shared {
+			// Every account may connect: each request is checked against
+			// the client's UID.
+			if err := os.Chmod(path, 0o666); err != nil { //nolint:gosec // see above
+				return fmt.Errorf("open the daemon socket to every account: %w", err)
+			}
+		}
 		return nil
 	})
 	if err != nil {
@@ -120,7 +140,11 @@ func (e *Endpoint) listen(buildID string) error {
 	if err != nil {
 		return fmt.Errorf("encode the daemon address: %w", err)
 	}
-	if err := atomicfile.Write(filepath.Join(e.dir, addressFile), data, 0o600); err != nil {
+	mode := os.FileMode(0o600)
+	if e.shared {
+		mode = 0o644
+	}
+	if err := atomicfile.Write(filepath.Join(e.dir, addressFile), data, mode); err != nil {
 		return fmt.Errorf("publish the daemon address: %w", err)
 	}
 	return nil

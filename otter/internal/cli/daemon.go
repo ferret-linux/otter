@@ -12,6 +12,7 @@ import (
 	"github.com/ferret-linux/otter/pkg/commands"
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager/providers"
+	"github.com/ferret-linux/otter/pkg/daemon"
 )
 
 // daemonNames are otter daemon's name and aliases.
@@ -57,8 +58,19 @@ func newDaemonRunCommand(_ *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "run",
 		Aliases: []string{"srv", "sv"},
-		Usage:   "Run the user daemon in the foreground",
+		Usage:   "Run a daemon in the foreground",
+		Flags: []cli.Flag{
+			&cli.BoolFlag{Name: "system", Aliases: []string{"s"}, Usage: "Run the system daemon, as root"},
+		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
+			if cmd.Bool("system") {
+				return commands.RunSystemDaemon(ctx, commands.SystemDaemonOptions{
+					Dir:       daemon.SystemDir,
+					Installed: providers.InstalledTypes(),
+					Build:     providers.NewByType,
+					Log:       cmd.Root().ErrWriter,
+				})
+			}
 			return commands.RunUserDaemon(ctx, commands.UserDaemonOptions{
 				Installed: providers.InstalledTypes(),
 				Build:     providers.NewByType,

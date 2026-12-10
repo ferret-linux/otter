@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -39,6 +38,10 @@ type Row struct {
 	Manager   string          `json:"manager"`
 	Rootful   bool            `json:"rootful"`
 	Ephemeral json.RawMessage `json:"ephemeral"`
+	// OwnerUID and CreationToken are the box's labels, sent only by the
+	// system daemon: the user daemon matches the box's records by them.
+	OwnerUID      string `json:"owner_uid,omitempty"`
+	CreationToken string `json:"creation_token,omitempty"`
 }
 
 // Key is the row's identity.
@@ -46,7 +49,8 @@ func (r Row) Key() Key { return Key{Manager: r.Manager, Rootful: r.Rootful, ID: 
 
 func (r Row) equal(o Row) bool {
 	return r.ID == o.ID && r.Name == o.Name && r.State == o.State && r.Image == o.Image &&
-		r.Manager == o.Manager && r.Rootful == o.Rootful && bytes.Equal(r.ephemeral(), o.ephemeral())
+		r.Manager == o.Manager && r.Rootful == o.Rootful && bytes.Equal(r.ephemeral(), o.ephemeral()) &&
+		r.OwnerUID == o.OwnerUID && r.CreationToken == o.CreationToken
 }
 
 // IsEphemeral reports whether the row's box is ephemeral.
@@ -93,6 +97,9 @@ type Update struct {
 	Removed []Key
 	Errors  []Error
 	Scopes  []Scope
+	// gone are the removed rows, in Removed's order, for subscribers that
+	// keep only some rows.
+	gone []Row
 }
 
 // MarshalJSON writes a snapshot without removed and a change with it.
@@ -127,7 +134,7 @@ func (u *Update) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &wire); err != nil {
 		return err //nolint:wrapcheck // the caller words it
 	}
-	*u = Update(wire)
+	*u = Update{Type: wire.Type, Results: wire.Results, Removed: wire.Removed, Errors: wire.Errors, Scopes: wire.Scopes}
 	return nil
 }
 
@@ -185,10 +192,11 @@ func (s *Store) SetScope(scope Scope, scopeErr *Error, rows []Row) Update {
 				change.Results = append(change.Results, row)
 			}
 		}
-		for k := range s.rows {
+		for k, row := range s.rows {
 			if k.Manager == key.Manager && k.Rootful == key.Rootful && !seen[k] {
 				delete(s.rows, k)
 				change.Removed = append(change.Removed, k)
+				change.gone = append(change.gone, row)
 			}
 		}
 	}
@@ -219,9 +227,9 @@ func (s *Store) DeleteRow(key Key) Update {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	change := Update{Type: TypeChange}
-	if _, ok := s.rows[key]; ok {
+	if row, ok := s.rows[key]; ok {
 		delete(s.rows, key)
-		change.Removed = []Key{key}
+		change.Removed, change.gone = []Key{key}, []Row{row}
 	}
 	return s.publish(change)
 }
@@ -238,11 +246,16 @@ func (s *Store) Row(key Key) (Row, bool) {
 func (s *Store) Snapshot() Update {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.snapshot()
+	return s.snapshot(nil)
 }
 
-func (s *Store) snapshot() Update {
-	snap := Update{Type: TypeSnapshot, Results: slices.Collect(maps.Values(s.rows))}
+func (s *Store) snapshot(keep func(Row) bool) Update {
+	snap := Update{Type: TypeSnapshot}
+	for _, row := range s.rows {
+		if keep == nil || keep(row) {
+			snap.Results = append(snap.Results, row)
+		}
+	}
 	slices.SortFunc(snap.Results, compareRows)
 	for _, state := range s.scopes {
 		snap.Scopes = append(snap.Scopes, state.scope)
@@ -285,16 +298,39 @@ func (s *Store) publish(change Update) Update {
 	}
 	slices.SortFunc(change.Results, compareRows)
 	for sub := range s.subs {
-		sub.push(change)
+		if kept := change.keep(sub.keep); !kept.empty() {
+			sub.push(kept)
+		}
 	}
 	return change
 }
 
-// Subscribe returns a subscriber whose first update is a snapshot.
-func (s *Store) Subscribe() *Subscriber {
+// keep is the change with only the rows keep keeps, added, changed or
+// removed; nil keeps every row.
+func (u Update) keep(keep func(Row) bool) Update {
+	if keep == nil {
+		return u
+	}
+	kept := Update{Type: u.Type, Errors: u.Errors, Scopes: u.Scopes}
+	for _, row := range u.Results {
+		if keep(row) {
+			kept.Results = append(kept.Results, row)
+		}
+	}
+	for i, row := range u.gone {
+		if keep(row) {
+			kept.Removed = append(kept.Removed, u.Removed[i])
+		}
+	}
+	return kept
+}
+
+// Subscribe returns a subscriber whose first update is a snapshot. It
+// receives only the rows keep keeps; nil keeps every row.
+func (s *Store) Subscribe(keep func(Row) bool) *Subscriber {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	sub := &Subscriber{store: s, wake: make(chan struct{}, 1), behind: true}
+	sub := &Subscriber{store: s, keep: keep, wake: make(chan struct{}, 1), behind: true}
 	s.subs[sub] = struct{}{}
 	sub.signal()
 	return sub
@@ -304,6 +340,7 @@ func (s *Store) Subscribe() *Subscriber {
 // those it fell too far behind on.
 type Subscriber struct {
 	store *Store
+	keep  func(Row) bool
 	wake  chan struct{}
 	// queue and behind are guarded by the store's lock; behind means the
 	// next update is a snapshot.
@@ -336,7 +373,7 @@ func (sub *Subscriber) Next(ctx context.Context) (Update, error) {
 		switch {
 		case sub.behind:
 			sub.behind = false
-			snap := sub.store.snapshot()
+			snap := sub.store.snapshot(sub.keep)
 			sub.store.mu.Unlock()
 			return snap, nil
 		case len(sub.queue) > 0:

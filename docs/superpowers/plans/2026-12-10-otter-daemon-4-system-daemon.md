@@ -88,10 +88,10 @@ sent only between the daemons. `Store.Subscribe` takes a filter applied to
 the snapshot and to every change (a removed key is sent when the removed
 row passed it).
 
-- [ ] Probes: a filtered subscriber's replayed changes equal its filtered
+- [x] Probes: a filtered subscriber's replayed changes equal its filtered
   snapshot; a row of another owner never reaches it; root sees every row;
   a non-root `daemon run --system` fails naming root.
-- [ ] Implement, with help and docs; commit.
+- [x] Implement, with help and docs; commit.
 
 ### Task 3: the box requests
 
