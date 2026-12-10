@@ -28,3 +28,21 @@
 .MuiFormLabel-asterisk {
   color: #ffb4ab;
 }
+/* A page fades and rises in whenever it is shown: the animation restarts
+   each time its wrapper leaves display: none (KeepAlive.tsx). */
+.holt-page {
+  animation: holt-page-in 180ms ease-out;
+}
+
+@keyframes holt-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .holt-page {
+    animation: none;
+  }
+}

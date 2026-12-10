@@ -92,7 +92,8 @@ export default function KeepAliveRoutes({ patterns, fallback, scroller, render }
     <KeepAliveContext.Provider value={value}>
       {!known && <Navigate to="/" replace />}
       {pages.map((page) => (
-        <div key={page.pathname} style={page.pathname === current ? undefined : { display: 'none' }}>
+        // holt-page (global.css) fades the page in each time it is shown.
+        <div key={page.pathname} className="holt-page" style={page.pathname === current ? undefined : { display: 'none' }}>
           <Suspense fallback={fallback}>{render(page)}</Suspense>
         </div>
       ))}
