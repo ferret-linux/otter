@@ -231,8 +231,9 @@ func (d *userDaemon) serve(ctx context.Context, raw *net.UnixConn, uid int) {
 	}
 }
 
+// refusal is the reply refusing a client's request.
 func refusal(detail string) daemon.Reply {
-	return daemon.Reply{Type: daemon.TypeError, Errors: []daemon.Error{{StatusCode: daemon.CodeRefused, Detail: detail}}}
+	return daemon.Reply{Type: daemon.TypeError, Errors: []daemon.Error{*refused(detail)}}
 }
 
 // status is the daemon's status.
