@@ -73,7 +73,7 @@ if [[ "$runtime" == nerdctl ]]; then
     box_flags+=(--additional-flags "--net=host")
 fi
 
-names=(exit code hup term two runs stop boot idle idle2 mod src copy locked)
+names=(exit code hup term two lost detached runs stop boot idle idle2 mod src copy locked)
 boxes=()
 for n in "${names[@]}"; do
     boxes+=("otter-eph-$n-$suffix")
@@ -153,14 +153,30 @@ box_record() {
     [[ "$mode" == rootful ]] && prefix=rootful-
     printf '%s\n' "$dir/boxes/$prefix$runtime-$id.json"
 }
-# session_started <box> succeeds once a session in the box has written its
-# start receipt.
-session_started() {
+# receipts <box> prints the box's receipt folder.
+receipts() {
     local record token
     record="$(box_record "$1" 2>/dev/null)" || return 1
     token="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["creation_token"])' "$record" 2>/dev/null)" ||
         return 1
-    compgen -G "$(host_dir)/receipts/$token/*.start" >/dev/null
+    printf '%s\n' "$(host_dir)/receipts/$token"
+}
+# session_started <box> succeeds once a session in the box has written its
+# start receipt.
+session_started() {
+    local dir
+    dir="$(receipts "$1")" && compgen -G "$dir/*.start" >/dev/null
+}
+# wait_for <seconds> <command...> retries the command once a second until
+# it succeeds.
+wait_for() {
+    local tries="$1" _
+    shift
+    for _ in $(seq 1 "$tries"); do
+        "$@" && return 0
+        sleep 1
+    done
+    return 1
 }
 set_state() {
     local record
@@ -272,14 +288,8 @@ PYTHON
 # two_sessions <box> holds a dip's session open while a second session in
 # the box ends, then lets the first end.
 two_sessions() {
-    local _
     dip --image "$image" "${box_flags[@]}" --name "$1" -- sleep 20 >/dev/null 2>&1 &
-    for _ in $(seq 1 180); do
-        if session_started "$1"; then
-            break
-        fi
-        sleep 1
-    done
+    wait_for 180 session_started "$1"
     if ! otter_cmd enter "$1" -- true >/dev/null 2>&1; then
         echo 'the second session failed'
         wait
@@ -290,6 +300,38 @@ two_sessions() {
     wait
     printf 'after the first: '
     gone "$1"
+}
+# lost_client <box> kills the otter running a dip's session: the session
+# runs on and keeps the box. Its helper is then killed without writing an
+# end receipt, and a sweep sees the session gone.
+lost_client() {
+    local job pid start
+    dip --image "$image" "${box_flags[@]}" --name "$1" -- sleep 600 >/dev/null 2>&1 &
+    job=$!
+    wait_for 180 session_started "$1" || { echo 'the session never started'; return 1; }
+    for pid in "$job" $(pgrep -P "$job"); do
+        if [[ "$(cat "/proc/$pid/comm" 2>/dev/null)" == otter ]]; then
+            kill -9 "$pid"
+        fi
+    done
+    wait "$job" || true
+    printf 'without its client: '
+    present "$1" || return 1
+    otter_cmd dip sweep --json >/dev/null || return 1
+    printf 'after a sweep: '
+    present "$1" || return 1
+    start="$(compgen -G "$(receipts "$1")/*.start" | head -1)"
+    pid="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["pid"])' "$start")" || return 1
+    "${E2E_ENGINE[@]}" exec --user root "$1" kill -9 "$pid" || return 1
+    otter_cmd dip sweep --json >/dev/null || return 1
+    printf 'without its helper: '
+    gone "$1"
+}
+# session_ended <box> succeeds once a session in the box has written its
+# end receipt.
+session_ended() {
+    local dir
+    dir="$(receipts "$1")" && compgen -G "$dir/*.end" >/dev/null
 }
 inspect_field() {
     otter_cmd inspect --json "$1" |
@@ -321,6 +363,19 @@ run_step 'and its home after SIGTERM' 'missing' missing_path "$(eph_home "$b")"
 b="$(box two)"
 run_step 'a box with a session still open is kept' 'after the second session: present' two_sessions "$b"
 run_step 'it went when the last session ended' 'gone' gone "$b"
+b="$(box lost)"
+run_step 'a session that lost its client keeps the box until its helper is gone' \
+    'without its helper: gone' lost_client "$b"
+
+# --- a detached session -------------------------------------------------------
+b="$(box detached)"
+run_step 'dip with runs:2 for a detached session' '' \
+    dip --image "$image" "${box_flags[@]}" --name "$b" --rm-policy runs:2 -- true
+run_step 'a detached session' '' otter_cmd enter --background "$b" -- sleep 5
+run_step 'the box is kept while it runs' 'present' present "$b"
+run_step 'the detached session ends' '' wait_for 60 session_ended "$b"
+run_step 'a sweep counts it' '2 of 2 runs done' otter_cmd dip sweep
+run_step 'the box went after its detached run' 'gone' gone "$b"
 
 # --- runs:2 -------------------------------------------------------------------
 b="$(box runs)"
