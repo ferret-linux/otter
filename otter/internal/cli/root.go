@@ -612,7 +612,7 @@ func withContainerNameCompletion(_ *config.Values, cmd *cli.Command) *cli.Comman
 		if !ok {
 			return
 		}
-		result, err := commands.NewListCommand(containerManager).Execute(ctx, commands.ListOptions{})
+		result, err := commands.NewListCommand(containerManager).Execute(ctx)
 		if err != nil {
 			return
 		}

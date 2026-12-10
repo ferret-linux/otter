@@ -24,7 +24,7 @@ import (
 func resolveContainerNames(ctx context.Context, listCmd *ListCommand, explicit []string, all bool) ([]string, error) {
 	switch {
 	case all:
-		listResult, err := listCmd.Execute(ctx, ListOptions{})
+		listResult, err := listCmd.Execute(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("failed to list containers: %w", err)
 		}

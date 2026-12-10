@@ -44,7 +44,7 @@ func (c *UpgradeCommand) Execute(ctx context.Context, opts *UpgradeOptions) (*Ba
 
 	switch {
 	case opts.All, opts.Running:
-		containers, err := c.listCmd.Execute(ctx, ListOptions{})
+		containers, err := c.listCmd.Execute(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("failed to list containers: %w", err)
 		}

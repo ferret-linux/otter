@@ -113,7 +113,7 @@ func (c *RmCommand) execute(ctx context.Context, options RmOptions, reportOnly b
 		return nil, errors.New("please specify a container name or use --all")
 	}
 
-	listResult, err := c.listCmd.Execute(ctx, ListOptions{})
+	listResult, err := c.listCmd.Execute(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed while listing containers: %w", err)
 	}

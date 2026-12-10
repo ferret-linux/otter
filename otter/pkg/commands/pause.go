@@ -35,7 +35,7 @@ func (c *PauseCommand) Execute(ctx context.Context, opts *PauseOptions) (*BatchR
 
 	switch {
 	case opts.All:
-		containers, err := c.listCmd.Execute(ctx, ListOptions{})
+		containers, err := c.listCmd.Execute(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("failed to list containers: %w", err)
 		}

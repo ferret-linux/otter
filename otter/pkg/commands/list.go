@@ -19,8 +19,6 @@ import (
 // has been written when one or more manager scopes could not be queried.
 var ErrAllManagersScopeFailures = errors.New("one or more manager scopes failed")
 
-type ListOptions struct{}
-
 type ListResult struct {
 	Containers []containermanager.Container
 }
@@ -39,11 +37,10 @@ func NewListCommand(cm containermanager.ContainerManager) *ListCommand {
 
 // Run lists containers in the selected format.
 func (c *ListCommand) Run(ctx context.Context, jsonOutput bool) error {
-	containers, err := c.containerManager.ListContainers(ctx)
+	result, err := c.Execute(ctx)
 	if err != nil {
-		return fmt.Errorf("failed while listing containers: %w", err)
+		return err
 	}
-	result := &ListResult{Containers: otterContainers(containers)}
 	// Ephemeral boxes are marked from their host records, without looking
 	// into them.
 	infos := map[string]*EphemeralInfo{}
@@ -69,7 +66,8 @@ func (c *ListCommand) Run(ctx context.Context, jsonOutput bool) error {
 	return nil
 }
 
-func (c *ListCommand) Execute(ctx context.Context, _ ListOptions) (*ListResult, error) {
+// Execute lists otter's boxes, sorted by name.
+func (c *ListCommand) Execute(ctx context.Context) (*ListResult, error) {
 	containers, err := c.containerManager.ListContainers(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed while listing containers: %w", err)
@@ -308,7 +306,7 @@ func listManagerScope(
 	if err != nil {
 		return nil, err
 	}
-	result, err := NewListCommand(cm).Execute(ctx, ListOptions{})
+	result, err := NewListCommand(cm).Execute(ctx)
 	if err != nil {
 		return nil, err
 	}

@@ -138,7 +138,7 @@ func (c *EntryCommand) Execute(
 	switch {
 	case opts.All:
 		// Generate entries for all containers
-		listResult, err := c.listCommand.Execute(ctx, ListOptions{})
+		listResult, err := c.listCommand.Execute(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("failed to list containers: %w", err)
 		}
