@@ -38,8 +38,6 @@ are out of scope, as is `otter completion`.
 - [x] **Cleanup**: `--scan-path` and `--all-managers`.
 - [x] **List**: `list --all-managers`, rootless containers from every installed
   engine. Details and Console use the engine selected in the list.
-- [ ] **Docs**: otter's bundled offline docs (`otter docs`) can't be browsed in
-  Holt.
 - [ ] **Ephemeral boxes**: `otter ephemeral`, its policies, `ephemeral list` and
   `ephemeral sweep`. Holt can't create or show them.
 
