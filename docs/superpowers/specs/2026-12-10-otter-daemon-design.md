@@ -2,7 +2,9 @@
 
 Proposed design for the Otter daemons, their host services, and Holt.
 It supersedes the marker and command-time removal sections of the earlier
-ephemeral design.
+ephemeral design. Plans may refine details from real-engine behavior. The
+division of work between the user daemon, the system daemon, Otter
+commands, and Holt stays as decided here.
 
 ## Problem
 
@@ -96,8 +98,9 @@ healthy. A daemon with every scope failed exits after a bounded attempt.
 
 `daemon watch` emits the current snapshot of the account's boxes on every
 installed engine, rootless and rootful, then each change. `--json` emits one
-snapshot per line. Rows carry `manager` and `rootful`, so a client showing
-one engine or mode filters rows itself.
+JSON object per line: a full snapshot first, then only what changed. Rows
+carry `manager` and `rootful`, so a client showing one engine or mode
+filters rows itself.
 
 ### Status
 
@@ -175,7 +178,7 @@ owner label is the peer's UID. Root's requests cover every box.
 
 | Request | Behavior |
 | --- | --- |
-| `subscribe` | Snapshots and changes of the peer's rootful boxes. |
+| `subscribe` | A snapshot, then changes, of the peer's rootful boxes. |
 | `probe_sessions` | The read-only session probe on one running box. |
 | `stop` | Stop one box by full ID. |
 | `remove` | Remove one box by full ID. |
@@ -443,23 +446,26 @@ starts again.
 
 DistroShelf uses lifecycle events as a signal to refresh its list and also
 refreshes on window focus. Otter adapts that behavior at the provider layer.
-Use JSON event formats from Podman, Docker, and nerdctl. Events prompt a fresh
-read of container state. Snapshots come from the same read-only list logic
-used by the CLI. A lost stream triggers a resync with bounded retry.
-Periodic reconciliation works from native structured list data and catches
-changes the provider did not report.
+Use JSON event formats from Podman, Docker, and nerdctl. An event for one
+box prompts a fresh read of that box only. Full reads use the same read-only
+list logic as the CLI and run at startup, after a lost stream, and in
+periodic reconciliation, which catches changes the provider did not report.
+A lost stream triggers a resync with bounded retry.
 
-The user daemon keeps the latest snapshot in memory: rootless scopes from
-its own provider events, rootful scopes from its system daemon subscription.
-During a burst of events, coalesce refresh requests and emit a snapshot when
-displayed data or scope health changes.
+The user daemon keeps the current state in memory: rootless scopes from its
+own provider events, rootful scopes from its system daemon subscription.
+During a burst of events, coalesce refreshes and emit one change when
+displayed data or scope health changes. The design targets up to about
+1,000 boxes per account: a change costs the same at any box count, and only
+snapshots grow with it.
 
 `otter daemon watch --json` subscribes through the user daemon's socket. It
-writes one JSON object per line, starting with the current snapshot. Each
-subsequent line uses the same envelope:
+writes one JSON object per line. The first is a snapshot in the read
+envelope:
 
 ```json
 {
+  "type": "snapshot",
   "results": [
     {
       "id": "7b20c8155b3210c94d1d0dd6ebf51eadec512e95b5a65bddeebbd5670794e963",
@@ -479,30 +485,49 @@ subsequent line uses the same envelope:
 }
 ```
 
-Every row includes the manager, mode, and ephemeral metadata. Use the full
-engine ID as part of the row's identity. Scope errors use the `ActionError`
-shape. An empty successful scope has a ready entry and zero results. While
-the initial scan runs, its scope is `starting`. A failed scope carries an
-error so clients can distinguish failure from absence. A stopped system
-daemon fails the rootful scopes with `system_daemon_unavailable`. Ordinary
-`list --json` emits a single result. Human watch output uses the normal list
-format for updates.
+Each later line is a change. `results` holds added or changed rows in full,
+`removed` names boxes that are gone, and `scopes` and `errors` hold only
+scopes whose state changed:
+
+```json
+{
+  "type": "change",
+  "results": [],
+  "removed": [{"manager": "podman", "rootful": false, "id": "7b20c815…"}],
+  "errors": [],
+  "scopes": []
+}
+```
+
+A client applies changes by full ID, manager, and mode, and replaces its
+state on a snapshot. Every row includes the manager, mode, and ephemeral
+metadata. Use the full engine ID as part of the row's identity. Scope errors
+use the `ActionError` shape. An empty successful scope has a ready entry and
+zero results. While the initial scan runs, its scope is `starting`. A
+failed scope carries an error so clients can distinguish failure from
+absence. A stopped system daemon fails the rootful scopes with
+`system_daemon_unavailable`. Ordinary `list --json` emits a single result.
+Human watch output keeps the applied state and redraws it in the normal list
+format after each change.
 
 A request the user daemon can't serve exits nonzero. In JSON mode it emits
 one envelope with empty results and a typed error code: `daemon_unavailable`
 or `daemon_outdated`. Request-level errors may omit manager and mode. A
 client stays subscribed through scope failures and receives updates when the
 scopes recover. Loss of the daemon ends the subscription with a failing
-status and a stderr diagnostic. Keep one pending snapshot per consumer so
-subscriber speed is independent of cleanup and other clients.
+status and a stderr diagnostic. Each consumer has a bounded queue of
+changes. A consumer that falls behind has its queue dropped and gets a fresh
+snapshot instead, so subscriber speed is independent of cleanup and other
+clients and memory stays bounded. The system daemon serves the user daemon
+the same way.
 
 Holt shows rootless rows, for the configured engine or for all engines, by
 filtering the one stream; changing the view starts no new subscription. It
-replaces rows for scopes that report ready and marks last-known rows stale
-when their scope fails. On disconnect, show the last-known rows as stale and
-retry with bounded backoff. If live updates are unavailable, show the
-connection state and offer a read-only refresh through
-`otter list --root=false --json`. Include `--all-managers` for the All
+applies changes to its rows and replaces them on a snapshot, and marks
+last-known rows stale when their scope fails. On disconnect, show the
+last-known rows as stale and retry with bounded backoff. If live updates are
+unavailable, show the connection state and offer a read-only refresh
+through `otter list --root=false --json`. Include `--all-managers` for the All
 engines view. Discard a fallback result if a newer subscription has taken
 over.
 
@@ -520,6 +545,10 @@ running.
 - A watch process per Holt window would cover list refresh. Shared daemons
   keep policy enforcement independent of the GUI and avoid duplicate
   provider subscriptions.
+- Sending the full list on every change is simpler, but each update grows
+  with the box count and repeats unchanged rows. Changes after one snapshot
+  keep updates small, and a snapshot still resets a client that falls
+  behind.
 - Put the live client under `daemon watch` to signal that it stays open.
   The existing `otter list` is the one-off query.
 - One root daemon for everything would parse files boxes write and write in
@@ -563,7 +592,9 @@ parallel once 3 and 4 exist.
    rootless scopes, the request set, the build-ID handshake, and the exit on
    binary replacement. Cut over cleanup ownership as one behavioral change.
    Drive an injected clock through idle, stop, boot, exit, and runs
-   policies. Cover a lock or session appearing immediately before removal, a
+   policies. Check that replaying a stream's changes over its snapshot equals
+   a fresh snapshot, with 1,000 boxes, and that a slow consumer gets a
+   snapshot. Cover a lock or session appearing immediately before removal, a
    same-name replacement during an interrupted cleanup, duplicate startup,
    signal shutdown, partial scope health, and a long home path. Verify
    engine traces for ordinary list and command use with the daemon stopped.
