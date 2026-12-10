@@ -13396,3 +13396,125 @@ func TestAssembleUsernsNoLimitOverrideProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'assemble userns-nolimit override' pkg/commands zz_assemble_userns_probe_test.go TestAssembleUsernsNoLimitOverrideProbe
+
+cat > "$tmp/zz_daemon_endpoint_probe_test.go" <<'EOF'
+package daemon
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// A daemon claims its folder once; a second gets the first's PID. A long
+// home still binds and dials; hellos from different builds are refused;
+// closing clears the address so the next daemon can start.
+func TestDaemonEndpointProbe(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), strings.Repeat("a-long-home-folder/", 10))
+	if len(filepath.Join(dir, socketFile)) <= 108 {
+		t.Fatalf("the path is too short to test: %d", len(dir))
+	}
+	first, err := Listen(dir, "build-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var running *RunningError
+	if _, err := Listen(dir, "build-a"); !errors.As(err, &running) || running.PID != os.Getpid() {
+		t.Fatalf("a second daemon: %v", err)
+	}
+	if address, err := Published(dir); err != nil || address.BuildID != "build-a" || address.PID != os.Getpid() {
+		t.Fatalf("published %+v, %v", address, err)
+	}
+
+	served := make(chan error, 4)
+	go func() {
+		for {
+			raw, uid, err := first.Accept()
+			if err != nil {
+				return
+			}
+			if uid != os.Getuid() {
+				served <- errors.New("wrong peer UID")
+			}
+			c := NewConn(raw, MaxRequest)
+			err = Greet(c, "build-a", KindUser)
+			if err == nil {
+				_, err = c.Receive()
+			}
+			served <- err
+			_ = c.Close()
+		}
+	}()
+
+	c, err := Open(t.Context(), dir, "build-a", KindUser)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Send(map[string]string{"type": strings.Repeat("x", MaxRequest+10)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-served; !errors.Is(err, ErrTooLong) {
+		t.Fatalf("an oversize request: %v", err)
+	}
+	_ = c.Close()
+
+	var daemonErr *Error
+	if _, err := Open(t.Context(), dir, "build-b", KindUser); !errors.As(err, &daemonErr) || daemonErr.StatusCode != CodeOutdated {
+		t.Fatalf("another build: %v", err)
+	}
+	if err := <-served; err == nil || !strings.Contains(err.Error(), "another build") {
+		t.Fatalf("the daemon's side of another build: %v", err)
+	}
+
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Published(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the address outlived its daemon: %v", err)
+	}
+	if _, err := Open(t.Context(), dir, "build-a", KindUser); !errors.As(err, &daemonErr) || daemonErr.StatusCode != CodeUnavailable {
+		t.Fatalf("no daemon: %v", err)
+	}
+	second, err := Listen(dir, "build-a")
+	if err != nil {
+		t.Fatalf("a daemon after the first closed: %v", err)
+	}
+	_ = second.Close()
+}
+
+// The executable watch fires once the file changes, not before.
+func TestDaemonWatchExecutableProbe(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "otter")
+	if err := os.WriteFile(path, []byte("one"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	replaced, err := WatchExecutable(t.Context(), path, 10*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-replaced:
+		t.Fatal("fired for an unchanged file")
+	case <-time.After(100 * time.Millisecond):
+	}
+	next := path + ".new"
+	if err := os.WriteFile(next, []byte("two"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(next, path); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-replaced:
+	case <-time.After(2 * time.Second):
+		t.Fatal("a replaced executable went unnoticed")
+	}
+	if id, err := BuildID(); err != nil || len(id) != 64 {
+		t.Fatalf("build ID %q, %v", id, err)
+	}
+}
+EOF
+overlay_probe 'daemon endpoint' pkg/daemon zz_daemon_endpoint_probe_test.go 'TestDaemon(Endpoint|WatchExecutable)Probe'
