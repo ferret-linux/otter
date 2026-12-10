@@ -481,6 +481,13 @@ done
 [ -z "$(FLAGS=nodev sh "$flags_probe" "$tmp/missing")" ] || fail 'a missing path has locked flags'
 pass 'locked mount flags match whole options'
 
+# A box's log is what otter-init and its helpers print: command -v asks
+# whether a tool is there without printing where.
+printing="$(grep -rnE 'command -v' "$ROOT_DIR/internal/insidecontainer/assets" |
+	grep -vE '/dev/null|\$\(|:[0-9]+:[[:space:]]*#' || :)"
+[ -z "$printing" ] || fail "command -v prints into the box's log: $printing"
+pass "in-box scripts' tool checks print nothing"
+
 initsystem="$ROOT_DIR/internal/insidecontainer/assets/initialization-scripts/setup_initsystem.sh"
 localtime_expr="$(sed -n "/^[[:space:]]*# Restore the symlink to host's timezone$/,/^[[:space:]]*fi$/p" "$initsystem")"
 [ -n "$localtime_expr" ] || fail 'missing localtime symlink fragment'

@@ -587,7 +587,7 @@ check_missing_packages()
 		${shell_bin}
 	"
 	for dep in ${dependencies}; do
-		! command -v "${dep}" && return 1
+		! command -v "${dep}" > /dev/null && return 1
 	done
 	return 0
 }
@@ -600,23 +600,23 @@ PATH="${PATH}:/bin:/sbin:/usr/bin:/usr/sbin"
 setup_tmpfiles_exceptions
 
 # Setup pkg manager exceptions and excludes
-if command -v apt-get; then
+if command -v apt-get > /dev/null; then
 	# shellcheck disable=SC1091
 	. /usr/lib/otter/scripts/initialization-scripts/setup_apt.sh
 	setup_deb_exceptions
-elif command -v pacman; then
+elif command -v pacman > /dev/null; then
 	# shellcheck disable=SC1091
 	. /usr/lib/otter/scripts/initialization-scripts/setup_pacman.sh
 	setup_pacman_exceptions
-elif command -v xbps-install; then
+elif command -v xbps-install > /dev/null; then
 	# shellcheck disable=SC1091
 	. /usr/lib/otter/scripts/initialization-scripts/setup_xbps.sh
 	setup_xbps_exceptions
-elif command -v zypper; then
+elif command -v zypper > /dev/null; then
 	# shellcheck disable=SC1091
 	. /usr/lib/otter/scripts/initialization-scripts/setup_rpm_exceptions.sh
 	setup_rpm_exceptions
-elif command -v dnf; then
+elif command -v dnf > /dev/null; then
 	# shellcheck disable=SC1091
 	. /usr/lib/otter/scripts/initialization-scripts/setup_rpm_exceptions.sh
 	setup_rpm_exceptions
@@ -628,47 +628,47 @@ if [ "${upgrade}" -ne 0 ] || [ ! -e /.containersetupdone ]; then
 	# Detect the available package manager
 	# install minimal dependencies needed to bootstrap the container:
 	#	the same shell that's on the host + ${dependencies}
-	if command -v apk; then
+	if command -v apk > /dev/null; then
 		# shellcheck disable=SC1091
 		. /usr/lib/otter/scripts/initialization-scripts/setup_apk.sh
 		setup_apk
-	elif command -v guix; then
+	elif command -v guix > /dev/null; then
 		# Checked before apt-get: the guix image is Debian-based and has
 		# apt-get present too, so guix would never be reached otherwise.
 		# shellcheck disable=SC1091
 		. /usr/lib/otter/scripts/initialization-scripts/setup_guix.sh
 		setup_guix
-	elif command -v brew; then
+	elif command -v brew > /dev/null; then
 		# Checked before apt-get: the brew image is Debian-based and has
 		# apt-get present too, so brew would never be reached otherwise.
 		# shellcheck disable=SC1091
 		. /usr/lib/otter/scripts/initialization-scripts/setup_brew.sh
 		setup_brew
-	elif command -v apt-get; then
+	elif command -v apt-get > /dev/null; then
 		# shellcheck disable=SC1091
 		. /usr/lib/otter/scripts/initialization-scripts/setup_apt.sh
 		setup_apt
-	elif command -v emerge; then
+	elif command -v emerge > /dev/null; then
 		# shellcheck disable=SC1091
 		. /usr/lib/otter/scripts/initialization-scripts/setup_emerge.sh
 		setup_emerge
-	elif command -v pacman; then
+	elif command -v pacman > /dev/null; then
 		# shellcheck disable=SC1091
 		. /usr/lib/otter/scripts/initialization-scripts/setup_pacman.sh
 		setup_pacman
-	elif command -v xbps-install; then
+	elif command -v xbps-install > /dev/null; then
 		# shellcheck disable=SC1091
 		. /usr/lib/otter/scripts/initialization-scripts/setup_xbps.sh
 		setup_xbps
-	elif command -v zypper; then
+	elif command -v zypper > /dev/null; then
 		# shellcheck disable=SC1091
 		. /usr/lib/otter/scripts/initialization-scripts/setup_zypper.sh
 		setup_zypper
-	elif command -v dnf; then
+	elif command -v dnf > /dev/null; then
 		# shellcheck disable=SC1091
 		. /usr/lib/otter/scripts/initialization-scripts/setup_dnf.sh
 		setup_dnf dnf
-	elif command -v slackpkg; then
+	elif command -v slackpkg > /dev/null; then
 		# shellcheck disable=SC1091
 		. /usr/lib/otter/scripts/initialization-scripts/setup_slackpkg.sh
 		setup_slackpkg
@@ -731,7 +731,7 @@ if [ "${no_host_fs}" -eq 0 ]; then
 	# links, files and apps from inside the container into the host.
 	# Note: we're using /usr/bin instead of /usr/local/bin because xdg-open will read
 	# the desktopfile, which will contain an absolute path of /usr/bin/flatpak
-	if ! command -v flatpak; then
+	if ! command -v flatpak > /dev/null; then
 		ln -sf /usr/lib/otter/scripts/otter-host-exec /usr/bin/flatpak
 	fi
 fi
@@ -884,7 +884,7 @@ if [ -e /etc/doas.conf ]; then
 fi
 # if no sudo but doas is present, we want to have it as an alias
 # of sudo, so other part of the program will find it as expected
-if command -v doas && ! command -v sudo; then
+if command -v doas > /dev/null && ! command -v sudo > /dev/null; then
 	ln -sf "$(command -v doas)" /usr/bin/sudo
 fi
 

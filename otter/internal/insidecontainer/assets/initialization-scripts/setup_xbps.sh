@@ -154,7 +154,7 @@ setup_xbps()
 	# shellcheck disable=SC2016 # sed replacement uses literal backslashes
 	host_locale_pattern="$(printf '%s' "${HOST_LOCALE}" | sed 's/[][\.*^$()+{}|\\&/]/\\&/g')"
 	available_locales="$(locale -a 2>/dev/null || :)"
-	if command -v locale && {
+	if command -v locale > /dev/null && {
 		! printf '%s\n' "${available_locales}" | grep -i en_us.utf8 >/dev/null ||
 		! printf '%s\n' "${available_locales}" | grep -Fi "$(printf '%s' "${HOST_LOCALE}" | tr -d '-')" >/dev/null
 	}; then
