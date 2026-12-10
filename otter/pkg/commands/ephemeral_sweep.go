@@ -7,7 +7,6 @@ import (
 	"io"
 	"maps"
 	"os"
-	"strings"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -72,16 +71,7 @@ type Sweeper struct {
 // NewSweeper returns a sweeper over cm's boxes that reports removals on
 // stderr.
 func NewSweeper(cm containermanager.ContainerManager) *Sweeper {
-	return &Sweeper{cm: cm, now: time.Now, bootID: hostBootID, out: os.Stderr}
-}
-
-// hostBootID is the kernel's boot id, the same in and out of a box.
-func hostBootID() string {
-	data, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(data))
+	return &Sweeper{cm: cm, now: time.Now, bootID: hoststate.BootID, out: os.Stderr}
 }
 
 func (s *Sweeper) home(ctx context.Context) string {

@@ -8,7 +8,9 @@ import (
 	"syscall"
 
 	"github.com/ferret-linux/otter/internal/cli"
+	"github.com/ferret-linux/otter/internal/insidecontainer"
 	"github.com/ferret-linux/otter/pkg/config"
+	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
@@ -22,6 +24,12 @@ func main() {
 }
 
 func run() error {
+	// A session's helper inside a box runs before anything otter's own
+	// commands need: it must start the session's command at once, often as
+	// container root.
+	if len(os.Args) > 1 && os.Args[1] == containermanager.SessionCommand {
+		return &cli.ExitStatusError{Code: insidecontainer.RunSession(os.Args[2:])}
+	}
 	// home-map is run by otter-init as container root; that is its job.
 	if os.Getuid() == 0 && (len(os.Args) < 2 || os.Args[1] != cli.HomeMapCommand) {
 		ui.DefaultLogger.Error("running as root is highly unsupported; use the per-command --root flag on supported commands")

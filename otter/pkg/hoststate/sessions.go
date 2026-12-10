@@ -45,13 +45,15 @@ type Session struct {
 }
 
 // StartReceipt is what the in-box session helper writes as a session
-// starts: the process and the box boot it runs in.
+// starts: the process and the boot it runs in. One the host wrote, Revoked,
+// keeps a session that never started from starting.
 type StartReceipt struct {
 	Token      string    `json:"token"`
-	PID        int       `json:"pid"`
-	StartTicks uint64    `json:"start_ticks"`
-	BootID     string    `json:"boot_id"`
-	Time       time.Time `json:"time"`
+	PID        int       `json:"pid,omitempty"`
+	StartTicks uint64    `json:"start_ticks,omitempty"`
+	BootID     string    `json:"boot_id,omitempty"`
+	Time       time.Time `json:"time,omitzero"`
+	Revoked    bool      `json:"revoked,omitempty"`
 }
 
 // EndReceipt is what the helper writes when the session's command ends.
@@ -163,7 +165,7 @@ func (r *Record) Reconcile(receipts Receipts, now time.Time) bool {
 	changed := false
 	for token, start := range receipts.Starts {
 		session, ok := r.Sessions[token]
-		if !ok || !session.Started.IsZero() {
+		if !ok || start.Revoked || !session.Started.IsZero() {
 			continue
 		}
 		session.Started = clamp(start.Time, session.Reserved, now)
@@ -222,7 +224,7 @@ func (receipts Receipts) add(dir, name string) bool {
 	switch kind {
 	case "start":
 		var start StartReceipt
-		if !readReceipt(filepath.Join(dir, name), &start) || start.Token != token || start.PID <= 0 {
+		if !readReceipt(filepath.Join(dir, name), &start) || start.Token != token || start.Revoked == (start.PID > 0) {
 			return false
 		}
 		receipts.Starts[token] = start

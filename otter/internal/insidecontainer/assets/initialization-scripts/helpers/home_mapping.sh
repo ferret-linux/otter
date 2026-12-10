@@ -17,8 +17,8 @@
 # It writes the mode used to home-mapped (acl, fuse, chown or
 # none) and, after a fallback, why to home-fallback.
 #
-# The ACL and FUSE work is done by the otter binary that docker and nerdctl
-# mount at /usr/libexec/otter-home-map; the container's own otter command is
+# The ACL and FUSE work is done by the otter binary every box mounts at
+# /usr/libexec/otter-helper; the container's own otter command is
 # the in-container wrapper. Neither the binary nor the raw home may live in
 # /usr/lib/otter: otter reads markers by copying that whole folder out.
 
@@ -143,7 +143,7 @@ map_home()
 	_mh_home="$3"
 	_mh_uid="$4"
 	_mh_gid="$5"
-	_mh_otter="${OTTER_BIN:-/usr/libexec/otter-home-map}"
+	_mh_otter="${OTTER_BIN:-/usr/libexec/otter-helper}"
 	if [ "${6:-0}" -ne 0 ]; then
 		return 0
 	fi
@@ -200,7 +200,7 @@ share_new_entry()
 {
 	chown -h "$2" "$1" || :
 	if [ "$5" = acl ]; then
-		"${OTTER_BIN:-/usr/libexec/otter-home-map}" home-map acl --uid "$3" --gid "$4" --recursive "$1" > /dev/null 2>&1 || :
+		"${OTTER_BIN:-/usr/libexec/otter-helper}" home-map acl --uid "$3" --gid "$4" --recursive "$1" > /dev/null 2>&1 || :
 	fi
 }
 

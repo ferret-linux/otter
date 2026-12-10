@@ -450,11 +450,11 @@ const ReceiptMountPath = LibDir + "/receipts"
 // pid; otter-init empties it on every boot.
 const SessionsDir = "/run/otter/sessions"
 
-// sessionRegister writes the session's token to a file named by its pid,
-// then becomes the session. A box without the folder still enters: printf is a
-// regular builtin, and a failed redirection on one doesn't end a POSIX
-// shell, as it would on ':'.
-const sessionRegister = `printf '%s\n' "${OTTER_SESSION_TOKEN:-}" 2>/dev/null >"` + SessionsDir + `/$$"; unset OTTER_SESSION_TOKEN; exec "$@"`
+// HelperPath is where every box mounts otter's helper binary.
+const HelperPath = "/usr/libexec/otter-helper"
+
+// SessionCommand is the helper's first argument for running a session.
+const SessionCommand = "run-session"
 
 // OpenSessionsScript prints how many registered sessions are still alive,
 // deleting the files of those that are not. It runs as root in the box.
@@ -511,9 +511,10 @@ func BuildCommandArgs(customCommand []string, user string, tty bool, unshareGrou
 	return withSession(args)
 }
 
-// withSession runs a session's command through sessionRegister.
+// withSession runs a session's command through the helper, which accounts
+// for the session (see insidecontainer.RunSession).
 func withSession(args []string) []string {
-	return append([]string{"/bin/sh", "-c", sessionRegister, "otter-session"}, args...)
+	return append([]string{HelperPath, SessionCommand, "--"}, args...)
 }
 
 // InitShutdownCommand runs, as root inside an init container, the init's own

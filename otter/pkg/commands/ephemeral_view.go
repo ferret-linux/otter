@@ -7,6 +7,7 @@ import (
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/ephemeral"
+	"github.com/ferret-linux/otter/pkg/hoststate"
 )
 
 // ephemeralSuffix follows an ephemeral box's name in list, before its
@@ -46,7 +47,7 @@ func inspectEphemeralFacts(
 	ctx context.Context, cm containermanager.ContainerManager, name string,
 	m *ephemeral.State, state string, locked bool,
 ) ephemeral.Facts {
-	facts := ephemeral.Facts{State: state, Locked: locked, BootID: hostBootID(), Now: time.Now()}
+	facts := ephemeral.Facts{State: state, Locked: locked, BootID: hoststate.BootID(), Now: time.Now()}
 	if state == containermanager.StateRunning && m != nil {
 		if sessions, err := cm.OpenSessions(ctx, name); err == nil {
 			facts.Sessions = sessions

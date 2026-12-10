@@ -123,18 +123,24 @@ is the state's), and never counts a token twice. Guest times are clamped to
 
 ### Task 4: the session helper
 
-**Files:** `internal/cli` (hidden in-box command), `containermanager/helpers.go`
-(`withSession`), `providers/engine.go` (mount the binary for every engine).
+**Files:** `internal/insidecontainer/session.go`, `cmd/otter/main.go` (an
+early dispatch: no config, no root warning), `containermanager/helpers.go`
+(`withSession`), `providers/engine.go` (mount the binary for every engine, as
+`/usr/libexec/otter-helper`).
 
-The helper writes `<token>.start`, runs the command as its child in the same
-process group, forwards `SIGHUP` and `SIGTERM`, catches `SIGINT` and
-`SIGQUIT` so the child keeps their default handling, writes `<token>.end`
-and exits with the child's status, re-raising a fatal signal.
+The helper claims `<token>.start` exclusively (a hard link, so a host
+revocation and the start can't both win), runs the command as its child in
+the same process group, forwards `SIGHUP` and `SIGTERM`, catches `SIGINT`
+and `SIGQUIT` so the child keeps their default handling, writes
+`<token>.end` and exits with the child's status, 128 plus the signal for a
+signal death, as a shell reports it. Without a token it becomes the command.
+It still registers in `/run/otter/sessions` until Task 5 replaces that.
 
-- [ ] Probes: exit status and signal death pass through; receipts are
-  written atomically; an unwritable folder still runs the command.
-- [ ] Shell regression: a box shell still gets `^C` and job control.
-- [ ] Implement; run; commit.
+- [x] Probes: exit status and signal death pass through; a hangup reaches the
+  command; a revoked token never runs; an unwritable folder still runs the
+  command.
+- [x] Shell regression: a box shell still gets `^C` (real-engine check).
+- [x] Implement; run; commit.
 
 ### Task 5: admission and completion
 

@@ -1628,7 +1628,7 @@ pass 'the e2e flow runs every manager mode'
 # container's /usr/bin/otter is the command wrapper, which has no home-map.
 hm_helper=internal/insidecontainer/assets/initialization-scripts/helpers/home_mapping.sh
 if grep -n '/usr/bin/otter' "$hm_helper" ||
-    [[ "$(grep -c 'OTTER_BIN:-/usr/libexec/otter-home-map}' "$hm_helper")" -ne 2 ]]; then
+    [[ "$(grep -c 'OTTER_BIN:-/usr/libexec/otter-helper}' "$hm_helper")" -ne 2 ]]; then
     fail 'home mapping does not run the mounted otter binary'
 fi
 pass 'home mapping runs the mounted otter binary'

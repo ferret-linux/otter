@@ -402,7 +402,7 @@ func (p *modifyPlan) setEphemeralState(r *hoststate.Record) bool {
 	case r.Ephemeral != nil:
 		r.Ephemeral.Policy = *p.ephemeral
 	default:
-		r.Ephemeral = ephemeral.NewState(*p.ephemeral, time.Now(), hostBootID())
+		r.Ephemeral = ephemeral.NewState(*p.ephemeral, time.Now(), hoststate.BootID())
 	}
 	return true
 }

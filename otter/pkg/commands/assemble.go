@@ -17,6 +17,7 @@ import (
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/ephemeral"
+	"github.com/ferret-linux/otter/pkg/hoststate"
 	"github.com/ferret-linux/otter/pkg/manifest"
 	"github.com/ferret-linux/otter/pkg/rootcheck"
 	"github.com/ferret-linux/otter/pkg/ui"
@@ -540,7 +541,7 @@ func assembleEphemeral(item manifest.Item, userHome, previousHome string) (*ephe
 	if err != nil {
 		return nil, "", fmt.Errorf("container '%s': ephemeral: %w", item.Name, err)
 	}
-	state := ephemeral.NewState(policy, time.Now(), hostBootID())
+	state := ephemeral.NewState(policy, time.Now(), hoststate.BootID())
 	reuse := item.ReuseHome != nil && *item.ReuseHome
 	shared := item.SharedHome != nil && *item.SharedHome
 	if item.Home != "" || (item.Clone != "" && (reuse || shared)) {

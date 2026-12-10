@@ -15,6 +15,7 @@ import (
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/ephemeral"
+	"github.com/ferret-linux/otter/pkg/hoststate"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
@@ -99,7 +100,7 @@ func (c *DipCommand) Execute(ctx context.Context, opts DipOptions) (int, error) 
 	if err != nil {
 		return 0, err
 	}
-	state := ephemeral.NewState(policy, time.Now(), hostBootID())
+	state := ephemeral.NewState(policy, time.Now(), hoststate.BootID())
 	if opts.Clone != "" {
 		err = c.clone(ctx, opts, name, userHome, state)
 	} else {

@@ -4982,9 +4982,9 @@ func TestBuildCommandArgsUnshareGroupsPTYProbe(t *testing.T) {
 func TestBuildCommandArgsSharedGroupsProbe(t *testing.T) {
 	command := []string{"echo", "hi"}
 	for _, tty := range []bool{true, false} {
-		// Only the session's registration comes before it.
+		// Only the session's helper comes before it.
 		got := BuildCommandArgs(command, "alice", tty, false)
-		if len(got) != 6 || got[2] != sessionRegister || !slices.Equal(got[4:], command) {
+		if len(got) != 5 || !slices.Equal(got[:3], []string{HelperPath, SessionCommand, "--"}) || !slices.Equal(got[3:], command) {
 			t.Fatalf("tty=%v: command must pass through unchanged, got %q", tty, got)
 		}
 	}
@@ -6707,6 +6707,74 @@ func TestBoxSessionsProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'box sessions probe' pkg/hoststate zz_box_sessions_probe_test.go TestBoxSessionsProbe
+
+cat > "$tmp/zz_receipt_claim_probe_test.go" <<'EOF'
+package hoststate
+
+import (
+	"errors"
+	"testing"
+	"time"
+)
+
+// A token is claimed once: by the session that starts, or by the host that
+// revokes it. A revoked token never starts its session.
+func TestReceiptClaimProbe(t *testing.T) {
+	const started, revoked = "AAAAAAAAAAAAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBBBBBBBBBBBB"
+	dir := t.TempDir()
+	start := StartReceipt{Token: started, PID: 42, StartTicks: 7, BootID: "b", Time: time.Now()}
+	if err := WriteStart(dir, start); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := Revoke(dir, started); ok || err != nil {
+		t.Fatalf("revoking a started session: %v %v", ok, err)
+	}
+	if err := WriteStart(dir, start); !errors.Is(err, ErrRevoked) {
+		t.Fatalf("a second start of one token: %v", err)
+	}
+	if ok, err := Revoke(dir, revoked); !ok || err != nil {
+		t.Fatalf("Revoke: %v %v", ok, err)
+	}
+	if err := WriteStart(dir, StartReceipt{Token: revoked, PID: 43, Time: time.Now()}); !errors.Is(err, ErrRevoked) {
+		t.Fatalf("a revoked session started: %v", err)
+	}
+	if _, err := Revoke(dir, "../x"); err == nil {
+		t.Fatal("Revoke accepted a path-like token")
+	}
+
+	receipts, err := ReadReceipts(dir)
+	if err != nil || len(receipts.Invalid) != 0 || !receipts.Starts[revoked].Revoked || receipts.Starts[started].PID != 42 {
+		t.Fatalf("receipts %+v, %v", receipts, err)
+	}
+	now := time.Now()
+	record := Record{}
+	for _, token := range []string{started, revoked} {
+		if err := record.Admit(token, now.Add(-time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record.Reconcile(receipts, now)
+	if record.Sessions[started].Started.IsZero() || !record.Sessions[revoked].Started.IsZero() {
+		t.Fatalf("sessions after reconcile: %+v", record.Sessions)
+	}
+
+	for name, stat := range map[string]string{
+		"plain":           "123 (sh) S 1 1 1 0 -1 4194560 100 0 0 0 0 0 0 0 20 0 1 0 4242 1000 10",
+		"odd name":        "123 (a) b) S c) S 1 1 1 0 -1 4194560 100 0 0 0 0 0 0 0 20 0 1 0 4242 1000 10",
+	} {
+		if ticks, err := ProcessStart(stat); err != nil || ticks != 4242 {
+			t.Errorf("%s: %d %v", name, ticks, err)
+		}
+	}
+	if _, err := ProcessStart("123 (sh) S 1"); err == nil {
+		t.Error("a short stat parsed")
+	}
+	if ticks, err := SelfStart(); err != nil || ticks == 0 {
+		t.Errorf("SelfStart: %d %v", ticks, err)
+	}
+}
+EOF
+overlay_probe 'receipt claim probe' pkg/hoststate zz_receipt_claim_probe_test.go TestReceiptClaimProbe
 
 cat > "$tmp/zz_owner_labels_probe_test.go" <<'EOF'
 package providers
@@ -8462,7 +8530,7 @@ func TestHomeCleanupImageProbe(t *testing.T) {
 EOF
 overlay_probe 'home cleanup image probe' pkg/commands zz_home_cleanup_image_probe_test.go TestHomeCleanupImageProbe
 
-cat > "$tmp/zz_provision_home_map_binary_probe_test.go" <<'EOF'
+cat > "$tmp/zz_provision_helper_binary_probe_test.go" <<'EOF'
 package insidecontainer
 
 import (
@@ -8472,17 +8540,17 @@ import (
 	"testing"
 )
 
-func TestProvisionHomeMapBinaryProbe(t *testing.T) {
+func TestProvisionHelperBinaryProbe(t *testing.T) {
 	dir := t.TempDir()
 	if _, _, err := ProvisionScripts(dir); err != nil {
 		t.Fatalf("ProvisionScripts: %v", err)
 	}
-	dest := filepath.Join(dir, HomeMapBinary)
+	dest := filepath.Join(dir, HelperBinary)
 	if _, err := os.Stat(dest); err == nil {
 		t.Fatal("ProvisionScripts copied the otter binary; only docker and nerdctl mount it")
 	}
-	if updated, err := ProvisionHomeMapBinary(dir); err != nil || !updated {
-		t.Fatalf("ProvisionHomeMapBinary: updated=%v err=%v", updated, err)
+	if updated, err := ProvisionHelperBinary(dir); err != nil || !updated {
+		t.Fatalf("ProvisionHelperBinary: updated=%v err=%v", updated, err)
 	}
 	info, err := os.Stat(dest)
 	if err != nil {
@@ -8506,13 +8574,13 @@ func TestProvisionHomeMapBinaryProbe(t *testing.T) {
 	if !bytes.Equal(got, want) {
 		t.Fatalf("provisioned binary differs from the running one (%d vs %d bytes)", len(got), len(want))
 	}
-	if updated, err := ProvisionHomeMapBinary(dir); err != nil || updated {
+	if updated, err := ProvisionHelperBinary(dir); err != nil || updated {
 		t.Fatalf("second provision: updated=%v err=%v, want no update", updated, err)
 	}
 	if err := os.WriteFile(dest, []byte("stale"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if updated, err := ProvisionHomeMapBinary(dir); err != nil || !updated {
+	if updated, err := ProvisionHelperBinary(dir); err != nil || !updated {
 		t.Fatalf("stale binary: updated=%v err=%v, want an update", updated, err)
 	}
 	if got, _ := os.ReadFile(dest); !bytes.Equal(got, want) {
@@ -8520,7 +8588,97 @@ func TestProvisionHomeMapBinaryProbe(t *testing.T) {
 	}
 }
 EOF
-overlay_probe 'provision home map binary' internal/insidecontainer zz_provision_home_map_binary_probe_test.go TestProvisionHomeMapBinaryProbe
+overlay_probe 'provision helper binary' internal/insidecontainer zz_provision_helper_binary_probe_test.go TestProvisionHelperBinaryProbe
+
+cat > "$tmp/zz_run_session_probe_test.go" <<'EOF'
+package insidecontainer
+
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/ferret-linux/otter/pkg/hoststate"
+)
+
+// A session's helper passes its command's status on, records its start and
+// end, refuses a revoked token, and still runs the command when it can't
+// write receipts.
+func TestRunSessionProbe(t *testing.T) {
+	const token = "AAAAAAAAAAAAAAAAAAAAAAAAAA"
+	receipts, sessions := t.TempDir(), t.TempDir()
+	run := func(dir, token string, args ...string) int {
+		t.Helper()
+		t.Setenv("OTTER_SESSION_TOKEN", token)
+		return runSession(append([]string{"--"}, args...), dir, sessions)
+	}
+
+	if got := run(receipts, token, "sh", "-c", `[ -z "${OTTER_SESSION_TOKEN:-}" ] && exit 7`); got != 7 {
+		t.Fatalf("status %d, want the command's 7 (and no token in its environment)", got)
+	}
+	read, err := hoststate.ReadReceipts(receipts)
+	if err != nil || len(read.Invalid) != 0 {
+		t.Fatalf("receipts %+v, %v", read, err)
+	}
+	start, end := read.Starts[token], read.Ends[token]
+	if start.PID != os.Getpid() || start.StartTicks == 0 || start.BootID != hoststate.BootID() || end.Status != 7 {
+		t.Fatalf("start %+v end %+v", start, end)
+	}
+	if data, err := os.ReadFile(filepath.Join(sessions, strconv.Itoa(os.Getpid()))); err != nil || string(data) != token+"\n" {
+		t.Fatalf("session registration %q, %v", data, err)
+	}
+
+	second := "BBBBBBBBBBBBBBBBBBBBBBBBBB"
+	if got := run(receipts, second, "sh", "-c", "kill -TERM $$"); got != 128+int(syscall.SIGTERM) {
+		t.Fatalf("a command killed by SIGTERM returned %d", got)
+	}
+
+	// The host's hangup reaches the command; the helper outlives it.
+	third := "CCCCCCCCCCCCCCCCCCCCCCCCCC"
+	go func() {
+		time.Sleep(500 * time.Millisecond)
+		_ = syscall.Kill(os.Getpid(), syscall.SIGHUP)
+	}()
+	if got := run(receipts, third, "sh", "-c", `trap 'exit 9' HUP; i=0; while [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done`); got != 9 {
+		t.Fatalf("a hangup to the helper gave %d, want the command's trap", got)
+	}
+
+	revoked := "DDDDDDDDDDDDDDDDDDDDDDDDDD"
+	if ok, err := hoststate.Revoke(receipts, revoked); !ok || err != nil {
+		t.Fatalf("Revoke: %v %v", ok, err)
+	}
+	marker := filepath.Join(t.TempDir(), "ran")
+	if got := run(receipts, revoked, "touch", marker); got != sessionCancelled {
+		t.Fatalf("a revoked session returned %d", got)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("a revoked session ran its command")
+	}
+
+	if got := run(filepath.Join(receipts, "missing"), "EEEEEEEEEEEEEEEEEEEEEEEEEE", "sh", "-c", "exit 3"); got != 3 {
+		t.Fatalf("without a receipt folder the session returned %d, want 3", got)
+	}
+	if got := run(receipts, "FFFFFFFFFFFFFFFFFFFFFFFFFF", "otter-no-such-command"); got != commandNotFound {
+		t.Fatalf("a missing command returned %d", got)
+	}
+	if names, _ := os.ReadDir(receipts); strings.Contains(fmtNames(names), ".otter.write") {
+		t.Fatalf("temporary files were left: %s", fmtNames(names))
+	}
+}
+
+func fmtNames(entries []os.DirEntry) string {
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return strings.Join(names, " ")
+}
+EOF
+overlay_probe 'run session probe' internal/insidecontainer zz_run_session_probe_test.go TestRunSessionProbe
 
 cat > "$tmp/zz_create_home_map_binary_probe_test.go" <<'EOF'
 package providers
@@ -8535,7 +8693,7 @@ import (
 	"github.com/ferret-linux/otter/pkg/containermanager"
 )
 
-func TestCreateCommandHomeMapBinaryProbe(t *testing.T) {
+func TestCreateCommandHelperBinaryProbe(t *testing.T) {
 	for _, engineName := range []string{"podman", "docker", "nerdctl"} {
 		t.Run(engineName, func(t *testing.T) {
 			base := t.TempDir()
@@ -8579,34 +8737,25 @@ func TestCreateCommandHomeMapBinaryProbe(t *testing.T) {
 				t.Fatalf("create was not run: %v", err)
 			}
 			args := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
-			want := filepath.Join(scripts, "otter-home-map") + ":/usr/libexec/otter-home-map:ro"
+			want := filepath.Join(scripts, "otter-helper") + ":/usr/libexec/otter-helper:ro"
 			found := false
 			for i := 0; i+1 < len(args); i++ {
 				if args[i] == "--volume" && args[i+1] == want {
 					found = true
 				}
 			}
-			_, statErr := os.Stat(filepath.Join(scripts, "otter-home-map"))
-			if engineName == "podman" {
-				if found {
-					t.Fatalf("podman maps the user itself, but mounts the otter binary: %q", want)
-				}
-				if statErr == nil {
-					t.Fatal("podman create copied the otter binary it never mounts")
-				}
-				return
-			}
+			_, statErr := os.Stat(filepath.Join(scripts, "otter-helper"))
 			if statErr != nil {
 				t.Fatalf("create mounts the otter binary but did not provision it: %v", statErr)
 			}
 			if !found {
-				t.Fatalf("create does not mount the otter binary for home-map (%q) in %q", want, args)
+				t.Fatalf("create does not mount the helper binary (%q) in %q", want, args)
 			}
 		})
 	}
 }
 EOF
-overlay_probe 'create mounts the home map binary' pkg/containermanager/providers zz_create_home_map_binary_probe_test.go TestCreateCommandHomeMapBinaryProbe
+overlay_probe 'create mounts the helper binary' pkg/containermanager/providers zz_create_home_map_binary_probe_test.go TestCreateCommandHelperBinaryProbe
 
 cat > "$tmp/zz_home_map_peer_probe_test.go" <<'EOF'
 package homemap
@@ -8781,30 +8930,22 @@ import (
 	"testing"
 )
 
-// Upgrade refreshes what each engine mounts: the scripts everywhere, and the
-// otter binary for home-map only on docker and nerdctl.
+// Upgrade refreshes what every box mounts: the scripts and the helper
+// binary.
 func TestUpgradeProvisionProbe(t *testing.T) {
-	for _, tc := range []struct {
-		manager string
-		binary  bool
-	}{{managerPodman, false}, {managerDocker, true}, {managerNerdctl, true}} {
-		t.Run(tc.manager, func(t *testing.T) {
-			dir := t.TempDir()
-			updated, err := provisionForUpgrade(dir, tc.manager)
-			if err != nil || !updated {
-				t.Fatalf("provisionForUpgrade: updated=%v err=%v", updated, err)
-			}
-			if _, err := os.Stat(filepath.Join(dir, "otter-init")); err != nil {
-				t.Fatalf("scripts were not provisioned: %v", err)
-			}
-			_, err = os.Stat(filepath.Join(dir, "otter-home-map"))
-			if got := err == nil; got != tc.binary {
-				t.Fatalf("otter binary provisioned = %v, want %v", got, tc.binary)
-			}
-			if updated, err := provisionForUpgrade(dir, tc.manager); err != nil || updated {
-				t.Fatalf("second run: updated=%v err=%v, want no update", updated, err)
-			}
-		})
+	dir := t.TempDir()
+	updated, err := provisionForUpgrade(dir)
+	if err != nil || !updated {
+		t.Fatalf("provisionForUpgrade: updated=%v err=%v", updated, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "otter-init")); err != nil {
+		t.Fatalf("scripts were not provisioned: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "otter-helper")); err != nil {
+		t.Fatalf("the helper binary was not provisioned: %v", err)
+	}
+	if updated, err := provisionForUpgrade(dir); err != nil || updated {
+		t.Fatalf("second run: updated=%v err=%v, want no update", updated, err)
 	}
 }
 EOF
@@ -11778,33 +11919,16 @@ import (
 	"testing"
 )
 
-// Enter registers each session by pid before it runs the user's command;
-// a missing sessions folder never blocks a session.
+// Enter runs each session through the helper, which accounts for it.
 func TestBuildCommandArgsSessionProbe(t *testing.T) {
 	args := BuildCommandArgs([]string{"ls", "-l"}, "me", false, false)
-	if len(args) < 6 || args[0] != "/bin/sh" || args[1] != "-c" || args[2] != sessionRegister ||
-		!slices.Equal(args[len(args)-2:], []string{"ls", "-l"}) {
+	if !slices.Equal(args, []string{HelperPath, SessionCommand, "--", "ls", "-l"}) {
 		t.Fatalf("args = %q", args)
 	}
 	su := BuildCommandArgs([]string{"ls"}, "me", true, true)
-	if su[2] != sessionRegister || !slices.Contains(su, "/usr/lib/otter/scripts/otter-subreaper") || su[len(su)-1] != "ls" {
+	if !slices.Equal(su[:3], []string{HelperPath, SessionCommand, "--"}) ||
+		!slices.Contains(su, "/usr/lib/otter/scripts/otter-subreaper") || su[len(su)-1] != "ls" {
 		t.Errorf("unshare-groups args = %q", su)
-	}
-
-	dir := t.TempDir()
-	script := strings.ReplaceAll(sessionRegister, SessionsDir, dir)
-	out, err := exec.Command("/bin/sh", "-c", script, "otter-session", "sh", "-c", "echo $$").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	pid := strings.TrimSpace(string(out))
-	if _, err := os.Stat(filepath.Join(dir, pid)); err != nil {
-		t.Errorf("session %s not registered: %v", pid, err)
-	}
-	missing := strings.ReplaceAll(sessionRegister, SessionsDir, filepath.Join(dir, "missing"))
-	out, err = exec.Command("/bin/sh", "-c", missing, "otter-session", "echo", "ran").CombinedOutput()
-	if err != nil || string(out) != "ran\n" {
-		t.Errorf("without a sessions folder: %q, %v", out, err)
 	}
 }
 

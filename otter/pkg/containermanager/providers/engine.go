@@ -868,9 +868,6 @@ type createFlavor struct {
 	gpuToolkit []string
 	// labels are labels only this engine records.
 	labels []string
-	// homeMap mounts the home-map binary, for engines that cannot map the
-	// user into the box themselves.
-	homeMap bool
 	// hostRoot mounts the host's root at /run/host; nil binds / whole.
 	hostRoot []string
 	// afterDevices come right after /dev and /sys.
@@ -884,7 +881,7 @@ type createFlavor struct {
 // dockerFlavor is docker's and nerdctl's: neither maps the user or keeps
 // the user's groups, and neither has podman's --systemd.
 func dockerFlavor(_ context.Context, opts containermanager.CreateOptions) createFlavor {
-	flavor := createFlavor{gpuToolkit: []string{"--gpus", "all"}, homeMap: true, groups: true}
+	flavor := createFlavor{gpuToolkit: []string{"--gpus", "all"}, groups: true}
 	if opts.Init {
 		// What podman's --systemd does, as flags (see
 		// https://docs.podman.io/en/latest/markdown/options/systemd.html):
@@ -917,10 +914,8 @@ func (e *engine) create(
 		return fmt.Errorf("failed to provision scripts: %w", err)
 	}
 	flavor := flavorOf(ctx, opts)
-	if flavor.homeMap {
-		if _, err := insidecontainer.ProvisionHomeMapBinary(scriptsDir); err != nil {
-			return fmt.Errorf("failed to provision scripts: %w", err)
-		}
+	if _, err := insidecontainer.ProvisionHelperBinary(scriptsDir); err != nil {
+		return fmt.Errorf("failed to provision scripts: %w", err)
 	}
 
 	home, err := prepareCreateHome(ctx, opts, name, e.root)
@@ -954,7 +949,7 @@ func (e *engine) createCommand(
 	options = append(options, e.labelFlags(opts, flavor)...)
 	options = append(options, envFlags(opts, name, userEnv, containerHome)...)
 	options = append(options, containermanager.TmpMountOptions(privateTmp(opts))...)
-	options = append(options, otterMounts(scriptsDir, opts.ReceiptDir, home, containerHome, flavor.homeMap)...)
+	options = append(options, otterMounts(scriptsDir, opts.ReceiptDir, home, containerHome)...)
 	options = append(options, hostMounts(opts, userEnv.UserID, flavor)...)
 	options = append(options, opts.AdditionalFlags...)
 	options = append(options,
@@ -1108,7 +1103,7 @@ func envFlags(
 
 // otterMounts are otter's tools, read-only, the box's home anchor and hold
 // folder, and its receipt folder.
-func otterMounts(scriptsDir, receiptDir string, home createHome, containerHome string, homeMap bool) []string {
+func otterMounts(scriptsDir, receiptDir string, home createHome, containerHome string) []string {
 	var flags []string
 	for _, script := range []string{
 		"otter-export", "otter-host-exec", "otter-subreaper", "otter-doctor", "otter-redirect", "otter-service",
@@ -1116,12 +1111,9 @@ func otterMounts(scriptsDir, receiptDir string, home createHome, containerHome s
 		flags = append(flags, "--volume", filepath.Join(scriptsDir, script)+":/usr/lib/otter/scripts/"+script+":ro")
 	}
 	flags = append(flags, "--volume", filepath.Join(scriptsDir, "otter")+":/usr/bin/otter:ro")
-	if homeMap {
-		// The otter binary otter-init runs to map the home, outside
-		// /usr/lib/otter, which ReadMarkers copies out whole.
-		binary := insidecontainer.HomeMapBinary
-		flags = append(flags, "--volume", filepath.Join(scriptsDir, binary)+":/usr/libexec/"+binary+":ro")
-	}
+	// Outside /usr/lib/otter, which ReadMarkers copies out whole.
+	flags = append(flags, "--volume",
+		filepath.Join(scriptsDir, insidecontainer.HelperBinary)+":"+containermanager.HelperPath+":ro")
 	if receiptDir != "" {
 		flags = append(flags, "--volume", receiptDir+":"+containermanager.ReceiptMountPath)
 	}

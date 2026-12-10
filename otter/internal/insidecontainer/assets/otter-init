@@ -953,7 +953,7 @@ map_home /usr/lib/otter/markers "$(cat /usr/lib/otter/container.custom-home 2> /
 # docker and nerdctl, where you are container root), let the user write
 # session receipts there, and you read them.
 if [ -d /usr/lib/otter/receipts ] && [ "$(stat -c '%u' /usr/lib/otter/receipts)" != "${container_user_uid}" ]; then
-	"${OTTER_BIN:-/usr/libexec/otter-home-map}" home-map acl --uid "${container_user_uid}" --gid "${container_user_gid}" \
+	"${OTTER_BIN:-/usr/libexec/otter-helper}" home-map acl --uid "${container_user_uid}" --gid "${container_user_gid}" \
 		/usr/lib/otter/receipts > /dev/null 2>&1 ||
 		printf "Warning: sessions of %s will not be counted: could not share the receipt folder\n" \
 			"${container_user_name}" >&2

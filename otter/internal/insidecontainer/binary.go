@@ -8,19 +8,19 @@ import (
 	"time"
 )
 
-// HomeMapBinary is the name, in the scripts directory and in a container's
-// /usr/libexec, of the copy of the otter binary that otter-init runs
-// as `home-map` on rootless docker and nerdctl. A container's /usr/bin/otter
-// is the in-container command wrapper, not this binary.
-const HomeMapBinary = "otter-home-map"
+// HelperBinary is the name, in the scripts directory, of the copy of the
+// otter binary every box mounts at containermanager.HelperPath: it runs
+// sessions, and otter-init runs it as `home-map` on rootless docker and
+// nerdctl. A container's /usr/bin/otter is the in-container command
+// wrapper, not this binary.
+const HelperBinary = "otter-helper"
 
-// ProvisionHomeMapBinary copies the running otter binary into scriptsDir as
-// HomeMapBinary, for the engines that mount it (docker and nerdctl), and
-// reports whether it wrote.
-func ProvisionHomeMapBinary(scriptsDir string) (bool, error) {
-	wrote, err := provisionBinary(filepath.Join(scriptsDir, HomeMapBinary))
+// ProvisionHelperBinary copies the running otter binary into scriptsDir as
+// HelperBinary and reports whether it wrote.
+func ProvisionHelperBinary(scriptsDir string) (bool, error) {
+	wrote, err := provisionBinary(filepath.Join(scriptsDir, HelperBinary))
 	if err != nil {
-		return false, fmt.Errorf("failed to provision %s: %w", HomeMapBinary, err)
+		return false, fmt.Errorf("failed to provision %s: %w", HelperBinary, err)
 	}
 	return wrote, nil
 }
