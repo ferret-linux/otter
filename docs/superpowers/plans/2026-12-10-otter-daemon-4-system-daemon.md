@@ -162,7 +162,14 @@ daemon, its requests and `sudo otter daemon run --system`.
 
 ### Task 6: real engines
 
-- [ ] `tests/e2e/ci/ephemeral.sh` runs a system daemon for rootful modes
+- [x] `tests/e2e/ci/ephemeral.sh` runs a system daemon for rootful modes
   (root, `/run/otter`) beside the scratch user daemon; add a request from
   another account and the loss of the system daemon. Run each rootful mode
   one at a time, then rerun one rootless mode.
+
+  Results: podman rootful 99/99, docker rootful 99/99, nerdctl rootful
+  98/99, podman rootless 83/83. The nerdctl failure is the pre-existing
+  `dip --clone` one (nerdctl's commit needs a running task). The runs
+  found the system daemon's log naming a removed box by its ID (fixed in
+  828a7d6bb). The suite refuses to run beside a system daemon it didn't
+  start.

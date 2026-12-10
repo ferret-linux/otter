@@ -42,11 +42,6 @@ if ! is_truthy "${OTTER_E2E_MUTATE:-}" && ! is_truthy "${CI:-}"; then
     skip 'set OTTER_E2E_MUTATE=1 to run the container-mutating checks (CI enables them)'
     exit 0
 fi
-if [[ "$mode" == rootful ]]; then
-    skip 'rootful ephemeral boxes need the system daemon, which otter does not have yet'
-    exit 0
-fi
-
 suffix="${OTTER_E2E_ID:-$$}"
 [[ "$suffix" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,23}$ ]] || die "invalid OTTER_E2E_ID '$suffix'"
 image="${OTTER_E2E_IMAGE:-alpine}"
@@ -60,6 +55,7 @@ E2E_OTTER=("${E2E_ENV[@]}" otter --container-manager="$runtime")
 E2E_ENGINE=("$runtime")
 E2E_ROOT_FLAGS=()
 E2E_FAILURES=()
+system_dir=/run/otter
 if [[ "$mode" == rootful ]]; then
     escalator=''
     for candidate in sudo sudo-rs doas run0 pkexec; do
@@ -74,6 +70,11 @@ if [[ "$mode" == rootful ]]; then
     E2E_OTTER+=(--sudo-command="$escalator")
     E2E_ROOT_FLAGS=(--root)
     E2E_ENGINE=("$escalator" "$runtime")
+    # The machine has one system daemon; one already running may be
+    # another build, and is not this suite's to stop.
+    if [[ -e "$system_dir/daemon.json" ]]; then
+        die "a system daemon already runs ($system_dir); stop it to run the rootful checks"
+    fi
 else
     rootless_engine_ready "$runtime" || exit 0
 fi
@@ -83,7 +84,7 @@ if [[ "$runtime" == nerdctl ]]; then
     box_flags+=(--additional-flags "--net=host")
 fi
 
-names=(exit code hup term two lost detached runs stop boot idle mod src copy locked)
+names=(exit code hup term two lost detached runs stop boot idle mod src copy locked down)
 boxes=()
 for n in "${names[@]}"; do
     boxes+=("otter-eph-$n-$suffix")
@@ -119,10 +120,11 @@ scope_state() {
     env HOME="${1:-$work}" XDG_DATA_HOME="$data_home" otter daemon status --json |
         python3 -c 'import json, sys
 status = json.load(sys.stdin)
-print(next((s["state"] for s in status["scopes"] if s["manager"] == sys.argv[1] and not s["rootful"]), status["state"]))' \
-            "$runtime"
+print(next((s["state"] for s in status["scopes"]
+            if s["manager"] == sys.argv[1] and s["rootful"] == (sys.argv[2] == "rootful")), status["state"]))' \
+            "$runtime" "$mode"
 }
-daemon_ready() { [[ "$(scope_state "$1")" == ready ]]; }
+daemon_ready() { [[ "$(scope_state "${1:-$work}")" == ready ]]; }
 # stop_daemon [home] stops the home's daemon with SIGTERM and waits for it.
 stop_daemon() {
     local home="${1:-$work}" pid
@@ -133,6 +135,72 @@ stop_daemon() {
     env HOME="$home" XDG_DATA_HOME="$data_home" otter daemon status
 }
 not_running() { ! kill -0 "$1" 2>/dev/null; }
+# start_system_daemon runs the system daemon as root and waits until a
+# client finds it ready.
+start_system_daemon() {
+    (setsid "$escalator" "$(command -v otter)" daemon run --system >>"$work/system.log" 2>&1 &)
+    if ! wait_for 60 system_ready; then
+        cat "$work/system.log"
+        return 1
+    fi
+    echo started
+}
+scope_failed() { [[ "$(scope_state)" == failed ]]; }
+system_ready() { "${E2E_ENV[@]}" otter daemon status | grep -q '^system daemon: ready'; }
+system_stopped() { [[ ! -e "$system_dir/daemon.json" ]]; }
+# stop_system_daemon stops the system daemon with SIGTERM and waits for it
+# to give up its folder.
+stop_system_daemon() {
+    local pid
+    pid="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["pid"])' "$system_dir/daemon.json" \
+        2>/dev/null)" || return 0
+    "$escalator" kill -TERM "$pid" || return 1
+    wait_for 20 system_stopped || return 1
+    echo stopped
+}
+# as_other <request> sends the system daemon a request as the account
+# nobody and prints its reply.
+as_other() {
+    local build
+    build="$(sha256sum "$(command -v otter)")" || return 1
+    "$escalator" python3 - "${build%% *}" "$1" "$system_dir/daemon.sock" <<'PY'
+import json
+import os
+import socket
+import sys
+
+os.setgroups([])
+os.setgid(65534)
+os.setuid(65534)
+conn = socket.socket(socket.AF_UNIX)
+conn.connect(sys.argv[3])
+stream = conn.makefile("rwb")
+reply = ""
+for message in ({"type": "hello", "build_id": sys.argv[1]}, json.loads(sys.argv[2])):
+    stream.write((json.dumps(message) + "\n").encode())
+    stream.flush()
+    reply = stream.readline().decode().strip()
+print(reply)
+PY
+}
+# box_request <type> <box> prints a request naming the box by its full ID
+# and creation token.
+box_request() {
+    local id record token
+    id="$("${E2E_ENGINE[@]}" inspect --format '{{.Id}}' "$2")" || return 1
+    record="$(box_record "$2")" || return 1
+    token="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["creation_token"])' "$record")" ||
+        return 1
+    printf '{"type":"%s","manager":"%s","id":"%s","creation_token":"%s"}\n' "$1" "$runtime" "$id" "$token"
+}
+# other_sees <box> fails when another account's subscription names the box.
+other_sees() {
+    if grep -Fq -- "\"name\":\"$1\"" <<< "$(as_other '{"type":"subscribe"}')"; then
+        echo "another account sees $1"
+        return 1
+    fi
+    echo hidden
+}
 # watch_has <box> succeeds when the daemon's stream names the box.
 watch_has() {
     local out
@@ -146,6 +214,9 @@ watch_has() {
 }
 
 cleanup() {
+    if [[ "$mode" == rootful ]]; then
+        stop_system_daemon >/dev/null || true
+    fi
     for home in "$work" "$long_home"; do
         if pid="$(daemon_pid "$home")"; then
             kill -TERM "$pid" 2>/dev/null || true
@@ -407,9 +478,14 @@ inspect_field() {
 
 printf '==> ephemeral | runtime=%s | mode=%s\n' "$runtime" "$mode"
 
-# --- the user daemon ----------------------------------------------------------
+# --- the daemons --------------------------------------------------------------
 expect_fail_step 'dip refuses to run without the user daemon' "otter daemon run" \
     dip --image "$image" "${box_flags[@]}" --name "$(box exit)" -- true
+if [[ "$mode" == rootful ]]; then
+    run_step 'the system daemon starts' 'started' start_system_daemon
+    expect_fail_step 'a second system daemon refuses to start' 'is already running (PID' \
+        "$escalator" "$(command -v otter)" daemon run --system
+fi
 run_step 'the user daemon starts' 'started' start_daemon
 expect_fail_step 'a second user daemon refuses to start' 'is already running (PID' \
     "${E2E_ENV[@]}" otter daemon run
@@ -462,6 +538,12 @@ run_step 'list --json carries its marker' '"runs": 1' otter_cmd list --json
 run_step 'dip list shows its progress' "['1/2 runs']" dip_field "$b" progress
 run_step 'inspect shows when it goes' 'when its 2nd session ends' otter_cmd inspect "$b"
 run_step 'watch streams the box' 'streamed' watch_has "$b"
+if [[ "$mode" == rootful ]]; then
+    run_step "another account's subscription leaves it out" 'hidden' other_sees "$b"
+    run_step 'another account may not stop it' '"request_refused"' as_other "$(box_request stop "$b")"
+    run_step 'nor remove it' '"request_refused"' as_other "$(box_request remove "$b")"
+    run_step 'the box is still there' 'present' present "$b"
+fi
 run_step 'a second session' '' otter_cmd enter "$b" -- true
 run_step 'the box went after its second run' 'gone' gone "$b"
 run_step 'its home went with it' 'missing' missing_path "$(eph_home "$b")"
@@ -551,6 +633,23 @@ else
     skip 'cleanup apply: set OTTER_E2E_CLEANUP_APPLY=1 (CI runs it)'
 fi
 
+# --- losing the system daemon -------------------------------------------------
+if [[ "$mode" == rootful ]]; then
+    b="$(box down)"
+    run_step 'dip with stop, to stop while the system daemon is away' '' \
+        dip --image "$image" "${box_flags[@]}" --name "$b" --rm-policy stop -- true
+    run_step 'SIGTERM stops the system daemon' 'stopped' stop_system_daemon
+    run_step 'the rootful scope fails without it' '' wait_for 30 scope_failed
+    run_step 'status says why' 'system_daemon_unavailable' "${E2E_ENV[@]}" otter daemon status --json
+    expect_fail_step 'a rootful dip refuses without the system daemon' 'otter daemon run --system' \
+        dip --image "$image" "${box_flags[@]}" --name "$(box exit)" -- true
+    run_step 'otter stop stops the box meanwhile' 'stopped' otter_cmd stop "$b"
+    run_step 'with no system daemon the box waits' 'present' present "$b"
+    run_step 'the system daemon starts again' 'started' start_system_daemon
+    run_step 'the user daemon follows it again' '' wait_for 90 daemon_ready
+    run_step 'the box that stopped meanwhile goes' 'gone' wait_for 60 gone "$b"
+fi
+
 # --- a long home ---------------------------------------------------------------
 run_step 'a daemon serves a home too long for a socket path' 'started' start_daemon "$long_home"
 run_step 'and stops' 'user daemon: stopped' stop_daemon "$long_home"
@@ -558,6 +657,10 @@ run_step 'and stops' 'user daemon: stopped' stop_daemon "$long_home"
 if (( ${#E2E_FAILURES[@]} > 0 )); then
     printf "the user daemon's log:\n"
     cat "$work/daemon.log" 2>/dev/null || true
+    if [[ "$mode" == rootful ]]; then
+        printf "the system daemon's log:\n"
+        cat "$work/system.log" 2>/dev/null || true
+    fi
     fail "failed steps: ${E2E_FAILURES[*]}"
     exit 1
 fi
