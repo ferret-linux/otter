@@ -130,12 +130,17 @@ sweep and session code take a narrow engine interface instead of the whole
 manager. A rootful box's markers are never read: an unknown setup state
 keeps a broken box.
 
-- [ ] Probes (fake system daemon): rootful rows reach `watch` with their
+- [x] Probes (fake system daemon): rootful rows reach `watch` with their
   ephemeral state; a due rootful box is stopped and removed through the
   requests and its host files cleaned; a lock or a session appearing before
   removal keeps it; losing the system daemon fails only the rootful scopes,
   which recover.
-- [ ] Implement; commit.
+- [x] Implement; commit.
+
+  Found on the way: a record change (a policy set, changed or cleared, a
+  lock) makes no engine event, so a rootful box's row never learned it was
+  ephemeral. Each pass now rereads the records of its scope's rows, which
+  also catches it for rootless boxes within a minute.
 
 ### Task 5: commands, status and docs
 

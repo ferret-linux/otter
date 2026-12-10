@@ -13449,7 +13449,7 @@ func TestEnterEphemeralSignalProbe(t *testing.T) {
 		if err := hoststate.Save(dir, containermanager.BoxKey{Manager: "podman", ID: "term-id"}, record); err != nil {
 			t.Fatal(err)
 		}
-		sw := &Sweeper{cm: mgr, now: time.Now, bootID: func() string { return "boot-1" }, out: &bytes.Buffer{}, userHome: home}
+		sw := &Sweeper{cm: mgr, engine: localEngine{mgr}, now: time.Now, bootID: func() string { return "boot-1" }, out: &bytes.Buffer{}, userHome: home}
 		serveUserDaemonPass(t, dir, sw)
 		return mgr, sw
 	}
@@ -14067,6 +14067,7 @@ import (
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/daemon"
+	"github.com/ferret-linux/otter/pkg/ephemeral"
 	"github.com/ferret-linux/otter/pkg/hoststate"
 )
 
@@ -14193,8 +14194,16 @@ func (m *daemonProbeManager) listCount() int {
 	return m.lists
 }
 
-// startProbeDaemon runs a user daemon over managers in a scratch home.
+// startProbeDaemon runs a user daemon over managers in a scratch home, with
+// no system daemon.
 func startProbeDaemon(t *testing.T, managers ...*daemonProbeManager) (context.CancelFunc, chan error) {
+	t.Helper()
+	return startProbeDaemonWith(t, filepath.Join(t.TempDir(), "no-system-daemon"), managers...)
+}
+
+// startProbeDaemonWith runs a user daemon over managers in a scratch home,
+// following the system daemon in systemDir.
+func startProbeDaemonWith(t *testing.T, systemDir string, managers ...*daemonProbeManager) (context.CancelFunc, chan error) {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -14213,7 +14222,8 @@ func startProbeDaemon(t *testing.T, managers ...*daemonProbeManager) (context.Ca
 			Build: func(name string, _ bool, _ string) (containermanager.ContainerManager, error) {
 				return byName[name], nil
 			},
-			Log: os.Stderr,
+			SystemDir: systemDir,
+			Log:       os.Stderr,
 		})
 	}()
 	return cancel, done
@@ -14247,8 +14257,13 @@ func TestUserDaemonProbe(t *testing.T) {
 		status, err = daemonStatus(t.Context())
 		return err == nil && status.State == daemon.StateDegraded
 	})
-	if len(status.Scopes) != 2 || len(status.Errors) != 1 || status.Errors[0].StatusCode != StatusCodeEngineNotRunning ||
-		status.Errors[0].Manager != "docker" {
+	// Without a system daemon the rootful scopes fail; the user daemon's
+	// own are its rootless ones.
+	if len(status.Scopes) != 4 || len(status.Errors) != 3 || status.Errors[0].StatusCode != StatusCodeEngineNotRunning ||
+		status.Errors[0].Manager != "docker" || *status.Errors[0].Rootful ||
+		status.Errors[1].StatusCode != StatusCodeSystemDaemonUnavailable || !*status.Errors[1].Rootful ||
+		len(status.Daemons) != 2 || status.Daemons[0].State != daemon.StateDegraded ||
+		status.Daemons[1] != (daemon.Instance{Kind: daemon.KindSystem, State: daemon.StateStopped}) {
 		t.Fatalf("status %+v", status)
 	}
 	pass, err := openUserDaemon(t.Context(), daemon.RequestRunPass)
@@ -14259,7 +14274,7 @@ func TestUserDaemonProbe(t *testing.T) {
 	_ = pass.Close()
 	var reply passReply
 	if err != nil || json.Unmarshal(line, &reply) != nil || reply.Type != daemon.TypeOK || len(reply.Results) != 0 ||
-		len(reply.Errors) != 1 || reply.Errors[0].Manager != "docker" {
+		len(reply.Errors) != 3 || !strings.Contains(string(line), `"manager":"docker","rootful":false,"status_code":"engine_not_running"`) {
 		t.Fatalf("run_pass: %s %v", line, err)
 	}
 	if err := RunUserDaemon(t.Context(), UserDaemonOptions{Installed: []string{"podman"},
@@ -14376,12 +14391,21 @@ func startSystemDaemon(t *testing.T, managers ...*daemonProbeManager) (*systemDa
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- d.serveScopes(ctx, dir, true, d.serve) }()
-	t.Cleanup(func() {
-		cancel()
-		<-done
-	})
+	stopped := false
+	stop := func() {
+		if !stopped {
+			cancel()
+			<-done
+			stopped = true
+		}
+	}
+	t.Cleanup(stop)
+	systemStops[d] = stop
 	return d, dir
 }
+
+// systemStops stop the probes' system daemons.
+var systemStops = map[*systemDaemon]func(){}
 
 // The system daemon refuses to run but as root; it opens its socket to
 // every account and streams each account only the rootful boxes it owns,
@@ -14578,6 +14602,113 @@ func TestSystemDaemonRequestsProbe(t *testing.T) {
 	}
 }
 
+// The user daemon follows the account's rootful boxes through the system
+// daemon, with their ephemeral state from the account's records, and
+// without their owner and token. A pass stops and removes a due one
+// through the system daemon and cleans up its host record. Losing the
+// system daemon fails only the rootful scopes, which recover with it.
+func TestUserDaemonRootfulProbe(t *testing.T) {
+	me := itoa(os.Getuid())
+	tokenE, tokenF := strings.Repeat("E", 26), strings.Repeat("F", 26)
+	due, kept := strings.Repeat("e", 64), strings.Repeat("f", 64)
+	rootful := newDaemonProbeManager("podman")
+	rootful.add(due, "Up 2 minutes")
+	rootful.own(due, me, tokenE)
+	rootful.add(kept, "Up 2 minutes")
+	rootful.own(kept, me, tokenF)
+	system, systemDir := startSystemDaemon(t, rootful)
+	rootless := newDaemonProbeManager("podman")
+	rootless.add("aaa", "Up 2 minutes")
+	cancel, done := startProbeDaemonWith(t, systemDir, rootless)
+	defer cancel()
+
+	scopeState := func(rootfulScope bool) (string, string) {
+		status, err := daemonStatus(t.Context())
+		if err != nil {
+			return "", ""
+		}
+		for _, scope := range status.Scopes {
+			if scope.Rootful == rootfulScope {
+				return scope.State, status.Daemons[1].State
+			}
+		}
+		return "", ""
+	}
+	until(t, "the rootful scope", func() bool { state, _ := scopeState(true); return state == daemon.ScopeReady })
+
+	c, err := openUserDaemon(t.Context(), daemon.RequestSubscribe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
+	line, err := c.Receive()
+	_ = c.Close()
+	var snap daemon.Update
+	if err != nil || json.Unmarshal(line, &snap) != nil || len(snap.Results) != 3 || strings.Contains(string(line), "owner_uid") ||
+		strings.Contains(string(line), tokenE) {
+		t.Fatalf("snapshot %s %v", line, err)
+	}
+
+	// The box becomes ephemeral and due, with no engine event to say so:
+	// the next pass reads its record.
+	dir, _ := hoststate.DirFor(os.Getenv("HOME"))
+	key := containermanager.BoxKey{Manager: "podman", Rootful: true, ID: due}
+	state := ephemeral.NewState(ephemeral.Policy{Kind: ephemeral.KindExit}, time.Now(), "boot")
+	state.Runs = 1
+	if err := hoststate.Save(dir, key, hoststate.Record{CreationToken: tokenE, Ephemeral: state}); err != nil {
+		t.Fatal(err)
+	}
+	// The other is due too, but locked.
+	lockedKey := containermanager.BoxKey{Manager: "podman", Rootful: true, ID: kept}
+	if err := hoststate.Save(dir, lockedKey, hoststate.Record{CreationToken: tokenF, Ephemeral: state, Locked: true}); err != nil {
+		t.Fatal(err)
+	}
+	pass, err := openUserDaemon(t.Context(), daemon.RequestRunPass)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = pass.SetReadDeadline(time.Now().Add(10 * time.Second))
+	line, err = pass.Receive()
+	_ = pass.Close()
+	if err != nil || !strings.Contains(string(line), `"action":"removed"`) || !strings.Contains(string(line), `"progress":"paused: locked"`) {
+		t.Fatalf("run_pass: %s %v", line, err)
+	}
+	until(t, "the due box's removal", func() bool {
+		rootful.mu.Lock()
+		defer rootful.mu.Unlock()
+		return slices.Equal(rootful.removed, []string{due})
+	})
+	if !slices.Equal(rootful.stopped, []string{due}) {
+		t.Fatalf("stopped %v", rootful.stopped)
+	}
+	if _, ok, err := hoststate.Load(dir, key); ok || err != nil {
+		t.Fatalf("the removed box's record: %v %v", ok, err)
+	}
+
+	systemStops[system]()
+	until(t, "the rootful scope to fail", func() bool {
+		state, systemState := scopeState(true)
+		return state == daemon.ScopeFailed && systemState == daemon.StateStopped
+	})
+	if state, _ := scopeState(false); state != daemon.ScopeReady {
+		t.Fatalf("the rootless scope with the system daemon gone: %s", state)
+	}
+	again, err := newSystemDaemon(SystemDaemonOptions{Dir: systemDir, Installed: []string{"podman"}, Log: os.Stderr,
+		Build: func(string, bool, string) (containermanager.ContainerManager, error) { return rootful, nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stopAgain := context.WithCancel(t.Context())
+	defer stopAgain()
+	go func() { _ = again.serveScopes(ctx, systemDir, true, again.serve) }()
+	until(t, "the rootful scope to recover", func() bool {
+		state, systemState := scopeState(true)
+		return state == daemon.ScopeReady && systemState == daemon.StateReady
+	})
+	cancel()
+	<-done
+}
+
 func mustBuildID(t *testing.T) string {
 	t.Helper()
 	id, err := daemon.BuildID()
@@ -14587,4 +14718,4 @@ func mustBuildID(t *testing.T) string {
 	return id
 }
 EOF
-overlay_probe 'user daemon' pkg/commands zz_daemon_server_probe_test.go 'TestUserDaemon(Fails)?Probe|TestSystemDaemon(Requests)?Probe'
+overlay_probe 'user daemon' pkg/commands zz_daemon_server_probe_test.go 'TestUserDaemon(Fails|Rootful)?Probe|TestSystemDaemon(Requests)?Probe'

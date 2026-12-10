@@ -54,7 +54,11 @@ func newSystemDaemon(opts SystemDaemonOptions) (*systemDaemon, error) {
 	if len(opts.Installed) == 0 {
 		return nil, errNoEngines
 	}
-	d := &systemDaemon{daemonCore: newDaemonCore(daemon.KindSystem, opts.Log)}
+	core, err := newDaemonCore(daemon.KindSystem, opts.Log)
+	if err != nil {
+		return nil, err
+	}
+	d := &systemDaemon{daemonCore: core}
 	for _, manager := range opts.Installed {
 		cm, err := opts.Build(manager, true, "")
 		if err != nil {
@@ -103,12 +107,11 @@ func (d *systemDaemon) boxRequest(ctx context.Context, req daemon.Request, uid i
 	}
 	switch req.Type {
 	case daemon.RequestInspect:
-		engineState, exitCode := containermanager.ParseEngineStatus(inspect.ContainerStatus)
-		state := ResolveState(engineState, exitCode, "", false, func() (bool, bool) { return readyCheck(ctx, cm, req.ID) })
 		reply := boxReply(nil)
 		reply.Box = &daemon.Box{
 			ID: inspect.ContainerID, Status: inspect.ContainerStatus, ExitCode: inspect.ContainerExitCode,
-			State: state, CreationToken: inspect.CreationToken, CustomHome: inspect.ContainerCustomHomeSource,
+			State:         localEngine{cm}.readyState(ctx, req.ID, inspect),
+			CreationToken: inspect.CreationToken, CustomHome: inspect.ContainerCustomHomeSource,
 		}
 		return reply
 	case daemon.RequestProbeSessions:

@@ -74,6 +74,7 @@ func newDaemonRunCommand(_ *config.Values) *cli.Command {
 			return commands.RunUserDaemon(ctx, commands.UserDaemonOptions{
 				Installed: providers.InstalledTypes(),
 				Build:     providers.NewByType,
+				SystemDir: daemon.SystemDir,
 				Log:       cmd.Root().ErrWriter,
 			})
 		},

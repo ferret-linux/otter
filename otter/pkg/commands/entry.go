@@ -91,6 +91,9 @@ func (r *EntryResult) Envelope(command string) ActionEnvelope {
 type EntryCommand struct {
 	listCommand      *ListCommand
 	containerManager containermanager.ContainerManager
+	// manager names the engine of an entry command with no
+	// containerManager: deleting a removed box's entry needs only that.
+	manager string
 }
 
 func NewEntryCommand(listCommand *ListCommand, cm containermanager.ContainerManager) *EntryCommand {
@@ -181,7 +184,7 @@ func (c *EntryCommand) Execute(
 	appendResult := func(name, status, statusCode, detail string) {
 		results = append(results, ActionResult{
 			Name:       name,
-			Manager:    c.containerManager.Name(),
+			Manager:    c.managerName(),
 			Rootful:    opts.Root,
 			Status:     status,
 			StatusCode: statusCode,
@@ -438,6 +441,9 @@ func sanitizeTempPrefix(value string) string {
 }
 
 func (c *EntryCommand) managerName() string {
+	if c.containerManager == nil {
+		return c.manager
+	}
 	if name := c.containerManager.Name(); name != "" {
 		return name
 	}

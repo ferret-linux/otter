@@ -314,18 +314,8 @@ func (c *RmCommand) removeContainer(
 
 	key := inspectOutput.Key(owner.Manager)
 
-	// Only a custom home can be removed; a shared home is the user's own.
 	homeToRemove := inspectOutput.ContainerCustomHomeSource
-
-	removeHome := options.RemoveHome && homeToRemove != "" && homeToRemove != userHome &&
-		containermanager.CustomHomeRemovalAllowed(homeToRemove, container.Name, userHome)
-	if options.RemoveHome && !removeHome && !options.JSON {
-		ui.DefaultLogger.Warn("refusing to remove home, path is not an otter-managed custom home", "path", homeToRemove)
-	}
-	if removeHome {
-		removeHome = homeUnshared(userHome, homeToRemove,
-			containermanager.ContainerKey(owner.Manager, owner.Rootful, container.Name), options.JSON)
-	}
+	removeHome := removableHome(options, homeToRemove, owner, userHome)
 
 	cmOptions := containermanager.RmOptions{
 		Force:         options.Force,
@@ -344,7 +334,7 @@ func (c *RmCommand) removeContainer(
 		// running container without --force); in that case keep the exports
 		// so a retry can still use them.
 		if _, inspectErr := c.containerManager.InspectContainer(ctx, container.Name); errors.Is(inspectErr, containermanager.ErrContainerNotFound) {
-			if cleanupErr := c.cleanup(ctx, owner, key, inspectOutput.CreationToken, options.Prune, options.JSON); cleanupErr != nil && !options.JSON {
+			if cleanupErr := cleanupRemovedBox(ctx, owner, key, inspectOutput.CreationToken, options.Prune, options.JSON); cleanupErr != nil && !options.JSON {
 				ui.DefaultLogger.Warn("failed to clean up after failed removal", "name", container.Name, "err", cleanupErr)
 			}
 			removePrivateImage(ctx, c.containerManager, inspectOutput.PrivateImage, options.JSON)
@@ -353,12 +343,25 @@ func (c *RmCommand) removeContainer(
 	}
 
 	// The box is gone: its image goes even if cleaning up its exports fails.
-	cleanupErr := c.cleanup(ctx, owner, key, inspectOutput.CreationToken, options.Prune, options.JSON)
+	cleanupErr := cleanupRemovedBox(ctx, owner, key, inspectOutput.CreationToken, options.Prune, options.JSON)
 	removePrivateImage(ctx, c.containerManager, inspectOutput.PrivateImage, options.JSON)
 	if cleanupErr != nil {
 		return fmt.Errorf("failed to clean up removed container '%s': %w", container.Name, cleanupErr)
 	}
 	return nil
+}
+
+// removableHome reports whether removing owner's box also removes home:
+// when the options ask for it, home is a custom home otter made for the
+// box, and no other box uses it. A shared home is the user's own.
+func removableHome(options RmOptions, home string, owner ExportOwner, userHome string) bool {
+	removeHome := options.RemoveHome && home != "" && home != userHome &&
+		containermanager.CustomHomeRemovalAllowed(home, owner.Container, userHome)
+	if options.RemoveHome && !removeHome && !options.JSON {
+		ui.DefaultLogger.Warn("refusing to remove home, path is not an otter-managed custom home", "path", home)
+	}
+	return removeHome && homeUnshared(userHome, home,
+		containermanager.ContainerKey(owner.Manager, owner.Rootful, owner.Container), options.JSON)
 }
 
 // homeUnshared reports whether deleting home would affect another box's home.
@@ -379,9 +382,9 @@ func homeUnshared(userHome, home, key string, quiet bool) bool {
 	return true
 }
 
-// cleanup removes what a removed box leaves on the host: its exports, home
-// anchor, host record and desktop entry.
-func (c *RmCommand) cleanup(
+// cleanupRemovedBox removes what a removed box leaves on the host: its
+// exports, home anchor, host record and desktop entry. It needs no engine.
+func cleanupRemovedBox(
 	ctx context.Context, owner ExportOwner, key containermanager.BoxKey, token string, prune, jsonOutput bool,
 ) error {
 	err := CleanupContainerExports(ctx, owner.Manager, owner.Container, owner.Rootful, prune)
@@ -399,7 +402,7 @@ func (c *RmCommand) cleanup(
 		err = errors.Join(err, anchorErr)
 	}
 
-	_, entryErr := c.entryCmd.Execute(
+	_, entryErr := (&EntryCommand{manager: owner.Manager}).Execute(
 		ctx,
 		&EntryOptions{
 			ContainerNames: []string{owner.Container},

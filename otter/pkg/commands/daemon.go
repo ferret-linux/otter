@@ -27,6 +27,9 @@ type UserDaemonOptions struct {
 	// for each.
 	Installed []string
 	Build     ManagerFactory
+	// SystemDir is the system daemon's folder, daemon.SystemDir: the
+	// rootful scopes come through it.
+	SystemDir string
 	// Log hears the daemon's diagnostics.
 	Log io.Writer
 }
@@ -39,17 +42,29 @@ type daemonCore struct {
 	store   *daemon.Store
 	log     io.Writer
 	scopes  []*daemonScope
+	// follow, when set, keeps the fed scopes current; it reports their
+	// first reads on first as run does.
+	follow func(ctx context.Context, first chan<- bool)
 }
 
-func newDaemonCore(kind string, log io.Writer) daemonCore {
-	return daemonCore{kind: kind, store: daemon.NewStore(), log: log}
+func newDaemonCore(kind string, log io.Writer) (daemonCore, error) {
+	buildID, err := daemon.BuildID()
+	if err != nil {
+		return daemonCore{}, err //nolint:wrapcheck // worded by daemon
+	}
+	return daemonCore{kind: kind, buildID: buildID, store: daemon.NewStore(), log: log}, nil
 }
 
-// userDaemon serves an account's boxes from the account's machine folder.
+// userDaemon serves an account's boxes from the account's machine folder:
+// the rootless ones from their engines, the rootful ones through the
+// system daemon.
 type userDaemon struct {
 	daemonCore
 
 	uid int
+	// dir is the machine folder: the box records.
+	dir    string
+	system *systemFeed
 }
 
 // RunUserDaemon runs the account's user daemon until ctx ends or an
@@ -62,7 +77,13 @@ func RunUserDaemon(ctx context.Context, opts UserDaemonOptions) error {
 	if err != nil {
 		return err //nolint:wrapcheck // worded by hoststate
 	}
-	d := &userDaemon{daemonCore: newDaemonCore(daemon.KindUser, opts.Log), uid: os.Getuid()}
+	core, err := newDaemonCore(daemon.KindUser, opts.Log)
+	if err != nil {
+		return err
+	}
+	d := &userDaemon{daemonCore: core, uid: os.Getuid(), dir: dir}
+	d.system = &systemFeed{dir: opts.SystemDir, buildID: d.buildID, recordDir: dir, store: d.store,
+		scopes: map[string]*daemonScope{}, state: daemon.StateStarting}
 	ensureRuntimeDir()
 	for _, manager := range opts.Installed {
 		cm, err := opts.Build(manager, false, "")
@@ -70,7 +91,9 @@ func RunUserDaemon(ctx context.Context, opts UserDaemonOptions) error {
 			return fmt.Errorf("set up %s: %w", manager, err)
 		}
 		d.scopes = append(d.scopes, newDaemonScope(daemon.ScopeKey{Manager: manager}, cm, d.store, dir, d.log))
+		d.scopes = append(d.scopes, d.system.scope(manager, d.log))
 	}
+	d.follow = d.system.follow
 	return d.serveScopes(ctx, dir, false, d.serve)
 }
 
@@ -80,11 +103,6 @@ func RunUserDaemon(ctx context.Context, opts UserDaemonOptions) error {
 func (d *daemonCore) serveScopes(
 	ctx context.Context, dir string, shared bool, serve func(context.Context, *net.UnixConn, int),
 ) error {
-	buildID, err := daemon.BuildID()
-	if err != nil {
-		return err //nolint:wrapcheck // worded by daemon
-	}
-	d.buildID = buildID
 	exe, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("find otter's executable: %w", err)
@@ -92,7 +110,7 @@ func (d *daemonCore) serveScopes(
 	if exe, err = filepath.EvalSymlinks(exe); err != nil {
 		return fmt.Errorf("find otter's executable: %w", err)
 	}
-	endpoint, err := daemon.Listen(dir, buildID, shared)
+	endpoint, err := daemon.Listen(dir, d.buildID, shared)
 	if running, ok := errors.AsType[*daemon.RunningError](err); ok {
 		return fmt.Errorf("the %s daemon is already running (PID %d)", d.kind, running.PID)
 	}
@@ -110,10 +128,15 @@ func (d *daemonCore) serveScopes(
 	first := make(chan bool, len(d.scopes))
 	var scopes sync.WaitGroup
 	for _, scope := range d.scopes {
-		scopes.Go(func() { scope.run(ctx, first) })
+		if !scope.fed {
+			scopes.Go(func() { scope.run(ctx, first) })
+		}
 		if !scope.system {
 			scopes.Go(func() { scope.schedule(ctx) })
 		}
+	}
+	if d.follow != nil {
+		scopes.Go(func() { d.follow(ctx, first) })
 	}
 	// Scopes stop before the daemon returns, which needs ctx cancelled first.
 	defer func() {
@@ -217,13 +240,21 @@ func refusal(detail string) daemon.Reply {
 // status is the daemon's status.
 func (d *userDaemon) status() daemon.Status {
 	scopes, errs := d.store.Scopes()
-	state := daemon.ScopesState(scopes)
+	var rootless []daemon.Scope
+	for _, scope := range scopes {
+		if !scope.Rootful {
+			rootless = append(rootless, scope)
+		}
+	}
 	return daemon.Status{
-		Type:    daemon.TypeStatus,
-		State:   state,
-		Daemons: []daemon.Instance{{Kind: daemon.KindUser, State: state}},
-		Scopes:  scopes,
-		Errors:  errs,
+		Type:  daemon.TypeStatus,
+		State: daemon.ScopesState(scopes),
+		Daemons: []daemon.Instance{
+			{Kind: daemon.KindUser, State: daemon.ScopesState(rootless)},
+			{Kind: daemon.KindSystem, State: d.system.daemonState()},
+		},
+		Scopes: scopes,
+		Errors: errs,
 	}
 }
 

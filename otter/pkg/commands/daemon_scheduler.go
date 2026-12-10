@@ -1,9 +1,11 @@
 package commands
 
 import (
+	"bytes"
 	"context"
 	"time"
 
+	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/daemon"
 )
 
@@ -93,7 +95,17 @@ func (s *daemonScope) schedule(ctx context.Context) {
 func (s *daemonScope) pass(ctx context.Context) ([]SweepRow, time.Time) {
 	var names []string
 	for _, row := range s.store.Snapshot().Results {
-		if row.Manager == s.key.Manager && row.Rootful == s.key.Rootful && row.IsEphemeral() {
+		if row.Manager != s.key.Manager || row.Rootful != s.key.Rootful {
+			continue
+		}
+		// A record may have changed since the row was read, with no engine
+		// event to say so: a policy set, changed or cleared, a lock taken.
+		key := containermanager.BoxKey{Manager: row.Manager, Rootful: row.Rootful, ID: row.ID}
+		if current := ephemeralJSON(s.recordDir, key, s.token(row.ID)); !bytes.Equal(current, row.Ephemeral) {
+			row.Ephemeral = current
+			s.store.SetRow(row)
+		}
+		if row.IsEphemeral() {
 			names = append(names, row.Name)
 		}
 	}
@@ -101,7 +113,7 @@ func (s *daemonScope) pass(ctx context.Context) ([]SweepRow, time.Time) {
 	var next time.Time
 	for _, row := range rows {
 		if row.Action == SweepRemoved {
-			s.store.DeleteRow(daemon.Key{Manager: row.key.Manager, Rootful: row.key.Rootful, ID: row.key.ID})
+			s.deleteRow(row.key.ID)
 		}
 		if !row.due.IsZero() && (next.IsZero() || row.due.Before(next)) {
 			next = row.due

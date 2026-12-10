@@ -29,7 +29,7 @@ func boxRecordDir(ctx context.Context) (string, error) {
 // readBoxRecord returns the inspected box's host record; a box without one
 // gets the zero record, unlocked and not ephemeral.
 func readBoxRecord(
-	ctx context.Context, cm containermanager.ContainerManager, inspect *containermanager.InspectResult,
+	ctx context.Context, cm boxEngine, inspect *containermanager.InspectResult,
 ) (hoststate.Record, error) {
 	dir, err := boxRecordDir(ctx)
 	if err != nil {
@@ -55,7 +55,7 @@ func loadBoxRecord(dir string, key containermanager.BoxKey, token string) (hosts
 // the box's operation lock; change reports whether it changed anything. An
 // empty record is deleted, as a box without one reads the same.
 func updateBoxRecord(
-	ctx context.Context, cm containermanager.ContainerManager, inspect *containermanager.InspectResult,
+	ctx context.Context, cm boxEngine, inspect *containermanager.InspectResult,
 	change func(*hoststate.Record) bool,
 ) error {
 	dir, err := boxRecordDir(ctx)

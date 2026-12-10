@@ -259,13 +259,15 @@ func (s *Store) snapshot(keep func(Row) bool) Update {
 	slices.SortFunc(snap.Results, compareRows)
 	for _, state := range s.scopes {
 		snap.Scopes = append(snap.Scopes, state.scope)
-		if state.err != nil {
-			snap.Errors = append(snap.Errors, *state.err)
-		}
 	}
 	slices.SortFunc(snap.Scopes, func(a, b Scope) int {
 		return cmp.Or(strings.Compare(a.Manager, b.Manager), compareBool(a.Rootful, b.Rootful))
 	})
+	for _, scope := range snap.Scopes {
+		if err := s.scopes[scope.Key()].err; err != nil {
+			snap.Errors = append(snap.Errors, *err)
+		}
+	}
 	return snap
 }
 

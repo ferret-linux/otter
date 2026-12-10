@@ -48,17 +48,71 @@ type SweepRow struct {
 // Sweeper applies ephemeral boxes' removal policies: in the user daemon's
 // passes, and in otter ephemeral sweep --no-apply's report.
 type Sweeper struct {
+	// cm is the engine of a sweeper that runs it itself, nil for one that
+	// reaches its boxes through the system daemon; engine is either.
 	cm       containermanager.ContainerManager
+	engine   sweepEngine
 	now      func() time.Time
 	bootID   func() string
 	out      io.Writer
 	userHome string
 }
 
+// sweepEngine is the engine side of a sweep: reading a box, and stopping
+// and removing it.
+type sweepEngine interface {
+	boxEngine
+	InspectContainer(ctx context.Context, name string) (*containermanager.InspectResult, error)
+	// readyState is the inspected box's state as list resolves it, before
+	// any operation lock counts.
+	readyState(ctx context.Context, name string, inspect *containermanager.InspectResult) string
+	// setUp reports whether the box finished its first-time setup.
+	setUp(ctx context.Context, name string) (bool, error)
+	stop(ctx context.Context, name string, inspect *containermanager.InspectResult) error
+	// remove removes the stopped box, with its home when removeHome, and
+	// what it leaves on the host.
+	remove(ctx context.Context, name string, inspect *containermanager.InspectResult, removeHome bool, userHome string) error
+}
+
 // NewSweeper returns a sweeper over cm's boxes that reports removals on
 // stderr.
 func NewSweeper(cm containermanager.ContainerManager) *Sweeper {
-	return &Sweeper{cm: cm, now: time.Now, bootID: hoststate.BootID, out: os.Stderr}
+	return &Sweeper{cm: cm, engine: localEngine{cm}, now: time.Now, bootID: hoststate.BootID, out: os.Stderr}
+}
+
+// localEngine is a sweep's engine side when otter runs the engine itself.
+type localEngine struct {
+	containermanager.ContainerManager
+}
+
+func (e localEngine) readyState(ctx context.Context, name string, inspect *containermanager.InspectResult) string {
+	engineState, exitCode := containermanager.ParseEngineStatus(inspect.ContainerStatus)
+	if engineState == containermanager.StateStopped {
+		exitCode = inspect.ContainerExitCode
+	}
+	return ResolveState(engineState, exitCode, "", false, func() (bool, bool) { return readyCheck(ctx, e, name) })
+}
+
+// setUp reads the box's markers: reading a stopped box's costs a quick
+// start on rootless nerdctl, so callers ask only when they must.
+func (e localEngine) setUp(ctx context.Context, name string) (bool, error) {
+	files, err := e.ReadMarkers(ctx, name)
+	if err != nil {
+		return false, fmt.Errorf("read its markers: %w", err)
+	}
+	_, ok := files[containermanager.MarkerBootstrapped]
+	return ok, nil
+}
+
+func (e localEngine) stop(ctx context.Context, name string, _ *containermanager.InspectResult) error {
+	return e.Stop(ctx, []string{name}, false) //nolint:wrapcheck // worded by the caller
+}
+
+func (e localEngine) remove(
+	ctx context.Context, name string, inspect *containermanager.InspectResult, removeHome bool, userHome string,
+) error {
+	return NewRmCommand(e).removeContainer(ctx, containermanager.Container{ID: inspect.ContainerID, Name: name},
+		RmOptions{Force: true, Prune: true, RemoveHome: removeHome, JSON: true}, userHome)
 }
 
 func (s *Sweeper) home(ctx context.Context) string {
@@ -88,12 +142,12 @@ type sweptBox struct {
 // while it removes the box.
 func (s *Sweeper) read(ctx context.Context, name string, ownLock bool) (sweptBox, error) {
 	var box sweptBox
-	inspect, err := s.cm.InspectContainer(ctx, name)
+	inspect, err := s.engine.InspectContainer(ctx, name)
 	if err != nil {
 		return box, fmt.Errorf("inspect '%s': %w", name, err)
 	}
 	box.inspect = inspect
-	record, err := readBoxRecord(ctx, s.cm, inspect)
+	record, err := readBoxRecord(ctx, s.engine, inspect)
 	if err != nil {
 		box.unreadable = err
 		return box, nil //nolint:nilerr // reported in the box, which is then never removed
@@ -102,30 +156,25 @@ func (s *Sweeper) read(ctx context.Context, name string, ownLock bool) (sweptBox
 	if record.Ephemeral == nil {
 		return box, nil
 	}
-	engineState, _ := containermanager.ParseEngineStatus(inspect.ContainerStatus)
-	exitCode := -1
-	if engineState == containermanager.StateStopped {
-		exitCode = inspect.ContainerExitCode
-	}
 	op, held := "", false
 	if !ownLock {
-		op, held = oplock.Current(inspect.Key(s.cm.Name()))
+		op, held = oplock.Current(inspect.Key(s.engine.Name()))
 	}
-	state := ResolveState(engineState, exitCode, op, held, func() (bool, bool) { return readyCheck(ctx, s.cm, name) })
-	// Only the markers say whether the box has finished its first setup,
-	// and reading a stopped box's costs a quick start on rootless nerdctl,
-	// so they are read only for the decisions that turn on them: whether a
-	// broken box ever worked, and whether a stopped one ever ran, as
-	// rootless nerdctl leaves a new box exited after writing its markers.
+	state := op
+	if !held || op == "" {
+		state = s.engine.readyState(ctx, name, inspect)
+	}
+	// Whether the box finished its first setup is read only for the
+	// decisions that turn on it: whether a broken box ever worked, and
+	// whether a stopped one ever ran, as rootless nerdctl leaves a new box
+	// exited after its setup.
 	setUp := true
 	if state == containermanager.StateBroken ||
 		(state == containermanager.StateStopped && record.Ephemeral.Policy.Kind == ephemeral.KindStop) {
-		files, err := s.cm.ReadMarkers(ctx, name)
-		if err != nil {
-			box.unreadable = fmt.Errorf("read its markers: %w", err)
-			return box, nil
+		if setUp, err = s.engine.setUp(ctx, name); err != nil {
+			box.unreadable = err
+			return box, nil //nolint:nilerr // reported in the box, which is then never removed
 		}
-		_, setUp = files[containermanager.MarkerBootstrapped]
 	}
 	if !setUp && state == containermanager.StateStopped {
 		state = containermanager.StateCreated
@@ -140,7 +189,7 @@ func (s *Sweeper) read(ctx context.Context, name string, ownLock bool) (sweptBox
 	}
 	// The receipts the box wrote since otter last settled its sessions
 	// count now; the record keeps them until a command saves it.
-	view := settledView(ctx, s.cm, inspect, record, now, true)
+	view := settledView(ctx, s.engine, inspect, record, now, true)
 	box.ephemeral, box.stale = view.Ephemeral, hasStale(view, now)
 	box.facts.Sessions = len(view.Sessions)
 	return box, nil
@@ -208,13 +257,13 @@ func (s *Sweeper) examine(ctx context.Context, name string) *SweepRow {
 	case err != nil:
 		return nil
 	case box.unreadable != nil:
-		key := box.inspect.Key(s.cm.Name())
+		key := box.inspect.Key(s.engine.Name())
 		return &SweepRow{Name: name, Manager: key.Manager, Rootful: key.Rootful, Action: SweepUnreadable,
 			Error: box.unreadable.Error()}
 	case box.ephemeral == nil:
 		return nil
 	}
-	key := box.inspect.Key(s.cm.Name())
+	key := box.inspect.Key(s.engine.Name())
 	row := &SweepRow{
 		Name:     name,
 		Manager:  key.Manager,
@@ -259,7 +308,7 @@ func (s *Sweeper) removeLocked(ctx context.Context, name string, key containerma
 	if box.stale {
 		// Revoke what never started, then judge the box again.
 		now := s.now()
-		err := settleBoxSessions(ctx, s.cm, box.inspect, now, settle{revoke: stale(now), probe: true}, nil)
+		err := settleBoxSessions(ctx, s.engine, box.inspect, now, settle{revoke: stale(now), probe: true}, nil)
 		if err != nil {
 			return false, "", fmt.Errorf("settle the sessions of '%s': %w", name, err)
 		}
@@ -272,16 +321,14 @@ func (s *Sweeper) removeLocked(ctx context.Context, name string, key containerma
 		return false, "", nil
 	}
 	if engineState, _ := containermanager.ParseEngineStatus(box.inspect.ContainerStatus); engineState == containermanager.StateRunning {
-		if err := s.cm.Stop(ctx, []string{name}, false); err != nil {
+		if err := s.engine.stop(ctx, name, box.inspect); err != nil {
 			return false, "", fmt.Errorf("stop '%s': %w", name, err)
 		}
 	}
 	userHome := s.home(ctx)
 	home := box.inspect.ContainerCustomHomeSource
 	policyHome := home != "" && ephemeral.PolicyHome(containermanager.OtterDataDir(userHome), home)
-	err = NewRmCommand(s.cm).removeContainer(ctx, containermanager.Container{ID: key.ID, Name: name},
-		RmOptions{Force: true, Prune: true, RemoveHome: policyHome, JSON: true}, userHome)
-	if err != nil {
+	if err := s.engine.remove(ctx, name, box.inspect, policyHome, userHome); err != nil {
 		return false, "", fmt.Errorf("remove '%s': %w", name, err)
 	}
 	fmt.Fprintf(s.out, "%s removed: %s\n", name, reason)

@@ -42,9 +42,10 @@ func newEphemeralInfo(m ephemeral.State, locked bool) *EphemeralInfo {
 }
 
 // listedEphemeral is a listed box's ephemeral state, from its host record
-// in dir: nil for a normal box, or one whose record can't be read.
-func listedEphemeral(dir, manager string, c containermanager.Container) *EphemeralInfo {
-	record, err := loadBoxRecord(dir, c.Key(manager), c.Labels[containermanager.LabelCreationToken])
+// in dir, for the box with this creation token: nil for a normal box, or
+// one whose record can't be read.
+func listedEphemeral(dir string, key containermanager.BoxKey, token string) *EphemeralInfo {
+	record, err := loadBoxRecord(dir, key, token)
 	if err != nil || record.Ephemeral == nil {
 		return nil
 	}

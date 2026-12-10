@@ -29,6 +29,13 @@ func receiptDirOf(ctx context.Context, inspect *containermanager.InspectResult) 
 	return receipts, nil
 }
 
+// boxEngine is what reading and settling a box's record asks of its
+// engine: its name, which keys the record, and the session probe.
+type boxEngine interface {
+	Name() string
+	SessionProbe(ctx context.Context, containerID string, pids []int) (string, map[int]uint64, error)
+}
+
 // settle says how settleSessions treats a box's sessions.
 type settle struct {
 	// revoke retires the sessions that have not started and it picks:
@@ -50,7 +57,7 @@ func stale(now time.Time) func(string, hoststate.Session) bool {
 // with opts.probe completes started sessions whose helper is gone. It
 // returns whether the record changed and the receipt files it is done with.
 func settleSessions(
-	ctx context.Context, cm containermanager.ContainerManager, inspect *containermanager.InspectResult,
+	ctx context.Context, cm boxEngine, inspect *containermanager.InspectResult,
 	record *hoststate.Record, dir string, now time.Time, opts settle,
 ) (bool, []string, error) {
 	receipts, err := hoststate.ReadReceipts(dir)
@@ -110,7 +117,7 @@ func revokeUnstarted(
 // running in the box, as of now, and reports whether it completed any. A
 // box that is not running has none running; a paused one can't say.
 func completeGone(
-	ctx context.Context, cm containermanager.ContainerManager, inspect *containermanager.InspectResult,
+	ctx context.Context, cm boxEngine, inspect *containermanager.InspectResult,
 	record *hoststate.Record, now time.Time,
 ) (bool, error) {
 	var started []string
@@ -173,7 +180,7 @@ func doneReceipts(record *hoststate.Record, receipts hoststate.Receipts) []strin
 // settled record (nil for none). It deletes the receipts the record no
 // longer needs once the record is saved.
 func settleBoxSessions(
-	ctx context.Context, cm containermanager.ContainerManager, inspect *containermanager.InspectResult,
+	ctx context.Context, cm boxEngine, inspect *containermanager.InspectResult,
 	now time.Time, opts settle, then func(*hoststate.Record) (bool, error),
 ) error {
 	dir, err := receiptDirOf(ctx, inspect)
@@ -209,7 +216,7 @@ func settleBoxSessions(
 // runs, so when the box's sessions can't be read, record itself errs only
 // toward keeping the box.
 func settledView(
-	ctx context.Context, cm containermanager.ContainerManager, inspect *containermanager.InspectResult,
+	ctx context.Context, cm boxEngine, inspect *containermanager.InspectResult,
 	record hoststate.Record, now time.Time, probe bool,
 ) hoststate.Record {
 	view := record

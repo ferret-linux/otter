@@ -45,6 +45,9 @@ type daemonScope struct {
 	// box's owner and creation token instead of its ephemeral state, which
 	// the owner's records hold, and they run no passes.
 	system bool
+	// fed is true for the user daemon's rootful scopes, whose rows and
+	// state come from the system daemon's stream, not from an engine.
+	fed bool
 
 	// sweeper applies the policies in the scope's passes, and after waits
 	// for the next one.
@@ -52,7 +55,10 @@ type daemonScope struct {
 	after    func(time.Duration) <-chan time.Time
 	passWake chan struct{}
 
-	mu       sync.Mutex
+	mu sync.Mutex
+	// tokens are the creation tokens of the scope's boxes, by ID, which
+	// match each box to its record.
+	tokens   map[string]string
 	pending  map[string]bool
 	wake     chan struct{}
 	lastRead time.Time
@@ -72,7 +78,7 @@ func newDaemonScope(
 	return &daemonScope{
 		key: key, cm: cm, store: store, recordDir: recordDir,
 		sweeper: sweeper, after: time.After, passWake: make(chan struct{}, 1),
-		pending: map[string]bool{}, wake: make(chan struct{}, 1), state: daemon.ScopeStarting,
+		tokens: map[string]string{}, pending: map[string]bool{}, wake: make(chan struct{}, 1), state: daemon.ScopeStarting,
 	}
 }
 
@@ -179,6 +185,10 @@ func (s *daemonScope) reread(ctx context.Context) error {
 	rows := s.rows(ctx, otterContainers(containers))
 	s.mu.Lock()
 	s.lastRead = time.Now()
+	s.tokens = map[string]string{}
+	for _, c := range containers {
+		s.tokens[c.ID] = c.Labels[containermanager.LabelCreationToken]
+	}
 	s.mu.Unlock()
 	s.set(daemon.ScopeReady, nil, rows)
 	return nil
@@ -192,23 +202,43 @@ func (s *daemonScope) refresh(ctx context.Context, ids []string) error {
 		return err //nolint:wrapcheck // worded by fail
 	}
 	found, moved := map[string]bool{}, false
+	for _, c := range containers {
+		s.setToken(c.ID, c.Labels[containermanager.LabelCreationToken])
+	}
 	for _, row := range s.rows(ctx, otterContainers(containers)) {
 		found[row.ID] = true
-		// An ephemeral box that appeared, stopped or started may be due.
-		if old, ok := s.store.Row(row.Key()); row.IsEphemeral() && (!ok || old.State != row.State) {
-			moved = true
-		}
-		s.store.SetRow(row)
+		moved = s.storeRow(row) || moved
 	}
 	if moved {
 		s.nudgePass()
 	}
 	for _, id := range ids {
 		if !found[id] {
-			s.store.DeleteRow(daemon.Key{Manager: s.key.Manager, Rootful: s.key.Rootful, ID: id})
+			s.deleteRow(id)
 		}
 	}
 	return nil
+}
+
+func (s *daemonScope) setToken(id, token string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.tokens[id] = token
+}
+
+// token is the creation token of the box with this ID.
+func (s *daemonScope) token(id string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.tokens[id]
+}
+
+// deleteRow forgets the box with this ID.
+func (s *daemonScope) deleteRow(id string) {
+	s.mu.Lock()
+	delete(s.tokens, id)
+	s.mu.Unlock()
+	s.store.DeleteRow(daemon.Key{Manager: s.key.Manager, Rootful: s.key.Rootful, ID: id})
 }
 
 // rows are the daemon's rows for boxes: list's states, and each ephemeral
@@ -224,14 +254,30 @@ func (s *daemonScope) rows(ctx context.Context, boxes []containermanager.Contain
 		if s.system {
 			row.OwnerUID = c.Labels[containermanager.LabelOwnerUID]
 			row.CreationToken = c.Labels[containermanager.LabelCreationToken]
-		} else if info := listedEphemeral(s.recordDir, s.key.Manager, c); info != nil {
-			if data, err := json.Marshal(info); err == nil {
-				row.Ephemeral = data
-			}
+		} else {
+			row.Ephemeral = ephemeralJSON(s.recordDir, c.Key(s.key.Manager), c.Labels[containermanager.LabelCreationToken])
 		}
 		rows = append(rows, row)
 	}
 	return rows
+}
+
+// ephemeralJSON is a row's ephemeral state, from the box's record in dir.
+func ephemeralJSON(dir string, key containermanager.BoxKey, token string) json.RawMessage {
+	if info := listedEphemeral(dir, key, token); info != nil {
+		if data, err := json.Marshal(info); err == nil {
+			return data
+		}
+	}
+	return json.RawMessage("null")
+}
+
+// storeRow stores a row read again and reports whether the scope may now
+// have a box due: an ephemeral box that appeared, stopped or started.
+func (s *daemonScope) storeRow(row daemon.Row) bool {
+	old, ok := s.store.Row(row.Key())
+	s.store.SetRow(row)
+	return row.IsEphemeral() && (!ok || old.State != row.State)
 }
 
 // fail marks the scope failed with err, keeping its last known rows.
