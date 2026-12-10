@@ -1,7 +1,6 @@
 # Otter daemon
 
-Status is proposed. This document specifies the CLI, service templates, and
-implementation plan for Otter and Holt.
+Proposed design for the Otter daemon, host service templates, and Holt.
 It supersedes the marker and command-time removal sections of the earlier
 ephemeral design.
 
@@ -21,10 +20,10 @@ init system remain responsible for their own processes.
 
 ## Decisions
 
-- `otter daemon` is the worker. It runs in the foreground until stopped.
+- `otter daemon run` starts the worker in the foreground.
   Users can launch it directly or supervise it with their init system.
   Its job diagnostics go to stderr for the supervisor to collect.
-- `otter daemon setup` is the separate service installer. It writes a native
+- `otter daemon install` writes a native service
   template. `--enable-now` explicitly registers and starts the service.
 - The daemon owns every automatic ephemeral removal. Remove command-time
   sweeps, including the end-of-session removal path. Session commands record
@@ -34,8 +33,8 @@ init system remain responsible for their own processes.
   Both jobs share one set of engine subscriptions and observations per scope.
   Configure engine and privilege scope once for the worker. One worker per
   owning host user prevents duplicate schedulers.
-- `otter daemon list` reads the worker's latest container snapshot.
-  `--watch` keeps that subscription open for further snapshots.
+- `otter daemon watch` subscribes to the worker. It emits the current
+  container state and then each update. Use `otter list` for a one-off listing.
 - Otter emits structured data through public CLI commands. Holt only invokes
   Otter and keeps its rootless scope. Provider code consumes native structured
   engine data. Human-readable output is for display.
@@ -45,132 +44,156 @@ init system remain responsible for their own processes.
 
 ## CLI
 
-The command is `daemon` in the Management group. It uses Otter's existing
-global `--container-manager` and `--sudo-command` options before the command.
-Give `daemon` and its subcommands their normal help screens and completions.
+Place `daemon` in Otter's Management section. It uses the existing global
+`--container-manager` and `--sudo-command` options before the command.
+Bare `otter daemon` shows this command list with a brief example. Give each
+subcommand its normal help screen and completion.
+
+| Command | Purpose |
+| --- | --- |
+| `daemon run` | Run the selected jobs in the foreground. |
+| `daemon watch` | Stream the worker's container snapshots. |
+| `daemon status` | Report worker health, jobs, and engine coverage. |
+| `daemon install` | Install a service that runs the selected jobs. |
+| `daemon uninstall` | Stop, disable, and remove the installed service. |
 
 ```text
-otter daemon [--mode <mode>] [--all-managers] [--live-updates] [--handle-ephemeral]
+otter daemon run --jobs <jobs> [--mode <mode>] [--all-managers]
+otter daemon watch [--mode <mode>] [--all-managers] [--json]
 otter daemon status [--json]
-otter daemon list [--watch] [--root] [--all-managers] [--json]
-otter daemon setup [--mode <mode>] [--all-managers] [--live-updates] [--handle-ephemeral]
-                   [--init <init>] [--system --user <account>]
-                   [--service-dir <path>] [--replace] [--enable-now]
-                   [--no-apply] [--json]
-otter daemon uninstall [--system --user <account>] [--no-apply] [--json]
+otter daemon install --jobs <jobs> [--mode <mode>] [--all-managers]
+                     [--init <init>] [--system-for <account>]
+                     [--runit-dir <path>] [--replace] [--enable-now]
+                     [--no-apply] [--json]
+otter daemon uninstall [--system-for <account>] [--no-apply] [--json]
 ```
 
-| Worker option | Behavior |
-| --- | --- |
-| `--mode <mode>` | Select `rootless`, `rootful`, or `both` for each chosen engine. Default is `rootless`. |
-| `--live-updates` | Maintain current container snapshots and serve them to `daemon list` clients. |
-| `--all-managers` | Select every detected manager. Conflicts with explicit `--container-manager`. |
-| `--handle-ephemeral` | Track session facts and policy deadlines, reconcile state, and remove eligible ephemeral boxes. |
+### Jobs and scope
 
-At least one job is required for the worker and setup. Bare `otter daemon`
-shows usage with examples for one and both jobs and exits with a usage error.
-Both commands default to the configured manager in rootless mode. Engine
-selection and mode are independent, so one worker can cover both modes for
-one engine. Unattended rootful access requires explicit `--mode rootful` or
-`--mode both`, even if ordinary Otter commands default to rootful. Use a
-documented noninteractive escalation path with bounded engine calls
-throughout the worker's lifetime, including after credentials expire.
-Treat unavailable access as a scope error. An unattended service runs as
-the selected non-root account and elevates only engine calls that need it.
+| Option | Behavior |
+| --- | --- |
+| `--jobs <jobs>` | Select `ephemeral`, `updates`, or both. Required for `run` and `install`. |
+| `--mode <mode>` | Select `rootless`, `rootful`, or `both` for each chosen engine. Default is `rootless`. |
+| `--all-managers` | Select every detected manager. Conflicts with explicit `--container-manager`. |
+
+Use `--jobs ephemeral,updates` to run both jobs. Repeated `--jobs` values
+combine into the same selection. Deduplicate in the order `ephemeral`,
+`updates`. Reject empty and unknown job names with the valid choices
+before starting a worker or installing a service. The `ephemeral` job
+tracks session facts and deadlines and removes eligible boxes. The `updates`
+job maintains snapshots for `watch`. An installed service uses the same
+canonical `daemon run --jobs ...` invocation as a directly launched worker.
+
+`run`, `install`, and `watch` use the same engine and mode selectors.
+They default to the configured engine in rootless mode. Engine selection
+and mode are independent, so one worker can cover both modes for one engine.
+To give a worker rootful access, explicitly pass `--mode rootful` or
+`--mode both` to `run` or `install`, even if ordinary Otter commands default
+to rootful. Use noninteractive escalation and bounded engine calls throughout
+the worker's lifetime, including after credentials expire. Treat unavailable
+access as a scope error. An unattended service runs as the selected non-root
+account and elevates only engine calls that need it.
+
+### Watch
+
+`daemon watch` emits the current container snapshot, then updates as it
+changes. `--json` emits one snapshot per line. Use the shared configured-engine
+and installed-binary detection rules to translate `--container-manager`,
+`--all-managers`, and `--mode` into a subscription. The client uses the
+socket for all container data, including rootful results. The worker owns
+provider construction, engine calls, and any required privilege escalation.
+
+### Status
 
 `daemon status` reports whether the worker is running, its enabled jobs,
 engine scopes, readiness, and the latest error per scope. Its JSON includes a
 top-level `state` (`stopped`, `starting`, `ready`, `degraded`, or
-`unreachable`), a `jobs` array containing `live-updates` and/or
-`handle-ephemeral`, and a `scopes` array. Each scope has `manager`, `rootful`,
+`unreachable`), a `jobs` array containing `ephemeral`, `updates`, or both,
+and a `scopes` array. Each scope has `manager`, `rootful`,
 and `state`, plus `last_reconciled_at` and an error when applicable. A
 confirmed stopped worker is a successful status query. An inaccessible
 endpoint yields a structured error and a failing exit status. A worker with
 every requested scope unavailable fails startup after a bounded attempt.
 While one healthy scope remains, retry failed scopes independently.
 
-### Listing options
+### Examples
 
-| Option | Behavior |
-| --- | --- |
-| `--json` | Emit the documented snapshot object. With `--watch`, emit one object per line. |
-| `--root` | Select rootful boxes for one manager. With `--all-managers`, include both modes. |
-| `--watch` | Return the current snapshot, then stream updates. Omit it for one snapshot. |
-| `--all-managers` | Request all detected engines in one subscription. Conflicts with explicit `--container-manager`. |
-
-The default is the configured engine in rootless mode. `--root=false`
-explicitly selects rootless boxes. The listing client requests a subset of
-the worker's engine and mode coverage. Resolve engine names using the shared
-configured-manager and installed-binary detection rules. Treat `--root` and
-`--all-managers` as subscription selectors. The client uses the socket for
-all container data, including rootful results. The worker owns provider
-construction, engine calls, and any required privilege escalation.
+#### Foreground worker
 
 ```sh
-otter daemon --handle-ephemeral
-otter daemon --live-updates
-otter daemon --all-managers --live-updates --handle-ephemeral
-otter --container-manager=docker daemon --mode both --handle-ephemeral --live-updates
-otter daemon status --json
-otter daemon setup --init systemd --live-updates --handle-ephemeral --enable-now
-otter daemon setup --init runit --system --user dev --handle-ephemeral --no-apply
-otter daemon uninstall --no-apply --json
-otter daemon list --json
-otter daemon list --watch --all-managers --json
+otter daemon run --jobs ephemeral,updates --all-managers
 ```
 
-## Service setup and templates
+#### Status and live updates
+
+```sh
+otter daemon status
+otter daemon watch --all-managers --json
+```
+
+#### Service installation
+
+```sh
+otter daemon install --jobs ephemeral,updates --init systemd --enable-now
+```
+
+#### Service previews
+
+```sh
+otter daemon install --jobs ephemeral --init runit --system-for dev --no-apply
+otter daemon uninstall --no-apply --json
+```
+
+## Service installation and templates
 
 The install record describes the generated files, their hashes, the owner,
-the init family, and the arguments it installed. Setup defaults to installing
-an inactive service in the detected user supervisor. System installation
-targets a named account. `--mode` independently selects container privileges.
+the init family, and the arguments it installed. `daemon install` defaults
+to an inactive service in the detected user supervisor. `--system-for` selects
+system installation for a named account. `--mode` selects container privileges.
 Store an absolute Otter executable path and render arguments as literal
 tokens using escaping for the target format. Set the service's user and
 host environment from the selected account. Use its canonical Otter state
 directory for worker discovery across service and CLI environments.
 
 Keep user installation records in the user's Otter state and system
-installation records in an administrator-owned directory. System setup
+installation records in an administrator-owned directory. A system install
 validates writes against the selected native paths. The init service drops to
 the target account before executing that account's Otter or engine commands.
 Reject a second install in a different supervisor scope for the same user.
 An install plan identifies which active loader or runlevel it will touch and
 shows the exact paths and effective daemon arguments.
 
-| Setup option | Behavior |
+| Service option | Behavior |
 | --- | --- |
 | `--init <init>` | Choose the active supervisor. Default is `auto`. |
 | `--json` | Report the service configuration actions using Otter's JSON envelope. |
-| `--user <account>` | Name the non-root owner for a system installation. Requires `--system`. |
-| `--system` | Install into the host supervisor with explicit authorization and an owner. |
 | `--replace` | Update a previously generated service whose installed files match the record. |
 | `--no-apply` | Show the files, effective argv, registration, and start actions. Read-only. |
-| `--enable-now` | Register the service for startup and start it as part of setup. |
-| `--service-dir <path>` | Resolve an ambiguous runit service directory in the chosen scope. |
+| `--runit-dir <path>` | Choose the service directory watched by runit when detection is ambiguous. |
+| `--enable-now` | Register the installed service for startup and start it immediately. |
+| `--system-for <account>` | Install or uninstall a system service for this non-root account. |
 
-Reuse the worker's job and scope validation in setup. Resolve the actual
+Apply the same job and scope validation to `run` and `install`. Resolve the actual
 active supervisor for the chosen service scope. When the active layout is
 ambiguous, the error identifies the choices and the explicit option to use.
-`--service-dir` applies to runit. `--system` and `--user` are paired.
-A repeat setup with identical files is idempotent. Changed files require
+A repeat install with identical files is idempotent. Changed files require
 `--replace`. Protect hand-edited services by checking their recorded hashes.
 Stage file changes and report partial outcomes if the init tool fails.
-Re-running setup can finish a failed registration or start without rewriting
+Re-running install can finish a failed registration or start without rewriting
 the installed service. `--replace --enable-now` restarts an active managed
 service to apply the new arguments. With `--replace` alone, the new arguments
-apply at the next service start. Setup identifies a manual worker before
+apply at the next service start. The installer identifies a manual worker before
 trying to start or restart the installed one.
 
 Keep template installation separate from activation, including on runit.
 Install its files outside the active supervised directory. `--enable-now`
 registers the service there and allows native supervision to start it.
-`--service-dir` identifies the active supervisor directory.
+`--runit-dir` identifies the active supervisor directory.
 
 `daemon uninstall` finds the installation through its record. It stops and
 disables the recorded service using its native supervisor, then removes the
 files whose recorded ownership and hashes match. `--no-apply` reports these
-actions. `--system --user <account>` selects a system installation. Service
+actions. `--system-for <account>` selects a system installation. Service
 removal leaves all container and policy data available to a future worker.
 
 | Init value | Native template and behavior |
@@ -188,7 +211,7 @@ SysV service scripts provide start and stop through their respective layouts
 and report worker crashes through status. On Slackware, manage only the
 recorded startup and shutdown blocks in the host rc hooks. Preserve adjacent
 administrator content when adding or removing a block. Use an installed,
-running user supervisor for user-scoped services. Setup reports unavailable
+running user supervisor for user-scoped services. The installer reports unavailable
 modes and offers the supported system invocation where appropriate. Changes
 to login policy and user lingering are administered separately.
 
@@ -361,16 +384,14 @@ used by the CLI. A lost stream triggers a resync with bounded retry.
 Periodic reconciliation works from native structured
 list data and catches changes the provider did not report.
 
-`--live-updates` maintains the latest snapshot in memory. Provider events
-trigger refreshes rather than becoming public output. During a burst of
-events, coalesce refresh requests and emit a snapshot when displayed data
-or scope health changes. A worker running only `--live-updates` uses the
-read-only observation path throughout.
+The `updates` job maintains the latest snapshot in memory. Provider events
+trigger refreshes. During a burst of events, coalesce refresh requests and
+emit a snapshot when displayed data or scope health changes. A worker
+with only the `updates` job uses the read-only observation path throughout.
 
-`otter daemon list --json` returns one snapshot through the private
-per-user endpoint. `otter daemon list --watch --json` uses the same envelope
-for the initial snapshot and emits each subsequent snapshot on one line.
-This is the proposed envelope:
+`otter daemon watch --json` subscribes through the private per-user endpoint.
+It writes one JSON object per line, starting with the current snapshot.
+Each subsequent line uses the same envelope:
 
 ```json
 {
@@ -401,17 +422,16 @@ so clients can distinguish failure from absence. Ordinary `list --json`
 emits a single result. Human watch output uses the normal list format for
 updates.
 
-Require `--live-updates` and coverage of every requested scope for either
-listing form. If the worker covers only the configured engine, an all-manager
-request reports which scopes it needs. Rejected requests exit nonzero. In JSON
-mode they emit one envelope with empty results and a typed error code. Use
-`daemon_unavailable`, `live_updates_disabled`, or `scope_not_covered`.
-Request-level errors may omit manager and mode. A covered scope can fail and
-recover in-stream. A one-shot request returns the latest snapshot and exits
-nonzero if any requested scope failed. A watch client stays subscribed
-through scope failures. Loss of the worker ends the subscription with a
-failing status and a stderr diagnostic. Keep one pending snapshot per consumer
-so subscriber speed is independent of cleanup and other clients.
+Require the `updates` job and coverage of every requested scope. If the
+worker covers only the configured engine, an all-manager request reports
+which scopes it needs. Rejected requests exit nonzero. In JSON mode they
+emit one envelope with empty results and a typed error code. Use
+`daemon_unavailable`, `updates_job_disabled`, or `scope_not_covered`.
+Request-level errors may omit manager and mode. A client stays subscribed
+through scope failures and receives updates when the scopes recover.
+Loss of the worker ends the subscription with a failing status and a stderr
+diagnostic. Keep one pending snapshot per consumer so subscriber speed is
+independent of cleanup and other clients.
 
 Holt replaces rows for scopes that report ready and marks last-known rows
 stale when their scope fails. Cancel obsolete streams when the scope
@@ -424,8 +444,8 @@ engines view. Discard a fallback result if it belongs to an old scope or
 a newer subscription has taken over.
 
 Use a typed Electron request that accepts the Configured engine or All
-engines scope. Build `otter daemon list --watch --json --root=false` in
-the main process and append `--all-managers` only for All engines. The
+engines scope. Build `otter daemon watch --mode rootless --json` in the
+main process and append `--all-managers` only for All engines. The
 renderer supplies the scope value. Give the streaming bridge independent
 stdout and stderr channels. Decode buffered UTF-8 JSON lines from stdout
 and handle status and diagnostics separately. Keep memory bounded and
@@ -445,6 +465,10 @@ its canonical lock and verifying directory ownership.
 - A watch process per Holt window would cover list refresh. A shared worker
   keeps policy enforcement independent of the GUI and avoids duplicate
   provider subscriptions.
+- Put the live client under `daemon watch` to signal that it stays open.
+  The existing `otter list` is the one-off query.
+- Use one `--jobs` selector for `run` and `install`. The same job names show in
+  status, and the installer can pass the same normalized list to the worker.
 - Keeping ephemeral policy inside each box would preserve the current
   storage choice. Host ownership removes routine marker probes, gives the
   scheduler durable state across engine restarts, and keeps a stopped box
@@ -466,10 +490,11 @@ its canonical lock and verifying directory ownership.
    Test same-box contention, unrelated boxes progressing concurrently,
    simultaneous completion, launch failure, duplicate receipts, loss of
    the host client, conversion with an open session, and an unclean restart.
-3. **Add the worker and CLI.** Test each job alone and both together, scope
-   selection, duplicate startup, permission failures, signal shutdown, and
-   partial scope health. Assert that a live-updates worker makes no
-   policy-driven engine changes and a combined worker shares engine subscriptions.
+3. **Add the worker and CLI.** Test each job alone and both together,
+   repeated selections and unknown job names, scope selection, duplicate startup,
+   permission failures, signal shutdown, and partial scope health. Assert
+   that an updates-only worker makes no policy-driven engine changes and a
+   combined worker shares engine subscriptions.
    Drive an injected clock through idle, stop, boot, exit, and runs policies.
    Cover a lock or session appearing immediately before removal, a
    replacement with the same name during an interrupted cleanup, shared
@@ -479,15 +504,15 @@ its canonical lock and verifying directory ownership.
    with the worker stopped. Confirm that ephemeral boxes expire on schedule
    while both Holt and the interactive CLI are closed. Exercise manual
    preview and apply through their public entry points.
-5. **Add service setup and uninstall.** Golden-test templates for five init
+5. **Add service install and uninstall.** Golden-test templates for five init
    families, including both SysV layouts. Exercise enable, start, restart
    where the supervisor supports it, normal stop, and uninstall in isolated
    hosts. Test repeat install, changed contents, inactive runit installation,
    replacement of a live service, noninteractive rootful access, and partial
    activation failures. Check a no-apply run has zero host writes. Render
    executable paths containing spaces and verify literal arguments.
-6. **Connect live updates.** Verify that one-shot listing and the first watch
-   snapshot have the same schema. Test external start, stop, and removal,
+6. **Connect live updates.** Verify the initial watch snapshot and subsequent
+   updates use the same JSON envelope. Test external start, stop, and removal,
    missed events, uncovered scopes, disconnects, slow consumers, and same-name
    boxes on two engines. Run Holt with a fixture that splits JSON and UTF-8
    across chunks and writes diagnostics to stderr. Verify first-snapshot
