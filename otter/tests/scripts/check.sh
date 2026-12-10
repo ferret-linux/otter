@@ -77,36 +77,6 @@ for case in \
 done
 pass 'the host locale is read unquoted from either file, with its language and encoding'
 
-# A noisy `su --version` must not make grep -q die of SIGPIPE: under pipefail
-# that false positive would install the wrapper on modern util-linux releases.
-su_expr="$(awk '
-    /^if \[ ! -e \/usr\/local\/bin\/su \]/ { capture=1 }
-    capture { print }
-    capture && /^\}; then$/ { exit }
-' "$init")"
-[ -n "$su_expr" ] || fail 'missing su --pty version check'
-su_expr="${su_expr//\/usr\/local\/bin\/su/$tmp/no-su-wrapper}"
-
-probe="$tmp/su-probe.sh"
-cat > "$probe" <<EOF
-#!/usr/bin/env bash
-set -euo pipefail
-su() { printf 'su from util-linux 2.40.1\n'; for i in \$(seq 1 50000); do printf 'noise\n'; done; }
-cp() { :; }
-chmod() { :; }
-su_version="\$(su --version 2>/dev/null || :)"
-RESULT=NO_WRAPPER
-$su_expr
-    RESULT=WRAPPER
-fi
-printf 'RESULT=%s\n' "\$RESULT"
-EOF
-output="$(bash "$probe" 2>&1 || :)"
-case "$output" in
-    *NO_WRAPPER*) pass 'modern su skips the --pty wrapper under pipefail' ;;
-    *) fail "su version check regressed under pipefail: $output" ;;
-esac
-
 docker_expr="$(awk '
     /id="\$\(curl -s --unix-socket/ { capture=1 }
     capture { print }
@@ -561,6 +531,38 @@ if sh "$user_probe" 'a\b' >/dev/null 2>&1; then
 	fail 'setup_user took a user name with a backslash'
 fi
 pass "setup_user picks the admin group, logs only its steps and refuses odd names"
+
+# The su wrapper goes in only when su has no --pty, whatever its version.
+su_expr="$(sed -n '/^# otter enter runs su --pty/,/^fi$/p' "$init")"
+[ -n "$su_expr" ] || fail 'missing su wrapper fragment'
+su_expr="${su_expr//\/usr\/local\/bin\/su/$tmp/su-wrapper}"
+su_expr="${su_expr//cp \/usr\/lib\/otter\/scripts\/initialization-scripts\/configs\/su-pty-wrapper.sh/cp /dev/null}"
+# A long help after --pty must not end the check early under pipefail.
+for case in 'util-linux 2.34| -P, --pty  create a new pseudo-terminal|50000|no' \
+	'util-linux 2.33|Usage: su [options]|0|yes' \
+	'busybox|Usage: su [-lmp] [-s SH]|0|yes'; do
+	IFS='|' read -r label help noise want <<<"$case"
+	rm -f "$tmp/su-wrapper"
+	SU_HELP="$help" SU_NOISE="$noise" bash -c 'set -euo pipefail
+su() { echo "$SU_HELP"; i=0; while [ "$i" -lt "$SU_NOISE" ]; do echo noise; i=$((i + 1)); done; }
+'"$su_expr" || fail "su wrapper fragment failed for $label"
+	got=no
+	[ ! -e "$tmp/su-wrapper" ] || got=yes
+	[ "$got" = "$want" ] || fail "su wrapper for $label: got $got"
+done
+pass 'the su wrapper goes in only for an su without --pty'
+
+# The tty group is found by name and added as a line of its own.
+tty_expr="$(sed -n '/^# First we need to ensure we have a tty group/,/^fi$/p' "$init")"
+[ -n "$tty_expr" ] || fail 'missing tty group fragment'
+tty_expr="${tty_expr//\/etc\/group/$tmp/tty-group}"
+printf 'root:x:0:\nusers:x:100:betty\n' >"$tmp/tty-group"
+sh -c "$tty_expr" || fail 'tty group fragment failed'
+printf 'video:x:44:\n' >>"$tmp/tty-group"
+if ! grep -qx 'tty:x:5:' "$tmp/tty-group" || ! grep -qx 'video:x:44:' "$tmp/tty-group"; then
+	fail "tty group: $(cat "$tmp/tty-group")"
+fi
+pass 'the tty group is found by name and added as its own line'
 
 initsystem="$ROOT_DIR/internal/insidecontainer/assets/initialization-scripts/setup_initsystem.sh"
 localtime_expr="$(sed -n "/^[[:space:]]*# Restore the symlink to host's timezone$/,/^[[:space:]]*fi$/p" "$initsystem")"

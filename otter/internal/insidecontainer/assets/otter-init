@@ -736,27 +736,25 @@ fi
 
 ###############################################################################
 
-# Ensure compatibility with older versions of su, this will allow to specify
-# the --pty flag
-#
-# This won't work well on very old distros with su version from util-linux
-# before version 2.34 or other su implementations but will give an usable
-# shell nonetheless
-su_version="$(su --version 2>/dev/null || :)"
-if [ ! -e /usr/local/bin/su ] && {
-	! printf '%s\n' "${su_version}" | grep -F util-linux >/dev/null ||
-		printf '%s\n' "${su_version}" | awk '{printf  "%s\n%s", $4, 2.34}' | sort --check=quiet --version-sort
-}; then
-	cp /usr/lib/otter/scripts/initialization-scripts/configs/su-pty-wrapper.sh /usr/local/bin/su
-	chmod +x /usr/local/bin/su
+# otter enter runs su --pty. An su without it (util-linux before 2.34, busybox,
+# shadow's) gets a wrapper that drops the flag: not a terminal of its own, but a
+# usable shell nonetheless.
+if [ ! -e /usr/local/bin/su ]; then
+	case "$(su --help 2>&1 || :)" in
+		*--pty*) ;;
+		*)
+			cp /usr/lib/otter/scripts/initialization-scripts/configs/su-pty-wrapper.sh /usr/local/bin/su
+			chmod +x /usr/local/bin/su
+			;;
+	esac
 fi
 
 ###############################################################################
 printf "otter: Setting up devpts mounts...\n"
 
 # First we need to ensure we have a tty group to assign /dev/pts to
-if ! grep -q tty /etc/group; then
-	printf "%s" 'tty:x:5:' >> /etc/group
+if ! grep -q '^tty:' /etc/group; then
+	printf 'tty:x:5:\n' >> /etc/group
 fi
 
 # A new /dev/pts instance keeps the box's pseudoterminals its own, and lets a
