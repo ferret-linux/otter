@@ -1,0 +1,17 @@
+#!/sbin/openrc-run
+# Made by otter daemon install; otter daemon uninstall removes it.
+description={{sh .Description}}
+supervisor=supervise-daemon
+{{- if .Unit.Account}}
+command_user={{sh .Unit.Account}}
+{{- end}}
+command={{.Env}}
+command_args={{sh .Args}}
+output_logger={{sh .Logger}}
+error_logger={{sh .Logger}}
+respawn_delay=2
+respawn_max=0
+
+depend() {
+	after net containerd docker{{if .Unit.Account}} otter-daemon{{end}}
+}

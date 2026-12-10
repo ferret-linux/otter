@@ -1,0 +1,4 @@
+#!/bin/sh
+# Made by otter daemon install; otter daemon uninstall removes it.
+exec 2>&1
+exec {{if .Unit.Account}}chpst -u {{sh .Unit.Account}} {{end}}{{.Env}} {{.Args}}

@@ -1,0 +1,47 @@
+=== /etc/init.d/otter-daemon 755
+#!/sbin/openrc-run
+# Made by otter daemon install; otter daemon uninstall removes it.
+description='Otter system daemon'
+supervisor=supervise-daemon
+command=/usr/bin/env
+command_args='PATH=/usr/local/bin:/usr/bin /usr/bin/otter daemon run --system'
+output_logger='logger -t otter-daemon'
+error_logger='logger -t otter-daemon'
+respawn_delay=2
+respawn_max=0
+
+depend() {
+	after net containerd docker
+}
+=== /etc/init.d/otter-daemon.dev 755
+#!/sbin/openrc-run
+# Made by otter daemon install; otter daemon uninstall removes it.
+description='Otter user daemon for dev'
+supervisor=supervise-daemon
+command_user=dev
+command=/usr/bin/env
+command_args='HOME=/home/dev USER=dev LOGNAME=dev PATH=/usr/local/bin:/usr/bin /usr/bin/otter daemon run'
+output_logger='logger -t otter-daemon.dev'
+error_logger='logger -t otter-daemon.dev'
+respawn_delay=2
+respawn_max=0
+
+depend() {
+	after net containerd docker otter-daemon
+}
+=== /etc/init.d/otter-daemon.dev 755
+#!/sbin/openrc-run
+# Made by otter daemon install; otter daemon uninstall removes it.
+description='Otter user daemon for dev'
+supervisor=supervise-daemon
+command_user=dev
+command=/usr/bin/env
+command_args=''\''HOME=/home/dev'\''\'\'''\''s "$HOME" 100% \x'\'' USER=dev LOGNAME=dev PATH=/usr/bin '\''/opt/my otter/$x%i'\'' daemon run'
+output_logger='logger -t otter-daemon.dev'
+error_logger='logger -t otter-daemon.dev'
+respawn_delay=2
+respawn_max=0
+
+depend() {
+	after net containerd docker otter-daemon
+}

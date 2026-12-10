@@ -1,0 +1,28 @@
+=== /etc/dinit.d/otter-daemon 644
+# Made by otter daemon install; otter daemon uninstall removes it.
+type = process
+command = /usr/bin/env PATH=/usr/local/bin:/usr/bin /usr/bin/otter daemon run --system
+restart = true
+restart-delay = 2
+restart-limit-count = 0
+logfile = /var/log/otter-daemon.log
+=== /etc/dinit.d/otter-daemon.dev 644
+# Made by otter daemon install; otter daemon uninstall removes it.
+type = process
+command = /usr/bin/env HOME=/home/dev USER=dev LOGNAME=dev PATH=/usr/local/bin:/usr/bin /usr/bin/otter daemon run
+run-as = dev
+after = otter-daemon
+restart = true
+restart-delay = 2
+restart-limit-count = 0
+logfile = /var/log/otter-daemon.dev.log
+=== /etc/dinit.d/otter-daemon.dev 644
+# Made by otter daemon install; otter daemon uninstall removes it.
+type = process
+command = /usr/bin/env "HOME=/home/dev's \"$HOME\" 100% \\x" USER=dev LOGNAME=dev PATH=/usr/bin "/opt/my otter/$x%i" daemon run
+run-as = dev
+after = otter-daemon
+restart = true
+restart-delay = 2
+restart-limit-count = 0
+logfile = /var/log/otter-daemon.dev.log

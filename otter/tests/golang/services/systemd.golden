@@ -1,0 +1,44 @@
+=== /etc/systemd/system/otter-daemon.service 644
+# Made by otter daemon install; otter daemon uninstall removes it.
+[Unit]
+Description=Otter system daemon
+After=network.target containerd.service docker.service
+
+[Service]
+Environment="PATH=/usr/local/bin:/usr/bin"
+ExecStart="/usr/bin/otter" daemon run --system
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+=== /etc/systemd/system/otter-daemon@.service 644
+# Made by otter daemon install; otter daemon uninstall removes it.
+[Unit]
+Description=Otter user daemon for %i
+After=network.target otter-daemon.service
+
+[Service]
+User=%i
+Environment="PATH=/usr/local/bin:/usr/bin"
+ExecStart="/usr/bin/otter" daemon run
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+=== /etc/systemd/system/otter-daemon@.service 644
+# Made by otter daemon install; otter daemon uninstall removes it.
+[Unit]
+Description=Otter user daemon for %i
+After=network.target otter-daemon.service
+
+[Service]
+User=%i
+Environment="PATH=/usr/bin"
+ExecStart="/opt/my otter/$$x%%i" daemon run
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

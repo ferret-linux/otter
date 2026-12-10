@@ -1,0 +1,11 @@
+# Made by otter daemon install; otter daemon uninstall removes it.
+type = process
+command = {{.Env}} {{.DinitArgs}}
+{{- if .Unit.Account}}
+run-as = {{dq .Unit.Account}}
+after = otter-daemon
+{{- end}}
+restart = true
+restart-delay = 2
+restart-limit-count = 0
+logfile = {{dq .LogFile}}

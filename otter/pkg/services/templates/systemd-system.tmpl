@@ -1,0 +1,13 @@
+# Made by otter daemon install; otter daemon uninstall removes it.
+[Unit]
+Description=Otter system daemon
+After=network.target containerd.service docker.service
+
+[Service]
+Environment={{printf "PATH=%s" .Unit.Path | sd}}
+ExecStart={{sdx .Unit.Executable}} daemon run --system
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

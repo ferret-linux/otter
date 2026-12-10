@@ -1,0 +1,14 @@
+# Made by otter daemon install; otter daemon uninstall removes it.
+[Unit]
+Description=Otter user daemon for %i
+After=network.target otter-daemon.service
+
+[Service]
+User=%i
+Environment={{printf "PATH=%s" .Unit.Path | sd}}
+ExecStart={{sdx .Unit.Executable}} daemon run
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

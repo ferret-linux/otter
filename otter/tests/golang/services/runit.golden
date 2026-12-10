@@ -1,0 +1,27 @@
+=== /etc/sv/otter-daemon/run 755
+#!/bin/sh
+# Made by otter daemon install; otter daemon uninstall removes it.
+exec 2>&1
+exec /usr/bin/env PATH=/usr/local/bin:/usr/bin /usr/bin/otter daemon run --system
+=== /etc/sv/otter-daemon/log/run 755
+#!/bin/sh
+# Made by otter daemon install; otter daemon uninstall removes it.
+exec logger -t otter-daemon
+=== /etc/sv/otter-daemon.dev/run 755
+#!/bin/sh
+# Made by otter daemon install; otter daemon uninstall removes it.
+exec 2>&1
+exec chpst -u dev /usr/bin/env HOME=/home/dev USER=dev LOGNAME=dev PATH=/usr/local/bin:/usr/bin /usr/bin/otter daemon run
+=== /etc/sv/otter-daemon.dev/log/run 755
+#!/bin/sh
+# Made by otter daemon install; otter daemon uninstall removes it.
+exec logger -t otter-daemon.dev
+=== /etc/sv/otter-daemon.dev/run 755
+#!/bin/sh
+# Made by otter daemon install; otter daemon uninstall removes it.
+exec 2>&1
+exec chpst -u dev /usr/bin/env 'HOME=/home/dev'\''s "$HOME" 100% \x' USER=dev LOGNAME=dev PATH=/usr/bin '/opt/my otter/$x%i' daemon run
+=== /etc/sv/otter-daemon.dev/log/run 755
+#!/bin/sh
+# Made by otter daemon install; otter daemon uninstall removes it.
+exec logger -t otter-daemon.dev

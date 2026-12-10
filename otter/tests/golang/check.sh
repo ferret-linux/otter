@@ -14814,3 +14814,111 @@ func mustBuildID(t *testing.T) string {
 }
 EOF
 overlay_probe 'user daemon' pkg/commands zz_daemon_server_probe_test.go 'TestUserDaemon(Fails|Rootful)?Probe|TestSystemDaemon(Requests)?Probe'
+
+cat > "$tmp/zz_services_render_probe_test.go" <<'EOF'
+package services
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// renderProbeUnits are a system daemon, a user daemon, and a user daemon
+// whose home and executable hold every character a format quotes.
+func renderProbeUnits() []Unit {
+	return []Unit{
+		{Executable: "/usr/bin/otter", Path: "/usr/local/bin:/usr/bin"},
+		{Account: "dev", Home: "/home/dev", Executable: "/usr/bin/otter", Path: "/usr/local/bin:/usr/bin"},
+		{Account: "dev", Home: `/home/dev's "$HOME" 100% \x`, Executable: `/opt/my otter/$x%i`, Path: "/usr/bin"},
+	}
+}
+
+var renderProbeDirs = map[Init]string{Systemd: "/etc/systemd/system", OpenRC: "/etc/init.d", Runit: "/etc/sv",
+	Dinit: "/etc/dinit.d"}
+
+// The services of both daemons, in every format, match their goldens;
+// OTTER_UPDATE_GOLDEN=1 writes them.
+func TestServicesRenderProbe(t *testing.T) {
+	for _, init := range Inits() {
+		var got bytes.Buffer
+		for _, u := range renderProbeUnits() {
+			files, err := Render(init, renderProbeDirs[init], u)
+			if err != nil {
+				t.Fatalf("%s %+v: %v", init, u, err)
+			}
+			for _, f := range files {
+				fmt.Fprintf(&got, "=== %s %o\n%s", f.Path, f.Mode, f.Data)
+			}
+		}
+		golden := filepath.Join("..", "..", "tests", "golang", "services", string(init)+".golden")
+		if os.Getenv("OTTER_UPDATE_GOLDEN") == "1" {
+			if err := os.WriteFile(golden, got.Bytes(), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		want, err := os.ReadFile(golden)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got.Bytes(), want) {
+			t.Errorf("%s differs from %s:\n%s", init, golden, got.String())
+		}
+	}
+}
+
+// A shell gets back each argument as written, from runit's run script
+// and from OpenRC's command_args, which openrc-run evals.
+func TestServicesShellArgsProbe(t *testing.T) {
+	u := renderProbeUnits()[2]
+	want := append([]string{env}, daemonArgs(u)...)
+	runit, err := Render(Runit, "/etc/sv", u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The run script's last line, with chpst dropped and exec printing.
+	lines := strings.Split(strings.TrimSpace(string(runit[0].Data)), "\n")
+	line := strings.Replace(lines[len(lines)-1], "exec chpst -u dev ", `printf '%s\n' `, 1)
+	if got := shellWords(t, line); !slices.Equal(got, want) {
+		t.Errorf("runit: %q, want %q", got, want)
+	}
+	openrc, err := Render(OpenRC, "/etc/init.d", u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var script []string
+	for _, l := range strings.Split(string(openrc[0].Data), "\n") {
+		if strings.HasPrefix(l, "command=") || strings.HasPrefix(l, "command_args=") {
+			script = append(script, l)
+		}
+	}
+	script = append(script, `eval "printf '%s\n' $command -- $command_args"`)
+	got := shellWords(t, strings.Join(script, "\n"))
+	if !slices.Equal(got, append([]string{env, "--"}, want[1:]...)) {
+		t.Errorf("openrc: %q, want %q", got, want)
+	}
+	// What no format can carry is refused.
+	if _, err := Render(Dinit, "/etc/dinit.d", Unit{Executable: "/usr/bin/otter\nx", Path: "/usr/bin"}); err == nil {
+		t.Error("a newline in the executable was rendered")
+	}
+	if _, err := Render(Systemd, "/etc/systemd/system", Unit{Executable: "otter", Path: "/usr/bin"}); err == nil {
+		t.Error("a relative executable was rendered")
+	}
+}
+
+func shellWords(t *testing.T, script string) []string {
+	t.Helper()
+	out, err := exec.Command("sh", "-c", script).Output()
+	if err != nil {
+		t.Fatalf("%s: %v", script, err)
+	}
+	return strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+}
+EOF
+overlay_probe 'service rendering' pkg/services zz_services_render_probe_test.go 'TestServices(Render|ShellArgs)Probe'
