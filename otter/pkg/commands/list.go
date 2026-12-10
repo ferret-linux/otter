@@ -53,7 +53,7 @@ func (c *ListCommand) Run(ctx context.Context, jsonOutput bool) error {
 	}
 	infos := map[string]*EphemeralInfo{}
 	removed := map[string]bool{}
-	for _, row := range sweeper.sweep(ctx, containers, true) {
+	for _, row := range sweeper.sweep(ctx, boxNames(containers), true) {
 		switch {
 		case row.Action == SweepRemoved:
 			removed[row.Name] = true

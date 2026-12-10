@@ -41,6 +41,9 @@ type SweepRow struct {
 	key  containermanager.BoxKey
 	// stale is sweptBox.stale.
 	stale bool
+	// due is when the clock alone makes a kept box due, zero when only an
+	// event can.
+	due time.Time
 }
 
 // SweepResult is what a sweep found for one box.
@@ -249,21 +252,28 @@ func (s *Sweeper) All(ctx context.Context, apply bool) ([]SweepRow, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list containers: %w", err)
 	}
-	return s.sweep(ctx, containers, apply), nil
+	return s.sweep(ctx, boxNames(containers), apply), nil
 }
 
-// sweep sweeps the otter boxes among containers, a listing the caller
-// already has.
-func (s *Sweeper) sweep(ctx context.Context, containers []containermanager.Container, apply bool) []SweepRow {
-	rows := make([]*SweepRow, len(containers))
+// boxNames are the names of the otter boxes among containers.
+func boxNames(containers []containermanager.Container) []string {
+	var names []string
+	for _, c := range containers {
+		if c.IsOtterContainer() {
+			names = append(names, c.Name)
+		}
+	}
+	return names
+}
+
+// sweep sweeps the boxes with these names.
+func (s *Sweeper) sweep(ctx context.Context, names []string, apply bool) []SweepRow {
+	rows := make([]*SweepRow, len(names))
 	var group errgroup.Group
 	group.SetLimit(readyConcurrency)
-	for i, c := range containers {
-		if !c.IsOtterContainer() {
-			continue
-		}
+	for i, name := range names {
 		group.Go(func() error {
-			rows[i] = s.examine(ctx, c.Name)
+			rows[i] = s.examine(ctx, name)
 			return nil
 		})
 	}
@@ -313,6 +323,8 @@ func (s *Sweeper) examine(ctx context.Context, name string) *SweepRow {
 	}
 	if due, reason := ephemeral.Decide(*box.ephemeral, box.facts); due {
 		row.Action, row.Reason = SweepWouldRemove, reason
+	} else {
+		row.due = ephemeral.NextDue(*box.ephemeral, box.facts)
 	}
 	return row
 }

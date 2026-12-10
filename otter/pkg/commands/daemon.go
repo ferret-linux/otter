@@ -38,6 +38,7 @@ type userDaemon struct {
 	uid     int
 	store   *daemon.Store
 	log     io.Writer
+	scopes  []*daemonScope
 }
 
 // RunUserDaemon runs the account's user daemon until ctx ends or an
@@ -85,8 +86,10 @@ func RunUserDaemon(ctx context.Context, opts UserDaemonOptions) error {
 		if err != nil {
 			return fmt.Errorf("set up %s: %w", manager, err)
 		}
-		scope := newDaemonScope(daemon.ScopeKey{Manager: manager}, cm, d.store, dir)
+		scope := newDaemonScope(daemon.ScopeKey{Manager: manager}, cm, d.store, dir, d.log)
+		d.scopes = append(d.scopes, scope)
 		scopes.Go(func() { scope.run(ctx, first) })
+		scopes.Go(func() { scope.schedule(ctx) })
 	}
 	// Scopes stop before the daemon returns, which needs ctx cancelled first.
 	defer func() {
@@ -95,9 +98,15 @@ func RunUserDaemon(ctx context.Context, opts UserDaemonOptions) error {
 	}()
 	go d.accept(ctx, endpoint)
 	fmt.Fprintf(d.log, "otter user daemon serving %s\n", dir)
+	return d.wait(ctx, first, replaced)
+}
 
+// wait waits for the scopes' first reads, then for the daemon to be
+// stopped or its executable replaced. A daemon none of whose scopes could
+// be read gives up.
+func (d *userDaemon) wait(ctx context.Context, first <-chan bool, replaced <-chan struct{}) error {
 	failed := 0
-	for range opts.Installed {
+	for range d.scopes {
 		select {
 		case ok := <-first:
 			if !ok {
@@ -107,7 +116,7 @@ func RunUserDaemon(ctx context.Context, opts UserDaemonOptions) error {
 			return nil
 		}
 	}
-	if failed == len(opts.Installed) {
+	if failed == len(d.scopes) {
 		return errEveryScopeFailed(d.store)
 	}
 	select {
@@ -168,6 +177,8 @@ func (d *userDaemon) serve(ctx context.Context, raw *net.UnixConn, uid int) {
 		_ = c.Send(d.status())
 	case daemon.RequestSubscribe:
 		d.stream(ctx, c)
+	case daemon.RequestRunPass:
+		_ = c.Send(d.runPass(ctx))
 	default:
 		_ = c.Send(refusal("unknown request"))
 	}

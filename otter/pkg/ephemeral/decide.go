@@ -30,19 +30,13 @@ func Decide(m State, f Facts) (bool, string) {
 	if f.Locked {
 		return false, ""
 	}
-	switch f.State {
-	case containermanager.StateBroken:
+	if f.State == containermanager.StateBroken {
 		if !f.SetUp {
 			return true, "its first-time setup failed"
 		}
 		return false, ""
-	case containermanager.StateRunning, containermanager.StateStopped, containermanager.StateCreated:
-	default:
-		// Paused (its sessions are still open), or another otter is
-		// starting, stopping, copying or removing it.
-		return false, ""
 	}
-	if f.Sessions > 0 {
+	if !unused(f) {
 		return false, ""
 	}
 	switch m.Policy.Kind {
@@ -68,6 +62,26 @@ func Decide(m State, f Facts) (bool, string) {
 		}
 	}
 	return false, ""
+}
+
+// unused reports whether a box is at rest with no session open: not
+// paused (its sessions are still open), and not being started, stopped,
+// copied or removed by another otter.
+func unused(f Facts) bool {
+	switch f.State {
+	case containermanager.StateRunning, containermanager.StateStopped, containermanager.StateCreated:
+		return f.Sessions == 0
+	}
+	return false
+}
+
+// NextDue is when the clock alone makes a box Decide keeps due: an idle
+// box's deadline. It is zero when only an event can make the box due.
+func NextDue(m State, f Facts) time.Time {
+	if m.Policy.Kind != KindIdle || f.Locked || !unused(f) {
+		return time.Time{}
+	}
+	return idleSince(m).Add(m.Policy.Idle)
 }
 
 func idleSince(m State) time.Time {

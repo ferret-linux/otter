@@ -49,6 +49,9 @@ func (r Row) equal(o Row) bool {
 		r.Manager == o.Manager && r.Rootful == o.Rootful && bytes.Equal(r.ephemeral(), o.ephemeral())
 }
 
+// IsEphemeral reports whether the row's box is ephemeral.
+func (r Row) IsEphemeral() bool { return !bytes.Equal(r.ephemeral(), json.RawMessage("null")) }
+
 // ephemeral is the row's ephemeral state, null when it has none.
 func (r Row) ephemeral() json.RawMessage {
 	if len(r.Ephemeral) == 0 {

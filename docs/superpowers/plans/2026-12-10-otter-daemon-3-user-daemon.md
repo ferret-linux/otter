@@ -72,11 +72,11 @@ mismatch answers `daemon_outdated`. The server reads the peer's UID with
 `SO_PEERCRED` and refuses other UIDs. `daemon run` exits cleanly on
 SIGINT/SIGTERM and when its executable is replaced.
 
-- [ ] Probes: second listener gets `ErrRunning` with the PID; a 200-byte
+- [x] Probes: second listener gets `ErrRunning` with the PID; a 200-byte
   home path binds and dials; build-ID mismatch; another UID refused (peer
   check through an injected UID); oversize request refused; shutdown clears
   the address; replaced executable detected.
-- [ ] Implement; `daemon` help screens and docs page; commit.
+- [x] Implement; `daemon` help screens and docs page; commit.
 
 ### Task 2: rows, store and hub
 
@@ -92,10 +92,10 @@ their errors), empty when nothing displayed changed. The hub fans changes
 out to subscribers, each with a queue of 64; an overflowing subscriber's
 queue is replaced with one fresh snapshot.
 
-- [ ] Probes: replaying every change over the first snapshot equals a fresh
+- [x] Probes: replaying every change over the first snapshot equals a fresh
   snapshot, with 1,000 boxes and random edits; a slow subscriber gets a
   snapshot and memory stays bounded; an unchanged reread emits nothing.
-- [ ] Implement; commit.
+- [x] Implement; commit.
 
 ### Task 3: scopes and engine events
 
@@ -112,9 +112,9 @@ bursts coalesced; a closed stream rereads the scope and reconnects with
 backoff; the scope is reread every five minutes. A scope whose engine can't
 be reached fails with `engine_not_running` and is retried.
 
-- [ ] Probes: event parsing for the three formats (from real samples); a
+- [x] Probes: event parsing for the three formats (from real samples); a
   failing scope next to a ready one; a lost stream resyncs.
-- [ ] Implement `daemon watch` and `daemon status` over the socket; commit.
+- [x] Implement `daemon watch` and `daemon status` over the socket; commit.
 
 ### Task 4: the scheduler
 
@@ -126,10 +126,10 @@ state, every minute (detached sessions end without a client), and at the
 next idle deadline (`ephemeral.NextDue`). Removal goes through the sweeper's
 locked path, which rereads the box.
 
-- [ ] Probes with an injected clock: idle (timer fires at the deadline, not
+- [x] Probes with an injected clock: idle (timer fires at the deadline, not
   before), stop, boot, exit, runs; a session admitted just before removal
   keeps the box; a lock taken just before removal keeps it.
-- [ ] Implement; commit.
+- [x] Implement; commit.
 
 ### Task 5: cutover
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"sync"
 	"time"
@@ -41,18 +42,33 @@ type daemonScope struct {
 	// recordDir is the machine folder of the box records.
 	recordDir string
 
+	// sweeper applies the policies in the scope's passes, and after waits
+	// for the next one.
+	sweeper  *Sweeper
+	after    func(time.Duration) <-chan time.Time
+	passWake chan struct{}
+
 	mu       sync.Mutex
 	pending  map[string]bool
 	wake     chan struct{}
 	lastRead time.Time
+	// state and scopeErr are the scope's state and failure, and
+	// passWaiters the requests for its next pass.
+	state       string
+	scopeErr    *daemon.Error
+	passWaiters []chan passResult
 }
 
+// newDaemonScope returns a scope that reports its removals on log.
 func newDaemonScope(
-	key daemon.ScopeKey, cm containermanager.ContainerManager, store *daemon.Store, recordDir string,
+	key daemon.ScopeKey, cm containermanager.ContainerManager, store *daemon.Store, recordDir string, log io.Writer,
 ) *daemonScope {
+	sweeper := NewSweeper(cm)
+	sweeper.out = log
 	return &daemonScope{
 		key: key, cm: cm, store: store, recordDir: recordDir,
-		pending: map[string]bool{}, wake: make(chan struct{}, 1),
+		sweeper: sweeper, after: time.After, passWake: make(chan struct{}, 1),
+		pending: map[string]bool{}, wake: make(chan struct{}, 1), state: daemon.ScopeStarting,
 	}
 }
 
@@ -171,10 +187,17 @@ func (s *daemonScope) refresh(ctx context.Context, ids []string) error {
 		s.fail(err)
 		return err //nolint:wrapcheck // worded by fail
 	}
-	found := map[string]bool{}
+	found, moved := map[string]bool{}, false
 	for _, row := range s.rows(ctx, otterContainers(containers)) {
 		found[row.ID] = true
+		// An ephemeral box that appeared, stopped or started may be due.
+		if old, ok := s.store.Row(row.Key()); row.IsEphemeral() && (!ok || old.State != row.State) {
+			moved = true
+		}
 		s.store.SetRow(row)
+	}
+	if moved {
+		s.nudgePass()
 	}
 	for _, id := range ids {
 		if !found[id] {
@@ -232,8 +255,15 @@ func engineNotRunning(err error) bool {
 	return false
 }
 
+// set records the scope's state, failure and rows. A scope that becomes
+// ready runs a pass, for deadlines that passed while it couldn't; one that
+// fails answers the requests for its next pass.
 func (s *daemonScope) set(state string, scopeErr *daemon.Error, rows []daemon.Row) {
 	s.mu.Lock()
+	if state != s.state {
+		s.nudgePass()
+	}
+	s.state, s.scopeErr = state, scopeErr
 	var last *time.Time
 	if !s.lastRead.IsZero() {
 		read := s.lastRead.UTC()

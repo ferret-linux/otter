@@ -11866,6 +11866,24 @@ func TestEphemeralDecideProbe(t *testing.T) {
 	if got := Progress(mk("exit", 1, now), with(running, func(f *Facts) { f.Locked = true })); got != "paused: locked" {
 		t.Errorf("Progress locked = %q", got)
 	}
+	// The clock alone makes only an idle box at rest due, at its deadline.
+	for name, c := range map[string]struct {
+		m   State
+		f   Facts
+		due time.Time
+	}{
+		"idle:2d since a session 1h ago":       {mk("idle:2d", 1, now.Add(-time.Hour)), stopped, now.Add(47 * time.Hour)},
+		"idle:2d with no session, made 3d ago": {mk("idle:2d", 0, time.Time{}), running, now.Add(-24 * time.Hour)},
+		"idle:2d with a session open":          {mk("idle:2d", 1, now), with(running, func(f *Facts) { f.Sessions = 1 }), time.Time{}},
+		"idle:2d while locked":                 {mk("idle:2d", 1, now), with(stopped, func(f *Facts) { f.Locked = true }), time.Time{}},
+		"idle:2d while paused":                 {mk("idle:2d", 1, now), with(running, func(f *Facts) { f.State = containermanager.StatePaused }), time.Time{}},
+		"exit":                                 {mk("exit", 0, time.Time{}), stopped, time.Time{}},
+		"boot":                                 {mk("boot", 0, time.Time{}), stopped, time.Time{}},
+	} {
+		if got := NextDue(c.m, c.f); !got.Equal(c.due) {
+			t.Errorf("NextDue(%s) = %v, want %v", name, got, c.due)
+		}
+	}
 }
 
 func TestEphemeralNamesProbe(t *testing.T) {
@@ -12121,10 +12139,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/daemon"
 	"github.com/ferret-linux/otter/pkg/ephemeral"
 	"github.com/ferret-linux/otter/pkg/hoststate"
 	"github.com/ferret-linux/otter/pkg/manifest"
@@ -12149,6 +12169,11 @@ type sweepProbeManager struct {
 	calls []string
 	// removeErr fails every removal.
 	removeErr error
+	// inspected runs before each inspect of a box, with how many times it
+	// was inspected before.
+	inspected func(name string, before int)
+	mu        sync.Mutex
+	inspects  map[string]int
 }
 
 func (m *sweepProbeManager) Name() string { return "podman" }
@@ -12158,7 +12183,7 @@ func (m *sweepProbeManager) ListContainers(context.Context) ([]containermanager.
 	var out []containermanager.Container
 	for name, b := range m.boxes {
 		out = append(out, containermanager.Container{ID: name + "-id", Name: name, Status: b.status,
-			Labels: map[string]string{"otter.managed_container": "1"}})
+			Labels: map[string]string{"otter.managed_container": "1", containermanager.LabelCreationToken: b.token}})
 	}
 	slices.SortFunc(out, func(a, b containermanager.Container) int { return strings.Compare(a.Name, b.Name) })
 	return out, nil
@@ -12166,7 +12191,22 @@ func (m *sweepProbeManager) ListContainers(context.Context) ([]containermanager.
 
 func (m *sweepProbeManager) Exists(_ context.Context, name string) bool { return m.boxes[name] != nil }
 
+func (m *sweepProbeManager) ListByID(ctx context.Context, ids []string) ([]containermanager.Container, error) {
+	all, _ := m.ListContainers(ctx)
+	return slices.DeleteFunc(all, func(c containermanager.Container) bool { return !slices.Contains(ids, c.ID) }), nil
+}
+
 func (m *sweepProbeManager) InspectContainer(_ context.Context, name string) (*containermanager.InspectResult, error) {
+	if m.inspected != nil {
+		m.mu.Lock()
+		before := m.inspects[name]
+		if m.inspects == nil {
+			m.inspects = map[string]int{}
+		}
+		m.inspects[name]++
+		m.mu.Unlock()
+		m.inspected(name, before)
+	}
 	b := m.boxes[name]
 	if b == nil {
 		return nil, containermanager.ErrContainerNotFound
@@ -13073,8 +13113,150 @@ func TestSweepBrokenProbe(t *testing.T) {
 		t.Errorf("its home went: %v", err)
 	}
 }
+
+// schedulerProbe is a scope over the sweep probe's boxes whose passes the
+// probe paces: asked hears each wait the scope sets, fire ends it.
+type schedulerProbe struct {
+	scope *daemonScope
+	asked chan time.Duration
+	fire  chan time.Time
+}
+
+func newSchedulerProbe(t *testing.T, e *sweepProbeEnv) *schedulerProbe {
+	t.Helper()
+	dir, _ := e.record(t, "")
+	p := &schedulerProbe{asked: make(chan time.Duration), fire: make(chan time.Time)}
+	p.scope = newDaemonScope(daemon.ScopeKey{Manager: e.m.Name()}, e.m, daemon.NewStore(), dir, e.out)
+	p.scope.sweeper = e.s
+	p.scope.after = func(d time.Duration) <-chan time.Time {
+		p.asked <- d
+		return p.fire
+	}
+	if err := p.scope.reread(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	go p.scope.schedule(t.Context())
+	return p
+}
+
+// wait is the wait the scope sets after its pass.
+func (p *schedulerProbe) wait(t *testing.T) time.Duration {
+	t.Helper()
+	select {
+	case d := <-p.asked:
+		return d
+	case <-time.After(10 * time.Second):
+		t.Fatal("the scope set no wait")
+		return 0
+	}
+}
+
+// listed reports whether the scope's rows hold a box.
+func (p *schedulerProbe) listed(name string) bool {
+	_, ok := p.scope.store.Row(daemon.Key{Manager: "podman", ID: name + "-id"})
+	return ok
+}
+
+// The scope's first pass removes what is due; an idle box goes when its
+// deadline comes, not before; a box that stops goes when its event comes;
+// a reboot is applied by a requested pass.
+func TestDaemonSchedulerProbe(t *testing.T) {
+	e := sweepProbeSetup(t)
+	e.box(t, "spent", "exited", "exit", 1)
+	e.box(t, "counted", "exited", "runs:2", 2)
+	e.box(t, "fresh", "exited", "runs:2", 1)
+	e.box(t, "idle", "exited", "idle:1h", 0)
+	e.box(t, "tide", "running", "stop", 0)
+	e.box(t, "boot", "exited", "boot", 0)
+	e.box(t, "plain", "exited", "", 0)
+	e.now = e.now.Add(-30 * time.Second)
+	p := newSchedulerProbe(t, e)
+
+	if d := p.wait(t); d != passEvery {
+		t.Fatalf("before the first pass: %v", d)
+	}
+	if d := p.wait(t); d != 30*time.Second {
+		t.Fatalf("after the first pass, the idle deadline: %v", d)
+	}
+	for name, gone := range map[string]bool{"spent": true, "counted": true, "fresh": false, "idle": false, "tide": false, "plain": false} {
+		if (e.m.boxes[name] == nil) != gone || p.listed(name) == gone {
+			t.Errorf("after the first pass, %s gone %v, listed %v", name, e.m.boxes[name] == nil, p.listed(name))
+		}
+	}
+
+	e.now = e.now.Add(29 * time.Second)
+	p.fire <- e.now
+	if d := p.wait(t); d != retryFirst || e.m.boxes["idle"] == nil {
+		t.Fatalf("a second early: wait %v, idle box gone %v", d, e.m.boxes["idle"] == nil)
+	}
+	e.now = e.now.Add(time.Second)
+	p.fire <- e.now
+	if d := p.wait(t); d != passEvery || e.m.boxes["idle"] != nil || p.listed("idle") {
+		t.Fatalf("at the deadline: wait %v, idle box kept %v", d, e.m.boxes["idle"] != nil)
+	}
+	if !strings.Contains(e.out.String(), "idle removed: idle for 1h") {
+		t.Errorf("removal report: %q", e.out.String())
+	}
+
+	e.m.boxes["tide"].status = "exited"
+	if err := p.scope.refresh(t.Context(), []string{"tide-id"}); err != nil {
+		t.Fatal(err)
+	}
+	if d := p.wait(t); d != passEvery || e.m.boxes["tide"] != nil {
+		t.Fatalf("after its stop event: wait %v, stop box kept %v", d, e.m.boxes["tide"] != nil)
+	}
+
+	e.bootID = "boot-2"
+	result := p.scope.requestPass()
+	p.wait(t)
+	r := <-result
+	if len(r.rows) != 2 || r.err != nil || e.m.boxes["boot"] != nil || e.m.boxes["fresh"] == nil {
+		t.Fatalf("a requested pass after a reboot: %+v", r)
+	}
+	for _, row := range r.rows {
+		if want := map[string]string{"boot": SweepRemoved, "fresh": SweepKept}[row.Name]; row.Action != want {
+			t.Errorf("%s: %s, want %s", row.Name, row.Action, want)
+		}
+	}
+}
+
+// A session admitted, or a lock taken, between a pass reading a due box
+// and removing it keeps the box; a failed scope answers a requested pass
+// with its error.
+func TestDaemonSchedulerRaceProbe(t *testing.T) {
+	e := sweepProbeSetup(t)
+	e.box(t, "opened", "running", "exit", 1)
+	e.box(t, "locked", "exited", "exit", 1)
+	// The pass's read is the first inspect; its reread, under the box's
+	// lock, the second.
+	e.m.inspected = func(name string, before int) {
+		if before != 1 {
+			return
+		}
+		switch name {
+		case "opened":
+			e.open(t, name)
+		case "locked":
+			e.lock(t, name)
+		}
+	}
+	p := newSchedulerProbe(t, e)
+	p.wait(t)
+	p.wait(t)
+	if e.m.boxes["opened"] == nil || e.m.boxes["locked"] == nil || !p.listed("opened") || !p.listed("locked") {
+		t.Fatalf("a box in use was removed: %v", e.m.calls)
+	}
+
+	rootful := false
+	p.scope.set(daemon.ScopeFailed, &daemon.Error{Manager: "podman", Rootful: &rootful, StatusCode: StatusCodeEngineNotRunning}, nil)
+	result := p.scope.requestPass()
+	p.wait(t)
+	if r := <-result; r.err == nil || r.err.StatusCode != StatusCodeEngineNotRunning || len(r.rows) != 0 {
+		t.Fatalf("a failed scope's pass: %+v", r)
+	}
+}
 EOF
-overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|Batch|Replacement|SessionEnded|RevokeRace|Enter|NeverStarted|Broken)Probe|TestListEphemeralProbe|TestStopAppliesStopPolicyProbe|TestAssembleSweepFailureProbe|TestInspectEphemeralProbe|TestCleanupEphemeral(Homes|Boxes)Probe'
+overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|Batch|Replacement|SessionEnded|RevokeRace|Enter|NeverStarted|Broken)Probe|TestDaemonScheduler(Race)?Probe|TestListEphemeralProbe|TestStopAppliesStopPolicyProbe|TestAssembleSweepFailureProbe|TestInspectEphemeralProbe|TestCleanupEphemeral(Homes|Boxes)Probe'
 
 cat > "$tmp/zz_enter_signal_probe_test.go" <<'EOF'
 package commands
@@ -13856,6 +14038,17 @@ func TestUserDaemonProbe(t *testing.T) {
 	if len(status.Scopes) != 2 || len(status.Errors) != 1 || status.Errors[0].StatusCode != StatusCodeEngineNotRunning ||
 		status.Errors[0].Manager != "docker" {
 		t.Fatalf("status %+v", status)
+	}
+	pass, err := openUserDaemon(t.Context(), daemon.RequestRunPass)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line, err := pass.Receive()
+	_ = pass.Close()
+	var reply passReply
+	if err != nil || json.Unmarshal(line, &reply) != nil || reply.Type != daemon.TypeOK || len(reply.Results) != 0 ||
+		len(reply.Errors) != 1 || reply.Errors[0].Manager != "docker" {
+		t.Fatalf("run_pass: %s %v", line, err)
 	}
 	if err := RunUserDaemon(t.Context(), UserDaemonOptions{Installed: []string{"podman"}}); err == nil ||
 		err.Error() != "the user daemon is already running (PID "+itoa(os.Getpid())+")" {
