@@ -20,6 +20,7 @@ import { useNotifications } from '../../notifications';
 import { errorMessage } from '../../otterJson';
 import { containerPage } from '../../boxScope';
 import TerminalView, { TERMINAL_BACKGROUND } from './TerminalView';
+import { surfaces } from '../../theme';
 
 interface ConsolePaneProps {
   container: DataContainer;
@@ -110,14 +111,14 @@ export default function ConsolePane({ container, manager, sessions, onSessionsCh
     </Stack>
   );
 
-  const frame = { flexGrow: 1, minHeight: 0, borderRadius: 1, overflow: 'hidden', border: 1, borderColor: 'divider', bgcolor: TERMINAL_BACKGROUND };
+  const frame = { flexGrow: 1, minHeight: 0, borderRadius: 1, overflow: 'hidden', bgcolor: TERMINAL_BACKGROUND };
 
   if (state === 'broken') {
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
         {header}
         <Stack sx={{ ...frame, alignItems: 'center', justifyContent: 'center', gap: 2, p: 3, textAlign: 'center' }}>
-          <Typography variant="h6" sx={{ fontWeight: 700 }}>
+          <Typography variant="h6" sx={{ fontWeight: 500 }}>
             This container is broken
           </Typography>
           <Typography color="text.secondary" sx={{ maxWidth: 460 }}>
@@ -195,7 +196,7 @@ export default function ConsolePane({ container, manager, sessions, onSessionsCh
         {current?.exited && (
           // The session is over; nothing falls back to a host shell.
           <Stack
-            sx={{ flexDirection: 'row', alignItems: 'center', gap: 1.5, px: 2, py: 1.25, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper' }}
+            sx={{ flexDirection: 'row', alignItems: 'center', gap: 1.5, px: 2, py: 1.25, bgcolor: surfaces.high }}
           >
             <Typography sx={{ flexGrow: 1 }}>
               Session ended{current.exitCode !== null ? ` (exit ${current.exitCode})` : ''}

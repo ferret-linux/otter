@@ -138,8 +138,6 @@ export default function LogsTab({ name, manager }: LogsTabProps) {
           overflow: 'auto',
           bgcolor: surfaces.console,
           borderRadius: 1,
-          border: 1,
-          borderColor: 'divider',
           p: 1.5,
           fontFamily: 'ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", monospace',
           fontSize: 12.5,
