@@ -23,7 +23,7 @@ make tests
 | `tests/e2e/cli/check.sh` | CLI smoke/negative cases using an isolated `HOME` and a fake `podman`; no real runtime, root or network |
 | `tests/e2e/backup/check.sh` | Container-free backup/restore negative cases with an isolated `HOME`; verifies strict archive rejection and no registry queries |
 | `tests/e2e/images/check.sh` | Validates `images/images.json` and `images/images-properties.json` (enabled build metadata and architecture-matched sizes), then compares the catalog with `otter registry list --json` |
-| `tests/holt/check.sh` | Holt's live box list against a fake `otter daemon watch` that splits JSON and UTF-8 across chunks, writes stderr diagnostics, loses the daemon and comes back; skipped without Node or `holt/node_modules` |
+| `tests/holt/check.sh` | Holt's live box list against a fake `otter daemon watch` that splits JSON and UTF-8 across chunks, writes stderr diagnostics, loses the daemon and comes back; the Registry and Cleanup pages in a headless Electron; skipped without Node or `holt/node_modules` |
 
 A helper built for these checks is compiled into a temporary directory, so the
 suite does not use or overwrite `bin/otter`. Set `OTTER_BIN=/path/to/otter` to

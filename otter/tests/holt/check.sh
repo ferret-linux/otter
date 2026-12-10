@@ -4,7 +4,7 @@
 # Holt's live box list (holt/electron/liveList.ts) against a fake otter
 # whose `daemon watch --json` splits JSON lines and a UTF-8 character
 # across chunks, writes diagnostics to stderr, loses the daemon, reports it
-# unavailable, and comes back. Then the Registry page in a
+# unavailable, and comes back. Then the Registry and Cleanup pages in a
 # headless Electron against a fake window.otter. Needs Node and Holt's npm
 # dependencies (make -C holt deps); without them it is skipped.
 
@@ -205,7 +205,7 @@ const byName = (state, name) => state.rows.find((row) => row.name === name);
 JS
 FAKE_STATE="$tmp/state" node "$tmp/driver.js" "$tmp/out/liveList.js" "$tmp/otter" "$tmp/state"
 
-# The page, built from the real sources and clicked in a headless Electron.
+# The pages, built from the real sources and clicked in a headless Electron.
 ui="$tmp/ui"
 mkdir "$ui"
 ln -s "$holt/node_modules" "$ui/node_modules"
@@ -222,6 +222,7 @@ cat >"$ui/entry.tsx" <<TSX
 import { createRoot } from 'react-dom/client';
 import { NotificationProvider } from '$holt/src/notifications';
 import Registry from '$holt/src/pages/Registry';
+import Cleanup from '$holt/src/pages/Cleanup';
 TSX
 cat >>"$ui/entry.tsx" <<'TSX'
 
@@ -242,6 +243,15 @@ const images = () => ['alpha', 'bravo'].map((name) => ({
   staleness: pulled.has(name) ? 'current' : 'not_pulled',
 }));
 
+// Cleanup: two leftovers, one of which can't be removed.
+let leftovers = ['/tmp/gone', '/tmp/stuck'];
+const report = (mode: string, paths: string[], removed: number, failed: string[]) => ({
+  mode, removed, scopes: [],
+  items: paths.map((path) => ({ category: 'icon', scope: 'host', path, reason: 'unused', action: 'remove' })),
+  problems: failed.map((path) => ({ severity: 'error', category: 'icon', scope: 'host', path,
+    message: 'permission denied', hard: true })),
+});
+
 (window as unknown as { otter: unknown }).otter = {
   run: (_command: string, args: string[]) => {
     if (args[0] === 'list') return Promise.resolve(done([]));
@@ -255,6 +265,13 @@ const images = () => ['alpha', 'bravo'].map((name) => ({
       emit(args);
       resolve({ stdout: '', stderr: '', exitCode: 0 });
     }));
+  },
+  exec: (args: string[]) => {
+    if (args.includes('--no-apply')) return Promise.resolve(done(report('plan', leftovers, 0, [])));
+    const planned = leftovers;
+    leftovers = ['/tmp/stuck'];
+    emit(args);
+    return Promise.resolve(done(report('apply', planned, 1, leftovers)));
   },
   onLog: (listener: (entry: unknown) => void) => {
     listeners.add(listener);
@@ -297,6 +314,30 @@ async function run() {
   check(remove('Alpha').disabled && remove('Bravo').disabled, 'an older list read replaced a newer one');
   ok('registry: a list read that answers late is ignored');
   registry.close();
+
+  const cleanup = await mount(<Cleanup />);
+  const button = (start: string) => [...cleanup.host.querySelectorAll('button')]
+    .find((item) => item.textContent!.startsWith(start))!;
+  const text = () => cleanup.host.textContent!;
+  button('Scan').click();
+  await tick();
+  button('Clean up').click();
+  await tick();
+  check(text().includes('Removed 1 item.') && text().includes('permission denied'),
+    'the outcome of the clean up is not shown');
+  check(text().includes('Will remove') && !text().includes('/tmp/gone'),
+    'after a clean up the page still lists what was removed');
+  check(button('Clean up').textContent === 'Clean up 1 item', 'what is left cannot be cleaned up');
+  ok('cleanup: after cleaning up, the page shows what is left');
+  emit(['cleanup', '--json', '--no-apply']);
+  await tick();
+  check(text().includes('Will remove'), 'a preview command dropped the scan');
+  emit(['remove', 'box']);
+  await tick();
+  check(!text().includes('/tmp/stuck') && !text().includes('Removed 1 item.'),
+    'the scan stayed after Holt changed something');
+  ok('cleanup: a change made elsewhere in Holt drops the old scan');
+  cleanup.close();
 }
 
 (window as unknown as { result: Promise<unknown> }).result = run().then(
