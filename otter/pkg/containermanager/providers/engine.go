@@ -957,9 +957,10 @@ func (e *engine) createCommand(
 	options = append(options, otterMounts(scriptsDir, home, containerHome, flavor.homeMap)...)
 	options = append(options, hostMounts(opts, userEnv.UserID, flavor)...)
 	options = append(options, opts.AdditionalFlags...)
-	if opts.CreationToken != "" {
-		options = append(options, "--label", containermanager.LabelCreationToken+"="+opts.CreationToken)
-	}
+	options = append(options,
+		"--label", containermanager.LabelCreationToken+"="+opts.CreationToken,
+		"--label", containermanager.LabelOwnerUID+"="+userEnv.UserID,
+	)
 	for _, volume := range opts.AdditionalVolumes {
 		options = append(options, "--volume", volume)
 	}
@@ -1325,6 +1326,7 @@ func (e *engine) InspectContainer(ctx context.Context, containerName string) (*c
 	config.GPU = cmp.Or(labels["otter.gpu"], "mesa")
 	config.PrivateImage = labels[containermanager.LabelPrivateImage]
 	config.CreationToken = labels[containermanager.LabelCreationToken]
+	config.OwnerUID = labels[containermanager.LabelOwnerUID]
 	config.Rootful = labels["otter.rootful"] == "1"
 	config.UsernsNoLimit = labels["otter.userns_nolimit"] == "1"
 

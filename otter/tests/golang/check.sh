@@ -6492,6 +6492,74 @@ func TestBoxRecordProbe(t *testing.T) {
 EOF
 overlay_probe 'box record probe' pkg/hoststate zz_box_record_probe_test.go TestBoxRecordProbe
 
+cat > "$tmp/zz_owner_labels_probe_test.go" <<'EOF'
+package providers
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
+
+// Every box carries its owner's UID and its creation token, which a
+// daemon checks before it removes the box.
+func TestOwnerLabelsProbe(t *testing.T) {
+	base := t.TempDir()
+	home, scripts, bin := filepath.Join(base, "home"), filepath.Join(base, "scripts"), filepath.Join(base, "bin")
+	for _, dir := range []string{home, scripts, bin} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("USER", "tester")
+	log := filepath.Join(base, "argv")
+	t.Setenv("PROBE_ENGINE_LOG", log)
+	binary := filepath.Join(bin, "podman")
+	inspect := `[{"Id":"cid","Created":"2026-01-01T00:00:00Z","Image":"img","State":{"Status":"exited"},` +
+		`"Config":{"Image":"example/image","Hostname":"box","Labels":{"otter.managed_container":"1",` +
+		`"otter.owner_uid":"1234","otter.creation_token":"tok"},"Env":["HOME=/home/tester"]},"HostConfig":{}}]`
+	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$PROBE_ENGINE_LOG\"\n" +
+		"case \"$1 $2\" in *inspect*) printf '%s\\n' '" + inspect + "' ;; esac\nexit 0\n"
+	if err := os.WriteFile(binary, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manager := &Podman{engine: engine{binary: binary}}
+	opts := containermanager.CreateOptions{
+		ContainerName: "box", ContainerImage: "example/image", ContainerShell: "/bin/bash",
+		ImageVariant: "generic", ScriptsDir: scripts, TargetUserHome: home, CreationToken: "tok",
+	}
+	if err := manager.Create(context.Background(), opts); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"--label otter.owner_uid=" + strconv.Itoa(os.Getuid()),
+		"--label otter.creation_token=tok",
+	} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("create argv missing %s: %s", want, raw)
+		}
+	}
+	got, err := manager.InspectContainer(context.Background(), "box")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.OwnerUID != "1234" || got.CreationToken != "tok" {
+		t.Errorf("inspect read owner %q token %q, want 1234 and tok", got.OwnerUID, got.CreationToken)
+	}
+}
+EOF
+overlay_probe 'owner labels probe' pkg/containermanager/providers zz_owner_labels_probe_test.go TestOwnerLabelsProbe
+
 cat > "$tmp/zz_create_home_anchor_probe_test.go" <<'EOF'
 package providers
 
@@ -10065,6 +10133,9 @@ func TestCreateEphemeralMarkerProbe(t *testing.T) {
 	}
 	if data := string(m.boxes["eph"].markers[containermanager.MarkerEphemeral]); data != "policy=runs:2\n" {
 		t.Errorf("an ephemeral box's marker = %q", data)
+	}
+	if m.boxes["eph"].creationToken == "" {
+		t.Error("create made a box without a creation token")
 	}
 }
 

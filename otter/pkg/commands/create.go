@@ -3,6 +3,7 @@ package commands
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"maps"
@@ -37,7 +38,8 @@ type CreateCommand struct {
 }
 
 type CreateOptions struct {
-	// creationToken lets clone identify the container during rollback.
+	// creationToken lets clone identify the container during rollback;
+	// create makes one when it is empty.
 	creationToken string
 	// Ephemeral is the ephemeral marker the box starts with (see
 	// pkg/ephemeral); nil for a normal box.
@@ -234,7 +236,7 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 			ContainerName:             containerName,
 			ContainerImage:            containerImage,
 			PrivateImage:              opts.PrivateImage,
-			CreationToken:             opts.creationToken,
+			CreationToken:             cmp.Or(opts.creationToken, rand.Text()),
 			ContainerUserCustomHome:   containerUserCustomHome,
 			TargetUserHome:            targetUserHome,
 			ContainerHostname:         containerHostname,

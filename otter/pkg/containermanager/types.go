@@ -88,6 +88,9 @@ type InspectResult struct {
 	PrivateImage string
 	// CreationToken identifies the create attempt that made this container.
 	CreationToken string
+	// OwnerUID is the host UID of the user who created it, from
+	// LabelOwnerUID.
+	OwnerUID string
 }
 
 type CreateOptions struct {

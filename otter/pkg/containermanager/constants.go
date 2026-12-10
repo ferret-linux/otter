@@ -1,7 +1,12 @@
 package containermanager
 
-// LabelCreationToken lets failed operations identify their own container.
+// LabelCreationToken lets failed operations identify their own container,
+// and binds a box to its host record.
 const LabelCreationToken = "otter.creation_token"
+
+// LabelOwnerUID is the host UID of the user who created the box, which a
+// rootful engine shared by several users needs to tell their boxes apart.
+const LabelOwnerUID = "otter.owner_uid"
 
 const (
 	RunningStatus = "running"
