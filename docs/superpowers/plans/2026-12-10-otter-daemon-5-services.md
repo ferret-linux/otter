@@ -94,12 +94,13 @@ the records and installed files and returns the actions for install or
 uninstall. A shared file (the systemd template) is removed only with the
 last account.
 
-- [ ] Probes: detection of each init and of an unsupported one; first
+- [x] Probes: detection of each init and of an unsupported one; first
   install; repeat install unchanged; changed contents refused then
   replaced; hand-edited file refused even with `--replace`; second account
   shares the system service; uninstall of one of two accounts, then of the
   last; `--no-apply` leaves the host root byte for byte unchanged.
-- [ ] Implement; commit.
+- [x] Implement; commit (with Task 3: each step carries its own action, so
+  a plan and its apply are one code path).
 
 ### Task 3: apply
 
@@ -112,11 +113,17 @@ restart, a daemon running outside the service (its folder held, the
 service not active) is named and refused. Each step is a result; the
 first failure stops the run with what was done reported.
 
-- [ ] Probes with a fake runner: each init's command sequence; a failing
+- [x] Probes with a fake runner: each init's command sequence; a failing
   `enable` reported with the files written; a rerun finishes it without
   rewriting; a hand-started daemon refused; uninstall stops, disables and
   removes.
-- [ ] Implement; commit.
+- [x] Implement; commit.
+
+  Each file is written atomically on its own rather than all staged
+  first; a failure stops the run and reports which steps were taken. A
+  plan only queries the init (`is-enabled`, `is-active`, `status`). A
+  daemon started by hand is refused at plan time, so `--no-apply` names
+  it too.
 
 ### Task 4: the command
 

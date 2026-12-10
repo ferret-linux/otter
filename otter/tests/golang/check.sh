@@ -14922,3 +14922,415 @@ func shellWords(t *testing.T, script string) []string {
 }
 EOF
 overlay_probe 'service rendering' pkg/services zz_services_render_probe_test.go 'TestServices(Render|ShellArgs)Probe'
+
+cat > "$tmp/zz_services_plan_probe_test.go" <<'EOF'
+package services
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// fakeInit stands in for an init's tools: it keeps which services are
+// enabled and active, and logs every call that changes something.
+type fakeInit struct {
+	root            string
+	enabled, active map[string]bool
+	calls           []string
+	fail            string
+}
+
+func newFakeInit(root string) *fakeInit {
+	return &fakeInit{root: root, enabled: map[string]bool{}, active: map[string]bool{}}
+}
+
+func (f *fakeInit) run(_ context.Context, name string, args ...string) ([]byte, error) {
+	call := name + " " + strings.Join(args, " ")
+	if f.fail != "" && call == f.fail {
+		return []byte("it broke"), errors.New("exit status 1")
+	}
+	unit := args[len(args)-1]
+	switch {
+	case name == "systemctl" && args[0] == "is-enabled":
+		if f.enabled[unit] {
+			return []byte("enabled\n"), nil
+		}
+		return []byte("disabled\n"), errors.New("exit status 1")
+	case name == "systemctl" && args[0] == "is-active":
+		if f.active[unit] {
+			return []byte("active\n"), nil
+		}
+		return []byte("inactive\n"), errors.New("exit status 3")
+	case name == "rc-service" && args[1] == "status":
+		if f.active[args[0]] {
+			return nil, nil
+		}
+		return []byte(" * status: stopped\n"), errors.New("exit status 3")
+	case name == "rc-service":
+		f.calls = append(f.calls, call)
+		f.active[args[0]] = args[1] != "stop"
+		return nil, nil
+	case name == "rc-update":
+		f.calls = append(f.calls, call)
+		link := filepath.Join(f.root, "/etc/runlevels/default", args[1])
+		if args[0] == "add" {
+			_ = os.MkdirAll(filepath.Dir(link), 0o755)
+			return nil, os.Symlink("/etc/init.d/"+args[1], link)
+		}
+		return nil, os.Remove(link)
+	case name == "sv" && args[0] == "status":
+		if f.active[filepath.Base(unit)] {
+			return []byte("run: " + unit + ": (pid 9) 5s\n"), nil
+		}
+		return []byte("down: " + unit + "\n"), nil
+	}
+	f.calls = append(f.calls, call)
+	switch args[0] {
+	case "enable":
+		f.enabled[unit] = true
+	case "disable":
+		f.enabled[unit] = false
+	case "start", "restart", "up":
+		f.active[filepath.Base(unit)] = true
+	case "stop", "down":
+		f.active[filepath.Base(unit)] = false
+	}
+	return nil, nil
+}
+
+// snapshot is every file under root with its content.
+func snapshot(t *testing.T, root string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			target, _ := os.Readlink(p)
+			files[p] = "-> " + target
+			return nil
+		}
+		data, err := os.ReadFile(p)
+		files[p] = string(data)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+func changes(steps []Step) []string {
+	var out []string
+	for _, s := range steps {
+		if s.Change {
+			out = append(out, strings.TrimSpace(s.Kind+" "+s.Service+" "+s.Path))
+		}
+	}
+	return out
+}
+
+func probeUnits(account string) (Unit, Unit) {
+	return Unit{Executable: "/usr/bin/otter", Path: "/usr/bin"},
+		Unit{Account: account, Home: "/home/" + account, Executable: "/usr/bin/otter", Path: "/usr/bin"}
+}
+
+func install(t *testing.T, h Host, o InstallOptions) []Step {
+	t.Helper()
+	steps, err := PlanInstall(t.Context(), h, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Apply(t.Context(), steps); err != nil {
+		t.Fatal(err)
+	}
+	return steps
+}
+
+func TestServicesDetectProbe(t *testing.T) {
+	host := func(comm string, files map[string]string, dirs ...string) Host {
+		root := t.TempDir()
+		for p, data := range map[string]string{"/proc/1/comm": comm + "\n"} {
+			files[p] = data
+		}
+		for p, data := range files {
+			_ = os.MkdirAll(filepath.Dir(filepath.Join(root, p)), 0o755)
+			if target, ok := strings.CutPrefix(data, "-> "); ok {
+				if err := os.Symlink(target, filepath.Join(root, p)); err != nil {
+					t.Fatal(err)
+				}
+				continue
+			}
+			if err := os.WriteFile(filepath.Join(root, p), []byte(data), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, d := range dirs {
+			_ = os.MkdirAll(filepath.Join(root, d), 0o755)
+		}
+		return Host{Root: root}
+	}
+	for _, tc := range []struct {
+		comm string
+		dirs []string
+		want Init
+	}{
+		{"systemd", nil, Systemd}, {"dinit", nil, Dinit}, {"openrc-init", nil, OpenRC},
+		{"init", []string{"/run/openrc"}, OpenRC}, {"bash", []string{"/run/systemd/system"}, Systemd},
+	} {
+		if got, err := Detect(host(tc.comm, map[string]string{}, tc.dirs...), "", ""); err != nil || got.Init != tc.want {
+			t.Errorf("%s %v: %+v %v", tc.comm, tc.dirs, got, err)
+		}
+	}
+	if _, err := Detect(host("init", map[string]string{}), "", ""); !errors.Is(err, ErrUnsupportedInit) ||
+		!strings.Contains(err.Error(), "otter daemon run") {
+		t.Errorf("sysvinit: %v", err)
+	}
+	if _, err := Detect(host("init", map[string]string{}), "upstart", ""); err == nil {
+		t.Error("an unknown --init was taken")
+	}
+	// Void: runsvdir runs on a /run link to a folder kept in /etc.
+	void := map[string]string{
+		"/proc/77/cmdline":            "runsvdir\x00-P\x00/run/runit/runsvdir/current\x00log: ...\x00",
+		"/run/runit/runsvdir/current": "-> ../../../etc/runit/runsvdir/default",
+		"/proc/78/cmdline":            "runsv\x00sshd\x00",
+	}
+	got, err := Detect(host("runit", void, "/etc/runit/runsvdir/default", "/etc/sv"), "", "")
+	if err != nil || got != (Target{Init: Runit, ServiceDir: "/etc/sv", RunsvDir: "/etc/runit/runsvdir/default"}) {
+		t.Errorf("void: %+v %v", got, err)
+	}
+	// Two runsvdirs, or one on a folder under /run, can't be told.
+	two := maps.Clone(void)
+	two["/proc/90/cmdline"] = "runsvdir\x00/srv/other\x00"
+	if _, err := Detect(host("runit", two, "/etc/runit/runsvdir/default", "/srv/other"), "", ""); err == nil ||
+		!strings.Contains(err.Error(), "--runit-dir") {
+		t.Errorf("two runsvdirs: %v", err)
+	}
+	artix := map[string]string{"/proc/5/cmdline": "runsvdir\x00-P\x00/run/runit/service\x00"}
+	if _, err := Detect(host("runit", artix, "/run/runit/service", "/etc/runit/sv"), "", ""); err == nil ||
+		!strings.Contains(err.Error(), "not kept across boots") {
+		t.Errorf("a /run folder: %v", err)
+	}
+	got, err = Detect(host("runit", artix, "/run/runit/service", "/etc/runit/sv", "/etc/runit/runsvdir/default"), "",
+		"/etc/runit/runsvdir/default")
+	if err != nil || got != (Target{Init: Runit, ServiceDir: "/etc/runit/sv", RunsvDir: "/etc/runit/runsvdir/default"}) {
+		t.Errorf("--runit-dir: %+v %v", got, err)
+	}
+}
+
+func TestServicesInstallProbe(t *testing.T) {
+	root := t.TempDir()
+	fake := newFakeInit(root)
+	h := Host{Root: root, Run: fake.run}
+	system, dev := probeUnits("dev")
+	o := InstallOptions{Target: Target{Init: Systemd, ServiceDir: "/etc/systemd/system"}, System: system, User: dev,
+		EnableNow: true}
+
+	// A plan alone changes nothing.
+	steps, err := PlanInstall(t.Context(), h, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"write otter-daemon /etc/systemd/system/otter-daemon.service", "record otter-daemon " + RecordDir + "/system.json",
+		"write otter-daemon@dev /etc/systemd/system/otter-daemon@.service",
+		"record otter-daemon@dev " + RecordDir + "/user-dev.json", "reload",
+		"enable otter-daemon", "start otter-daemon", "enable otter-daemon@dev", "start otter-daemon@dev",
+	}
+	if got := changes(steps); !slices.Equal(got, want) {
+		t.Fatalf("first plan:\n%q\nwant\n%q", got, want)
+	}
+	if files := snapshot(t, h.Root); len(files) != 0 || len(fake.calls) != 0 {
+		t.Fatalf("a plan wrote %v and ran %v", files, fake.calls)
+	}
+	if _, err := Apply(t.Context(), steps); err != nil {
+		t.Fatal(err)
+	}
+	wantCalls := []string{"systemctl daemon-reload", "systemctl enable otter-daemon.service",
+		"systemctl start otter-daemon.service", "systemctl enable otter-daemon@dev.service",
+		"systemctl start otter-daemon@dev.service"}
+	if !slices.Equal(fake.calls, wantCalls) {
+		t.Fatalf("calls %q", fake.calls)
+	}
+	rendered, _ := Render(Systemd, "/etc/systemd/system", system)
+	if data, _ := os.ReadFile(filepath.Join(h.Root, rendered[0].Path)); string(data) != string(rendered[0].Data) {
+		t.Fatalf("the system service: %s", data)
+	}
+
+	// Again, nothing changes.
+	fake.calls = nil
+	if got := changes(install(t, h, o)); len(got) != 0 || len(fake.calls) != 0 {
+		t.Fatalf("a repeat install: %q, calls %q", got, fake.calls)
+	}
+
+	// A new executable needs --replace, then restarts the running services.
+	moved := o
+	moved.System.Executable, moved.User.Executable = "/opt/otter/otter", "/opt/otter/otter"
+	if _, err := PlanInstall(t.Context(), h, moved); err == nil || !strings.Contains(err.Error(), "--replace") {
+		t.Fatalf("changed contents without --replace: %v", err)
+	}
+	moved.Replace = true
+	if got := changes(install(t, h, moved)); !slices.Contains(got, "restart otter-daemon") ||
+		!slices.Contains(got, "restart otter-daemon@dev") || !slices.Contains(got, "reload") {
+		t.Fatalf("--replace: %q", got)
+	}
+
+	// A hand-edited file is never overwritten, even with --replace.
+	path := filepath.Join(h.Root, "/etc/systemd/system/otter-daemon.service")
+	edited, _ := os.ReadFile(path)
+	if err := os.WriteFile(path, append(edited, "# mine\n"...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o.Replace = true
+	if _, err := PlanInstall(t.Context(), h, o); err == nil || !strings.Contains(err.Error(), "isn't as otter wrote it") {
+		t.Fatalf("a hand-edited file: %v", err)
+	}
+	if err := os.WriteFile(path, edited, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o = moved
+
+	// A second account shares the system daemon and the template.
+	_, ann := probeUnits("ann")
+	ann.Executable = "/opt/otter/otter"
+	o.User = ann
+	fake.calls = nil
+	if got := changes(install(t, h, o)); !slices.Equal(got, []string{
+		"record otter-daemon@ann " + RecordDir + "/user-ann.json", "enable otter-daemon@ann", "start otter-daemon@ann",
+	}) {
+		t.Fatalf("a second account: %q", got)
+	}
+
+	// Uninstalling one account keeps what the other uses.
+	before := snapshot(t, h.Root)
+	steps, err = PlanUninstall(t.Context(), h, "dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(snapshot(t, h.Root), before) {
+		t.Fatal("an uninstall plan changed the host")
+	}
+	if _, err := Apply(t.Context(), steps); err != nil {
+		t.Fatal(err)
+	}
+	if got := changes(steps); !slices.Equal(got, []string{"stop otter-daemon@dev", "disable otter-daemon@dev",
+		"record otter-daemon@dev " + RecordDir + "/user-dev.json"}) {
+		t.Fatalf("uninstall dev: %q", got)
+	}
+	if !exists(filepath.Join(h.Root, "/etc/systemd/system/otter-daemon@.service")) {
+		t.Fatal("the template went with the first account")
+	}
+
+	// The last account takes the system daemon's service with it.
+	steps, err = PlanUninstall(t.Context(), h, "ann")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Apply(t.Context(), steps); err != nil {
+		t.Fatal(err)
+	}
+	for p := range snapshot(t, h.Root) {
+		t.Errorf("left behind: %s", p)
+	}
+	if fake.active["otter-daemon.service"] || fake.enabled["otter-daemon.service"] {
+		t.Error("the system daemon's service is still on")
+	}
+	if steps, err := PlanUninstall(t.Context(), h, "ann"); err != nil || len(changes(steps)) != 0 ||
+		!strings.Contains(steps[0].Detail, "no user daemon service") {
+		t.Errorf("uninstall again: %+v %v", steps, err)
+	}
+}
+
+// A failed registration is reported with what was done, and a rerun
+// finishes it without writing again. A daemon started by hand is named.
+func TestServicesPartialProbe(t *testing.T) {
+	root := t.TempDir()
+	fake := newFakeInit(root)
+	h := Host{Root: root, Run: fake.run}
+	system, dev := probeUnits("dev")
+	o := InstallOptions{Target: Target{Init: OpenRC, ServiceDir: "/etc/init.d"}, System: system, User: dev,
+		EnableNow: true}
+	fake.fail = "rc-update add otter-daemon.dev default"
+	steps, err := PlanInstall(t.Context(), h, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := Apply(t.Context(), steps)
+	if err == nil || !strings.Contains(err.Error(), "it broke") || steps[done].Kind != StepEnable ||
+		steps[done].Service != "otter-daemon.dev" {
+		t.Fatalf("a failing enable: step %d %v", done, err)
+	}
+	fake.fail = ""
+	fake.calls = nil
+	if got := changes(install(t, h, o)); !slices.Equal(got, []string{"enable otter-daemon.dev", "start otter-daemon.dev"}) {
+		t.Fatalf("the rerun: %q", got)
+	}
+	fake.active["otter-daemon"] = false
+	o.Running = func(u Unit) int {
+		if u.Account == "" {
+			return 4242
+		}
+		return 0
+	}
+	if _, err := PlanInstall(t.Context(), h, o); err == nil || !strings.Contains(err.Error(), "PID 4242") {
+		t.Fatalf("a hand-started daemon: %v", err)
+	}
+}
+
+// A runit service is enabled by linking it into runsvdir's folder, and
+// uninstalled with runsv's state.
+func TestServicesRunitProbe(t *testing.T) {
+	root := t.TempDir()
+	fake := newFakeInit(root)
+	h := Host{Root: root, Run: fake.run}
+	for _, d := range []string{"/etc/sv", "/etc/runit/runsvdir/default"} {
+		_ = os.MkdirAll(filepath.Join(h.Root, d), 0o755)
+	}
+	system, dev := probeUnits("dev")
+	o := InstallOptions{Target: Target{Init: Runit, ServiceDir: "/etc/sv", RunsvDir: "/etc/runit/runsvdir/default"},
+		System: system, User: dev, EnableNow: true}
+	for _, s := range []string{"otter-daemon", "otter-daemon.dev"} {
+		_ = os.MkdirAll(filepath.Join(h.Root, "/etc/sv", s, "supervise"), 0o755)
+		_ = os.WriteFile(filepath.Join(h.Root, "/etc/sv", s, "supervise", "ok"), nil, 0o600)
+	}
+	install(t, h, o)
+	link, err := os.Readlink(filepath.Join(h.Root, "/etc/runit/runsvdir/default/otter-daemon.dev"))
+	if err != nil || link != "/etc/sv/otter-daemon.dev" {
+		t.Fatalf("the link: %q %v", link, err)
+	}
+	if !slices.Equal(fake.calls, []string{"sv up /etc/runit/runsvdir/default/otter-daemon",
+		"sv up /etc/runit/runsvdir/default/otter-daemon.dev"}) {
+		t.Fatalf("calls %q", fake.calls)
+	}
+	// An edited file is kept by uninstall, and so is its folder.
+	edited := filepath.Join(h.Root, "/etc/sv/otter-daemon.dev/run")
+	if err := os.WriteFile(edited, []byte("#!/bin/sh\nexec mine\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	steps, err := PlanUninstall(t.Context(), h, "dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Apply(t.Context(), steps); err != nil {
+		t.Fatal(err)
+	}
+	left := snapshot(t, h.Root)
+	if len(left) != 1 || left[edited] != "#!/bin/sh\nexec mine\n" {
+		t.Errorf("left behind: %v", slices.Collect(maps.Keys(left)))
+	}
+	for _, d := range []string{"/etc/sv/otter-daemon", "/etc/sv/otter-daemon.dev/log"} {
+		if exists(filepath.Join(h.Root, d)) {
+			t.Errorf("left behind: %s", d)
+		}
+	}
+}
+EOF
+overlay_probe 'service plans' pkg/services zz_services_plan_probe_test.go 'TestServices(Detect|Install|Partial|Runit)Probe'
