@@ -6,6 +6,7 @@ import * as path from 'path';
 import { spawn } from 'child_process';
 import type { ChildProcessWithoutNullStreams } from 'child_process';
 import * as pty from 'node-pty';
+import { readLines } from './lines';
 import { LiveList } from './liveList';
 import { keepTail, LOG_MAX_BYTES, LOG_MAX_COMMANDS, OUTPUT_MAX_BYTES, overflow } from './logCap';
 
@@ -58,6 +59,11 @@ app.on('window-all-closed', () => {
 });
 
 const stripAnsi = (s: string): string => s.replace(/\u001b\[[0-9;]*m/g, '');
+
+/** Sends to a window's page unless the window has closed. */
+const sendTo = (owner: WebContents, channel: string, ...payload: unknown[]): void => {
+  if (!owner.isDestroyed()) owner.send(channel, ...payload);
+};
 
 interface LogEntry {
   id: number;
@@ -208,7 +214,6 @@ const runCommand = (options: RunOptions): Promise<RunOutcome> => {
   const { event, command, args, input, onStdoutLine, resolveOnError } = options;
   if (command !== 'otter') return Promise.reject(new Error('Holt only runs the otter CLI'));
   const effectiveArgs = enforceRootlessArgs(args);
-  const win = event ? BrowserWindow.fromWebContents(event.sender) : undefined;
   return new Promise((resolve, reject) => {
     const entry: LogEntry = {
       id: logId++,
@@ -221,7 +226,7 @@ const runCommand = (options: RunOptions): Promise<RunOutcome> => {
     broadcastLog(entry);
 
     const sendStep = (message: string | null): void => {
-      if (onStdoutLine) win?.webContents.send('otter:run-step', message);
+      if (onStdoutLine && event) sendTo(event.sender, 'otter:run-step', message);
     };
 
     let settled = false;
@@ -235,26 +240,18 @@ const runCommand = (options: RunOptions): Promise<RunOutcome> => {
     };
 
     const child = spawn(command, effectiveArgs);
-    let stdout = '';
-    let stderr = '';
-    let lineBuffer = '';
-
-    child.stdout.on('data', (d) => {
-      const chunk = d.toString();
-      stdout += chunk;
-      if (!onStdoutLine) return;
-      lineBuffer += chunk;
-      const lines = lineBuffer.split('\n');
-      lineBuffer = lines.pop() ?? '';
-      for (const line of lines) {
+    // Decoded once at the end, so a character split across chunks is whole.
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    child.stdout.on('data', (chunk: Buffer) => stdoutChunks.push(chunk));
+    child.stderr.on('data', (chunk: Buffer) => stderrChunks.push(chunk));
+    if (onStdoutLine) {
+      // A line too long to decode ends the progress lines, not the command.
+      readLines(child.stdout, (line) => {
         const trimmed = line.trim();
         if (trimmed) onStdoutLine(trimmed);
-      }
-    });
-
-    child.stderr.on('data', (d) => {
-      stderr += d.toString();
-    });
+      }, () => {});
+    }
 
     child.on('error', (err) => {
       if (settled) return;
@@ -271,10 +268,9 @@ const runCommand = (options: RunOptions): Promise<RunOutcome> => {
     child.on('close', (code, signal) => {
       if (settled) return;
       settled = true;
-      if (onStdoutLine) {
-        if (lineBuffer.trim()) onStdoutLine(lineBuffer.trim());
-        sendStep(null);
-      }
+      sendStep(null);
+      const stdout = Buffer.concat(stdoutChunks).toString();
+      const stderr = Buffer.concat(stderrChunks).toString();
       if (code !== 0 || signal) {
         finish('error', code ?? undefined, stdout, stderr);
         if (resolveOnError) {
@@ -309,9 +305,7 @@ ipcMain.handle('otter:run-stream', (event, command: string, args: string[], inpu
     onStdoutLine: (line) => {
       try {
         const obj = JSON.parse(line) as Record<string, unknown>;
-        if (typeof obj.message === 'string') {
-          BrowserWindow.fromWebContents(event.sender)?.webContents.send('otter:run-step', obj.message);
-        }
+        if (typeof obj.message === 'string') sendTo(event.sender, 'otter:run-step', obj.message);
       } catch {
         // not JSON — ignore
       }
@@ -341,10 +335,6 @@ const killStreams = (match: (stream: StreamSession) => boolean): void => {
   }
 };
 
-const sendTo = (owner: WebContents, channel: string, ...payload: unknown[]): void => {
-  if (!owner.isDestroyed()) owner.send(channel, ...payload);
-};
-
 ipcMain.handle('otter:stream', (event, args: string[]) => {
   const id = ++streamId;
   const effectiveArgs = enforceRootlessArgs(args);
@@ -353,21 +343,10 @@ ipcMain.handle('otter:stream', (event, args: string[]) => {
   broadcastLog(entry);
   const child = spawn('otter', effectiveArgs);
   streams.set(id, { child, owner });
-  const forward = (source: NodeJS.ReadableStream) => {
-    let pending = '';
-    source.on('data', (chunk: Buffer) => {
-      pending += chunk.toString();
-      const lines = pending.split('\n');
-      pending = lines.pop() ?? '';
-      for (const line of lines) sendTo(owner, 'otter:stream-line', id, stripAnsi(line));
-    });
-    source.on('end', () => {
-      if (pending) sendTo(owner, 'otter:stream-line', id, stripAnsi(pending));
-      pending = '';
-    });
-  };
-  forward(child.stdout);
-  forward(child.stderr);
+  const forward = (line: string) => sendTo(owner, 'otter:stream-line', id, stripAnsi(line));
+  const tooLong = (err: unknown) => forward(err instanceof Error ? err.message : String(err));
+  readLines(child.stdout, forward, tooLong);
+  readLines(child.stderr, forward, tooLong);
   child.on('error', (err) => {
     sendTo(owner, 'otter:stream-line', id, err.message);
   });

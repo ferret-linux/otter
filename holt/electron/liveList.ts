@@ -3,6 +3,7 @@
 // under plain Node.
 import { spawn } from 'child_process';
 import type { ChildProcessWithoutNullStreams } from 'child_process';
+import { readLines } from './lines';
 
 // Mirrors LiveRow, LiveScope, LiveError and LiveState in src/types.ts (the
 // Electron build cannot import them).
@@ -48,31 +49,7 @@ export interface LiveState {
   version: number;
 }
 
-/** The longest line the decoder holds, in characters. */
-export const MAX_LINE = 64 * 1024 * 1024;
 const DIAGNOSTIC_MAX = 4096;
-
-/** Splits a byte stream into UTF-8 lines, characters split across chunks included. */
-export class LineDecoder {
-  private readonly decoder = new TextDecoder('utf-8');
-  private pending = '';
-
-  /** The whole lines the chunk completes; throws past MAX_LINE. */
-  push(chunk: Uint8Array): string[] {
-    this.pending += this.decoder.decode(chunk, { stream: true });
-    const lines = this.pending.split('\n');
-    this.pending = lines.pop() ?? '';
-    if (this.pending.length > MAX_LINE) throw new Error(`a line is longer than ${MAX_LINE} characters`);
-    return lines;
-  }
-
-  /** The last line, when the stream ends without a newline. */
-  end(): string[] {
-    const rest = this.pending + this.decoder.decode();
-    this.pending = '';
-    return rest ? [rest] : [];
-  }
-}
 
 interface Update {
   type: 'snapshot' | 'change';
@@ -173,8 +150,6 @@ export class LiveList {
     const startedAt = Date.now();
     const child = spawn(this.options.command, this.options.args);
     this.child = child;
-    const stdout = new LineDecoder();
-    const stderr = new LineDecoder();
     let stderrText = '';
     let envelope: LiveError[] = [];
     let ended = false;
@@ -199,31 +174,15 @@ export class LiveList {
       this.addDiagnostic(err instanceof Error ? err.message : String(err));
       child.kill();
     };
-    child.stdout.on('data', (chunk: Buffer) => {
-      try {
-        for (const line of stdout.push(chunk)) onLine(line);
-      } catch (err) {
-        fail(err);
-      }
-    });
-    child.stderr.on('data', (chunk: Buffer) => {
-      try {
-        for (const line of stderr.push(chunk)) {
-          stderrText = keepEnd(`${stderrText}${line}\n`, DIAGNOSTIC_MAX);
-          if (line.trim()) this.addDiagnostic(line);
-        }
-      } catch (err) {
-        fail(err);
-      }
-    });
+    readLines(child.stdout, onLine, fail);
+    readLines(child.stderr, (line) => {
+      stderrText = keepEnd(`${stderrText}${line}\n`, DIAGNOSTIC_MAX);
+      if (line.trim()) this.addDiagnostic(line);
+    }, fail);
+    // A child's streams end before it closes, so their last lines are in.
     const finish = (code: number | null) => {
       if (ended) return;
       ended = true;
-      for (const line of stdout.end()) onLine(line);
-      for (const line of stderr.end()) {
-        stderrText = keepEnd(`${stderrText}${line}\n`, DIAGNOSTIC_MAX);
-        if (line.trim()) this.addDiagnostic(line);
-      }
       if (this.child === child) this.child = null;
       this.options.onRunEnd?.({ args: this.options.args, startedAt, code, stderr: stderrText });
       if (this.stopped) return;

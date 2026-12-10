@@ -87,7 +87,10 @@ chmod 0755 "$tmp/otter"
 cat >"$tmp/driver.js" <<'JS'
 const assert = require('assert');
 const fs = require('fs');
-const { LiveList, LineDecoder } = require(process.argv[2]);
+const path = require('path');
+const { PassThrough } = require('stream');
+const { LiveList } = require(process.argv[2]);
+const { LineDecoder, readLines } = require(path.join(path.dirname(process.argv[2]), 'lines.js'));
 const [otter, stateFile] = process.argv.slice(3);
 
 // The decoder alone: a character split over three chunks, a line over two.
@@ -98,6 +101,29 @@ assert.deepStrictEqual(decoder.push(bytes.subarray(3, 5)), []);
 assert.deepStrictEqual(decoder.push(bytes.subarray(5)), ['ab📦']);
 assert.deepStrictEqual(decoder.end(), ['cd']);
 console.log('ok   lines and characters split across chunks are decoded whole');
+
+// readLines over a stream: the same, the last line at its end, and a throw
+// from the reader ends the reading once.
+const stream = new PassThrough();
+const read = [];
+const failures = [];
+readLines(stream, (line) => {
+  if (line === 'boom') throw new Error('boom');
+  read.push(line);
+}, (err) => failures.push(err.message));
+stream.write(bytes.subarray(0, 3));
+stream.write(bytes.subarray(3));
+stream.end();
+setImmediate(() => {
+  assert.deepStrictEqual(read, ['ab📦', 'cd']);
+  const failing = new PassThrough();
+  readLines(failing, (line) => { if (line === 'boom') throw new Error('boom'); }, (err) => failures.push(err.message));
+  failing.end('boom\nboom\n');
+  setImmediate(() => {
+    assert.deepStrictEqual(failures, ['boom']);
+    console.log('ok   a stream is read as whole lines, and a failing reader stops it');
+  });
+});
 
 const seen = [];
 const runs = [];
