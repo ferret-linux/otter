@@ -27,6 +27,25 @@ setup_user()
 	{
 		printf '%s' "$1" | sed 's/[\\&|]/\\&/g'
 	}
+	# _otter_join_group adds a user to a group's member list in /etc/group,
+	# unless the group is missing or already lists them. Members are compared
+	# literally, as a regex can't safely hold any user name; the name goes
+	# through the environment, as awk -v would turn DOMAIN\user into DOMAINuser.
+	_otter_join_group()
+	{
+		if OTTER_AWK_USER="$2" awk -F: -v g="$1" \
+			'$1 == g { n = split($4, m, ","); for (i = 1; i <= n; i++) if (m[i] == ENVIRON["OTTER_AWK_USER"]) found = 1 } END { exit !found }' /etc/group; then
+			return 0
+		fi
+		_ojg_line="$(grep "^$1:" /etc/group | head -n 1 || :)"
+		[ -n "${_ojg_line}" ] || return 0
+		_ojg_escaped="$(_otter_grep_escape "${_ojg_line}")"
+		_ojg_user="$(_otter_sed_escape "$2")"
+		case "${_ojg_line}" in
+			*:) sed -i "s|${_ojg_escaped}|${_ojg_escaped}${_ojg_user}|g" /etc/group ;;
+			*) sed -i "s|${_ojg_escaped}|${_ojg_escaped},${_ojg_user}|g" /etc/group ;;
+		esac
+	}
 	# The sudoers/doas guard in otter-init only runs for the rootless branch,
 	# but the manual fallbacks below also edit passwd/group in rootful
 	# containers. Apply the same allowlist here, including the backslash used
@@ -107,22 +126,7 @@ if ! grep -q "^$(_otter_grep_escape "${container_user_name}"):" /etc/passwd &&
 
 		# Also add user to any additional groups when useradd failed
 		for group in ${additional_groups}; do
-			# Compare the member list field literally: a regex cannot safely
-			# represent arbitrary user names, and the old boundary expression
-			# missed the first member (preceded by ':', not ',').
-			# Pass the name through the environment: awk -v processes escape
-			# sequences, so a documented DOMAIN\user becomes DOMAINuser there.
-			if ! OTTER_AWK_USER="${container_user_name}" awk -F: -v g="${group}" \
-				'$1 == g { n = split($4, m, ","); for (i = 1; i <= n; i++) if (m[i] == ENVIRON["OTTER_AWK_USER"]) found = 1 } END { exit !found }' /etc/group; then
-				group_line="$(grep "^${group}:" /etc/group | head -n 1)"
-				[ -n "${group_line}" ] || continue
-				escaped_group_line="$(_otter_grep_escape "${group_line}")"
-				replacement_user_name="$(_otter_sed_escape "${container_user_name}")"
-				case "${group_line}" in
-					*:)	sed -i "s|${escaped_group_line}|${escaped_group_line}${replacement_user_name}|g" /etc/group ;;
-					*)	sed -i "s|${escaped_group_line}|${escaped_group_line},${replacement_user_name}|g" /etc/group ;;
-				esac
-			fi
+			_otter_join_group "${group}" "${container_user_name}"
 		done
 	fi
 # Ensure we're not using the specified SHELL. Run it only once, so that future
@@ -196,19 +200,8 @@ elif [ ! -e /etc/passwd.done ]; then
 		printf '\n' >> /etc/group
 		if ! usermod --append --groups "${additional_groups}" "${current_user_name}"; then
 			printf "Warning: usermod --groups failed, trying manual modification\n"
-			escaped_current_name="$(_otter_grep_escape "${current_user_name}")"
 			for group in ${additional_groups}; do
-				if grep -q "^${group}:" /etc/group && ! grep -q "^${group}.*${escaped_current_name}" /etc/group; then
-					group_line="$(grep "^${group}:" /etc/group | head -n 1)"
-					[ -n "${group_line}" ] || continue
-					escaped_group_line="$(_otter_grep_escape "${group_line}")"
-					replacement_current_name="$(_otter_sed_escape "${current_user_name}")"
-					if grep -q "^${group}:.*:$" /etc/group; then
-						sed -i "s|${escaped_group_line}|${escaped_group_line}${replacement_current_name}|g" /etc/group
-					else
-						sed -i "s|${escaped_group_line}|${escaped_group_line},${replacement_current_name}|g" /etc/group
-					fi
-				fi
+				_otter_join_group "${group}" "${current_user_name}"
 			done
 		fi
 	fi

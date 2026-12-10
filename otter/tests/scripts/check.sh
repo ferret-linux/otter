@@ -506,7 +506,7 @@ user_probe="$tmp/setup-user-probe.sh"
 getent() { awk -F: -v k="$2" '$1 == k || $3 == k { print; found = 1 } END { exit !found }' "$ETC/passwd"; }
 groupadd() { printf '%s:x:%s:\n' "$4" "$3" >>"$ETC/group"; }
 useradd() { echo "USERADD $*" >&2; eval "_name=\${$#}"; printf '%s:x:1000:1000::/home/u:/bin/sh\n' "$_name" >>"$ETC/passwd"; }
-usermod() { :; }
+usermod() { [ -z "${USERMOD_FAIL:-}" ]; }
 id() { echo "$2"; }
 chpasswd() { cat >/dev/null; }
 passwd() { :; }
@@ -535,6 +535,13 @@ for boot in first second; do
 		fail "setup_user DOMAIN\\user, $boot boot: $(cat "$tmp/setup-user.err")"
 done
 [ "$(grep -c '^DOMAIN\\user:' "$uroot/etc/passwd")" = 1 ] || fail "setup_user DOMAIN\\user: $(cat "$uroot/etc/passwd")"
+# usermod failing, the user joins the admin group by name, not as part of
+# another member's.
+printf 'root:x:0:0::/root:/bin/sh\nann:x:1000:1000::/home/u:/bin/sh\n' >"$uroot/etc/passwd"
+printf 'root:x:0:\nwheel:x:10:joanne\n' >"$uroot/etc/group"
+rm -f "$uroot/etc/passwd.done"
+USERMOD_FAIL=1 sh "$user_probe" ann >/dev/null 2>"$tmp/setup-user.err" || fail "setup_user ann: $(cat "$tmp/setup-user.err")"
+grep -qx 'wheel:x:10:joanne,ann' "$uroot/etc/group" || fail "setup_user ann groups: $(cat "$uroot/etc/group")"
 if sh "$user_probe" 'a b' >/dev/null 2>&1; then
 	fail 'setup_user took a user name with a space'
 fi
