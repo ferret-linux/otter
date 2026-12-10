@@ -1,8 +1,6 @@
-* {
-  scrollbar-width: thin;
-  scrollbar-color: #414947 transparent;
-}
-
+/* Only these rules style Holt's scrollbars: once an element sets
+   scrollbar-width or scrollbar-color, Chromium ignores them and draws its
+   native bar, light and with arrow buttons. */
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
