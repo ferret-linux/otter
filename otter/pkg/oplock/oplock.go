@@ -3,7 +3,8 @@
 // states). An operation holds an exclusive flock on a per-container file
 // for as long as it runs; readers probe it with a non-blocking shared lock.
 // The kernel drops the lock when the holder exits, even if it is killed, so
-// a leftover file never reports a stale operation.
+// a leftover file never reports a stale operation. The last release deletes
+// the file, so the folder only holds locks of running operations.
 package oplock
 
 import (
@@ -65,6 +66,7 @@ var (
 
 type heldLock struct {
 	file  *os.File
+	path  string
 	count int
 }
 
@@ -90,19 +92,44 @@ func Hold(containerID, op string) (func(), error) {
 	if info, err := os.Lstat(lockDir); err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("refusing to use operation lock directory %s", lockDir)
 	}
-	file, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
+	file, err := lockFile(lockPath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open operation lock: %w", err)
+		return nil, err
 	}
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
-		_ = file.Close()
-		return nil, fmt.Errorf("failed to take operation lock: %w", err)
-	}
+	// A holder that was killed leaves its file and text behind.
 	if err := file.Truncate(0); err == nil {
 		_, _ = file.WriteAt([]byte(op), 0)
 	}
-	held[containerID] = &heldLock{file: file, count: 1}
+	held[containerID] = &heldLock{file: file, path: lockPath, count: 1}
 	return releaser(containerID), nil
+}
+
+// lockFile opens lockPath and takes its exclusive flock. A holder deletes
+// the file on release, so a process that was waiting may hold a deleted
+// file; it opens the path again until the file it locked is the one there.
+func lockFile(lockPath string) (*os.File, error) {
+	for {
+		file, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
+		if err != nil {
+			return nil, fmt.Errorf("failed to open operation lock: %w", err)
+		}
+		if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
+			_ = file.Close()
+			return nil, fmt.Errorf("failed to take operation lock: %w", err)
+		}
+		locked, lerr := file.Stat()
+		current, cerr := os.Lstat(lockPath)
+		if lerr == nil && cerr == nil && os.SameFile(locked, current) {
+			return file, nil
+		}
+		_ = file.Close()
+		if lerr != nil {
+			return nil, fmt.Errorf("failed to check operation lock: %w", lerr)
+		}
+		if cerr != nil && !errors.Is(cerr, fs.ErrNotExist) {
+			return nil, fmt.Errorf("failed to check operation lock: %w", cerr)
+		}
+	}
 }
 
 // releaser returns a release for one Hold; the last one unlocks.
@@ -121,8 +148,9 @@ func releaser(containerID string) func() {
 				return
 			}
 			delete(held, containerID)
-			_ = lock.file.Truncate(0)
-			_ = syscall.Flock(int(lock.file.Fd()), syscall.LOCK_UN)
+			// Deleting before unlocking means no other process can lock
+			// this file and still find it at the path.
+			_ = os.Remove(lock.path)
 			_ = lock.file.Close()
 		})
 	}

@@ -5726,6 +5726,102 @@ func TestOplockDirProbe(t *testing.T) {
 EOF
 overlay_probe 'operation lock dir probe' pkg/oplock zz_oplock_dir_probe_test.go TestOplockDirProbe
 
+cat > "$tmp/zz_oplock_unlink_probe_test.go" <<'EOF'
+package oplock
+
+import (
+	"bufio"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// The last release deletes the lock file, so the ops folder holds nothing
+// once no operation runs. A process that was waiting on the deleted file
+// must take the lock on a live one, or the next process would not see it.
+func TestOplockUnlinkProbe(t *testing.T) {
+	if os.Getenv("OPLOCK_PROBE_CHILD") == "1" {
+		release, err := Hold("abc", "removing")
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.Stdout.WriteString("held\n")
+		_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+		release()
+		return
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	lockPath := filepath.Join(home, ".local", "share", "otter", "ops", "abc")
+
+	outer, err := Hold("abc", "removing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner, err := Hold("abc", "copying")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner()
+	if _, err := os.Stat(lockPath); err != nil {
+		t.Fatalf("inner release removed the lock file: %v", err)
+	}
+	outer()
+	if _, err := os.Stat(lockPath); !os.IsNotExist(err) {
+		t.Fatalf("lock file left after the last release: %v", err)
+	}
+
+	child := exec.Command(os.Args[0], "-test.run=^TestOplockUnlinkProbe$")
+	child.Env = append(os.Environ(), "OPLOCK_PROBE_CHILD=1")
+	stdin, err := child.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := child.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if line, err := bufio.NewReader(stdout).ReadString('\n'); err != nil || line != "held\n" {
+		t.Fatalf("child did not take the lock: %q %v", line, err)
+	}
+	if op, held := Current("abc"); !held || op != "removing" {
+		t.Fatalf("child's lock not seen: %q %v", op, held)
+	}
+	got := make(chan func(), 1)
+	go func() {
+		release, err := Hold("abc", "copying")
+		if err != nil {
+			t.Error(err)
+			release = func() {}
+		}
+		got <- release
+	}()
+	time.Sleep(200 * time.Millisecond)
+	_ = stdin.Close()
+	var release func()
+	select {
+	case release = <-got:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Hold did not return after the child released")
+	}
+	_ = child.Wait()
+	if _, err := os.Stat(lockPath); err != nil {
+		t.Fatalf("waiter holds a deleted lock file: %v", err)
+	}
+	release()
+	entries, err := os.ReadDir(filepath.Dir(lockPath))
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("ops folder not empty: %v %v", entries, err)
+	}
+}
+EOF
+overlay_probe 'operation lock unlink probe' pkg/oplock zz_oplock_unlink_probe_test.go TestOplockUnlinkProbe
+
 cat > "$tmp/zz_resolve_state_probe_test.go" <<'EOF'
 package commands
 
