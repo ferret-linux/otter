@@ -171,7 +171,7 @@ export default function ContainerList({ containers, layout, onChange, selected, 
   };
 
   const sectionTitle = (text: string, count: number) => (
-    <Typography variant="overline" color="text.secondary" noWrap sx={{ flexGrow: 1, lineHeight: 2 }}>
+    <Typography variant="subtitle2" color="primary" noWrap sx={{ flexGrow: 1, lineHeight: 2.25, fontWeight: 500 }}>
       {text} · {count}
     </Typography>
   );
