@@ -71,7 +71,6 @@ func (s *Sweeper) home(ctx context.Context) string {
 // sweptBox is what a sweep read about one box.
 type sweptBox struct {
 	inspect *containermanager.InspectResult
-	files   map[string][]byte
 	record  *hoststate.Record
 	// ephemeral is the box's policy and counters, nil for a normal box.
 	ephemeral *ephemeral.State
@@ -84,9 +83,9 @@ type sweptBox struct {
 	stale bool
 }
 
-// read reads a box's host record and, for an ephemeral box, its markers
-// and facts. ownLock skips the op lock, which this process holds while it
-// removes the box.
+// read reads a box's host record and, for an ephemeral box, the facts its
+// policy is judged on. ownLock skips the op lock, which this process holds
+// while it removes the box.
 func (s *Sweeper) read(ctx context.Context, name string, ownLock bool) (sweptBox, error) {
 	var box sweptBox
 	inspect, err := s.cm.InspectContainer(ctx, name)
@@ -103,14 +102,6 @@ func (s *Sweeper) read(ctx context.Context, name string, ownLock bool) (sweptBox
 	if record.Ephemeral == nil {
 		return box, nil
 	}
-	// Only the markers say whether the box has finished its first setup.
-	files, err := s.cm.ReadMarkers(ctx, name)
-	if err != nil {
-		box.unreadable = fmt.Errorf("read its markers: %w", err)
-		return box, nil
-	}
-	box.files = files
-
 	engineState, _ := containermanager.ParseEngineStatus(inspect.ContainerStatus)
 	exitCode := -1
 	if engineState == containermanager.StateStopped {
@@ -121,9 +112,21 @@ func (s *Sweeper) read(ctx context.Context, name string, ownLock bool) (sweptBox
 		op, held = oplock.Current(inspect.Key(s.cm.Name()))
 	}
 	state := ResolveState(engineState, exitCode, op, held, func() (bool, bool) { return readyCheck(ctx, s.cm, name) })
-	// A box that never ran its first setup has not stopped: rootless
-	// nerdctl leaves a new box exited after writing its markers.
-	_, setUp := files[containermanager.MarkerBootstrapped]
+	// Only the markers say whether the box has finished its first setup,
+	// and reading a stopped box's costs a quick start on rootless nerdctl,
+	// so they are read only for the decisions that turn on them: whether a
+	// broken box ever worked, and whether a stopped one ever ran, as
+	// rootless nerdctl leaves a new box exited after writing its markers.
+	setUp := true
+	if state == containermanager.StateBroken ||
+		(state == containermanager.StateStopped && record.Ephemeral.Policy.Kind == ephemeral.KindStop) {
+		files, err := s.cm.ReadMarkers(ctx, name)
+		if err != nil {
+			box.unreadable = fmt.Errorf("read its markers: %w", err)
+			return box, nil
+		}
+		_, setUp = files[containermanager.MarkerBootstrapped]
+	}
 	if !setUp && state == containermanager.StateStopped {
 		state = containermanager.StateCreated
 	}

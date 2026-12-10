@@ -13027,6 +13027,32 @@ func TestSweepNeverStartedProbe(t *testing.T) {
 	}
 }
 
+// A pass reads a box's markers only when its decision turns on them: a
+// stopped box under the stop policy, or a broken one. Reading a stopped
+// box's costs a quick start on rootless nerdctl.
+func TestSweepMarkerReadsProbe(t *testing.T) {
+	e := sweepProbeSetup(t)
+	e.box(t, "idle", "exited", "idle:2d", 0)
+	e.box(t, "boot", "exited", "boot", 0)
+	e.box(t, "runs", "exited", "runs:3", 1)
+	e.box(t, "exit", "running", "exit", 0)
+	e.box(t, "plain", "exited", "", 0)
+	e.s.sweep(t.Context(), []string{"idle", "boot", "runs", "exit", "plain"}, true)
+	if e.m.markerReads != 0 {
+		t.Fatalf("%d marker reads for boxes whose decision needs none", e.m.markerReads)
+	}
+	e.box(t, "tide", "exited", "stop", 0)
+	broken := e.box(t, "broken", "exited", "idle:2d", 0)
+	broken.exitCode = containermanager.BrokenExitCode
+	for _, name := range []string{"tide", "broken"} {
+		before := e.m.markerReads
+		e.s.sweep(t.Context(), []string{name}, false)
+		if e.m.markerReads == before {
+			t.Errorf("%s: its markers were not read", name)
+		}
+	}
+}
+
 // A box whose first setup failed goes under any policy; one that broke on
 // a later boot (a failed otter upgrade) keeps its home and its policy.
 func TestSweepBrokenProbe(t *testing.T) {
@@ -13189,7 +13215,7 @@ func TestDaemonSchedulerRaceProbe(t *testing.T) {
 	}
 }
 EOF
-overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|Replacement|SessionEnded|RevokeRace|NeverStarted|Broken)Probe|TestDaemonScheduler(Race)?Probe|TestListEphemeralProbe|TestCommandsLeavePoliciesProbe|TestInspectEphemeralProbe|TestCleanupEphemeralHomesProbe'
+overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|Replacement|SessionEnded|RevokeRace|NeverStarted|Broken|MarkerReads)Probe|TestDaemonScheduler(Race)?Probe|TestListEphemeralProbe|TestCommandsLeavePoliciesProbe|TestInspectEphemeralProbe|TestCleanupEphemeralHomesProbe'
 
 cat > "$tmp/zz_enter_signal_probe_test.go" <<'EOF'
 package commands
