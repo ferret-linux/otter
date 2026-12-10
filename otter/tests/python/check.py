@@ -215,6 +215,19 @@ def fstring_312_only_forms(source: str) -> list[tuple[int, str]]:
     return found
 
 
+def check_container_help_plain() -> None:
+    """In-box help piped elsewhere has no colour codes, as otter's own help."""
+    for name in ("otter", "otter-doctor", "otter-export", "otter-host-exec", "otter-redirect", "otter-service"):
+        with tempfile.TemporaryDirectory(prefix="otter-help-") as home:
+            result = subprocess.run(
+                [sys.executable, str(CONTAINER_ASSETS / name), "--help"], capture_output=True, text=True,
+                env={"PATH": os.environ.get("PATH", ""), "TERM": "xterm-256color", "HOME": home}, timeout=30,
+            )
+        if result.returncode != 0 or "\033[" in result.stdout or "Usage" not in result.stdout:
+            raise SystemExit(f"{name} --help piped: exit {result.returncode}, coloured or empty:\n{result.stdout[:300]}")
+    print("ok   in-box help piped elsewhere is plain")
+
+
 def check_container_python_syntax() -> None:
     for name in CONTAINER_PYTHON_SCRIPTS:
         path = CONTAINER_ASSETS / name
@@ -1053,6 +1066,7 @@ def main() -> int:
     print("ok   otter service waits for runsv before acting on a new runit service")
     check_subreaper()
     print("ok   otter-subreaper ends the session with its command and reaps what it leaves")
+    check_container_help_plain()
     check_container_python_syntax()
     print(f"ok   in-container Python parses as Python {MIN_CONTAINER_PYTHON[0]}.{MIN_CONTAINER_PYTHON[1]}")
     return 0

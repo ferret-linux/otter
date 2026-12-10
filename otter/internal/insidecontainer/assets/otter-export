@@ -91,7 +91,7 @@ def render_help(text):
     color_dim = "\033[37m"     # {5} dim    — descriptions/info text
     # {R} resets color
     slots = [color_green, color_teal, color_cyan, color_yellow, color_blue, color_dim]
-    if os.environ.get("NO_COLOR") is not None or os.environ.get("TERM") == "dumb":
+    if os.environ.get("NO_COLOR") is not None or os.environ.get("TERM") == "dumb" or not sys.stdout.isatty():
         for i in range(len(slots)):
             text = text.replace(f"{{{i}}}", "")
         return text.replace("{R}", "")
