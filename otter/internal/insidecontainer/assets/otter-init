@@ -296,8 +296,8 @@ get_locked_mount_flags()
 		return 0
 	fi
 
-	# If we can't read the file/directory, exit
-	if ! ls "${src}" 2> /dev/null > /dev/null; then
+	# If the file/directory isn't there, exit
+	if [ ! -e "${src}" ]; then
 		return 0
 	fi
 
@@ -316,19 +316,19 @@ get_locked_mount_flags()
 	done
 
 	for flag in nodev noexec nosuid; do
-		if printf "%s" "${flags}" | grep -q "${flag}"; then
+		case ",${flags}," in
 			# Locked flag found, append to list while avoiding leading/trailing commas
-			locked_flags="${locked_flags:+${locked_flags},}${flag}"
-		fi
+			*",${flag},"*) locked_flags="${locked_flags:+${locked_flags},}${flag}" ;;
+			*) ;;
+		esac
 	done
 
 	printf "%s" "${locked_flags}"
 }
 
-# init_readlink is a simplistic implementation for
-# readlink -fm
-# we use this as readlink -fm does not work on
-# busybox systems, and we need the path even for broken links.
+# init_readlink prints where a host link points, a relative target made
+# absolute by dropping its ../ steps, even for a broken link: readlink -fm
+# does that properly, but busybox has no -m.
 # Arguments:
 #	source file
 # Expected env variables:
@@ -339,8 +339,7 @@ get_locked_mount_flags()
 #	original path the link is pointing
 init_readlink()
 {
-	# shellcheck disable=SC2010
-	ls -l "${1}" | grep -Eo '\->.*' | cut -d' ' -f2- | sed 's|\.\./|/|g'
+	readlink "${1}" | sed 's|\.\./|/|g'
 }
 
 # mount_bind will perform a bind mount for inputs or error
@@ -367,9 +366,10 @@ mount_bind()
 	# Adjust source_dir in order to point to /run/host if it's a symlink
 	if [ -L "${source_dir}" ]; then
 		source_dir="$(init_readlink "${source_dir}")"
-		if ! printf "%s" "${source_dir}" | grep -q "/run/host"; then
-			source_dir="/run/host${source_dir}"
-		fi
+		case "${source_dir}" in
+			/run/host/*) ;;
+			*) source_dir="/run/host${source_dir}" ;;
+		esac
 	fi
 
 	# if source dir doesn't exist, just exit
@@ -1065,28 +1065,33 @@ if [ "${init}" -eq 0 ]; then
 			# The mount point might not exist, either because it's umounted or it doesn't exist on
 			# host in some cases like /etc/localtime, so ignore findmnt errors
 			mount_source="$(findmnt -no SOURCE "${file_watch}")" || :
-			if [ -n "${mount_source}" ] && { [ -z "${id}" ] || ! printf '%s\n' "${mount_source}" | grep -Fq "${id}"; }; then
-				file_watch_src="/run/host${file_watch}"
-				# check if the target file exists
-				if ls -l "${file_watch_src}" 2> /dev/null > /dev/null; then
-					# if it's a symlink and take the source
-					if [ -L "${file_watch_src}" ]; then
-						file_watch_src="$(init_readlink "/run/host${file_watch}")"
-						# if it's an absolute link, we need to append /run/host ourselves.
-						if ! printf "%s" "${file_watch_src}" | grep -q "/run/host"; then
-							file_watch_src="/run/host${file_watch_src}"
-						fi
-					fi
-					if ! diff "${file_watch}" "${file_watch_src}" > /dev/null; then
-						# We only do this, if the file is actually different
-						umount "${file_watch}" &&
-							mount_bind "${file_watch_src}" "${file_watch}"
+			[ -n "${mount_source}" ] || continue
+			case "${mount_source}" in
+				*"${id}"*) [ -z "${id}" ] || continue ;;
+				*) ;;
+			esac
+			file_watch_src="/run/host${file_watch}"
+			# check if the target file exists, a broken link included
+			if [ ! -e "${file_watch_src}" ] && [ ! -L "${file_watch_src}" ]; then
+				continue
+			fi
+			# if it's a symlink and take the source
+			if [ -L "${file_watch_src}" ]; then
+				file_watch_src="$(init_readlink "${file_watch_src}")"
+				# if it's an absolute link, we need to append /run/host ourselves.
+				case "${file_watch_src}" in
+					/run/host/*) ;;
+					*) file_watch_src="/run/host${file_watch_src}" ;;
+				esac
+			fi
+			if ! diff "${file_watch}" "${file_watch_src}" > /dev/null; then
+				# We only do this, if the file is actually different
+				umount "${file_watch}" &&
+					mount_bind "${file_watch_src}" "${file_watch}"
 
-						# Let's keep in sync host's hostname and container's hostname
-						if [ "${file_watch}" = "/etc/hostname" ]; then
-							hostname "$(cat /etc/hostname)"
-						fi
-					fi
+				# Let's keep in sync host's hostname and container's hostname
+				if [ "${file_watch}" = "/etc/hostname" ]; then
+					hostname "$(cat /etc/hostname)"
 				fi
 			fi
 		done

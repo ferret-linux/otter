@@ -441,6 +441,46 @@ case "$(bash "$loop_probe" 0 2>&1)" in
 esac
 pass 'keepalive watches host paths only when the bridge exists'
 
+# The loop binds a changed host file again, through a relative host
+# symlink, and leaves alone a file the engine itself mounted.
+readlink_expr="$(awk '/^init_readlink\(\)$/ { capture = 1 } capture { print } capture && /^}$/ { exit }' "$init")"
+[ -n "$readlink_expr" ] || fail 'missing init_readlink fragment'
+mkdir -p "$tmp/kroot/etc"
+ln -s ../usr/share/zoneinfo/Europe/Paris "$tmp/kroot/etc/localtime"
+: >"$tmp/kroot/etc/hosts"
+sync_probe="$tmp/keepalive-sync-probe.sh"
+{
+	printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail'
+	printf '%s\n' 'sleep() { exit 0; }' 'diff() { return 1; }' 'umount() { :; }' 'hostname() { :; }'
+	printf '%s\n' 'mount_bind() { printf "BIND %s %s\n" "$1" "$2"; }'
+	printf '%s\n' 'findmnt() { case "$*" in *localtime*) echo "/dev/vda1[/zoneinfo]" ;; *hosts*) echo "overlay[/c/ID123/hosts]" ;; esac; }'
+	printf '%s\n' 'init=0' 'HOST_WATCH="/etc/localtime /etc/hosts"' 'hostname_explicit=0' 'id=ID123' 'no_host_fs=0'
+	printf '%s\n' "$readlink_expr"
+	printf '%s\n' "${loop_expr//\/run\/host/$tmp/kroot}"
+} >"$sync_probe"
+got="$(bash "$sync_probe" 2>&1)"
+[ "$got" = "BIND $tmp/kroot/usr/share/zoneinfo/Europe/Paris /etc/localtime" ] ||
+	fail "keepalive synced: $got"
+pass 'keepalive binds a changed host file through its link, not the engine-owned ones'
+
+# The locked flags of a path are the nodev, noexec and nosuid of its mount,
+# matched as whole options.
+flags_expr="$(awk '/^get_locked_mount_flags\(\)$/ { capture = 1 } capture { print } capture && /^}$/ { exit }' "$init")"
+[ -n "$flags_expr" ] || fail 'missing get_locked_mount_flags fragment'
+flags_probe="$tmp/locked-flags-probe.sh"
+{
+	printf '%s\n' 'set -eu'
+	printf '%s\n' 'findmnt() { printf "%s\n" "$FLAGS"; }'
+	printf '%s\n' "$flags_expr"
+	printf '%s\n' 'get_locked_mount_flags "$1"'
+} >"$flags_probe"
+for case in 'rw,nosuid,nodev,relatime|nodev,nosuid' 'ro,noexec|noexec' 'rw,relatime,x-nodevice|'; do
+	got="$(FLAGS="${case%%|*}" sh "$flags_probe" "$tmp")" || fail "get_locked_mount_flags failed on ${case%%|*}"
+	[ "$got" = "${case#*|}" ] || fail "locked flags of ${case%%|*}: got $got"
+done
+[ -z "$(FLAGS=nodev sh "$flags_probe" "$tmp/missing")" ] || fail 'a missing path has locked flags'
+pass 'locked mount flags match whole options'
+
 initsystem="$ROOT_DIR/internal/insidecontainer/assets/initialization-scripts/setup_initsystem.sh"
 localtime_expr="$(sed -n "/^[[:space:]]*# Restore the symlink to host's timezone$/,/^[[:space:]]*fi$/p" "$initsystem")"
 [ -n "$localtime_expr" ] || fail 'missing localtime symlink fragment'
