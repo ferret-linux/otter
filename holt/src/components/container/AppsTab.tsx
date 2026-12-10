@@ -131,7 +131,7 @@ export default function AppsTab({ name, manager, ownerManager }: AppsTabProps) {
         </Alert>
       )}
 
-      <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
+      <Typography variant="subtitle1" sx={{ fontWeight: 500, mb: 1 }}>
         Applications
       </Typography>
       <Card sx={{ mb: 3 }}>
@@ -214,7 +214,7 @@ export default function AppsTab({ name, manager, ownerManager }: AppsTabProps) {
         )}
       </Card>
 
-      <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
+      <Typography variant="subtitle1" sx={{ fontWeight: 500, mb: 1 }}>
         Binaries
       </Typography>
       <Card>

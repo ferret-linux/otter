@@ -286,7 +286,7 @@ export default function Registry({ search }: RegistryProps) {
                 <Typography
                   variant="h6"
                   component="h2"
-                  sx={{ fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}
+                  sx={{ fontWeight: 500, lineHeight: 1.3, overflowWrap: 'anywhere' }}
                 >
                   {pretty}
                 </Typography>

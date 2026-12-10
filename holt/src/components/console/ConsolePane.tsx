@@ -95,7 +95,7 @@ export default function ConsolePane({ container, manager, sessions, onSessionsCh
 
   const header = (
     <Stack sx={{ flexDirection: 'row', alignItems: 'center', gap: 1.5, mb: 1, minHeight: 40 }}>
-      <Typography variant="h6" component="h2" sx={{ fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+      <Typography variant="h6" component="h2" sx={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {name}
       </Typography>
       <Chip label={stateLabel(state)} color={stateColor(state)} size="small" />

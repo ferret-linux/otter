@@ -37,7 +37,7 @@ export default function PageHeader({
       }}
     >
       <Box>
-        <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
+        <Typography variant="h5" component="h1" sx={{ fontWeight: 500 }}>
           {title}
         </Typography>
         <Typography color="text.secondary" variant="body2">

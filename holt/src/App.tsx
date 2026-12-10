@@ -52,8 +52,6 @@ const PAGE_PATTERNS = [
 ];
 
 const StyledToolbar = styled(Toolbar)(({ theme }) => ({
-  fontWeight: 700,
-  letterSpacing: 0.5,
   color: theme.palette.text.primary,
 }));
 
@@ -119,7 +117,7 @@ export default function App() {
               {collapsed ? <MenuOutlinedIcon /> : <MenuOpenOutlinedIcon />}
             </IconButton>
           </Tooltip>
-          <Typography variant="h6" component="div" sx={{ fontWeight: 700 }}>
+          <Typography variant="h6" component="div" sx={{ fontWeight: 500 }}>
             Holt
           </Typography>
           <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 1.5 }}>
@@ -194,7 +192,7 @@ export default function App() {
                 {!startup && !isVerbose && <CircularProgress aria-label="Checking Otter" />}
                 {startup && startup.status !== 'ready' && !isVerbose && (
                   <Alert severity="error" sx={{ mb: 2, whiteSpace: 'pre-wrap' }}>
-                    <Typography sx={{ fontWeight: 600 }} gutterBottom>
+                    <Typography sx={{ fontWeight: 500 }} gutterBottom>
                       {startup.status === 'cli' ? 'Holt could not start Otter' : 'Holt could not list containers using the configured engine'}
                     </Typography>
                     <Typography variant="body2">{startup.detail}</Typography>

@@ -140,7 +140,7 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
                   dotColor === 'default' ? 'grey.500' : `${dotColor}.main`,
               }}
             />
-            <Typography variant="h6" component="h2" sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <Typography variant="h6" component="h2" sx={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {c.name}
             </Typography>
             <Chip label={stateLabel(c.state)} color={dotColor} size="small" />
@@ -275,7 +275,7 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
 
       {list.rows !== null && list.errors.length === 0 && all.length === 0 && (
         <Card sx={{ textAlign: 'center', py: 6, px: 3 }}>
-          <Typography variant="h6" sx={{ fontWeight: 600 }}>
+          <Typography variant="h6" sx={{ fontWeight: 500 }}>
             No containers yet
           </Typography>
           <Typography color="text.secondary" sx={{ mt: 1 }}>

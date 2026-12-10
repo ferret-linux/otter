@@ -177,7 +177,7 @@ export default function Create() {
       {busy ? (
         <Card sx={{ py: 8, px: 3, textAlign: 'center' }}>
           <CircularProgress size={48} />
-          <Typography variant="h6" sx={{ mt: 2, fontWeight: 600 }}>
+          <Typography variant="h6" sx={{ mt: 2, fontWeight: 500 }}>
             Creating container…
           </Typography>
           {step ? (

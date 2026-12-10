@@ -139,7 +139,7 @@ export default function ContainerList({ containers, layout, onChange, selected, 
                   sx={{ width: 9, height: 9, borderRadius: '50%', flexShrink: 0, bgcolor: color === 'default' ? 'grey.500' : `${color}.main` }}
                 />
                 <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-                  <Typography noWrap sx={{ fontWeight: 600, lineHeight: 1.3 }}>
+                  <Typography noWrap sx={{ fontWeight: 500, lineHeight: 1.3 }}>
                     {name}
                   </Typography>
                   <Typography noWrap variant="caption" color={color === 'default' ? 'text.secondary' : `${color}.main`}>

@@ -65,7 +65,7 @@ export default function OverviewTab({ info }: OverviewTabProps) {
       {groups.map((group) => (
         <Card key={group.title}>
           <CardContent>
-            <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 500, mb: 1 }}>
               {group.title}
             </Typography>
             {group.rows.map(([label, value]) => (

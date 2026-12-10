@@ -204,7 +204,7 @@ export default function Container() {
         Containers
       </Button>
       <Stack sx={{ flexDirection: 'row', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', mb: 1 }}>
-        <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
+        <Typography variant="h5" component="h1" sx={{ fontWeight: 500 }}>
           {info.name}
         </Typography>
         <Chip label={stateLabel(info.state)} color={stateColor(info.state)} size="small" />
