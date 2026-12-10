@@ -144,20 +144,36 @@ It still registers in `/run/otter/sessions` until Task 5 replaces that.
 
 ### Task 5: admission and completion
 
-**Files:** `commands/enter.go`, `commands/ephemeral_sweep.go`,
-`commands/boxrecord.go`.
+**Files:** `commands/sessions.go` (new), `commands/enter.go`,
+`commands/ephemeral_sweep.go`, `commands/ephemeral_view.go`,
+`commands/inspect.go`, `commands/ephemeral.go`, `containermanager/helpers.go`,
+`providers/engine.go`, `hoststate/record.go`.
 
-`enter` reserves its token under the box lock, releases the lock, runs the
-session, and on return reconciles the box's receipts. A launch the engine
-refuses retires the reservation. The sweeper reconciles every ephemeral
-box's receipts before deciding, and a started session whose process is
-confirmed gone is completed at the time it was first seen gone. Detached
-sessions count when their end receipt arrives.
+`enter` admits a token into every box's record under the box lock (an
+ephemeral box that can't admit refuses the session; a normal one runs it
+uncounted), runs the session, and settles the box's sessions when it
+returns. Settling applies the receipts, revokes the box's own token if it
+never started (a launch the engine refused) and any admission older than
+five minutes, and for a foreground session completes the started sessions
+whose helper is gone. Gone means: the box is stopped or created, or its
+session probe (one `exec` printing the kernel boot ID and the
+`/proc/<pid>/stat` of the session PIDs) no longer shows the PID with the
+start ticks and boot ID the start receipt recorded. A gone session is
+completed when otter sees it gone, not when it went. The sweeper settles
+each ephemeral box in memory (read only) and, when a stale admission is
+all that keeps a box, removes it through the locked path, which revokes
+first and decides again. Forwarded signals go to the PID and start ticks of
+the session's start receipt; a session not yet started is revoked instead.
+`/run/otter/sessions` and its in-box registration are gone.
 
-- [ ] Probes: launch failure, loss of the host client, conversion with an
-  open session, an unclean restart (reservation without receipts on a new
-  box boot).
-- [ ] Implement; docs (30.ephemeral, 16.Ephemeral Containers); run; commit.
+- [x] Probes: launch failure, loss of the host client, conversion with an
+  open session, a stopped box, a stale admission, a revocation race, a
+  full record (256 sessions), dip with its session still open.
+- [x] Implement; docs (30.ephemeral, 16.Ephemeral Containers); run; commit.
+
+Found on the way: a record holding 256 started sessions is about 77 KB,
+over the 64 KiB record limit, so the box's record could not be read back.
+The limit is now 256 KiB.
 
 ### Task 6: real engines
 

@@ -214,14 +214,14 @@ func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error
 	}
 	state := resolveInspectState(ctx, c.containerManager, opts.ContainerName, result)
 	mapping := readHomeMappingStatus(markerFiles)
+	ephemeralState, facts := inspectEphemeralState(ctx, c.containerManager, result, opts.ContainerName, boxRecord, state)
 
 	if opts.JSON {
-		return printInspectJSON(result, record, mapping, state, locked, inspectEphemeral(boxRecord.Ephemeral, locked), opts)
+		return printInspectJSON(result, record, mapping, state, locked, inspectEphemeral(ephemeralState, locked), opts)
 	}
 
 	rows := inspectRows(result, record, mapping, opts, state, locked)
-	facts := inspectEphemeralFacts(ctx, c.containerManager, opts.ContainerName, boxRecord.Ephemeral, state, locked)
-	rows = append(rows, inspectEphemeralRows(boxRecord.Ephemeral, facts)...)
+	rows = append(rows, inspectEphemeralRows(ephemeralState, facts)...)
 
 	t := ui.NewTable(os.Stdout, "SECTION", "KEY", "VALUE")
 	lastSection := ""

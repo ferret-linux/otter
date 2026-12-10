@@ -446,32 +446,64 @@ func GetWorkDir(hostHome, containerHome string, noWorkDir, unshareHostFs bool) (
 // ReceiptMountPath is where a box sees its host receipt folder.
 const ReceiptMountPath = LibDir + "/receipts"
 
-// SessionsDir is where each session otter starts in a box registers its
-// pid; otter-init empties it on every boot.
-const SessionsDir = "/run/otter/sessions"
-
 // HelperPath is where every box mounts otter's helper binary.
 const HelperPath = "/usr/libexec/otter-helper"
 
 // SessionCommand is the helper's first argument for running a session.
 const SessionCommand = "run-session"
 
-// OpenSessionsScript prints how many registered sessions are still alive,
-// deleting the files of those that are not. It runs as root in the box.
-const OpenSessionsScript = `n=0
-for f in "` + SessionsDir + `"/*; do
-	[ -e "$f" ] || continue
-	if [ -d "/proc/${f##*/}" ]; then n=$((n + 1)); else rm -f "$f"; fi
-done
-echo "$n"`
+// SessionProbeScript prints the kernel's boot ID, then each of the PIDs it
+// is given that is alive, with its /proc stat line. It only reads.
+const SessionProbeScript = `cat /proc/sys/kernel/random/boot_id || exit 1
+for pid; do
+	stat=$(cat "/proc/$pid/stat" 2>/dev/null) || continue
+	printf '%s %s\n' "$pid" "$stat"
+done`
 
-// ParseOpenSessions reads OpenSessionsScript's output.
-func ParseOpenSessions(out string) (int, error) {
-	n, err := strconv.Atoi(strings.TrimSpace(out))
-	if err != nil || n < 0 {
-		return 0, fmt.Errorf("unexpected session count %q", strings.TrimSpace(out))
+// ParseSessionProbe reads SessionProbeScript's output: the boot ID and the
+// start ticks of each live PID.
+func ParseSessionProbe(out string) (string, map[int]uint64, error) {
+	bootID, rest, _ := strings.Cut(out, "\n")
+	bootID = strings.TrimSpace(bootID)
+	if bootID == "" {
+		return "", nil, fmt.Errorf("unexpected session probe %q", out)
 	}
-	return n, nil
+	alive := map[int]uint64{}
+	for line := range strings.Lines(rest) {
+		pidText, stat, _ := strings.Cut(strings.TrimSpace(line), " ")
+		pid, err := strconv.Atoi(pidText)
+		if err != nil || pid <= 0 {
+			return "", nil, fmt.Errorf("unexpected session probe line %q", line)
+		}
+		ticks, err := ProcessStart(stat)
+		if err != nil {
+			return "", nil, err
+		}
+		alive[pid] = ticks
+	}
+	return bootID, alive, nil
+}
+
+// ProcessStart is the start time, in clock ticks since boot, of the process
+// whose /proc/<pid>/stat is stat: with the boot ID, it tells a process from
+// a later one with the same PID.
+func ProcessStart(stat string) (uint64, error) {
+	// The command name, in parentheses, may hold spaces and parentheses;
+	// the fields after it are plain. starttime is the 22nd field, the 20th
+	// after the name.
+	name := strings.LastIndexByte(stat, ')')
+	if name < 0 {
+		return 0, fmt.Errorf("unexpected process stat %q", stat)
+	}
+	fields := strings.Fields(stat[name+1:])
+	if len(fields) < 20 {
+		return 0, fmt.Errorf("unexpected process stat %q", stat)
+	}
+	ticks, err := strconv.ParseUint(fields[19], 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("unexpected process start %q: %w", fields[19], err)
+	}
+	return ticks, nil
 }
 
 // BuildCommandArgs returns the in-container command for enter. tty reports

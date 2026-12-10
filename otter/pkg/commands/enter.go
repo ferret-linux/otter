@@ -14,6 +14,7 @@ import (
 
 	"github.com/ferret-linux/otter/internal/userenv"
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/hoststate"
 	"github.com/ferret-linux/otter/pkg/oplock"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
@@ -134,12 +135,8 @@ func (c *EnterCommand) Execute(ctx context.Context, opts EnterOptions) (*EnterRe
 		ui.DefaultLogger.Info("entering...", containerValue, opts.ContainerName)
 	}
 
-	removed := false
-	if result, _ := swept(ctx, opts.ContainerName); result.Ephemeral && !opts.Background {
-		removed, err = c.enterEphemeral(ctx, NewSweeper(c.containerManager), cmdOpts, opts.JSON)
-	} else {
-		err = c.containerManager.Enter(ctx, cmdOpts)
-	}
+	result, _ := swept(ctx, opts.ContainerName)
+	removed, err := c.enterSession(ctx, NewSweeper(c.containerManager), cmdOpts, result.Ephemeral, opts.JSON)
 	// A removed box's removal was reported; there is no box left to mention.
 	return finishEnter(err, opts.ContainerName, opts.Background, opts.JSON || removed)
 }
@@ -160,32 +157,71 @@ func finishEnter(err error, name string, background, quiet bool) (*EnterResult, 
 	return &EnterResult{}, nil
 }
 
-// enterEphemeral counts a foreground session even when its terminal closes or
-// otter is terminated. Some engine clients leave their remote session running
-// after SIGHUP or when ctx cancels the client process, so identify every
-// foreground session by token and signal it before counting open sessions.
-func (c *EnterCommand) enterEphemeral(
+// enterSession runs a session the box admits first, so it counts toward
+// the box's policy and protects it while open, and settles the box's
+// sessions when it returns. A box that can't admit it refuses it when
+// ephemeral, and runs it uncounted otherwise. Some engine clients leave
+// their remote session running after SIGHUP or when ctx cancels the client
+// process, so a foreground session is signalled through its helper before
+// it is counted.
+func (c *EnterCommand) enterSession(
 	ctx context.Context,
 	sweeper *Sweeper,
 	cmdOpts containermanager.EnterOptions,
-	quiet bool,
+	ephemeralBox, quiet bool,
 ) (bool, error) {
-	signals := make(chan os.Signal, 2)
-	signal.Notify(signals, syscall.SIGHUP, syscall.SIGTERM)
-	defer signal.Stop(signals)
-	done := make(chan struct{})
-	handled := make(chan struct{})
 	token := rand.Text()
+	if err := admitSession(ctx, c.containerManager, cmdOpts.InspectResult, token); err != nil {
+		if ephemeralBox {
+			return false, fmt.Errorf("could not admit the session into '%s': %w", cmdOpts.ContainerName, err)
+		}
+		if !quiet {
+			ui.DefaultLogger.Warn("the session will not be counted", containerValue, cmdOpts.ContainerName, "error", err)
+		}
+		return false, c.containerManager.Enter(ctx, cmdOpts) //nolint:wrapcheck // the caller wraps the session's error
+	}
 	cmdOpts.AddEnv = append(cmdOpts.AddEnv, "OTTER_SESSION_TOKEN="+token)
-	go c.forwardSessionSignal(ctx, signals, done, handled, cmdOpts.InspectResult, token)
-	err := c.containerManager.Enter(ctx, cmdOpts)
-	close(done)
-	<-handled
-	ended, endErr := sweeper.SessionEnded(context.WithoutCancel(ctx), cmdOpts.ContainerName, cmdOpts.InspectResult.Key(c.containerManager.Name()))
+	foreground := !cmdOpts.Background
+	var err error
+	if foreground {
+		signals := make(chan os.Signal, 2)
+		signal.Notify(signals, syscall.SIGHUP, syscall.SIGTERM)
+		defer signal.Stop(signals)
+		done := make(chan struct{})
+		handled := make(chan struct{})
+		go c.forwardSessionSignal(ctx, signals, done, handled, cmdOpts.InspectResult, token)
+		err = c.containerManager.Enter(ctx, cmdOpts)
+		close(done)
+		<-handled
+	} else {
+		err = c.containerManager.Enter(ctx, cmdOpts)
+	}
+	ended, endErr := sweeper.SessionEnded(context.WithoutCancel(ctx), cmdOpts.ContainerName,
+		cmdOpts.InspectResult.Key(c.containerManager.Name()), token, foreground)
 	if endErr != nil && !quiet {
 		ui.DefaultLogger.Warn("could not count the session", containerValue, cmdOpts.ContainerName, "error", endErr)
 	}
 	return ended.Removed, err //nolint:wrapcheck // the caller wraps the session's error
+}
+
+// admitSession reserves token for a session in the inspected box, after
+// settling the sessions it holds.
+func admitSession(
+	ctx context.Context, cm containermanager.ContainerManager, inspect *containermanager.InspectResult, token string,
+) error {
+	now := time.Now()
+	return settleBoxSessions(ctx, cm, inspect, now, settle{revoke: stale(now)}, func(r *hoststate.Record) (bool, error) {
+		err := r.Admit(token, now)
+		if errors.Is(err, hoststate.ErrTooManySessions) {
+			// Sessions whose helper died without a receipt fill the record
+			// until a probe sees them gone.
+			if _, err := completeGone(ctx, cm, inspect, r, now); err != nil {
+				return true, err
+			}
+			err = r.Admit(token, now)
+		}
+		return err == nil, err //nolint:wrapcheck // worded by hoststate
+	})
 }
 
 func (c *EnterCommand) forwardSessionSignal(
@@ -212,16 +248,34 @@ func (c *EnterCommand) forwardSessionSignal(
 	if received == syscall.SIGTERM {
 		targetSig = syscall.SIGTERM
 	}
-	if token == "" {
-		return
-	}
 	signalCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
+	start, ok := sessionStart(signalCtx, inspect, token)
+	if !ok {
+		return
+	}
 	user := "root"
 	if !inspect.UnshareGroups {
 		if u := userenv.LoadUserEnvironment(signalCtx).User; u != "" {
 			user = u
 		}
 	}
-	_ = c.containerManager.SignalSession(signalCtx, inspect.ContainerID, user, token, targetSig)
+	_ = c.containerManager.SignalSession(signalCtx, inspect.ContainerID, user, start.PID, start.StartTicks, targetSig)
+}
+
+// sessionStart is the start receipt of the session token, to signal it. A
+// session that has not started yet is revoked instead, so it never does.
+func sessionStart(
+	ctx context.Context, inspect *containermanager.InspectResult, token string,
+) (hoststate.StartReceipt, bool) {
+	dir, err := receiptDirOf(ctx, inspect)
+	if err != nil {
+		return hoststate.StartReceipt{}, false
+	}
+	if revoked, err := hoststate.Revoke(dir, token); revoked || err != nil {
+		return hoststate.StartReceipt{}, false
+	}
+	receipts, err := hoststate.ReadReceipts(dir)
+	start, ok := receipts.Starts[token]
+	return start, err == nil && ok && !start.Revoked
 }

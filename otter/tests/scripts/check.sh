@@ -1678,14 +1678,6 @@ if grep -rnE '/usr/lib/otter/container\.(platform|volumes|oci-image|extra-packag
 fi
 pass 'markers otter reads stay in /usr/lib/otter/markers'
 
-# Ephemeral boxes count sessions in /run/otter/sessions: otter-init empties
-# it on every boot (not only the first) and leaves it world-writable, sticky.
-for needle in 'rm -rf /run/otter/sessions' 'mkdir -p /run/otter/sessions' 'chmod 1777 /run/otter/sessions'; do
-    grep -qxF -- "$needle" "$ROOT_DIR/internal/insidecontainer/assets/otter-init" ||
-        fail "otter-init lacks: $needle"
-done
-pass 'otter-init prepares the sessions folder on every boot'
-
 # In CI an e2e that can't run fails: a job never passes having tested nothing.
 for script in common.sh foundation.sh home_mapping.sh clone.sh modify.sh ephemeral.sh; do
     grep -q 'skip .*is not installed\|skip .*Docker daemon is rootful' "$ROOT_DIR/tests/e2e/ci/$script" &&

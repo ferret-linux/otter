@@ -41,19 +41,26 @@ func newEphemeralInfo(m ephemeral.State, locked bool) *EphemeralInfo {
 	return info
 }
 
-// inspectEphemeralFacts reads what inspect needs to judge a box's policy;
-// sessions are counted only for a running ephemeral box.
-func inspectEphemeralFacts(
-	ctx context.Context, cm containermanager.ContainerManager, name string,
-	m *ephemeral.State, state string, locked bool,
-) ephemeral.Facts {
-	facts := ephemeral.Facts{State: state, Locked: locked, BootID: hoststate.BootID(), Now: time.Now()}
-	if state == containermanager.StateRunning && m != nil {
-		if sessions, err := cm.OpenSessions(ctx, name); err == nil {
-			facts.Sessions = sessions
-		}
+// inspectEphemeralState is a box's ephemeral state, with the sessions it
+// has not had settled applied, and what inspect needs to judge its policy:
+// nil for a normal box. The command's sweep has read both already.
+func inspectEphemeralState(
+	ctx context.Context, cm containermanager.ContainerManager, inspect *containermanager.InspectResult,
+	name string, record hoststate.Record, state string,
+) (*ephemeral.State, ephemeral.Facts) {
+	if record.Ephemeral == nil {
+		return nil, ephemeral.Facts{}
 	}
-	return facts
+	if result, ok := swept(ctx, name); ok && result.ephemeral != nil {
+		facts := result.facts
+		facts.State = state
+		return result.ephemeral, facts
+	}
+	now := time.Now()
+	view := settledView(ctx, cm, inspect, record, now)
+	return view.Ephemeral, ephemeral.Facts{
+		State: state, Locked: record.Locked, BootID: hoststate.BootID(), Now: now, Sessions: len(view.Sessions),
+	}
 }
 
 // inspectEphemeral is a box's ephemeral state for inspect: nil for a

@@ -16,8 +16,9 @@ import (
 	"github.com/ferret-linux/otter/pkg/ephemeral"
 )
 
-// maxRecordSize bounds how much of a record file is read.
-const maxRecordSize = 64 << 10
+// maxRecordSize bounds how much of a record file is read: a record holding
+// maxSessions sessions, at about 350 bytes each, still fits.
+const maxRecordSize = 256 << 10
 
 // Record is what otter keeps about one box on the host. A box without a
 // record is unlocked, not ephemeral and has no sessions. Callers hold the

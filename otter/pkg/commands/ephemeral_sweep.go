@@ -39,6 +39,8 @@ type SweepRow struct {
 	// info is the state of a box that is ephemeral, for list.
 	info *EphemeralInfo
 	key  containermanager.BoxKey
+	// stale is sweptBox.stale.
+	stale bool
 }
 
 // SweepResult is what a sweep found for one box.
@@ -56,6 +58,10 @@ type SweepResult struct {
 	inspect *containermanager.InspectResult
 	files   map[string][]byte
 	record  *hoststate.Record
+	// ephemeral and facts are an ephemeral box's state, with its sessions
+	// settled, and what its policy was judged on.
+	ephemeral *ephemeral.State
+	facts     ephemeral.Facts
 }
 
 // Sweeper applies ephemeral boxes' removal policies. There is no daemon:
@@ -92,6 +98,9 @@ type sweptBox struct {
 	// unreadable says why the host record or the markers could not be
 	// read; such a box is never removed.
 	unreadable error
+	// stale is true when a session the box admitted long ago never
+	// started: only a removal attempt, under the box's lock, revokes it.
+	stale bool
 }
 
 // read reads a box's host record and, for an ephemeral box, its markers
@@ -119,7 +128,7 @@ func (s *Sweeper) read(ctx context.Context, name string, ownLock bool) (sweptBox
 		box.unreadable = fmt.Errorf("read its markers: %w", err)
 		return box, nil
 	}
-	box.files, box.ephemeral = files, record.Ephemeral
+	box.files = files
 
 	engineState, _ := containermanager.ParseEngineStatus(inspect.ContainerStatus)
 	exitCode := -1
@@ -137,21 +146,19 @@ func (s *Sweeper) read(ctx context.Context, name string, ownLock bool) (sweptBox
 	if !setUp && state == containermanager.StateStopped {
 		state = containermanager.StateCreated
 	}
+	now := s.now()
 	box.facts = ephemeral.Facts{
 		State:  state,
 		SetUp:  setUp,
 		Locked: record.Locked,
 		BootID: s.bootID(),
-		Now:    s.now(),
+		Now:    now,
 	}
-	if state == containermanager.StateRunning {
-		sessions, err := s.cm.OpenSessions(ctx, name)
-		if err != nil {
-			// Unknown sessions might be open: never remove for it.
-			sessions = 1
-		}
-		box.facts.Sessions = sessions
-	}
+	// The receipts the box wrote since otter last settled its sessions
+	// count now; the record keeps them until a command saves it.
+	view := settledView(ctx, s.cm, inspect, record, now)
+	box.ephemeral, box.stale = view.Ephemeral, hasStale(view, now)
+	box.facts.Sessions = len(view.Sessions)
 	return box, nil
 }
 
@@ -206,10 +213,11 @@ func (s *Sweeper) apply(ctx context.Context, name string, box sweptBox) (SweepRe
 		return result, nil //nolint:nilerr // an unreadable box is never removed
 	}
 	result.Ephemeral, result.Policy = true, box.ephemeral.Policy.Kind
+	result.ephemeral, result.facts = box.ephemeral, box.facts
 	if state, _ := containermanager.ParseEngineStatus(box.inspect.ContainerStatus); state == containermanager.StateRunning {
 		result.Running = true
 	}
-	if due, _ := ephemeral.Decide(*box.ephemeral, box.facts); !due {
+	if due, _ := ephemeral.Decide(*box.ephemeral, box.facts); !due && !box.stale {
 		return result, nil
 	}
 	var err error
@@ -266,7 +274,7 @@ func (s *Sweeper) sweep(ctx context.Context, containers []containermanager.Conta
 		if row == nil {
 			continue
 		}
-		if row.Action == SweepWouldRemove && apply {
+		if apply && (row.Action == SweepWouldRemove || row.stale) {
 			removed, reason, err := s.remove(ctx, row.Name, row.key)
 			switch {
 			case err != nil:
@@ -301,6 +309,7 @@ func (s *Sweeper) examine(ctx context.Context, name string) *SweepRow {
 		Action:   SweepKept,
 		info:     newEphemeralInfo(*box.ephemeral, box.facts.Locked),
 		key:      box.inspect.Key(s.cm.Name()),
+		stale:    box.stale,
 	}
 	if due, reason := ephemeral.Decide(*box.ephemeral, box.facts); due {
 		row.Action, row.Reason = SweepWouldRemove, reason
@@ -330,6 +339,17 @@ func (s *Sweeper) removeLocked(ctx context.Context, name string, key containerma
 	if box.inspect.ContainerID != key.ID || box.unreadable != nil || box.ephemeral == nil {
 		return false, "", nil //nolint:nilerr // an unreadable box is never removed
 	}
+	if box.stale {
+		// Revoke what never started, then judge the box again.
+		now := s.now()
+		err := settleBoxSessions(ctx, s.cm, box.inspect, now, settle{revoke: stale(now), probe: true}, nil)
+		if err != nil {
+			return false, "", fmt.Errorf("settle the sessions of '%s': %w", name, err)
+		}
+		if box, err = s.read(ctx, name, true); err != nil || box.unreadable != nil || box.ephemeral == nil {
+			return false, "", err
+		}
+	}
 	due, reason := ephemeral.Decide(*box.ephemeral, box.facts)
 	if !due {
 		return false, "", nil
@@ -354,9 +374,13 @@ func (s *Sweeper) removeLocked(ctx context.Context, name string, key containerma
 	return true, reason, nil
 }
 
-// SessionEnded counts a finished session in the host record of the box it
-// ran in, then applies its policy.
-func (s *Sweeper) SessionEnded(ctx context.Context, name string, key containermanager.BoxKey) (SweepResult, error) {
+// SessionEnded settles the sessions of the box key names, once a session
+// of its own (token) has returned, then applies its policy. foreground
+// says the session's launch is over: a token that never started is
+// revoked, and a helper that is gone is seen as ended.
+func (s *Sweeper) SessionEnded(
+	ctx context.Context, name string, key containermanager.BoxKey, token string, foreground bool,
+) (SweepResult, error) {
 	inspect, err := s.cm.InspectContainer(ctx, name)
 	if errors.Is(err, containermanager.ErrContainerNotFound) {
 		return SweepResult{}, nil
@@ -367,20 +391,22 @@ func (s *Sweeper) SessionEnded(ctx context.Context, name string, key containerma
 	if inspect.ContainerID != key.ID {
 		return SweepResult{}, nil
 	}
-	counted := false
-	err = updateBoxRecord(ctx, s.cm, inspect, func(r *hoststate.Record) bool {
-		if r.Ephemeral == nil {
-			return false
-		}
-		r.Ephemeral.Runs++
-		r.Ephemeral.LastSessionEnd = s.now()
-		counted = true
-		return true
+	now := s.now()
+	opts := settle{revoke: stale(now)}
+	if foreground {
+		opts = settle{probe: true, revoke: func(t string, session hoststate.Session) bool {
+			return t == token || stale(now)(t, session)
+		}}
+	}
+	ephemeralBox := false
+	err = settleBoxSessions(ctx, s.cm, inspect, now, opts, func(r *hoststate.Record) (bool, error) {
+		ephemeralBox = r.Ephemeral != nil
+		return false, nil
 	})
 	if err != nil {
 		return SweepResult{}, fmt.Errorf("count the session in '%s': %w", name, err)
 	}
-	if !counted {
+	if !ephemeralBox {
 		return SweepResult{}, nil
 	}
 	removed, reason, err := s.remove(ctx, name, key)

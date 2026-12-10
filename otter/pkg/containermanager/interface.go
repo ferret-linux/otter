@@ -86,11 +86,13 @@ type ContainerManager interface {
 	// ReadMarkers returns the marker files in containermanager.MarkerDir, by
 	// name, from a running or stopped container.
 	ReadMarkers(ctx context.Context, containerName string) (map[string][]byte, error)
-	// OpenSessions counts the sessions open in a running box (see
-	// SessionsDir).
-	OpenSessions(ctx context.Context, containerName string) (int, error)
-	// SignalSession forwards a hangup or termination signal to one registered session.
-	SignalSession(ctx context.Context, containerID, user, token string, sig syscall.Signal) error
+	// SessionProbe reads, in a running box, the kernel's boot ID and which
+	// of pids are alive, with their start ticks (see SessionProbeScript).
+	SessionProbe(ctx context.Context, containerID string, pids []int) (string, map[int]uint64, error)
+	// SignalSession sends a hangup or termination signal to a session's
+	// helper, the process pid started at ticks, as user, and waits for it
+	// to end.
+	SignalSession(ctx context.Context, containerID, user string, pid int, ticks uint64, sig syscall.Signal) error
 	// WriteMarkers writes marker files into containermanager.MarkerDir of a
 	// running or stopped container.
 	WriteMarkers(ctx context.Context, containerName string, files map[string][]byte) error

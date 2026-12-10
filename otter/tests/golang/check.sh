@@ -6550,6 +6550,7 @@ package hoststate
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -6676,6 +6677,23 @@ func TestBoxSessionsProbe(t *testing.T) {
 	if err := plain.Admit("ZZZZZZZZZZZZZZZZZZZZZZZZZZ", base); err != ErrTooManySessions {
 		t.Fatalf("admission past the limit returned %v", err)
 	}
+	// A record full of started sessions, every field at its longest, can
+	// still be saved and read back.
+	full := Record{CreationToken: tokenA, Sessions: map[string]Session{}}
+	for token := range plain.Sessions {
+		full.Sessions[token] = Session{
+			Generation: state.Generation, Reserved: base.Add(time.Nanosecond), Started: base.Add(time.Nanosecond),
+			PID: 4194304, StartTicks: 1 << 62, BootID: "0f5d5e6c-6a53-4f6e-9d9b-8a1f4f1f2c3e",
+		}
+	}
+	fullDir := t.TempDir()
+	fullKey := containermanager.BoxKey{Manager: "docker", Rootful: true, ID: strings.Repeat("f", 64)}
+	if err := Save(fullDir, fullKey, full); err != nil {
+		t.Fatal(err)
+	}
+	if loaded, _, err := Load(fullDir, fullKey); err != nil || len(loaded.Sessions) != maxSessions {
+		t.Fatalf("a full record read back %d sessions: %v", len(loaded.Sessions), err)
+	}
 
 	// Sessions survive a save and load.
 	machine := t.TempDir()
@@ -6758,17 +6776,6 @@ func TestReceiptClaimProbe(t *testing.T) {
 		t.Fatalf("sessions after reconcile: %+v", record.Sessions)
 	}
 
-	for name, stat := range map[string]string{
-		"plain":           "123 (sh) S 1 1 1 0 -1 4194560 100 0 0 0 0 0 0 0 20 0 1 0 4242 1000 10",
-		"odd name":        "123 (a) b) S c) S 1 1 1 0 -1 4194560 100 0 0 0 0 0 0 0 20 0 1 0 4242 1000 10",
-	} {
-		if ticks, err := ProcessStart(stat); err != nil || ticks != 4242 {
-			t.Errorf("%s: %d %v", name, ticks, err)
-		}
-	}
-	if _, err := ProcessStart("123 (sh) S 1"); err == nil {
-		t.Error("a short stat parsed")
-	}
 	if ticks, err := SelfStart(); err != nil || ticks == 0 {
 		t.Errorf("SelfStart: %d %v", ticks, err)
 	}
@@ -8596,7 +8603,6 @@ package insidecontainer
 import (
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -8610,11 +8616,11 @@ import (
 // write receipts.
 func TestRunSessionProbe(t *testing.T) {
 	const token = "AAAAAAAAAAAAAAAAAAAAAAAAAA"
-	receipts, sessions := t.TempDir(), t.TempDir()
+	receipts := t.TempDir()
 	run := func(dir, token string, args ...string) int {
 		t.Helper()
 		t.Setenv("OTTER_SESSION_TOKEN", token)
-		return runSession(append([]string{"--"}, args...), dir, sessions)
+		return runSession(append([]string{"--"}, args...), dir)
 	}
 
 	if got := run(receipts, token, "sh", "-c", `[ -z "${OTTER_SESSION_TOKEN:-}" ] && exit 7`); got != 7 {
@@ -8627,9 +8633,6 @@ func TestRunSessionProbe(t *testing.T) {
 	start, end := read.Starts[token], read.Ends[token]
 	if start.PID != os.Getpid() || start.StartTicks == 0 || start.BootID != hoststate.BootID() || end.Status != 7 {
 		t.Fatalf("start %+v end %+v", start, end)
-	}
-	if data, err := os.ReadFile(filepath.Join(sessions, strconv.Itoa(os.Getpid()))); err != nil || string(data) != token+"\n" {
-		t.Fatalf("session registration %q, %v", data, err)
 	}
 
 	second := "BBBBBBBBBBBBBBBBBBBBBBBBBB"
@@ -8645,6 +8648,19 @@ func TestRunSessionProbe(t *testing.T) {
 	}()
 	if got := run(receipts, third, "sh", "-c", `trap 'exit 9' HUP; i=0; while [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done`); got != 9 {
 		t.Fatalf("a hangup to the helper gave %d, want the command's trap", got)
+	}
+
+	// A command that ignores termination is killed after termGrace.
+	go func() {
+		time.Sleep(500 * time.Millisecond)
+		_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	}()
+	began := time.Now()
+	if got := run(receipts, "GGGGGGGGGGGGGGGGGGGGGGGGGG", "sh", "-c", `trap '' TERM; sleep 20`); got != 128+int(syscall.SIGKILL) {
+		t.Fatalf("a command ignoring termination gave %d, want a kill", got)
+	}
+	if took := time.Since(began); took > 10*time.Second {
+		t.Fatalf("the kill took %v", took)
 	}
 
 	revoked := "DDDDDDDDDDDDDDDDDDDDDDDDDD"
@@ -10663,6 +10679,30 @@ func TestDipInterruptedProbe(t *testing.T) {
 	if rm := m.removed["cut"]; !rm.RemoveHome || rm.ContainerHome != filepath.Join(home, ".local", "share", "otter", "ephemeral", "cut") {
 		t.Errorf("its home was not removed with it: %+v", rm)
 	}
+
+	// A session that outlived its lost host client is still open: the box
+	// is left to its policy.
+	m, _ = cloneProbeSetup(t, "exited")
+	cmd := NewDipCommand(&config.Values{}, m, ui.NewDevNullProgress())
+	cmd.enter = func(ctx context.Context, o EnterOptions) error {
+		inspect, err := m.InspectContainer(ctx, o.ContainerName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := updateBoxRecord(ctx, m, inspect, func(r *hoststate.Record) bool {
+			return r.Admit("OPENOPENOPENOPENOPENOPENOP", time.Now()) == nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return errors.New("connection lost")
+	}
+	if _, err := cmd.Execute(context.Background(), DipOptions{Name: "open",
+		Create: CreateOptions{ContainerImage: "docker.io/x:1"}}); err == nil || strings.Contains(err.Error(), "removed") {
+		t.Errorf("a box with its session open: %v", err)
+	}
+	if m.boxes["open"] == nil {
+		t.Error("a box with its session open was removed")
+	}
 }
 
 func TestDipInvalidCreateProbe(t *testing.T) {
@@ -11098,8 +11138,6 @@ type modifyProbeManager struct {
 
 func (m *modifyProbeManager) Name() string                             { return cmp.Or(m.engine, "docker") }
 func (m *modifyProbeManager) IsSetupDone(context.Context, string) bool { return true }
-// A session keeps the box alive while the policy is edited.
-func (m *modifyProbeManager) OpenSessions(context.Context, string) (int, error) { return 1, nil }
 func (m *modifyProbeManager) Exists(context.Context, string) bool      { return !m.missing }
 func (m *modifyProbeManager) NeedsHomeMapping(context.Context) (bool, error) {
 	return m.mapping, nil
@@ -11553,7 +11591,9 @@ func TestModifyEphemeralProbe(t *testing.T) {
 		t.Errorf("--ephemeral touched the box: %q", cm.calls)
 	}
 
-	if err := hoststate.Save(dir, key, hoststate.Record{Ephemeral: &ephemeral.State{
+	// A session open in the box keeps it while its policy is edited.
+	open := map[string]hoststate.Session{"OPENOPENOPENOPENOPENOPENOP": {Reserved: m.Created}}
+	if err := hoststate.Save(dir, key, hoststate.Record{Sessions: open, Ephemeral: &ephemeral.State{
 		Policy: m.Policy, Created: m.Created, BootID: m.BootID, Runs: 3,
 	}}); err != nil {
 		t.Fatal(err)
@@ -11578,8 +11618,10 @@ func TestModifyEphemeralProbe(t *testing.T) {
 	if res, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", NoEphemeral: true}); err != nil || res.Changes[0].From != "exit" {
 		t.Errorf("--no-ephemeral: %+v, %v", res, err)
 	}
-	if _, kept, err := hoststate.Load(dir, key); kept || err != nil {
-		t.Errorf("--no-ephemeral left a record (%v)", err)
+	// The record keeps the open session, so it still protects the box if
+	// the box is made ephemeral again.
+	if record, _, err := hoststate.Load(dir, key); err != nil || record.Ephemeral != nil || len(record.Sessions) != 1 {
+		t.Errorf("--no-ephemeral left %+v (%v)", record, err)
 	}
 	if _, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", NoEphemeral: true}); err == nil ||
 		!strings.Contains(err.Error(), "nothing to change") {
@@ -11912,7 +11954,6 @@ package containermanager
 import (
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -11932,33 +11973,36 @@ func TestBuildCommandArgsSessionProbe(t *testing.T) {
 	}
 }
 
-// Open sessions are live pids; dead ones are pruned as they are counted.
-func TestOpenSessionsScriptProbe(t *testing.T) {
-	dir := t.TempDir()
-	live := filepath.Join(dir, strconv.Itoa(os.Getpid()))
-	dead := filepath.Join(dir, "999999999")
-	for _, f := range []string{live, dead} {
-		if err := os.WriteFile(f, nil, 0o644); err != nil {
-			t.Fatal(err)
+// The session probe reports the boot ID and which PIDs are alive, with
+// their start ticks; it reads nothing else and changes nothing.
+func TestSessionProbeScriptProbe(t *testing.T) {
+	out, err := exec.Command("/bin/sh", "-c", SessionProbeScript, "otter-probe",
+		strconv.Itoa(os.Getpid()), "999999999").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bootID, alive, err := ParseSessionProbe(string(out))
+	data, _ := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	if err != nil || bootID != strings.TrimSpace(string(data)) {
+		t.Fatalf("boot ID %q, %v", bootID, err)
+	}
+	stat, _ := os.ReadFile("/proc/self/stat")
+	ticks, err := ProcessStart(string(stat))
+	if err != nil || alive[os.Getpid()] != ticks || len(alive) != 1 {
+		t.Fatalf("alive %v, want this process at %d (%v)", alive, ticks, err)
+	}
+	for _, junk := range []string{"", "boot\nx 1 (sh) S", "boot\n12 (sh) S 1"} {
+		if _, _, err := ParseSessionProbe(junk); err == nil {
+			t.Errorf("parsed %q", junk)
 		}
 	}
-	script := strings.ReplaceAll(OpenSessionsScript, SessionsDir, dir)
-	out, err := exec.Command("/bin/sh", "-c", script).Output()
-	if err != nil || strings.TrimSpace(string(out)) != "1" {
-		t.Errorf("count = %q, %v", out, err)
-	}
-	if _, err := os.Stat(dead); !os.IsNotExist(err) {
-		t.Errorf("a dead session was kept: %v", err)
-	}
-	empty := strings.ReplaceAll(OpenSessionsScript, SessionsDir, filepath.Join(dir, "none"))
-	if out, err := exec.Command("/bin/sh", "-c", empty).Output(); err != nil || strings.TrimSpace(string(out)) != "0" {
-		t.Errorf("no folder: %q, %v", out, err)
-	}
-	if n, err := ParseOpenSessions("3\n"); n != 3 || err != nil {
-		t.Errorf("ParseOpenSessions = %d, %v", n, err)
-	}
-	if _, err := ParseOpenSessions("oops"); err == nil {
-		t.Error("ParseOpenSessions accepted junk")
+	for name, stat := range map[string]string{
+		"plain":    "123 (sh) S 1 1 1 0 -1 4194560 100 0 0 0 0 0 0 0 20 0 1 0 4242 1000 10",
+		"odd name": "123 (a) b) S c) S 1 1 1 0 -1 4194560 100 0 0 0 0 0 0 0 20 0 1 0 4242 1000 10",
+	} {
+		if ticks, err := ProcessStart(stat); err != nil || ticks != 4242 {
+			t.Errorf("%s: %d %v", name, ticks, err)
+		}
 	}
 }
 
@@ -11985,7 +12029,7 @@ func TestMarkerDirMissingProbe(t *testing.T) {
 	}
 }
 EOF
-overlay_probe 'sessions' pkg/containermanager zz_sessions_probe_test.go 'TestBuildCommandArgsSessionProbe|TestOpenSessionsScriptProbe|TestMarkerDirMissingProbe'
+overlay_probe 'sessions' pkg/containermanager zz_sessions_probe_test.go 'TestBuildCommandArgsSessionProbe|TestSessionProbeScriptProbe|TestMarkerDirMissingProbe'
 
 cat > "$tmp/zz_cli_sweep_probe_test.go" <<'EOF'
 package cli
@@ -12070,6 +12114,7 @@ package commands
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"os"
@@ -12086,13 +12131,16 @@ import (
 )
 
 type sweepProbeBox struct {
-	status      string
-	exitCode    int
-	markers     map[string][]byte
-	sessions    int
-	readErr     error
-	sessionsErr error
-	home        string
+	status   string
+	exitCode int
+	markers  map[string][]byte
+	readErr  error
+	home     string
+	token    string
+	// alive are the box's live processes, by PID; probeErr fails the
+	// session probe.
+	alive    map[int]uint64
+	probeErr error
 }
 
 type sweepProbeManager struct {
@@ -12124,7 +12172,7 @@ func (m *sweepProbeManager) InspectContainer(_ context.Context, name string) (*c
 		return nil, containermanager.ErrContainerNotFound
 	}
 	return &containermanager.InspectResult{ContainerID: name + "-id", ContainerStatus: b.status,
-		ContainerExitCode: b.exitCode, ContainerCustomHomeSource: b.home}, nil
+		ContainerExitCode: b.exitCode, ContainerCustomHomeSource: b.home, CreationToken: b.token}, nil
 }
 
 func (m *sweepProbeManager) ReadMarkers(_ context.Context, name string) (map[string][]byte, error) {
@@ -12151,9 +12199,10 @@ func (m *sweepProbeManager) WriteMarkers(_ context.Context, name string, files m
 	return nil
 }
 
-func (m *sweepProbeManager) OpenSessions(_ context.Context, name string) (int, error) {
-	b := m.boxes[name]
-	return b.sessions, b.sessionsErr
+func (m *sweepProbeManager) SessionProbe(_ context.Context, id string, _ []int) (string, map[int]uint64, error) {
+	m.call("probe " + strings.TrimSuffix(id, "-id"))
+	b := m.boxes[strings.TrimSuffix(id, "-id")]
+	return "boot-1", b.alive, b.probeErr
 }
 
 func (m *sweepProbeManager) IsSetupDone(context.Context, string) bool { return true }
@@ -12241,6 +12290,9 @@ func (e *sweepProbeEnv) change(t *testing.T, name string, change func(*hoststate
 	if err != nil {
 		t.Fatal(err)
 	}
+	if b := e.m.boxes[name]; b != nil {
+		record.CreationToken = b.token
+	}
 	change(&record)
 	if err := hoststate.Save(dir, key, record); err != nil {
 		t.Fatal(err)
@@ -12284,6 +12336,10 @@ func (e *sweepProbeEnv) box(t *testing.T, name, status, policy string, runs int)
 	if err := containermanager.EnsureCustomHome(home, name, e.home); err != nil {
 		t.Fatal(err)
 	}
+	b := &sweepProbeBox{status: status, home: home, token: rand.Text(), markers: map[string][]byte{
+		containermanager.MarkerBootstrapped: {},
+	}}
+	e.m.boxes[name] = b
 	if policy != "" {
 		p, err := ephemeral.ParsePolicy(policy)
 		if err != nil {
@@ -12294,11 +12350,59 @@ func (e *sweepProbeEnv) box(t *testing.T, name, status, policy string, runs int)
 			r.Ephemeral.Runs = runs
 		})
 	}
-	b := &sweepProbeBox{status: status, home: home, markers: map[string][]byte{
-		containermanager.MarkerBootstrapped: {},
-	}}
-	e.m.boxes[name] = b
 	return b
+}
+
+// receipts is a box's receipt folder.
+func (e *sweepProbeEnv) receipts(t *testing.T, name string) string {
+	t.Helper()
+	machine, _ := e.record(t, name)
+	dir, err := hoststate.MakeReceiptDir(machine, e.m.boxes[name].token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// admit admits a session into a box's record a minute ago, in its current
+// generation, and returns its token.
+func (e *sweepProbeEnv) admit(t *testing.T, name string) string {
+	t.Helper()
+	token := rand.Text()
+	e.change(t, name, func(r *hoststate.Record) {
+		if err := r.Admit(token, e.now.Add(-time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	})
+	return token
+}
+
+// start writes a session's start receipt, as its helper with pid would.
+func (e *sweepProbeEnv) start(t *testing.T, name, token string, pid int) {
+	t.Helper()
+	err := hoststate.WriteStart(e.receipts(t, name), hoststate.StartReceipt{
+		Token: token, PID: pid, StartTicks: uint64(pid) * 10, BootID: "boot-1", Time: e.now.Add(-time.Minute),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// end writes a session's end receipt.
+func (e *sweepProbeEnv) end(t *testing.T, name, token string) {
+	t.Helper()
+	if err := hoststate.WriteEnd(e.receipts(t, name), hoststate.EndReceipt{Token: token, Time: e.now}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// open gives a box a session that has started and is still running.
+func (e *sweepProbeEnv) open(t *testing.T, name string) string {
+	t.Helper()
+	token := e.admit(t, name)
+	e.start(t, name, token, 4242)
+	e.m.boxes[name].alive = map[int]uint64{4242: 42420}
+	return token
 }
 
 // otter stop is what a stop policy waits for: the box goes then, not at
@@ -12370,12 +12474,15 @@ func TestSweepOneProbe(t *testing.T) {
 
 	// Kept: a session open, locked, a normal box, a box never entered.
 	e = sweepProbeSetup(t)
-	e.box(t, "open", "running", "exit", 1).sessions = 1
+	e.box(t, "open", "running", "exit", 1)
+	e.open(t, "open")
 	e.box(t, "locked", "exited", "exit", 1)
 	e.lock(t, "locked")
 	e.box(t, "normal", "exited", "", 0)
 	e.box(t, "fresh", "running", "exit", 0)
-	e.box(t, "unknown", "running", "exit", 1).sessionsErr = errors.New("exec failed")
+	e.box(t, "unknown", "running", "exit", 1)
+	e.open(t, "unknown")
+	e.m.boxes["unknown"].probeErr = errors.New("exec failed")
 	for _, name := range []string{"open", "locked", "normal", "fresh", "unknown"} {
 		res, err := e.s.One(t.Context(), name)
 		if res.Removed {
@@ -12385,7 +12492,7 @@ func TestSweepOneProbe(t *testing.T) {
 			t.Errorf("a normal box reads as ephemeral")
 		}
 	}
-	if len(e.m.calls) != 0 {
+	if slices.ContainsFunc(e.m.calls, func(c string) bool { return !strings.HasPrefix(c, "probe ") }) {
 		t.Errorf("kept boxes were changed: %q", e.m.calls)
 	}
 
@@ -12485,29 +12592,151 @@ func TestSweepReplacementProbe(t *testing.T) {
 func TestSweepSessionEndedProbe(t *testing.T) {
 	e := sweepProbeSetup(t)
 	e.box(t, "runs", "running", "runs:3", 0)
-	res, err := e.s.SessionEnded(t.Context(), "runs", containermanager.BoxKey{Manager: "podman", ID: "runs-id"})
+	key := containermanager.BoxKey{Manager: "podman", ID: "runs-id"}
+	ended := func(name, token string) (SweepResult, error) {
+		return e.s.SessionEnded(t.Context(), name, containermanager.BoxKey{Manager: "podman", ID: name + "-id"}, token, true)
+	}
+	token := e.admit(t, "runs")
+	e.start(t, "runs", token, 10)
+	e.end(t, "runs", token)
+	res, err := ended("runs", token)
 	if err != nil || res.Removed {
 		t.Fatalf("SessionEnded = %+v, %v", res, err)
 	}
 	if m := e.state(t, "runs"); m == nil || m.Runs != 1 || !m.LastSessionEnd.Equal(e.now) || len(e.m.calls) != 0 {
 		t.Errorf("state after a session = %+v, calls %q", m, e.m.calls)
 	}
-	e.change(t, "runs", func(r *hoststate.Record) { r.Ephemeral.Runs = 2 })
-	if res, err := e.s.SessionEnded(t.Context(), "runs", containermanager.BoxKey{Manager: "podman", ID: "runs-id"}); err != nil || !res.Removed {
+	if entries, _ := os.ReadDir(e.receipts(t, "runs")); len(entries) != 0 {
+		t.Errorf("counted receipts were kept: %v", entries)
+	}
+	// The same session again counts nothing.
+	if _, err := ended("runs", token); err != nil || e.state(t, "runs").Runs != 1 {
+		t.Errorf("a session counted twice: %d, %v", e.state(t, "runs").Runs, err)
+	}
+	// Two sessions ending at once both count.
+	first, second := e.admit(t, "runs"), e.admit(t, "runs")
+	for _, tok := range []string{first, second} {
+		e.start(t, "runs", tok, 11)
+		e.end(t, "runs", tok)
+	}
+	if res, err := e.s.SessionEnded(t.Context(), "runs", key, first, true); err != nil || !res.Removed {
 		t.Errorf("the third run: %+v, %v", res, err)
 	}
 
 	// A second session still open keeps an exit box.
 	e = sweepProbeSetup(t)
-	e.box(t, "two", "running", "exit", 0).sessions = 1
-	if res, err := e.s.SessionEnded(t.Context(), "two", containermanager.BoxKey{Manager: "podman", ID: "two-id"}); err != nil || res.Removed {
+	e.box(t, "two", "running", "exit", 0)
+	e.open(t, "two")
+	token = e.admit(t, "two")
+	e.start(t, "two", token, 20)
+	e.end(t, "two", token)
+	if res, err := ended("two", token); err != nil || res.Removed || e.state(t, "two").Runs != 1 {
 		t.Errorf("with a session open: %+v, %v", res, err)
 	}
+	// Once its helper is gone without a receipt, it counts as ended then.
+	e.m.boxes["two"].alive = nil
+	if res, err := e.s.One(t.Context(), "two"); err != nil || !res.Removed {
+		t.Errorf("after the open session's helper went: %+v, %v", res, err)
+	}
+
+	// A launch the engine refused is revoked: it counts nothing and keeps
+	// nothing open, and its helper could never start it later.
+	e = sweepProbeSetup(t)
+	e.box(t, "refused", "running", "exit", 0)
+	token = e.admit(t, "refused")
+	if res, err := ended("refused", token); err != nil || res.Removed {
+		t.Errorf("a refused launch: %+v, %v", res, err)
+	}
+	dir, k := e.record(t, "refused")
+	if record, _, err := hoststate.Load(dir, k); err != nil || len(record.Sessions) != 0 || record.Ephemeral.Runs != 0 {
+		t.Errorf("after a refused launch: %+v, %v", record, err)
+	}
+	if err := hoststate.WriteStart(e.receipts(t, "refused"), hoststate.StartReceipt{Token: token, PID: 1}); !errors.Is(err, hoststate.ErrRevoked) {
+		t.Errorf("the refused session could still start: %v", err)
+	}
+
+	// The host client was lost while its session runs on: the session
+	// stays open until its helper is gone.
+	e = sweepProbeSetup(t)
+	e.box(t, "lost", "running", "exit", 0)
+	token = e.open(t, "lost")
+	if res, err := ended("lost", token); err != nil || res.Removed {
+		t.Errorf("a session still running: %+v, %v", res, err)
+	}
+	e.m.boxes["lost"].alive = map[int]uint64{4242: 1}
+	if res, err := e.s.One(t.Context(), "lost"); err != nil || !res.Removed {
+		t.Errorf("a PID reused by another process kept the box: %+v, %v", res, err)
+	}
+
+	// A box that stopped (or restarted unclean) ended every session in it,
+	// without a receipt: they count, and the box isn't asked.
+	e = sweepProbeSetup(t)
+	e.box(t, "halted", "exited", "exit", 0)
+	e.open(t, "halted")
+	if res, err := e.s.One(t.Context(), "halted"); err != nil || !res.Removed || slices.Contains(e.m.calls, "probe halted") {
+		t.Errorf("a stopped box with a session it never ended: %+v, %v, %q", res, err, e.m.calls)
+	}
+
+	// A session admitted long ago that never started (otter was killed
+	// before the engine ran it) is revoked when the box is otherwise due.
+	e = sweepProbeSetup(t)
+	e.box(t, "orphan", "running", "exit", 1)
+	token = e.admit(t, "orphan")
+	if res, err := e.s.One(t.Context(), "orphan"); err != nil || res.Removed {
+		t.Errorf("a recent admission: %+v, %v", res, err)
+	}
+	e.now = e.now.Add(admissionTimeout + time.Minute)
+	if res, err := e.s.One(t.Context(), "orphan"); err != nil || !res.Removed {
+		t.Errorf("a stale admission kept the box: %+v, %v", res, err)
+	}
+
+	// A box made ephemeral with a session open: the session protects it but
+	// doesn't count toward the new policy.
+	e = sweepProbeSetup(t)
+	e.box(t, "converted", "running", "", 0)
+	token = e.admit(t, "converted")
+	e.start(t, "converted", token, 30)
+	e.m.boxes["converted"].alive = map[int]uint64{30: 300}
+	exit, _ := ephemeral.ParsePolicy("exit")
+	e.change(t, "converted", func(r *hoststate.Record) { r.Ephemeral = ephemeral.NewState(exit, e.now, "boot-1") })
+	if res, err := e.s.One(t.Context(), "converted"); err != nil || res.Removed {
+		t.Errorf("an open session from before the policy: %+v, %v", res, err)
+	}
+	e.end(t, "converted", token)
+	if res, err := ended("converted", token); err != nil || res.Removed || e.state(t, "converted").Runs != 0 {
+		t.Errorf("a session from before the policy counted: %+v, %v", res, err)
+	}
+
 	// A normal box is not touched.
 	e.box(t, "normal", "running", "", 0)
 	e.m.calls = nil
-	if res, err := e.s.SessionEnded(t.Context(), "normal", containermanager.BoxKey{Manager: "podman", ID: "normal-id"}); err != nil || res.Ephemeral || len(e.m.calls) != 0 {
+	if res, err := ended("normal", rand.Text()); err != nil || res.Ephemeral || len(e.m.calls) != 0 {
 		t.Errorf("normal box: %+v, %v, %q", res, err, e.m.calls)
+	}
+}
+
+// A session that starts while otter revokes it wins: it is open, started,
+// and its start receipt is kept.
+func TestSweepRevokeRaceProbe(t *testing.T) {
+	e := sweepProbeSetup(t)
+	e.box(t, "race", "running", "exit", 0)
+	token := e.admit(t, "race")
+	dir, key := e.record(t, "race")
+	record, _, err := hoststate.Load(dir, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inspect, _ := e.m.InspectContainer(t.Context(), "race")
+	e.m.boxes["race"].alive = map[int]uint64{4242: 42420}
+	_, done, err := settleSessions(t.Context(), e.m, inspect, &record, e.receipts(t, "race"), e.now, settle{
+		revoke: func(string, hoststate.Session) bool {
+			e.start(t, "race", token, 4242) // the helper starts first
+			return true
+		},
+		probe: true,
+	})
+	if err != nil || record.Sessions[token].Started.IsZero() || len(done) != 0 {
+		t.Fatalf("the raced session: %+v, done %v, %v", record.Sessions, done, err)
 	}
 }
 
@@ -12770,7 +12999,8 @@ func TestCleanupEphemeralHomesProbe(t *testing.T) {
 func TestCleanupEphemeralBoxesProbe(t *testing.T) {
 	e := sweepProbeSetup(t)
 	e.box(t, "done", "running", "exit", 1)
-	e.box(t, "busy", "running", "exit", 1).sessions = 1
+	e.box(t, "busy", "running", "exit", 1)
+	e.open(t, "busy")
 	e.box(t, "plain", "running", "", 0)
 	p := &cleanupPlanner{
 		ctx:         t.Context(),
@@ -12791,7 +13021,7 @@ func TestCleanupEphemeralBoxesProbe(t *testing.T) {
 		action.Reason != "its last session ended" {
 		t.Errorf("action = %+v", action.CleanupItem)
 	}
-	if len(e.m.calls) != 0 {
+	if slices.ContainsFunc(e.m.calls, func(c string) bool { return !strings.HasPrefix(c, "probe ") }) {
 		t.Fatalf("planning changed things: %q", e.m.calls)
 	}
 	if err := action.apply(); err != nil {
@@ -12844,7 +13074,7 @@ func TestSweepBrokenProbe(t *testing.T) {
 	}
 }
 EOF
-overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|Batch|Replacement|SessionEnded|Enter|NeverStarted|Broken)Probe|TestListEphemeralProbe|TestStopAppliesStopPolicyProbe|TestAssembleSweepFailureProbe|TestInspectEphemeralProbe|TestCleanupEphemeral(Homes|Boxes)Probe'
+overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|Batch|Replacement|SessionEnded|RevokeRace|Enter|NeverStarted|Broken)Probe|TestListEphemeralProbe|TestStopAppliesStopPolicyProbe|TestAssembleSweepFailureProbe|TestInspectEphemeralProbe|TestCleanupEphemeral(Homes|Boxes)Probe'
 
 cat > "$tmp/zz_enter_signal_probe_test.go" <<'EOF'
 package commands
@@ -12852,6 +13082,8 @@ package commands
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12864,75 +13096,115 @@ import (
 	"github.com/ferret-linux/otter/pkg/hoststate"
 )
 
+// enterSignalProbeManager runs a session as the box's helper would: it
+// writes the session's receipts in the box's receipt folder.
 type enterSignalProbeManager struct {
 	containermanager.ContainerManager
-	markers     map[string][]byte
-	sessions    int
-	removed     bool
-	stopped     bool
-	addEnv      []string
+	t        *testing.T
+	markers  map[string][]byte
+	creation string
+	receipts string
+	removed  bool
+	entered  bool
+	addEnv   []string
+	// session is the token of the session entered; alive are the box's
+	// live processes, by PID.
+	session     string
+	alive       map[int]uint64
 	signalled   []syscall.Signal
-	signalToken string
-	enterFn     func(context.Context) error
+	signalPID   int
+	signalTicks uint64
+	enterFn     func(context.Context, *enterSignalProbeManager) error
 }
 
-func (m *enterSignalProbeManager) Name() string { return "podman" }
+func (m *enterSignalProbeManager) Name() string                            { return "podman" }
 func (m *enterSignalProbeManager) Exists(_ context.Context, _ string) bool { return !m.removed }
-func (m *enterSignalProbeManager) IsSetupDone(context.Context, string) bool { return true }
+func (m *enterSignalProbeManager) IsSetupDone(context.Context, string) bool {
+	return true
+}
 func (m *enterSignalProbeManager) NeedsHomeMapping(context.Context) (bool, error) {
 	return false, nil
 }
 func (m *enterSignalProbeManager) FileExistsInContainer(context.Context, string, string) (bool, error) {
 	return false, nil
 }
-func (m *enterSignalProbeManager) InspectContainer(_ context.Context, name string) (*containermanager.InspectResult, error) {
-	return &containermanager.InspectResult{ContainerID: name + "-id", ContainerStatus: containermanager.RunningStatus, UnshareGroups: true}, nil
+func (m *enterSignalProbeManager) inspect() *containermanager.InspectResult {
+	return &containermanager.InspectResult{ContainerID: "term-id", ContainerStatus: containermanager.RunningStatus,
+		UnshareGroups: true, CreationToken: m.creation}
+}
+func (m *enterSignalProbeManager) InspectContainer(context.Context, string) (*containermanager.InspectResult, error) {
+	return m.inspect(), nil
 }
 func (m *enterSignalProbeManager) ReadMarkers(_ context.Context, _ string) (map[string][]byte, error) {
 	return m.markers, nil
 }
-func (m *enterSignalProbeManager) WriteMarkers(_ context.Context, _ string, files map[string][]byte) error {
-	for k, v := range files {
-		m.markers[k] = v
-	}
-	return nil
-}
-func (m *enterSignalProbeManager) OpenSessions(context.Context, string) (int, error) {
-	return m.sessions, nil
-}
-func (m *enterSignalProbeManager) Stop(context.Context, []string, bool) error {
-	m.stopped = true
-	return nil
-}
+func (m *enterSignalProbeManager) Stop(context.Context, []string, bool) error { return nil }
 func (m *enterSignalProbeManager) Remove(_ context.Context, _ string, _ containermanager.RmOptions) error {
 	m.removed = true
 	return nil
 }
 func (m *enterSignalProbeManager) RemoveHome(_ context.Context, _ string) error { return nil }
-func (m *enterSignalProbeManager) Enter(ctx context.Context, opts containermanager.EnterOptions) error {
-	m.addEnv = append([]string(nil), opts.AddEnv...)
-	return m.enterFn(ctx)
+func (m *enterSignalProbeManager) SessionProbe(context.Context, string, []int) (string, map[int]uint64, error) {
+	return "boot-1", m.alive, nil
 }
-func (m *enterSignalProbeManager) SignalSession(_ context.Context, _, _, token string, sig syscall.Signal) error {
-	m.signalToken = token
+func (m *enterSignalProbeManager) Enter(ctx context.Context, opts containermanager.EnterOptions) error {
+	m.entered = true
+	m.addEnv = append([]string(nil), opts.AddEnv...)
+	m.session = ""
+	for _, env := range opts.AddEnv {
+		if token, ok := strings.CutPrefix(env, "OTTER_SESSION_TOKEN="); ok {
+			m.session = token
+		}
+	}
+	return m.enterFn(ctx, m)
+}
+
+// start starts a session as its helper with pid would.
+func (m *enterSignalProbeManager) start(token string, pid int) {
+	m.t.Helper()
+	err := hoststate.WriteStart(m.receipts, hoststate.StartReceipt{
+		Token: token, PID: pid, StartTicks: uint64(pid) * 10, BootID: "boot-1", Time: time.Now(),
+	})
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	m.alive[pid] = uint64(pid) * 10
+}
+
+// end ends the entered session, as its helper would.
+func (m *enterSignalProbeManager) end() {
+	m.t.Helper()
+	if err := hoststate.WriteEnd(m.receipts, hoststate.EndReceipt{Token: m.session, Time: time.Now()}); err != nil {
+		m.t.Fatal(err)
+	}
+	delete(m.alive, 77)
+}
+
+// SignalSession ends the session it signals, as a helper does.
+func (m *enterSignalProbeManager) SignalSession(
+	_ context.Context, _, _ string, pid int, ticks uint64, sig syscall.Signal,
+) error {
+	m.signalPID, m.signalTicks = pid, ticks
 	m.signalled = append(m.signalled, sig)
-	m.sessions = 0
+	m.end()
 	return nil
 }
 
+// A session is admitted into its box's record before it runs, and the
+// box's sessions are settled when it returns: a foreground session the
+// host loses is signalled through its helper, and a launch that never ran
+// is revoked.
 func TestEnterEphemeralSignalProbe(t *testing.T) {
-	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
-	policy, err := ephemeral.ParsePolicy("exit")
-	if err != nil {
-		t.Fatal(err)
-	}
-	mkMgr := func(sessions int, enterFn func(context.Context) error) (*enterSignalProbeManager, *Sweeper) {
+	now := time.Now()
+	setup := func(policy string, enterFn func(context.Context, *enterSignalProbeManager) error) (*enterSignalProbeManager, *Sweeper) {
+		t.Helper()
 		mgr := &enterSignalProbeManager{
-			sessions: sessions,
+			t:        t,
+			creation: rand.Text(),
 			markers:  map[string][]byte{containermanager.MarkerBootstrapped: {}},
+			alive:    map[int]uint64{},
 			enterFn:  enterFn,
 		}
-		var out bytes.Buffer
 		home := t.TempDir()
 		t.Setenv("HOME", home)
 		t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
@@ -12940,60 +13212,140 @@ func TestEnterEphemeralSignalProbe(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		record := hoststate.Record{Ephemeral: ephemeral.NewState(policy, now.Add(-time.Hour), "boot-1")}
+		if mgr.receipts, err = hoststate.MakeReceiptDir(dir, mgr.creation); err != nil {
+			t.Fatal(err)
+		}
+		record := hoststate.Record{CreationToken: mgr.creation}
+		if policy != "" {
+			p, err := ephemeral.ParsePolicy(policy)
+			if err != nil {
+				t.Fatal(err)
+			}
+			record.Ephemeral = ephemeral.NewState(p, now.Add(-time.Hour), "boot-1")
+		}
 		if err := hoststate.Save(dir, containermanager.BoxKey{Manager: "podman", ID: "term-id"}, record); err != nil {
 			t.Fatal(err)
 		}
-		sw := &Sweeper{cm: mgr, now: func() time.Time { return now }, bootID: func() string { return "boot-1" }, out: &out, userHome: home}
+		sw := &Sweeper{cm: mgr, now: time.Now, bootID: func() string { return "boot-1" }, out: &bytes.Buffer{}, userHome: home}
 		return mgr, sw
 	}
+	enter := func(ctx context.Context, mgr *enterSignalProbeManager, sw *Sweeper, ephemeralBox bool) (bool, error) {
+		t.Helper()
+		return (&EnterCommand{containerManager: mgr}).enterSession(ctx, sw, containermanager.EnterOptions{
+			ContainerName: "term", InspectResult: mgr.inspect(),
+		}, ephemeralBox, true)
+	}
+	record := func() hoststate.Record {
+		t.Helper()
+		dir, _ := boxRecordDir(t.Context())
+		r, _, err := hoststate.Load(dir, containermanager.BoxKey{Manager: "podman", ID: "term-id"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
 
-	// Cancelled ctx (SIGTERM/SIGINT in main.go) must set a session token even
-	// without a TTY and terminate the remote session before sweeping.
+	// A cancelled ctx (SIGTERM/SIGINT in main.go) terminates the remote
+	// session through its helper, which counts it, before the sweep.
 	ctx, cancel := context.WithCancel(t.Context())
-	mgr, sw := mkMgr(1, func(enterCtx context.Context) error {
+	mgr, sw := setup("exit", func(enterCtx context.Context, m *enterSignalProbeManager) error {
+		m.start(m.session, 77)
 		cancel()
 		<-enterCtx.Done()
 		return enterCtx.Err()
 	})
-	removed, err := (&EnterCommand{containerManager: mgr}).enterEphemeral(ctx, sw, containermanager.EnterOptions{
-		ContainerName: "term",
-		InspectResult: &containermanager.InspectResult{ContainerID: "term-id", UnshareGroups: true},
-	}, true)
+	removed, err := enter(ctx, mgr, sw, true)
 	if err == nil {
 		t.Fatal("cancelled enter returned nil error")
 	}
-	if len(mgr.addEnv) != 1 || !strings.HasPrefix(mgr.addEnv[0], "OTTER_SESSION_TOKEN=") || mgr.addEnv[0] == "OTTER_SESSION_TOKEN=" {
-		t.Fatalf("addEnv = %q, want non-empty OTTER_SESSION_TOKEN", mgr.addEnv)
+	if len(mgr.addEnv) != 1 || len(mgr.session) != 26 {
+		t.Fatalf("addEnv = %q, want an OTTER_SESSION_TOKEN", mgr.addEnv)
 	}
-	if len(mgr.signalled) != 1 || mgr.signalled[0] != syscall.SIGTERM || mgr.signalToken == "" {
-		t.Fatalf("signalled = %v token=%q, want [SIGTERM] with token", mgr.signalled, mgr.signalToken)
+	if len(mgr.signalled) != 1 || mgr.signalled[0] != syscall.SIGTERM || mgr.signalPID != 77 || mgr.signalTicks != 770 {
+		t.Fatalf("signalled %v to %d at %d, want SIGTERM to 77 at 770", mgr.signalled, mgr.signalPID, mgr.signalTicks)
 	}
 	if !removed || !mgr.removed {
 		t.Fatalf("container not removed after terminated session: removed=%t mgr.removed=%t", removed, mgr.removed)
 	}
 
-	// Direct SIGHUP must forward SIGHUP.
-	mgr, _ = mkMgr(1, func(context.Context) error { return nil })
-	sigs := make(chan os.Signal, 1)
-	sigs <- syscall.SIGHUP
-	done := make(chan struct{})
-	handled := make(chan struct{})
-	go (&EnterCommand{containerManager: mgr}).forwardSessionSignal(t.Context(), sigs, done, handled,
-		&containermanager.InspectResult{ContainerID: "term-id", UnshareGroups: true}, "tok-hup")
-	<-handled
-	if len(mgr.signalled) != 1 || mgr.signalled[0] != syscall.SIGHUP || mgr.signalToken != "tok-hup" {
-		t.Fatalf("SIGHUP signalled = %v token=%q", mgr.signalled, mgr.signalToken)
+	// SIGHUP is forwarded as SIGHUP to the session's own process.
+	mgr, _ = setup("exit", nil)
+	token := rand.Text()
+	mgr.session = token
+	mgr.start(token, 77)
+	forward := func(token string) {
+		t.Helper()
+		sigs := make(chan os.Signal, 1)
+		sigs <- syscall.SIGHUP
+		handled := make(chan struct{})
+		go (&EnterCommand{containerManager: mgr}).forwardSessionSignal(t.Context(), sigs, make(chan struct{}), handled,
+			mgr.inspect(), token)
+		<-handled
+	}
+	forward(token)
+	if len(mgr.signalled) != 1 || mgr.signalled[0] != syscall.SIGHUP || mgr.signalPID != 77 {
+		t.Fatalf("SIGHUP signalled %v to %d", mgr.signalled, mgr.signalPID)
+	}
+	// A session not started yet is revoked rather than signalled.
+	token = rand.Text()
+	forward(token)
+	if len(mgr.signalled) != 1 {
+		t.Fatalf("an unstarted session was signalled: %v", mgr.signalled)
+	}
+	if err := hoststate.WriteStart(mgr.receipts, hoststate.StartReceipt{Token: token, PID: 1}); !errors.Is(err, hoststate.ErrRevoked) {
+		t.Fatalf("the unstarted session could still start: %v", err)
 	}
 
-	// Normal exit with non-cancelled ctx must not send any signal.
-	mgr, sw = mkMgr(0, func(context.Context) error { return nil })
-	_, err = (&EnterCommand{containerManager: mgr}).enterEphemeral(t.Context(), sw, containermanager.EnterOptions{
-		ContainerName: "term",
-		InspectResult: &containermanager.InspectResult{ContainerID: "term-id", UnshareGroups: true},
-	}, true)
-	if err != nil || len(mgr.signalled) != 0 {
-		t.Fatalf("normal exit err=%v signalled=%v", err, mgr.signalled)
+	// A session that ends by itself is counted, and nothing is signalled.
+	mgr, sw = setup("exit", func(_ context.Context, m *enterSignalProbeManager) error {
+		m.start(m.session, 77)
+		m.end()
+		return nil
+	})
+	if removed, err := enter(t.Context(), mgr, sw, true); err != nil || !removed || len(mgr.signalled) != 0 {
+		t.Fatalf("normal exit removed=%t err=%v signalled=%v", removed, err, mgr.signalled)
+	}
+
+	// A launch the engine refused counts nothing and keeps nothing open.
+	mgr, sw = setup("exit", func(context.Context, *enterSignalProbeManager) error {
+		return errors.New("no such command")
+	})
+	if removed, err := enter(t.Context(), mgr, sw, true); err == nil || removed {
+		t.Fatalf("a refused launch removed=%t err=%v", removed, err)
+	}
+	if r := record(); len(r.Sessions) != 0 || r.Ephemeral.Runs != 0 {
+		t.Fatalf("after a refused launch: %+v", r)
+	}
+
+	// A record full of running sessions refuses an ephemeral box's session,
+	// and runs a normal box's uncounted; once they are gone, it admits.
+	for _, policy := range []string{"exit", ""} {
+		mgr, sw = setup(policy, func(context.Context, *enterSignalProbeManager) error { return nil })
+		dir, _ := boxRecordDir(t.Context())
+		key := containermanager.BoxKey{Manager: "podman", ID: "term-id"}
+		full := record()
+		for pid := 1000; pid < 1256; pid++ {
+			token := rand.Text()
+			if err := full.Admit(token, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			mgr.start(token, pid)
+		}
+		if err := hoststate.Save(dir, key, full); err != nil {
+			t.Fatal(err)
+		}
+		_, err := enter(t.Context(), mgr, sw, policy != "")
+		if policy != "" && (err == nil || mgr.entered) {
+			t.Fatalf("a full ephemeral box ran the session: %v", err)
+		}
+		if policy == "" && (err != nil || !mgr.entered || len(mgr.addEnv) != 0) {
+			t.Fatalf("a full normal box: err=%v entered=%t env=%q", err, mgr.entered, mgr.addEnv)
+		}
+		mgr.alive = map[int]uint64{}
+		mgr.entered = false
+		if _, err := enter(t.Context(), mgr, sw, policy != ""); err != nil || !mgr.entered || mgr.session == "" {
+			t.Fatalf("after the sessions went: err=%v entered=%t", err, mgr.entered)
+		}
 	}
 }
 EOF

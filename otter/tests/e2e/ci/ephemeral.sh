@@ -133,15 +133,39 @@ missing_path() { if [[ -e "$1" ]]; then echo "exists $1"; return 1; fi; echo mis
 existing_path() { if [[ -e "$1" ]]; then echo exists; else echo "missing $1"; return 1; fi; }
 # set_state <box> <key> <value> rewrites one key of a box's ephemeral state
 # in its host record, as a later boot or a long idle would leave it.
-set_state() {
-    local file id machine_id='' prefix=''
+# host_dir prints this machine's folder of host records.
+host_dir() {
+    local file machine_id
     for file in /etc/machine-id /var/lib/dbus/machine-id /var/lib/otter/machine-id; do
         machine_id="$(cat "$file" 2>/dev/null || true)"
-        [[ "$machine_id" =~ ^[0-9a-f]{32}$ ]] && break
+        if [[ "$machine_id" =~ ^[0-9a-f]{32}$ ]]; then
+            printf '%s\n' "$work/.local/share/otter/hosts/$machine_id"
+            return 0
+        fi
     done
+    return 1
+}
+# box_record <box> prints the path of the box's host record.
+box_record() {
+    local dir id prefix=''
+    dir="$(host_dir)" || return 1
     id="$("${E2E_ENGINE[@]}" inspect --format '{{.Id}}' "$1")" || return 1
     [[ "$mode" == rootful ]] && prefix=rootful-
-    python3 - "$work/.local/share/otter/hosts/$machine_id/boxes/$prefix$runtime-$id.json" "$2" "$3" <<'PY'
+    printf '%s\n' "$dir/boxes/$prefix$runtime-$id.json"
+}
+# session_started <box> succeeds once a session in the box has written its
+# start receipt.
+session_started() {
+    local record token
+    record="$(box_record "$1" 2>/dev/null)" || return 1
+    token="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["creation_token"])' "$record" 2>/dev/null)" ||
+        return 1
+    compgen -G "$(host_dir)/receipts/$token/*.start" >/dev/null
+}
+set_state() {
+    local record
+    record="$(box_record "$1")" || return 1
+    python3 - "$record" "$2" "$3" <<'PY'
 import json
 import sys
 
@@ -251,7 +275,7 @@ two_sessions() {
     local _
     dip --image "$image" "${box_flags[@]}" --name "$1" -- sleep 20 >/dev/null 2>&1 &
     for _ in $(seq 1 180); do
-        if "${E2E_ENGINE[@]}" exec --user root "$1" sh -c 'ls /run/otter/sessions | grep -q .' >/dev/null 2>&1; then
+        if session_started "$1"; then
             break
         fi
         sleep 1

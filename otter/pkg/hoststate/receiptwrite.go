@@ -7,10 +7,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/ferret-linux/otter/pkg/atomicfile"
+	"github.com/ferret-linux/otter/pkg/containermanager"
 )
 
 // ErrRevoked is a session start refused because the host revoked its token.
@@ -74,28 +74,6 @@ func WriteEnd(dir string, end EndReceipt) error {
 	return nil
 }
 
-// ProcessStart is the start time, in clock ticks since boot, of the process
-// whose /proc/<pid>/stat is stat: with the boot ID, it tells a process from
-// a later one with the same PID.
-func ProcessStart(stat string) (uint64, error) {
-	// The command name, in parentheses, may hold spaces and parentheses;
-	// the fields after it are plain. starttime is the 22nd field, the 20th
-	// after the name.
-	name := strings.LastIndexByte(stat, ')')
-	if name < 0 {
-		return 0, fmt.Errorf("unexpected process stat %q", stat)
-	}
-	fields := strings.Fields(stat[name+1:])
-	if len(fields) < 20 {
-		return 0, fmt.Errorf("unexpected process stat %q", stat)
-	}
-	ticks, err := strconv.ParseUint(fields[19], 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("unexpected process start %q: %w", fields[19], err)
-	}
-	return ticks, nil
-}
-
 // BootID is the kernel's boot ID, the same in and out of a box; empty when
 // it can't be read.
 func BootID() string {
@@ -112,5 +90,5 @@ func SelfStart() (uint64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("read the process start: %w", err)
 	}
-	return ProcessStart(string(stat))
+	return containermanager.ProcessStart(string(stat)) //nolint:wrapcheck // worded by containermanager
 }

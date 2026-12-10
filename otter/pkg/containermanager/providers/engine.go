@@ -112,40 +112,42 @@ func (e *engine) FileExistsInContainer(ctx context.Context, containerName string
 	return exists, nil
 }
 
-func (e *engine) OpenSessions(ctx context.Context, containerName string) (int, error) {
-	out, err := e.run(ctx, []string{"exec", "--user", "root", containerName, "sh", "-c",
-		containermanager.OpenSessionsScript}, runOptions{})
-	if err != nil {
-		return 0, fmt.Errorf("count the sessions in '%s': %w", containerName, err)
+func (e *engine) SessionProbe(ctx context.Context, containerID string, pids []int) (string, map[int]uint64, error) {
+	args := []string{"exec", "--user", "root", containerID, "sh", "-c", containermanager.SessionProbeScript, "otter-probe"}
+	for _, pid := range pids {
+		args = append(args, strconv.Itoa(pid))
 	}
-	n, err := containermanager.ParseOpenSessions(out)
+	out, err := e.run(ctx, args, runOptions{})
 	if err != nil {
-		return 0, fmt.Errorf("count the sessions in '%s': %w", containerName, err)
+		return "", nil, fmt.Errorf("probe the sessions in the box: %w", err)
 	}
-	return n, nil
+	bootID, alive, err := containermanager.ParseSessionProbe(out)
+	if err != nil {
+		return "", nil, fmt.Errorf("probe the sessions in the box: %w", err)
+	}
+	return bootID, alive, nil
 }
 
-// signalSessionScript looks up a single live session by the token its launcher
-// wrote alongside its pid in SessionsDir, sends the requested signal, and
-// waits until the process is gone. On TERM it escalates to KILL if the session
-// ignores termination. The exec uses the same user as the session launcher.
-const signalSessionScript = `for file in "` + containermanager.SessionsDir + `"/*; do
-	pid=${file##*/}
-	case "$pid" in ''|0*|*[!0-9]*) continue ;; esac
-	[ -f "$file" ] && [ ! -L "$file" ] || continue
-	IFS= read -r token < "$file" || continue
-	[ "$token" = "$1" ] || continue
-	kill -"$2" "$pid" 2>/dev/null || { [ -d "/proc/$pid" ] || rm -f "$file"; exit 0; }
-	tries=0
-	while [ "$tries" -lt 20 ] && [ -d "/proc/$pid" ]; do
-		if [ "$2" = "TERM" ] && [ "$tries" -eq 10 ]; then
-			kill -KILL "$pid" 2>/dev/null || :
-		fi
-		sleep 0.1 || break
-		tries=$((tries+1))
-	done
-	[ -d "/proc/$pid" ] || rm -f "$file"
-	break
+// signalSessionScript sends a session's helper a signal, if the process
+// with that PID is still the one that started at those ticks, and waits
+// for it to end. The helper stops its command; one that ignores
+// termination is killed.
+const signalSessionScript = `pid=$1 ticks=$2 sig=$3
+alive() {
+	stat=$(cat "/proc/$pid/stat" 2>/dev/null) || return 1
+	stat=${stat##*) }
+	set -- $stat
+	[ "${20}" = "$ticks" ]
+}
+alive || exit 0
+kill -"$sig" "$pid" 2>/dev/null || exit 0
+tries=0
+while [ "$tries" -lt 30 ] && alive; do
+	if [ "$sig" = TERM ] && [ "$tries" -eq 20 ]; then
+		kill -KILL "$pid" 2>/dev/null || :
+	fi
+	sleep 0.1 || break
+	tries=$((tries+1))
 done`
 
 func sessionSignalName(sig syscall.Signal) (string, error) {
@@ -158,13 +160,16 @@ func sessionSignalName(sig syscall.Signal) (string, error) {
 	return "", fmt.Errorf("unsupported session signal %v", sig)
 }
 
-func (e *engine) SignalSession(ctx context.Context, containerID, user, token string, sig syscall.Signal) error {
+func (e *engine) SignalSession(
+	ctx context.Context, containerID, user string, pid int, ticks uint64, sig syscall.Signal,
+) error {
 	sigName, err := sessionSignalName(sig)
 	if err != nil {
 		return err
 	}
 	_, err = e.run(ctx, []string{
-		"exec", "--user", user, containerID, "sh", "-c", signalSessionScript, "otter-signal", token, sigName,
+		"exec", "--user", user, containerID, "sh", "-c", signalSessionScript, "otter-signal",
+		strconv.Itoa(pid), strconv.FormatUint(ticks, 10), sigName,
 	}, runOptions{})
 	return err
 }

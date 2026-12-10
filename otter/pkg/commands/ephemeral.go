@@ -142,8 +142,8 @@ func (c *DipCommand) Execute(ctx context.Context, opts DipOptions) (int, error) 
 	return 0, err
 }
 
-// sessionRan reports whether a session in the box has ended; true when
-// that can't be read, so the box is left to its policy.
+// sessionRan reports whether a session in the box has ended or is still
+// open; true when that can't be read, so the box is left to its policy.
 func (c *DipCommand) sessionRan(ctx context.Context, name string) bool {
 	ctx = context.WithoutCancel(ctx)
 	inspect, err := c.cm.InspectContainer(ctx, name)
@@ -151,7 +151,7 @@ func (c *DipCommand) sessionRan(ctx context.Context, name string) bool {
 		return true
 	}
 	record, err := readBoxRecord(ctx, c.cm, inspect)
-	return err != nil || record.Ephemeral == nil || record.Ephemeral.Runs > 0
+	return err != nil || record.Ephemeral == nil || record.Ephemeral.Runs > 0 || len(record.Sessions) > 0
 }
 
 // name is the given name, checked, or a generated unused one. With

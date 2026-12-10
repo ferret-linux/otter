@@ -6,8 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"path/filepath"
-	"strconv"
 	"syscall"
 	"time"
 
@@ -23,6 +21,10 @@ const (
 	signalBase       = 128
 )
 
+// termGrace is how long a session's command has to end after a
+// termination before the helper kills it.
+const termGrace = time.Second
+
 // RunSession runs a session's command (args, after "--") and returns its
 // exit status. A session otter admitted, with OTTER_SESSION_TOKEN set,
 // records in the box's receipt folder that it started and ended, so the host
@@ -30,11 +32,11 @@ const (
 // keeps the session's terminal, process group and environment; the helper
 // passes on the hangup and termination the host sends it.
 func RunSession(args []string) int {
-	return runSession(args, containermanager.ReceiptMountPath, containermanager.SessionsDir)
+	return runSession(args, containermanager.ReceiptMountPath)
 }
 
-// runSession is RunSession with the box's receipt and sessions folders.
-func runSession(args []string, receipts, sessions string) int {
+// runSession is RunSession with the box's receipt folder.
+func runSession(args []string, receipts string) int {
 	if len(args) > 0 && args[0] == "--" {
 		args = args[1:]
 	}
@@ -61,7 +63,6 @@ func runSession(args []string, receipts, sessions string) int {
 		return sessionCancelled
 	}
 	// Any other receipt failure leaves the session uncounted, never refused.
-	register(sessions, token)
 
 	signals := make(chan os.Signal, 4)
 	// SIGINT and SIGQUIT come from the terminal, which sends them to the
@@ -78,8 +79,14 @@ func runSession(args []string, receipts, sessions string) int {
 	}
 	go func() {
 		for sig := range signals {
-			if sig == syscall.SIGHUP || sig == syscall.SIGTERM {
+			switch sig {
+			case syscall.SIGHUP:
 				_ = cmd.Process.Signal(sig)
+			case syscall.SIGTERM:
+				// A command that ignores termination is killed, so the
+				// session ends as the host asked.
+				_ = cmd.Process.Signal(sig)
+				time.AfterFunc(termGrace, func() { _ = cmd.Process.Kill() })
 			}
 		}
 	}()
@@ -112,11 +119,4 @@ func startReceipt(dir, token string) error {
 // see the session's process gone.
 func endReceipt(dir, token string, status int) {
 	_ = hoststate.WriteEnd(dir, hoststate.EndReceipt{Token: token, Status: status, Time: time.Now()})
-}
-
-// register lists the session in the box's sessions folder, by this
-// process's PID, for the host's session count and signals.
-func register(dir, token string) {
-	path := filepath.Join(dir, strconv.Itoa(os.Getpid()))
-	_ = os.WriteFile(path, []byte(token+"\n"), 0o644) //nolint:gosec // the host reads it as box root
 }
