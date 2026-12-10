@@ -102,8 +102,11 @@ func (e *engine) run(ctx context.Context, args []string, opts runOptions) (strin
 	return stdout.String(), nil
 }
 
+// Commit copies a box's filesystem to an image. otter commits only boxes
+// that aren't running, which need no pause, and nerdctl can't pause, so
+// can't commit, a box that never started.
 func (e *engine) Commit(ctx context.Context, containerID string, tag string) error {
-	_, err := e.run(ctx, []string{"container", "commit", containerID, tag}, runOptions{})
+	_, err := e.run(ctx, []string{"container", "commit", "--pause=false", containerID, tag}, runOptions{})
 	return err
 }
 

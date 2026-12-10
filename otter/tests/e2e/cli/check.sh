@@ -144,7 +144,7 @@ case "${1:-}" in
             inspect)
                 # A phase5 box's private image exists once clone commits it.
                 if [[ "${!#}" == localhost/otter/podman-phase5-* ]] &&
-                    ! grep -Eq "^container commit [0-9a-f]+ ${!#}\$" "${OTTER_FAKE_MANAGER_LOG:-/dev/null}"; then
+                    ! grep -Eq "^container commit --pause=false [0-9a-f]+ ${!#}\$" "${OTTER_FAKE_MANAGER_LOG:-/dev/null}"; then
                     exit 1
                 fi
                 # A private image is its own image unless OTTER_FAKE_PRIVATE_IMAGE=used.
@@ -1818,8 +1818,10 @@ OTTER_FAKE_STOPPED=1 expect_ok 'clone makes a box from a stopped one' '"name":"p
     "$OTTER" --container-manager=podman clone otter-smoke --as phase5-clone --json
 tail -n 1 "$OUT" | grep -Fq '"source":"otter-smoke","from":"box","image":"localhost/otter/podman-phase5-clone:latest"' ||
     fail 'clone --json did not end with the clone it made'
-grep -Eq '^container commit [0-9a-f]+ localhost/otter/podman-phase5-clone:latest$' "$OTTER_FAKE_MANAGER_LOG" ||
-    fail 'clone did not copy the box to its own image'
+# The stopped box is copied without pausing it: nerdctl can't pause a box
+# that never started.
+grep -Eq '^container commit --pause=false [0-9a-f]+ localhost/otter/podman-phase5-clone:latest$' "$OTTER_FAKE_MANAGER_LOG" ||
+    fail 'clone did not copy the stopped box to its own image without pausing it'
 : > "$OTTER_FAKE_MANAGER_LOG"
 expect_ok 'modify --help shows its help file' 'Change a box without recreating it' "$OTTER" modify --help
 for alias in modify mod md; do
