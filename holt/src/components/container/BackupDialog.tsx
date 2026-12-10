@@ -93,7 +93,7 @@ export default function BackupDialog({ info, manager, open, onClose, onDone }: B
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} disabled={busy}>
+        <Button color="inherit" onClick={onClose} disabled={busy}>
           Cancel
         </Button>
         <Button variant="contained" onClick={() => void backup()} disabled={busy || !output || !stopped}>

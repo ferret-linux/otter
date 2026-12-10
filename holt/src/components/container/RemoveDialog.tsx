@@ -99,7 +99,7 @@ export default function RemoveDialog({ info, manager, open, onClose, onRemoved }
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} disabled={busy !== null}>
+        <Button color="inherit" onClick={onClose} disabled={busy !== null}>
           Cancel
         </Button>
         <Button onClick={() => void run(false)} disabled={busy !== null}>

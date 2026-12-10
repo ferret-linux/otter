@@ -203,7 +203,7 @@ export default function CloneDialog({ info, manager, open, onClose, onCloned }: 
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} disabled={busy}>
+        <Button color="inherit" onClick={onClose} disabled={busy}>
           Cancel
         </Button>
         <Button variant="contained" onClick={() => void clone()} disabled={busy || !ready}>

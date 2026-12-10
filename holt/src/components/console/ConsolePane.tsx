@@ -201,7 +201,7 @@ export default function ConsolePane({ container, manager, sessions, onSessionsCh
             <Typography sx={{ flexGrow: 1 }}>
               Session ended{current.exitCode !== null ? ` (exit ${current.exitCode})` : ''}
             </Typography>
-            <Button onClick={() => void close(current.id)}>Close</Button>
+            <Button color="inherit" onClick={() => void close(current.id)}>Close</Button>
             <Button
               autoFocus
               variant="contained"

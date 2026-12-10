@@ -281,7 +281,7 @@ export default function ContainerList({ containers, layout, onChange, selected, 
           )}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDialog(null)}>Cancel</Button>
+          <Button color="inherit" onClick={() => setDialog(null)}>Cancel</Button>
           <Button variant="contained" onClick={submitName} disabled={!draftName.trim()}>
             {dialog?.mode === 'rename' ? 'Rename' : 'Create'}
           </Button>
