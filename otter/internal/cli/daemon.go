@@ -218,10 +218,11 @@ func runDaemonServiceAsRoot(ctx context.Context, cmd *cli.Command, opts commands
 		if opts.RunitDir != "" {
 			args = append(args, "--"+flagRunitDir, opts.RunitDir)
 		}
-		for flag, set := range map[string]bool{flagReplace: opts.Replace, flagEnableNow: opts.EnableNow} {
-			if set {
-				args = append(args, "--"+flag)
-			}
+		if opts.Replace {
+			args = append(args, "--"+flagReplace)
+		}
+		if opts.EnableNow {
+			args = append(args, "--"+flagEnableNow)
 		}
 	}
 	if opts.JSON {

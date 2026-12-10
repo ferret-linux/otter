@@ -2346,6 +2346,25 @@ if [[ "$(id -u)" != 0 && ! -e /etc/init.d/otter-daemon && ! -e /var/lib/otter/se
         "$OTTER" daemon uninstall --account "$me" --no-apply
     expect_fail 'daemon install stops when the escalator gives no root' "didn't run otter as root" \
         timeout 20 "$OTTER" --sudo-command="$FAKE_ESCALATOR" daemon install --init openrc --account "$me"
+    # The run as root gets the install's flags, in one order every time.
+    cat > "$SCRATCH/recording-escalator" <<'STUB'
+#!/bin/bash
+# shellcheck shell=bash
+printf '%s\n' "${*:2}" >>"$OTTER_ESCALATED_LOG"
+exit 3
+STUB
+    chmod 0755 "$SCRATCH/recording-escalator"
+    : >"$SCRATCH/escalated.log"
+    for _ in 1 2 3 4 5 6; do
+        OTTER_ESCALATED_LOG="$SCRATCH/escalated.log" "$OTTER" --sudo-command="$SCRATCH/recording-escalator" \
+            daemon install --init openrc --account "$me" --replace --enable-now >/dev/null 2>&1 || true
+    done
+    if [[ "$(sort -u "$SCRATCH/escalated.log" | wc -l)" != 1 ]] ||
+        ! grep -q -- "^daemon install --escalated --account $me --engine-path .* --init openrc --replace --enable-now\$" \
+            "$SCRATCH/escalated.log"; then
+        fail "daemon install ran as root as: $(sort -u "$SCRATCH/escalated.log")"
+    fi
+    pass 'daemon install runs as root with its flags, in one order'
     if [[ -e /etc/init.d/otter-daemon || -e /var/lib/otter/services ]]; then
         fail 'a daemon service plan wrote to the host'
     fi
