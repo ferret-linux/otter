@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -429,9 +430,10 @@ type restoreRun struct {
 	containerCreated bool
 	startedForExport bool
 
-	// targetKey is the box restore replaces; created is the box it restored,
-	// once its host record is written.
+	// targetKey and targetToken are the box restore replaces; created is
+	// the box it restored, once its host record is written.
 	targetKey   containermanager.BoxKey
+	targetToken string
 	created     *containermanager.InspectResult
 	lockWritten bool
 
@@ -653,7 +655,7 @@ func (c *RestoreCommand) restorePreflight(
 			return restoreErr(StatusCodeInvalidState,
 				fmt.Errorf("target container '%s' must be stopped before restore", s.target))
 		}
-		s.targetKey = inspect.Key(c.cm.Name())
+		s.targetKey, s.targetToken = inspect.Key(c.cm.Name()), inspect.CreationToken
 		record, err := readBoxRecord(ctx, c.cm, inspect)
 		if err != nil {
 			return restoreErr(StatusCodeManagerError, "failed to read target lock state: %v", err)
@@ -802,7 +804,7 @@ func (c *RestoreCommand) restoreApplyLocked(
 			return restoreErr(StatusCodeManagerError, "failed to remove existing target container: %v", err)
 		}
 		s.targetRemoved = true
-		if err := deleteBoxRecord(ctx, s.targetKey); err != nil {
+		if err := deleteBoxRecord(ctx, s.targetKey, s.targetToken); err != nil {
 			return restoreErr(StatusCodeManagerError, "failed to remove the existing target's host record: %v", err)
 		}
 	}
@@ -882,6 +884,8 @@ func (c *RestoreCommand) restoreApplyLocked(
 	if s.homeIncluded {
 		s.createOpts.ContainerUserCustomHome = manifest.Source.Home
 	}
+	// The token lets a rollback find the restored box's receipt folder.
+	s.createOpts.creationToken = rand.Text()
 	created, err := NewCreateCommand(s.cfg, c.cm, ui.NewDevNullProgress()).Execute(ctx, s.createOpts)
 	if err != nil {
 		return restoreErr(StatusCodeManagerError, "failed to create restored container: %v", err)
@@ -1017,6 +1021,14 @@ func (s *restoreRun) stageHomeAtFinalPath() error {
 }
 
 // restoreLock sets the restored box's lock in its host record.
+// createdKey is the restored box's key, zero when otter never read it.
+func (s *restoreRun) createdKey() containermanager.BoxKey {
+	if s.created == nil {
+		return containermanager.BoxKey{}
+	}
+	return s.created.Key(s.manager)
+}
+
 func (s *restoreRun) restoreLock(ctx context.Context, locked bool) error {
 	if err := updateBoxRecord(ctx, s.cm, s.created, func(r *hoststate.Record) bool { r.Locked = locked; return true }); err != nil {
 		return restoreErr(StatusCodeManagerError, "failed to restore the lock: %v", err)
@@ -1146,10 +1158,8 @@ func (s *restoreRun) rollback(ctx context.Context, paths *exportPaths) error {
 		if err := s.cm.Remove(ctx, s.target, containermanager.RmOptions{Force: true}); err != nil {
 			problems = append(problems, fmt.Errorf("remove restored container: %w", err))
 			needOriginal = false
-		} else if s.created != nil {
-			if err := deleteBoxRecord(ctx, s.created.Key(s.manager)); err != nil {
-				problems = append(problems, err)
-			}
+		} else if err := deleteBoxRecord(ctx, s.createdKey(), s.createOpts.creationToken); err != nil {
+			problems = append(problems, err)
 		}
 		s.containerCreated = false
 	}

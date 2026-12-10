@@ -443,6 +443,9 @@ func GetWorkDir(hostHome, containerHome string, noWorkDir, unshareHostFs bool) (
 	return "/run/host" + workDir, nil
 }
 
+// ReceiptMountPath is where a box sees its host receipt folder.
+const ReceiptMountPath = LibDir + "/receipts"
+
 // SessionsDir is where each session otter starts in a box registers its
 // pid; otter-init empties it on every boot.
 const SessionsDir = "/run/otter/sessions"

@@ -135,6 +135,9 @@ type CreateOptions struct {
 	PidsLimit                 int
 	ImageVariant              string
 	ScriptsDir                string
+	// ReceiptDir is the host folder the box writes its session receipts
+	// into, mounted at ReceiptMountPath.
+	ReceiptDir string
 }
 
 type EnterOptions struct {

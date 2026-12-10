@@ -6820,6 +6820,7 @@ func TestCreateCommandHomeAnchorProbe(t *testing.T) {
 					ContainerShell: "/bin/bash",
 					TargetUserHome: home,
 					ScriptsDir:     filepath.Join(base, "scripts"),
+					ReceiptDir:     filepath.Join(base, "receipts"),
 				}
 				wantTarget := home
 				if custom {
@@ -6863,6 +6864,9 @@ func TestCreateCommandHomeAnchorProbe(t *testing.T) {
 				}
 				if !hasPair("--volume", containermanager.HoldDir(home)+":"+containermanager.HoldMountPath+":ro") {
 					t.Errorf("no hold mount in %v", args)
+				}
+				if !hasPair("--volume", opts.ReceiptDir+":"+containermanager.ReceiptMountPath) {
+					t.Errorf("no writable receipt mount in %v", args)
 				}
 				if !hasPair("--hold-key", key) {
 					t.Errorf("no --hold-key %s in %v", key, args)
@@ -9684,8 +9688,8 @@ import (
 )
 
 type cloneProbeBox struct {
-	id, status, image, private, home, creationToken string
-	exit                             int
+	id, status, image, private, home, creationToken, receiptDir string
+	exit                                            int
 	markers                          map[string][]byte
 }
 
@@ -9697,6 +9701,8 @@ type cloneProbeManager struct {
 	boxes      map[string]*cloneProbeBox
 	images     map[string]string
 	failCreate bool
+	// failMarkers fails writing a box's markers.
+	failMarkers bool
 	// createThenFail makes the container, then fails, as a create that
 	// fails after the engine call does.
 	createThenFail bool
@@ -9746,6 +9752,9 @@ func (m *cloneProbeManager) ReadMarkers(_ context.Context, name string) (map[str
 
 func (m *cloneProbeManager) WriteMarkers(_ context.Context, name string, files map[string][]byte) error {
 	m.call("markers " + name)
+	if m.failMarkers {
+		return errors.New("probe marker failure")
+	}
 	for file, data := range files {
 		m.boxes[name].markers[file] = data
 	}
@@ -9828,7 +9837,7 @@ func (m *cloneProbeManager) Create(_ context.Context, opts containermanager.Crea
 	m.boxes[opts.ContainerName] = &cloneProbeBox{
 		id: opts.ContainerName + "-id", status: "created", image: opts.ContainerImage,
 		private: opts.PrivateImage, home: opts.ContainerUserCustomHome, markers: map[string][]byte{},
-		creationToken: opts.CreationToken,
+		creationToken: opts.CreationToken, receiptDir: opts.ReceiptDir,
 	}
 	if m.createThenFail {
 		return errors.New("probe failure after the container was made")
@@ -10389,6 +10398,55 @@ func TestCreateEphemeralStateProbe(t *testing.T) {
 	}
 }
 
+// A box gets its own receipt folder, named by its creation token, which a
+// failed create and the box's removal take away.
+func TestReceiptDirLifecycleProbe(t *testing.T) {
+	m, home := cloneProbeSetup(t, "exited")
+	ctx := context.Background()
+	machine, err := boxRecordDir(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	create := func(name string) error {
+		_, err := NewCreateCommand(&config.Values{}, m, ui.NewDevNullProgress()).Execute(ctx, CreateOptions{
+			ContainerName: name, ContainerImage: "docker.io/x:1",
+		})
+		return err
+	}
+	if err := create("rcpt"); err != nil {
+		t.Fatal(err)
+	}
+	box := m.boxes["rcpt"]
+	dir, err := hoststate.ReceiptDir(machine, box.creationToken)
+	if err != nil || box.receiptDir != dir {
+		t.Fatalf("the engine got receipt folder %q, want %q (%v)", box.receiptDir, dir, err)
+	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
+		t.Fatalf("receipt folder %s: %v %v", dir, info, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "receipt"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err = NewRmCommand(m).removeContainer(ctx, containermanager.Container{Name: "rcpt"}, RmOptions{Force: true, JSON: true}, home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the removed box's receipt folder survived: %v", err)
+	}
+
+	for i, fail := range []*bool{&m.failCreate, &m.createThenFail, &m.failMarkers} {
+		*fail = true
+		if err := create(fmt.Sprintf("bad%d", i)); err == nil {
+			t.Fatalf("case %d: create succeeded", i)
+		}
+		*fail = false
+		if entries, _ := os.ReadDir(filepath.Join(machine, "receipts")); len(entries) != 0 {
+			t.Errorf("case %d: a receipt folder was left: %v", i, entries)
+		}
+	}
+}
+
 func dipProbeRun(t *testing.T, m *cloneProbeManager, cfg *config.Values, opts DipOptions,
 	enterErr error) (int, error, []EnterOptions) {
 	t.Helper()
@@ -10570,7 +10628,7 @@ func TestDipProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'clone command' pkg/commands zz_clone_command_probe_test.go \
-    'TestClone(Box|ImageOfClone|RunningSource|Rollback|FailedStop|PausedSource|LeftoverImage|Refusals|RootfulValidation|Plan|RestartFailureKeepsClone|CreateLeftovers|ValidatesFirst|HomeCopyRollback|ExportPaths)Probe|TestCreateEphemeralStateProbe|TestDip(LeftoverHome|Interrupted|InvalidCreate)?Probe'
+    'TestClone(Box|ImageOfClone|RunningSource|Rollback|FailedStop|PausedSource|LeftoverImage|Refusals|RootfulValidation|Plan|RestartFailureKeepsClone|CreateLeftovers|ValidatesFirst|HomeCopyRollback|ExportPaths)Probe|TestCreateEphemeralStateProbe|TestReceiptDirLifecycleProbe|TestDip(LeftoverHome|Interrupted|InvalidCreate)?Probe'
 
 cat > "$tmp/zz_manifest_clone_probe_test.go" <<'EOF'
 package manifest

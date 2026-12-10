@@ -56,8 +56,25 @@ Repeat with a custom home and with `--unshare-host-fs`. Record per mode who
 owns the written file on the host and whether the host user can read and
 delete it.
 
-- [ ] Spike in all six modes; record the findings in this task.
-- [ ] Decide the in-box path and the grant from the findings.
+- [x] Spike in all six modes; record the findings in this task.
+- [x] Decide the in-box path and the grant from the findings.
+
+Findings (a 0700 host folder, alpine, `--user 1000:1000` and `--user 0`):
+
+| Mode | Box user writes | Box root writes as | Host reads and deletes |
+| --- | --- | --- | --- |
+| podman rootless (keep-id) | yes, as the host user | sub-UID 100000 | yes |
+| podman, docker rootful | yes, as UID 1000 | root | yes |
+| nerdctl, docker rootless | only after a grant | the host user | yes, after the grant |
+
+On rootless docker and nerdctl the box user is a sub-UID. `home-map acl` (not
+recursive) from box root grants it the folder and adds default entries for
+both it and box root, so the host user can read what it writes; a bare
+`setfacl` for the box user alone leaves its files unreadable on the host.
+The mount is at `/usr/lib/otter/receipts`: the marker copy-out reads only
+`/usr/lib/otter/markers`, and `/run` is a tmpfs in docker init boxes.
+otter-init grants the folder on every boot when its owner is not the box
+user, which happens only on those two modes.
 
 ### Task 2: sessions in the host record
 
@@ -100,9 +117,9 @@ is the state's), and never counts a token twice. Guest times are clamped to
 `otter-init` (grant on rootless docker and nerdctl), `commands/remove.go`
 (delete the folder with the box).
 
-- [ ] Probes: the create argv mounts `<machine folder>/receipts/<token>`; a
-  box without a token gets none; remove deletes the folder.
-- [ ] Implement; docs (How Otter Works); run; commit.
+- [x] Probes: the create argv mounts `<machine folder>/receipts/<token>`; a
+  failed create and remove delete the folder.
+- [x] Implement; docs (How Otter Works); run; commit.
 
 ### Task 4: the session helper
 

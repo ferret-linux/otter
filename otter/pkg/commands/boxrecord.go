@@ -9,6 +9,7 @@ import (
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/hoststate"
 	"github.com/ferret-linux/otter/pkg/oplock"
+	"github.com/ferret-linux/otter/pkg/ui"
 )
 
 // errRecordOfAnotherBox is a host record whose creation token differs from
@@ -87,14 +88,38 @@ func updateBoxRecord(
 	return nil
 }
 
-// deleteBoxRecord deletes the host record of a box the engine has removed.
-func deleteBoxRecord(ctx context.Context, key containermanager.BoxKey) error {
+// deleteBoxRecord deletes the host record and receipt folder of a box the
+// engine has removed; token is its creation token. A zero key deletes only
+// the receipt folder, for a box whose ID otter never read.
+func deleteBoxRecord(ctx context.Context, key containermanager.BoxKey, token string) error {
 	dir, err := boxRecordDir(ctx)
 	if err != nil {
 		return err
 	}
-	if err := hoststate.Delete(dir, key); err != nil {
-		return fmt.Errorf("delete the host record: %w", err)
+	if key.ID != "" {
+		if err := hoststate.Delete(dir, key); err != nil {
+			return fmt.Errorf("delete the host record: %w", err)
+		}
 	}
-	return nil
+	if token == "" {
+		return nil
+	}
+	return hoststate.RemoveReceiptDir(dir, token) //nolint:wrapcheck // worded by hoststate
+}
+
+// makeReceiptDir creates the receipt folder of a box about to be made with
+// this creation token.
+func makeReceiptDir(ctx context.Context, token string) (string, error) {
+	dir, err := boxRecordDir(ctx)
+	if err != nil {
+		return "", err
+	}
+	return hoststate.MakeReceiptDir(dir, token) //nolint:wrapcheck // worded by hoststate
+}
+
+// removeReceiptDir deletes the receipt folder of a box whose create failed.
+func removeReceiptDir(ctx context.Context, token string) {
+	if err := deleteBoxRecord(ctx, containermanager.BoxKey{}, token); err != nil {
+		ui.DefaultLogger.Warn("could not remove the receipt folder after a failed create", "error", err)
+	}
 }

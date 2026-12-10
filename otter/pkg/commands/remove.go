@@ -344,7 +344,7 @@ func (c *RmCommand) removeContainer(
 		// running container without --force); in that case keep the exports
 		// so a retry can still use them.
 		if _, inspectErr := c.containerManager.InspectContainer(ctx, container.Name); errors.Is(inspectErr, containermanager.ErrContainerNotFound) {
-			if cleanupErr := c.cleanup(ctx, owner, key, options.Prune, options.JSON); cleanupErr != nil && !options.JSON {
+			if cleanupErr := c.cleanup(ctx, owner, key, inspectOutput.CreationToken, options.Prune, options.JSON); cleanupErr != nil && !options.JSON {
 				ui.DefaultLogger.Warn("failed to clean up after failed removal", "name", container.Name, "err", cleanupErr)
 			}
 			removePrivateImage(ctx, c.containerManager, inspectOutput.PrivateImage, options.JSON)
@@ -353,7 +353,7 @@ func (c *RmCommand) removeContainer(
 	}
 
 	// The box is gone: its image goes even if cleaning up its exports fails.
-	cleanupErr := c.cleanup(ctx, owner, key, options.Prune, options.JSON)
+	cleanupErr := c.cleanup(ctx, owner, key, inspectOutput.CreationToken, options.Prune, options.JSON)
 	removePrivateImage(ctx, c.containerManager, inspectOutput.PrivateImage, options.JSON)
 	if cleanupErr != nil {
 		return fmt.Errorf("failed to clean up removed container '%s': %w", container.Name, cleanupErr)
@@ -382,13 +382,13 @@ func homeUnshared(userHome, home, key string, quiet bool) bool {
 // cleanup removes what a removed box leaves on the host: its exports, home
 // anchor, host record and desktop entry.
 func (c *RmCommand) cleanup(
-	ctx context.Context, owner ExportOwner, key containermanager.BoxKey, prune, jsonOutput bool,
+	ctx context.Context, owner ExportOwner, key containermanager.BoxKey, token string, prune, jsonOutput bool,
 ) error {
 	err := CleanupContainerExports(ctx, owner.Manager, owner.Container, owner.Rootful, prune)
 	if err != nil {
 		err = fmt.Errorf("failed to clean exports: %w", err)
 	}
-	if recordErr := deleteBoxRecord(ctx, key); recordErr != nil {
+	if recordErr := deleteBoxRecord(ctx, key, token); recordErr != nil {
 		err = errors.Join(err, recordErr)
 	}
 	// The anchor path comes from the container's key, not from the engine's

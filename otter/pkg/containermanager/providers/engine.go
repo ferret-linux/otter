@@ -954,7 +954,7 @@ func (e *engine) createCommand(
 	options = append(options, e.labelFlags(opts, flavor)...)
 	options = append(options, envFlags(opts, name, userEnv, containerHome)...)
 	options = append(options, containermanager.TmpMountOptions(privateTmp(opts))...)
-	options = append(options, otterMounts(scriptsDir, home, containerHome, flavor.homeMap)...)
+	options = append(options, otterMounts(scriptsDir, opts.ReceiptDir, home, containerHome, flavor.homeMap)...)
 	options = append(options, hostMounts(opts, userEnv.UserID, flavor)...)
 	options = append(options, opts.AdditionalFlags...)
 	options = append(options,
@@ -1106,9 +1106,9 @@ func envFlags(
 	return flags
 }
 
-// otterMounts are otter's tools, read-only, and the box's home anchor and
-// hold folder.
-func otterMounts(scriptsDir string, home createHome, containerHome string, homeMap bool) []string {
+// otterMounts are otter's tools, read-only, the box's home anchor and hold
+// folder, and its receipt folder.
+func otterMounts(scriptsDir, receiptDir string, home createHome, containerHome string, homeMap bool) []string {
 	var flags []string
 	for _, script := range []string{
 		"otter-export", "otter-host-exec", "otter-subreaper", "otter-doctor", "otter-redirect", "otter-service",
@@ -1121,6 +1121,9 @@ func otterMounts(scriptsDir string, home createHome, containerHome string, homeM
 		// /usr/lib/otter, which ReadMarkers copies out whole.
 		binary := insidecontainer.HomeMapBinary
 		flags = append(flags, "--volume", filepath.Join(scriptsDir, binary)+":/usr/libexec/"+binary+":ro")
+	}
+	if receiptDir != "" {
+		flags = append(flags, "--volume", receiptDir+":"+containermanager.ReceiptMountPath)
 	}
 	return append(flags,
 		"--volume", home.anchor+":"+containerHome+containermanager.BindPropagation(),

@@ -78,6 +78,31 @@ func ReceiptDir(dir, creationToken string) (string, error) {
 	return filepath.Join(dir, "receipts", creationToken), nil
 }
 
+// MakeReceiptDir creates the receipt folder of a box about to be made with
+// this creation token, private to the user.
+func MakeReceiptDir(dir, creationToken string) (string, error) {
+	receipts, err := ReceiptDir(dir, creationToken)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(receipts, 0o700); err != nil {
+		return "", fmt.Errorf("create the receipt folder: %w", err)
+	}
+	return receipts, nil
+}
+
+// RemoveReceiptDir deletes the receipt folder of a box that is gone.
+func RemoveReceiptDir(dir, creationToken string) error {
+	receipts, err := ReceiptDir(dir, creationToken)
+	if err != nil {
+		return err
+	}
+	if err := os.RemoveAll(receipts); err != nil {
+		return fmt.Errorf("remove the receipt folder: %w", err)
+	}
+	return nil
+}
+
 // Admit reserves a session for token, in the box's current policy
 // generation.
 func (r *Record) Admit(token string, now time.Time) error {

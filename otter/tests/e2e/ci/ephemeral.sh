@@ -360,6 +360,8 @@ run_step 'change its policy' 'ephemeral: idle:2d → exit (now)' otter_cmd modif
 run_step 'make it normal again' 'ephemeral: exit → none (now)' otter_cmd modify --no-ephemeral "$b"
 run_step 'inspect shows a normal box' 'None' inspect_field "$b" 'j["ephemeral"]'
 run_step 'a session in a normal box' '' otter_cmd enter "$b" -- true
+run_step 'its user can write the box receipt folder' 'written' otter_cmd enter "$b" -- \
+    sh -c 'f=/usr/lib/otter/receipts/.e2e-probe && echo x >"$f" && rm "$f" && echo written'
 run_step 'a normal box is kept' 'present' present "$b"
 run_step 'make it ephemeral with exit' 'ephemeral: none → exit (now)' otter_cmd modify --ephemeral exit "$b"
 run_step 'its next session ends it, keeping your home' 'is not an ephemeral home' otter_cmd enter "$b" -- true

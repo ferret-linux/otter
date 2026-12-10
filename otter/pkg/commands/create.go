@@ -231,13 +231,19 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 		c.progress.Next("creating '%s' using image '%s'", containerName, cmp.Or(opts.ContainerImage, c.cfg.DefaultContainerImage))
 	}
 
+	token := cmp.Or(opts.creationToken, rand.Text())
+	receiptDir, err := makeReceiptDir(ctx, token)
+	if err != nil {
+		c.progress.Fail()
+		return nil, err
+	}
 	err = c.containerManager.Create(
 		ctx,
 		containermanager.CreateOptions{
 			ContainerName:             containerName,
 			ContainerImage:            containerImage,
 			PrivateImage:              opts.PrivateImage,
-			CreationToken:             cmp.Or(opts.creationToken, rand.Text()),
+			CreationToken:             token,
 			ContainerUserCustomHome:   containerUserCustomHome,
 			TargetUserHome:            targetUserHome,
 			ContainerHostname:         containerHostname,
@@ -264,17 +270,20 @@ func (c *CreateCommand) Execute(ctx context.Context, opts CreateOptions) (*Creat
 			PidsLimit:                 opts.PidsLimit,
 			ImageVariant:              imageResolution.Variant,
 			ScriptsDir:                c.cfg.ScriptsDir,
+			ReceiptDir:                receiptDir,
 		},
 	)
 
 	if err != nil {
 		c.progress.Fail()
+		removeReceiptDir(ctx, token)
 		return nil, fmt.Errorf("failed to create container: %w", err)
 	}
 
 	if err := c.recordCreateOptions(ctx, containerName, opts, cmp.Or(ociImage, containerImage), homeMapping); err != nil {
 		c.progress.Fail()
 		c.discardUnrecorded(ctx, containerName, opts)
+		removeReceiptDir(ctx, token)
 		return nil, fmt.Errorf("failed to record create options: %w", err)
 	}
 

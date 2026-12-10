@@ -949,6 +949,15 @@ link_host_home "${OTTER_HOST_HOME:-}" "${container_user_home}"
 # before seeding, so seeding goes through the FUSE layer.
 map_home /usr/lib/otter/markers "$(cat /usr/lib/otter/container.custom-home 2> /dev/null || :)" "${container_user_home}" \
 	"${container_user_uid}" "${container_user_gid}" "${upgrade:-0}"
+# The host receipt folder belongs to you. Where that isn't the user (rootless
+# docker and nerdctl, where you are container root), let the user write
+# session receipts there, and you read them.
+if [ -d /usr/lib/otter/receipts ] && [ "$(stat -c '%u' /usr/lib/otter/receipts)" != "${container_user_uid}" ]; then
+	"${OTTER_BIN:-/usr/libexec/otter-home-map}" home-map acl --uid "${container_user_uid}" --gid "${container_user_gid}" \
+		/usr/lib/otter/receipts > /dev/null 2>&1 ||
+		printf "Warning: sessions of %s will not be counted: could not share the receipt folder\n" \
+			"${container_user_name}" >&2
+fi
 # What otter-init seeds into the home takes the home folder's owner: the
 # user on podman and rootful engines, you (container root) in ACL mode, and
 # the user as the FUSE layer shows it. Existing entries are never touched.
