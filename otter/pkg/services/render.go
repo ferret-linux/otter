@@ -93,7 +93,7 @@ func Render(init Init, dir string, u Unit) ([]File, error) {
 	}
 	name := u.ServiceName(init)
 	data := renderData{Unit: u, Env: env, Description: "Otter system daemon", Logger: "logger -t " + name,
-		LogFile: "/var/log/" + name + ".log"}
+		LogFile: "/var/log/" + name + ".log", LogDir: "/var/log/" + name}
 	if u.Account != "" {
 		data.Description = "Otter user daemon for " + u.Account
 	}
@@ -128,8 +128,11 @@ type renderData struct {
 	// Args are env's arguments, shell-quoted; DinitArgs the same in
 	// dinit's quoting.
 	Args, DinitArgs string
-	Logger          string
-	LogFile         string
+	// Logger takes OpenRC's output, LogFile dinit's; runit's svlogd keeps
+	// LogDir.
+	Logger  string
+	LogFile string
+	LogDir  string
 }
 
 type file struct {

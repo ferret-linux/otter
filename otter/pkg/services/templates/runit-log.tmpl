@@ -1,3 +1,4 @@
 #!/bin/sh
 # Made by otter daemon install; otter daemon uninstall removes it.
-exec {{.Logger}}
+mkdir -p {{sh .LogDir}}
+exec svlogd -tt {{sh .LogDir}}
