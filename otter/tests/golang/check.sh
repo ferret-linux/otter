@@ -9839,6 +9839,7 @@ import (
 
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/daemon"
 	"github.com/ferret-linux/otter/pkg/ephemeral"
 	"github.com/ferret-linux/otter/pkg/hoststate"
 	"github.com/ferret-linux/otter/pkg/ui"
@@ -10604,9 +10605,28 @@ func TestReceiptDirLifecycleProbe(t *testing.T) {
 	}
 }
 
+// holdUserDaemon holds the user daemon's folder until the test ends, as
+// a running daemon does.
+func holdUserDaemon(t *testing.T) {
+	t.Helper()
+	dir, err := boxRecordDir(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if running, _ := daemon.Running(dir); running {
+		return
+	}
+	endpoint, err := daemon.Listen(dir, "probe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = endpoint.Close() })
+}
+
 func dipProbeRun(t *testing.T, m *cloneProbeManager, cfg *config.Values, opts DipOptions,
 	enterErr error) (int, error, []EnterOptions) {
 	t.Helper()
+	holdUserDaemon(t)
 	var entered []EnterOptions
 	cmd := NewDipCommand(cfg, m, ui.NewDevNullProgress())
 	cmd.enter = func(_ context.Context, o EnterOptions) error {
@@ -10648,6 +10668,7 @@ func TestDipLeftoverHomeProbe(t *testing.T) {
 	}
 
 	m, home = cloneProbeSetup(t, "exited")
+	holdUserDaemon(t)
 	cmd := NewDipCommand(&config.Values{}, m, ui.NewDevNullProgress())
 	cmd.enter = func(context.Context, EnterOptions) error { return nil }
 	calls := 0
@@ -10683,6 +10704,7 @@ func TestDipInterruptedProbe(t *testing.T) {
 	// A session that outlived its lost host client is still open: the box
 	// is left to its policy.
 	m, _ = cloneProbeSetup(t, "exited")
+	holdUserDaemon(t)
 	cmd := NewDipCommand(&config.Values{}, m, ui.NewDevNullProgress())
 	cmd.enter = func(ctx context.Context, o EnterOptions) error {
 		inspect, err := m.InspectContainer(ctx, o.ContainerName)
@@ -10720,6 +10742,14 @@ func TestDipInvalidCreateProbe(t *testing.T) {
 
 func TestDipProbe(t *testing.T) {
 	m, home := cloneProbeSetup(t, "exited")
+	// Only the user daemon removes the box once its session is over.
+	before := len(m.boxes)
+	_, err := NewDipCommand(&config.Values{}, m, ui.NewDevNullProgress()).Execute(context.Background(), DipOptions{
+		Create: CreateOptions{ContainerImage: "docker.io/x:1"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "start it with 'otter daemon run'") || len(m.boxes) != before {
+		t.Fatalf("dip without the user daemon: %v, boxes %v", err, m.boxes)
+	}
 	code, err, entered := dipProbeRun(t, m, &config.Values{}, DipOptions{
 		Create: CreateOptions{ContainerImage: "docker.io/x:1", GenerateEntry: true}, Command: []string{"make", "test"},
 	}, &EnterCommandExitError{Code: 3})
@@ -11117,10 +11147,26 @@ import (
 
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/daemon"
 	"github.com/ferret-linux/otter/pkg/ephemeral"
 	"github.com/ferret-linux/otter/pkg/hoststate"
 	"github.com/ferret-linux/otter/pkg/oplock"
 )
+
+// holdUserDaemon holds the user daemon's folder until the test ends, as
+// a running daemon does.
+func holdUserDaemon(t *testing.T) {
+	t.Helper()
+	dir, err := boxRecordDir(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	endpoint, err := daemon.Listen(dir, "probe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = endpoint.Close() })
+}
 
 type modifyProbeManager struct {
 	containermanager.ContainerManager
@@ -11533,6 +11579,7 @@ func TestModifyCpusetOnlineProbe(t *testing.T) {
 // there, where cleanup deletes homes once their box is gone.
 func TestModifyNoEphemeralHomeProbe(t *testing.T) {
 	cmd, cm, home := modifyProbeSetup(t)
+	holdUserDaemon(t)
 	ctx := t.Context()
 	if _, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", Ephemeral: "exit"}); err != nil {
 		t.Fatal(err)
@@ -11578,6 +11625,16 @@ func TestModifyEphemeralProbe(t *testing.T) {
 		}
 		return record.Ephemeral
 	}
+	// Only the user daemon would remove it; --no-ephemeral and a preview
+	// need none.
+	if _, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", Ephemeral: "idle:2d"}); err == nil ||
+		!strings.Contains(err.Error(), "start it with 'otter daemon run'") || state() != nil {
+		t.Fatalf("--ephemeral without the user daemon: %v", err)
+	}
+	if _, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", Ephemeral: "idle:2d", NoApply: true}); err != nil {
+		t.Fatalf("a preview without the user daemon: %v", err)
+	}
+	holdUserDaemon(t)
 	res, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", Ephemeral: "idle:2d"})
 	if err != nil || len(res.Changes) != 1 ||
 		res.Changes[0] != (ModifyChange{Option: "ephemeral", From: "none", To: "idle:2d", Applies: "now"}) {
@@ -12049,7 +12106,7 @@ func TestMarkerDirMissingProbe(t *testing.T) {
 EOF
 overlay_probe 'sessions' pkg/containermanager zz_sessions_probe_test.go 'TestBuildCommandArgsSessionProbe|TestSessionProbeScriptProbe|TestMarkerDirMissingProbe'
 
-cat > "$tmp/zz_cli_sweep_probe_test.go" <<'EOF'
+cat > "$tmp/zz_cli_clone_flags_probe_test.go" <<'EOF'
 package cli
 
 import (
@@ -12059,43 +12116,7 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"github.com/ferret-linux/otter/pkg/config"
-	"github.com/ferret-linux/otter/pkg/containermanager"
 )
-
-type cliSweepProbeManager struct {
-	containermanager.ContainerManager
-	inspected int
-}
-
-func (m *cliSweepProbeManager) InspectContainer(context.Context, string) (*containermanager.InspectResult, error) {
-	m.inspected++
-	return nil, containermanager.ErrContainerNotFound
-}
-
-// A command that names a box sweeps it first, but not with --no-apply: a
-// preview changes nothing, a due box included.
-func TestWithSweepNoApplyProbe(t *testing.T) {
-	run := func(args ...string) int {
-		t.Helper()
-		m := &cliSweepProbeManager{}
-		cmd := withSweep(nil, &cli.Command{
-			Name:   "modify",
-			Flags:  []cli.Flag{&cli.BoolFlag{Name: flagNoApply}},
-			Action: func(context.Context, *cli.Command) error { return nil },
-		})
-		ctx := context.WithValue(context.Background(), containerManagerKey, containermanager.ContainerManager(m))
-		if err := cmd.Run(ctx, append([]string{"modify"}, args...)); err != nil {
-			t.Fatalf("%v: %v", args, err)
-		}
-		return m.inspected
-	}
-	if n := run("box"); n == 0 {
-		t.Error("a named box was not swept")
-	}
-	if n := run("--no-apply", "box"); n != 0 {
-		t.Errorf("--no-apply swept the box (%d reads)", n)
-	}
-}
 
 // --initsystem and --unshare-all set the flags they imply only when on:
 // =false leaves what the box had on its own.
@@ -12124,7 +12145,7 @@ func TestCloneImpliedFlagsProbe(t *testing.T) {
 	}
 }
 EOF
-overlay_probe 'cli sweep' internal/cli zz_cli_sweep_probe_test.go 'TestWithSweepNoApplyProbe|TestCloneImpliedFlagsProbe'
+overlay_probe 'cli clone flags' internal/cli zz_cli_clone_flags_probe_test.go 'TestCloneImpliedFlagsProbe'
 
 cat > "$tmp/zz_ephemeral_sweep_probe_test.go" <<'EOF'
 package commands
@@ -12174,6 +12195,8 @@ type sweepProbeManager struct {
 	inspected func(name string, before int)
 	mu        sync.Mutex
 	inspects  map[string]int
+	// markerReads counts the reads of boxes' markers.
+	markerReads int
 }
 
 func (m *sweepProbeManager) Name() string { return "podman" }
@@ -12216,6 +12239,9 @@ func (m *sweepProbeManager) InspectContainer(_ context.Context, name string) (*c
 }
 
 func (m *sweepProbeManager) ReadMarkers(_ context.Context, name string) (map[string][]byte, error) {
+	m.mu.Lock()
+	m.markerReads++
+	m.mu.Unlock()
 	b := m.boxes[name]
 	if b.readErr != nil {
 		return nil, b.readErr
@@ -12445,59 +12471,57 @@ func (e *sweepProbeEnv) open(t *testing.T, name string) string {
 	return token
 }
 
-// otter stop is what a stop policy waits for: the box goes then, not at
-// the next list. Other boxes only stop.
-func TestStopAppliesStopPolicyProbe(t *testing.T) {
-	e := sweepProbeSetup(t)
-	b := e.box(t, "tide", "running", "stop", 0)
-	e.box(t, "pool", "running", "exit", 0)
-	e.box(t, "plain", "running", "", 0)
-	cmd := NewStopCommand(e.m)
-	cmd.sweeper = e.s
-	res, err := cmd.Execute(t.Context(), &StopOptions{ContainerNames: []string{"tide", "pool", "plain"}, JSON: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if e.m.boxes["tide"] != nil || !strings.Contains(e.out.String(), "tide removed: it stopped") {
-		t.Errorf("the stop box was kept: %q, calls %q", e.out.String(), e.m.calls)
-	}
-	if _, err := os.Stat(b.home); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("its home was kept: %v", err)
-	}
-	if e.m.boxes["pool"] == nil || e.m.boxes["pool"].status != "exited" || e.m.boxes["plain"] == nil {
-		t.Errorf("other boxes: %q", e.m.calls)
-	}
-	details := map[string]string{}
-	for _, r := range res.Results {
-		details[r.Name] = r.Detail
-	}
-	if details["tide"] != "stopped and removed: it stopped" || details["pool"] != "stopped" {
-		t.Errorf("details = %v", details)
-	}
+// sweepOne is what a pass did with one box.
+type sweepOne struct {
+	Removed, Ephemeral bool
+	Reason             string
 }
 
-// assemble on an item whose box exists: a box that isn't due is refused
-// with --replace's hint; a due box whose removal fails says so instead.
-func TestAssembleSweepFailureProbe(t *testing.T) {
-	e := sweepProbeSetup(t)
-	e.box(t, "kept", "running", "idle:2d", 0)
-	e.box(t, "due", "running", "exit", 1)
-	ac := &AssembleCommand{}
-	if err := ac.makeItem(t.Context(), e.m, manifest.Item{Name: "kept"}, "", false, true); err == nil ||
-		!strings.Contains(err.Error(), "use --replace") {
-		t.Errorf("a box that isn't due: %v", err)
+// one applies one box's policy, as the user daemon's pass does.
+func (e *sweepProbeEnv) one(t *testing.T, name string) (sweepOne, error) {
+	t.Helper()
+	rows := e.s.sweep(t.Context(), []string{name}, true)
+	if len(rows) == 0 {
+		return sweepOne{}, nil
 	}
-	e.m.removeErr = errors.New("device busy")
-	if err := ac.makeItem(t.Context(), e.m, manifest.Item{Name: "due"}, "", false, true); err == nil ||
-		!strings.Contains(err.Error(), "device busy") || strings.Contains(err.Error(), "use --replace") {
-		t.Errorf("a due box that can't be removed: %v", err)
+	var err error
+	if rows[0].Action == SweepFailed {
+		err = errors.New(rows[0].Error)
+	}
+	return sweepOne{Removed: rows[0].Action == SweepRemoved, Ephemeral: true, Reason: rows[0].Reason}, err
+}
+
+// stop, list and an assemble item whose box exists leave policies to the
+// user daemon: they remove no box and look into none for its policy.
+func TestCommandsLeavePoliciesProbe(t *testing.T) {
+	e := sweepProbeSetup(t)
+	e.box(t, "tide", "running", "stop", 0)
+	e.box(t, "spent", "exited", "exit", 1)
+	e.open(t, "tide")
+	res, err := NewStopCommand(e.m).Execute(t.Context(), &StopOptions{ContainerNames: []string{"tide"}, JSON: true})
+	if err != nil || len(res.Results) != 1 || res.Results[0].Detail != "stopped" {
+		t.Fatalf("stop: %+v, %v", res, err)
+	}
+	var out bytes.Buffer
+	l := NewListCommand(e.m)
+	l.out = &out
+	if err := l.Run(t.Context(), false); err != nil || !strings.Contains(out.String(), "spent ⧗ exit") {
+		t.Fatalf("list: %v\n%s", err, out.String())
+	}
+	if err := (&AssembleCommand{}).makeItem(t.Context(), e.m, manifest.Item{Name: "spent"}, "", false, true); err == nil ||
+		!strings.Contains(err.Error(), "use --replace") {
+		t.Errorf("assemble onto a due box: %v", err)
+	}
+	if e.m.boxes["tide"] == nil || e.m.boxes["spent"] == nil || e.m.markerReads != 0 ||
+		slices.ContainsFunc(e.m.calls, func(c string) bool { return strings.HasPrefix(c, "probe ") }) {
+		t.Errorf("boxes %v, marker reads %d, calls %q", e.m.boxes, e.m.markerReads, e.m.calls)
 	}
 }
 
 func TestSweepOneProbe(t *testing.T) {
 	e := sweepProbeSetup(t)
 	b := e.box(t, "mossy-brook", "running", "exit", 1)
-	res, err := e.s.One(t.Context(), "mossy-brook")
+	res, err := e.one(t, "mossy-brook")
 	if err != nil || !res.Removed || !res.Ephemeral {
 		t.Fatalf("One = %+v, %v", res, err)
 	}
@@ -12524,7 +12548,7 @@ func TestSweepOneProbe(t *testing.T) {
 	e.open(t, "unknown")
 	e.m.boxes["unknown"].probeErr = errors.New("exec failed")
 	for _, name := range []string{"open", "locked", "normal", "fresh", "unknown"} {
-		res, err := e.s.One(t.Context(), name)
+		res, err := e.one(t, name)
 		if res.Removed {
 			t.Errorf("%s removed (%v)", name, err)
 		}
@@ -12544,7 +12568,7 @@ func TestSweepOneProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.home = own
-	if res, err := e.s.One(t.Context(), "own-home"); err != nil || !res.Removed {
+	if res, err := e.one(t, "own-home"); err != nil || !res.Removed {
 		t.Fatalf("own-home: %+v, %v", res, err)
 	}
 	if _, err := os.Stat(own); err != nil {
@@ -12632,9 +12656,14 @@ func TestSweepReplacementProbe(t *testing.T) {
 func TestSweepSessionEndedProbe(t *testing.T) {
 	e := sweepProbeSetup(t)
 	e.box(t, "runs", "running", "runs:3", 0)
-	key := containermanager.BoxKey{Manager: "podman", ID: "runs-id"}
-	ended := func(name, token string) (SweepResult, error) {
-		return e.s.SessionEnded(t.Context(), name, containermanager.BoxKey{Manager: "podman", ID: name + "-id"}, token, true)
+	// A session's end settles its box, then enter asks for a pass.
+	ended := func(name, token string) (sweepOne, error) {
+		ephemeralBox, err := e.s.SessionEnded(t.Context(), name,
+			containermanager.BoxKey{Manager: "podman", ID: name + "-id"}, token, true)
+		if err != nil || !ephemeralBox {
+			return sweepOne{}, err
+		}
+		return e.one(t, name)
 	}
 	token := e.admit(t, "runs")
 	e.start(t, "runs", token, 10)
@@ -12659,7 +12688,7 @@ func TestSweepSessionEndedProbe(t *testing.T) {
 		e.start(t, "runs", tok, 11)
 		e.end(t, "runs", tok)
 	}
-	if res, err := e.s.SessionEnded(t.Context(), "runs", key, first, true); err != nil || !res.Removed {
+	if res, err := ended("runs", first); err != nil || !res.Removed {
 		t.Errorf("the third run: %+v, %v", res, err)
 	}
 
@@ -12675,7 +12704,7 @@ func TestSweepSessionEndedProbe(t *testing.T) {
 	}
 	// Once its helper is gone without a receipt, it counts as ended then.
 	e.m.boxes["two"].alive = nil
-	if res, err := e.s.One(t.Context(), "two"); err != nil || !res.Removed {
+	if res, err := e.one(t, "two"); err != nil || !res.Removed {
 		t.Errorf("after the open session's helper went: %+v, %v", res, err)
 	}
 
@@ -12704,7 +12733,7 @@ func TestSweepSessionEndedProbe(t *testing.T) {
 		t.Errorf("a session still running: %+v, %v", res, err)
 	}
 	e.m.boxes["lost"].alive = map[int]uint64{4242: 1}
-	if res, err := e.s.One(t.Context(), "lost"); err != nil || !res.Removed {
+	if res, err := e.one(t, "lost"); err != nil || !res.Removed {
 		t.Errorf("a PID reused by another process kept the box: %+v, %v", res, err)
 	}
 
@@ -12713,7 +12742,7 @@ func TestSweepSessionEndedProbe(t *testing.T) {
 	e = sweepProbeSetup(t)
 	e.box(t, "halted", "exited", "exit", 0)
 	e.open(t, "halted")
-	if res, err := e.s.One(t.Context(), "halted"); err != nil || !res.Removed || slices.Contains(e.m.calls, "probe halted") {
+	if res, err := e.one(t, "halted"); err != nil || !res.Removed || slices.Contains(e.m.calls, "probe halted") {
 		t.Errorf("a stopped box with a session it never ended: %+v, %v, %q", res, err, e.m.calls)
 	}
 
@@ -12722,11 +12751,11 @@ func TestSweepSessionEndedProbe(t *testing.T) {
 	e = sweepProbeSetup(t)
 	e.box(t, "orphan", "running", "exit", 1)
 	token = e.admit(t, "orphan")
-	if res, err := e.s.One(t.Context(), "orphan"); err != nil || res.Removed {
+	if res, err := e.one(t, "orphan"); err != nil || res.Removed {
 		t.Errorf("a recent admission: %+v, %v", res, err)
 	}
 	e.now = e.now.Add(admissionTimeout + time.Minute)
-	if res, err := e.s.One(t.Context(), "orphan"); err != nil || !res.Removed {
+	if res, err := e.one(t, "orphan"); err != nil || !res.Removed {
 		t.Errorf("a stale admission kept the box: %+v, %v", res, err)
 	}
 
@@ -12739,7 +12768,7 @@ func TestSweepSessionEndedProbe(t *testing.T) {
 	e.m.boxes["converted"].alive = map[int]uint64{30: 300}
 	exit, _ := ephemeral.ParsePolicy("exit")
 	e.change(t, "converted", func(r *hoststate.Record) { r.Ephemeral = ephemeral.NewState(exit, e.now, "boot-1") })
-	if res, err := e.s.One(t.Context(), "converted"); err != nil || res.Removed {
+	if res, err := e.one(t, "converted"); err != nil || res.Removed {
 		t.Errorf("an open session from before the policy: %+v, %v", res, err)
 	}
 	e.end(t, "converted", token)
@@ -12780,62 +12809,8 @@ func TestSweepRevokeRaceProbe(t *testing.T) {
 	}
 }
 
-// A batch command applies every box's policy, not only the first one's,
-// and acts on the boxes left with the sweep's read: a named box that was
-// due fails as removed, and under --all it is skipped.
-func TestSweepBatchProbe(t *testing.T) {
-	for _, all := range []bool{false, true} {
-		e := sweepProbeSetup(t)
-		e.box(t, "kept", "running", "", 0)
-		e.box(t, "due", "exited", "stop", 0)
-		e.m.calls = nil
-		var ran []string
-		run := batchRun{cm: e.m, action: "start", json: true, all: all, sweeper: e.s}
-		outcome := run.run(t.Context(), []string{"kept", "due"},
-			func(ctx context.Context, name string, result ActionResult) (bool, ActionResult, error) {
-				ran = append(ran, name)
-				if result, _ := swept(ctx, name); result.inspect == nil || result.record == nil {
-					t.Errorf("all=%t: %s ran without the sweep's read", all, name)
-				}
-				result.Status = ActionChanged
-				return false, result, nil
-			})
-		if !slices.Equal(ran, []string{"kept"}) {
-			t.Errorf("all=%t: ran %v", all, ran)
-		}
-		if _, ok := e.m.boxes["due"]; ok {
-			t.Errorf("all=%t: the due box is still there", all)
-		}
-		if len(outcome.Results) != 2 || outcome.Results[0].Action != "start" || outcome.Results[0].Manager != e.m.Name() {
-			t.Fatalf("all=%t: results %+v", all, outcome.Results)
-		}
-		due := outcome.Results[1]
-		if all {
-			if due.Status != ActionSkipped || due.Detail != "removed: it stopped" || outcome.Skipped != 1 || len(outcome.Failed) != 0 {
-				t.Errorf("--all: due row %+v, outcome %+v", due, outcome)
-			}
-		} else if due.Status != ActionFailed || due.StatusCode != StatusCodeNotFound ||
-			due.Detail != "'due' was removed: it stopped" || !slices.Equal(outcome.Failed, []string{"due"}) {
-			t.Errorf("named: due row %+v, outcome %+v", due, outcome)
-		}
-	}
-}
-
-// enter on a box that is due removes it and says so instead of entering.
-func TestSweepEnterProbe(t *testing.T) {
-	e := sweepProbeSetup(t)
-	e.box(t, "gone", "exited", "stop", 0)
-	_, err := NewEnterCommand(e.m).Execute(t.Context(), EnterOptions{ContainerName: "gone"})
-	if err == nil || !strings.Contains(err.Error(), "'gone' was removed: it stopped") {
-		t.Errorf("enter = %v", err)
-	}
-	if _, ok := e.m.boxes["gone"]; ok {
-		t.Error("the box is still there")
-	}
-}
-
-// list marks ephemeral boxes after sweeping, and its JSON carries the
-// marker's facts, or null.
+// list marks ephemeral boxes from their host records, and its JSON carries
+// the marker's facts, or null.
 func TestListEphemeralProbe(t *testing.T) {
 	e := sweepProbeSetup(t)
 	e.box(t, "scratch", "running", "idle:2d", 2)
@@ -12845,7 +12820,7 @@ func TestListEphemeralProbe(t *testing.T) {
 	e.box(t, "gone", "running", "exit", 1)
 	var out bytes.Buffer
 	l := NewListCommand(e.m)
-	l.out, l.sweeper = &out, e.s
+	l.out = &out
 	if err := l.Run(t.Context(), true); err != nil {
 		t.Fatal(err)
 	}
@@ -12872,8 +12847,8 @@ func TestListEphemeralProbe(t *testing.T) {
 			t.Errorf("%s: ephemeral = %s, want %s", name, got[name], w)
 		}
 	}
-	if _, listed := got["gone"]; listed {
-		t.Error("a due box was listed")
+	if got["gone"] == "" || got["gone"] == "null" {
+		t.Error("a due box was not listed: only the user daemon removes it")
 	}
 
 	out.Reset()
@@ -13034,48 +13009,6 @@ func TestCleanupEphemeralHomesProbe(t *testing.T) {
 	}
 }
 
-// cleanup plans the due ephemeral boxes of each queried scope, and removes
-// them only when applied, through the sweep's checks.
-func TestCleanupEphemeralBoxesProbe(t *testing.T) {
-	e := sweepProbeSetup(t)
-	e.box(t, "done", "running", "exit", 1)
-	e.box(t, "busy", "running", "exit", 1)
-	e.open(t, "busy")
-	e.box(t, "plain", "running", "", 0)
-	p := &cleanupPlanner{
-		ctx:         t.Context(),
-		paths:       &exportPaths{home: e.home},
-		actions:     map[string]cleanupAction{},
-		problemSeen: map[string]struct{}{},
-		scopes:      []*cleanupScope{{manager: "podman", state: "ok", cm: e.m}},
-	}
-	p.planEphemeralBoxes()
-	if len(p.actions) != 1 {
-		t.Fatalf("actions = %+v", p.actions)
-	}
-	var action cleanupAction
-	for _, a := range p.actions {
-		action = a
-	}
-	if action.Category != "ephemeral" || action.Path != "done" || action.Scope != "rootless-podman" ||
-		action.Reason != "its last session ended" {
-		t.Errorf("action = %+v", action.CleanupItem)
-	}
-	if slices.ContainsFunc(e.m.calls, func(c string) bool { return !strings.HasPrefix(c, "probe ") }) {
-		t.Fatalf("planning changed things: %q", e.m.calls)
-	}
-	if err := action.apply(); err != nil {
-		t.Fatal(err)
-	}
-	if e.m.boxes["done"] != nil || e.m.boxes["busy"] == nil {
-		t.Errorf("boxes after apply: %v", e.m.boxes)
-	}
-	// Gone meanwhile: nothing to count.
-	if err := action.apply(); !errors.Is(err, errCleanupAlreadyAbsent) {
-		t.Errorf("a second apply = %v", err)
-	}
-}
-
 // A box that has never run its first setup has not stopped, whatever the
 // engine says: rootless nerdctl leaves a new box exited after writing its
 // markers. Its stop policy waits for a real stop.
@@ -13084,11 +13017,11 @@ func TestSweepNeverStartedProbe(t *testing.T) {
 	fresh := e.box(t, "fresh", "exited", "stop", 0)
 	delete(fresh.markers, containermanager.MarkerBootstrapped)
 	e.box(t, "ran", "exited", "stop", 0)
-	res, err := e.s.One(t.Context(), "fresh")
+	res, err := e.one(t, "fresh")
 	if err != nil || res.Removed {
 		t.Errorf("a never-started box was removed: %+v, %v", res, err)
 	}
-	res, err = e.s.One(t.Context(), "ran")
+	res, err = e.one(t, "ran")
 	if err != nil || !res.Removed {
 		t.Errorf("a box that ran and stopped was kept: %+v, %v", res, err)
 	}
@@ -13103,10 +13036,10 @@ func TestSweepBrokenProbe(t *testing.T) {
 	delete(first.markers, containermanager.MarkerBootstrapped)
 	later := e.box(t, "later", "exited", "idle:2d", 3)
 	later.exitCode = containermanager.BrokenExitCode
-	if res, err := e.s.One(t.Context(), "first"); err != nil || !res.Removed || res.Reason != "its first-time setup failed" {
+	if res, err := e.one(t, "first"); err != nil || !res.Removed || res.Reason != "its first-time setup failed" {
 		t.Errorf("a box whose first setup failed: %+v, %v", res, err)
 	}
-	if res, err := e.s.One(t.Context(), "later"); err != nil || res.Removed {
+	if res, err := e.one(t, "later"); err != nil || res.Removed {
 		t.Errorf("a box broken on a later boot was removed: %+v, %v", res, err)
 	}
 	if _, err := os.Stat(later.home); err != nil {
@@ -13256,7 +13189,7 @@ func TestDaemonSchedulerRaceProbe(t *testing.T) {
 	}
 }
 EOF
-overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|Batch|Replacement|SessionEnded|RevokeRace|Enter|NeverStarted|Broken)Probe|TestDaemonScheduler(Race)?Probe|TestListEphemeralProbe|TestStopAppliesStopPolicyProbe|TestAssembleSweepFailureProbe|TestInspectEphemeralProbe|TestCleanupEphemeral(Homes|Boxes)Probe'
+overlay_probe 'ephemeral sweep' pkg/commands zz_ephemeral_sweep_probe_test.go 'TestSweep(One|All|Replacement|SessionEnded|RevokeRace|NeverStarted|Broken)Probe|TestDaemonScheduler(Race)?Probe|TestListEphemeralProbe|TestCommandsLeavePoliciesProbe|TestInspectEphemeralProbe|TestCleanupEphemeralHomesProbe'
 
 cat > "$tmp/zz_enter_signal_probe_test.go" <<'EOF'
 package commands
@@ -13274,6 +13207,7 @@ import (
 	"time"
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/daemon"
 	"github.com/ferret-linux/otter/pkg/ephemeral"
 	"github.com/ferret-linux/otter/pkg/hoststate"
 )
@@ -13372,6 +13306,37 @@ func (m *enterSignalProbeManager) SignalSession(
 	return nil
 }
 
+// serveUserDaemonPass stands in for the user daemon in dir until the test
+// ends: it answers run_pass with a pass of sw over the box "term".
+func serveUserDaemonPass(t *testing.T, dir string, sw *Sweeper) {
+	t.Helper()
+	buildID, err := daemon.BuildID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	endpoint, err := daemon.Listen(dir, buildID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = endpoint.Close() })
+	go func() {
+		for {
+			raw, _, err := endpoint.Accept()
+			if err != nil {
+				return
+			}
+			c := daemon.NewConn(raw, daemon.MaxRequest)
+			if daemon.Greet(c, buildID, daemon.KindUser) == nil {
+				if line, err := c.Receive(); err == nil && daemon.TypeOf(line) == daemon.RequestRunPass {
+					rows := sw.sweep(context.Background(), []string{"term"}, true)
+					_ = c.Send(passReply{Type: daemon.TypeOK, Results: rows, Errors: []daemon.Error{}})
+				}
+			}
+			_ = c.Close()
+		}
+	}()
+}
+
 // A session is admitted into its box's record before it runs, and the
 // box's sessions are settled when it returns: a foreground session the
 // host loses is signalled through its helper, and a launch that never ran
@@ -13409,13 +13374,14 @@ func TestEnterEphemeralSignalProbe(t *testing.T) {
 			t.Fatal(err)
 		}
 		sw := &Sweeper{cm: mgr, now: time.Now, bootID: func() string { return "boot-1" }, out: &bytes.Buffer{}, userHome: home}
+		serveUserDaemonPass(t, dir, sw)
 		return mgr, sw
 	}
-	enter := func(ctx context.Context, mgr *enterSignalProbeManager, sw *Sweeper, ephemeralBox bool) (bool, error) {
+	enter := func(ctx context.Context, mgr *enterSignalProbeManager, sw *Sweeper) (bool, error) {
 		t.Helper()
 		return (&EnterCommand{containerManager: mgr}).enterSession(ctx, sw, containermanager.EnterOptions{
 			ContainerName: "term", InspectResult: mgr.inspect(),
-		}, ephemeralBox, true)
+		}, true)
 	}
 	record := func() hoststate.Record {
 		t.Helper()
@@ -13436,7 +13402,7 @@ func TestEnterEphemeralSignalProbe(t *testing.T) {
 		<-enterCtx.Done()
 		return enterCtx.Err()
 	})
-	removed, err := enter(ctx, mgr, sw, true)
+	removed, err := enter(ctx, mgr, sw)
 	if err == nil {
 		t.Fatal("cancelled enter returned nil error")
 	}
@@ -13484,7 +13450,7 @@ func TestEnterEphemeralSignalProbe(t *testing.T) {
 		m.end()
 		return nil
 	})
-	if removed, err := enter(t.Context(), mgr, sw, true); err != nil || !removed || len(mgr.signalled) != 0 {
+	if removed, err := enter(t.Context(), mgr, sw); err != nil || !removed || len(mgr.signalled) != 0 {
 		t.Fatalf("normal exit removed=%t err=%v signalled=%v", removed, err, mgr.signalled)
 	}
 
@@ -13492,7 +13458,7 @@ func TestEnterEphemeralSignalProbe(t *testing.T) {
 	mgr, sw = setup("exit", func(context.Context, *enterSignalProbeManager) error {
 		return errors.New("no such command")
 	})
-	if removed, err := enter(t.Context(), mgr, sw, true); err == nil || removed {
+	if removed, err := enter(t.Context(), mgr, sw); err == nil || removed {
 		t.Fatalf("a refused launch removed=%t err=%v", removed, err)
 	}
 	if r := record(); len(r.Sessions) != 0 || r.Ephemeral.Runs != 0 {
@@ -13516,7 +13482,7 @@ func TestEnterEphemeralSignalProbe(t *testing.T) {
 		if err := hoststate.Save(dir, key, full); err != nil {
 			t.Fatal(err)
 		}
-		_, err := enter(t.Context(), mgr, sw, policy != "")
+		_, err := enter(t.Context(), mgr, sw)
 		if policy != "" && (err == nil || mgr.entered) {
 			t.Fatalf("a full ephemeral box ran the session: %v", err)
 		}
@@ -13525,9 +13491,15 @@ func TestEnterEphemeralSignalProbe(t *testing.T) {
 		}
 		mgr.alive = map[int]uint64{}
 		mgr.entered = false
-		if _, err := enter(t.Context(), mgr, sw, policy != ""); err != nil || !mgr.entered || mgr.session == "" {
+		if _, err := enter(t.Context(), mgr, sw); err != nil || !mgr.entered || mgr.session == "" {
 			t.Fatalf("after the sessions went: err=%v entered=%t", err, mgr.entered)
 		}
+	}
+
+	// Without the user daemon a due box waits for it.
+	t.Setenv("HOME", t.TempDir())
+	if passAfterSession(t.Context(), "term", containermanager.BoxKey{Manager: "podman", ID: "term-id"}, true) {
+		t.Fatal("a box was reported removed with no user daemon")
 	}
 }
 EOF

@@ -27,10 +27,8 @@ type ListResult struct {
 
 type ListCommand struct {
 	containerManager containermanager.ContainerManager
-	// out is where Run prints, stdout when nil; sweeper applies policies
-	// first, NewSweeper's when nil.
-	out     io.Writer
-	sweeper *Sweeper
+	// out is where Run prints, stdout when nil.
+	out io.Writer
 }
 
 func NewListCommand(cm containermanager.ContainerManager) *ListCommand {
@@ -41,28 +39,21 @@ func NewListCommand(cm containermanager.ContainerManager) *ListCommand {
 
 // Run lists containers in the selected format.
 func (c *ListCommand) Run(ctx context.Context, jsonOutput bool) error {
-	// Boxes whose policy is due go before they are listed; the rest are
-	// marked from what the sweep read.
-	sweeper := c.sweeper
-	if sweeper == nil {
-		sweeper = NewSweeper(c.containerManager)
-	}
 	containers, err := c.containerManager.ListContainers(ctx)
 	if err != nil {
 		return fmt.Errorf("failed while listing containers: %w", err)
 	}
+	result := &ListResult{Containers: otterContainers(containers)}
+	// Ephemeral boxes are marked from their host records, without looking
+	// into them.
 	infos := map[string]*EphemeralInfo{}
-	removed := map[string]bool{}
-	for _, row := range sweeper.sweep(ctx, boxNames(containers), true) {
-		switch {
-		case row.Action == SweepRemoved:
-			removed[row.Name] = true
-		case row.info != nil:
-			infos[row.Name] = row.info
+	if dir, err := boxRecordDir(ctx); err == nil {
+		for _, box := range result.Containers {
+			if info := listedEphemeral(dir, c.containerManager.Name(), box); info != nil {
+				infos[box.Name] = info
+			}
 		}
 	}
-	containers = slices.DeleteFunc(containers, func(c containermanager.Container) bool { return removed[c.Name] })
-	result := &ListResult{Containers: otterContainers(containers)}
 	states := ResolveListStates(ctx, c.containerManager, result.Containers)
 	w := c.out
 	if w == nil {

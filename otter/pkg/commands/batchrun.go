@@ -116,33 +116,14 @@ type batchRun struct {
 	cm      containermanager.ContainerManager
 	action  string
 	rootful bool
-	json    bool
-	// all is set when the boxes are every box rather than ones the user
-	// named: one the sweep removes is then skipped instead of failing.
-	all bool
-	// sweeper applies the policies, NewSweeper's when nil.
-	sweeper *Sweeper
 }
 
-// run applies the boxes' ephemeral policies, then runs fn for each box
-// still there, with the sweep's read in its context. It continues through
-// failures so every box is attempted once.
+// run runs fn for each box. It continues through failures so every box is
+// attempted once.
 func (b batchRun) run(ctx context.Context, names []string, fn batchItemResultFunc) batchOutcome {
-	sweeper := b.sweeper
-	if sweeper == nil {
-		sweeper = NewSweeper(b.cm)
-	}
-	ctx, gone := sweeper.Before(ctx, names)
 	var outcome batchOutcome
 	for _, name := range names {
-		result := batchActionResult(name, b.action, b.cm, b.rootful)
-		var skipped bool
-		var err error
-		if goneErr := gone[name]; goneErr != nil {
-			skipped, result, err = b.gone(result, goneErr)
-		} else {
-			skipped, result, err = fn(ctx, name, result)
-		}
+		skipped, result, err := fn(ctx, name, batchActionResult(name, b.action, b.cm, b.rootful))
 		outcome.Results = append(outcome.Results, result)
 		switch {
 		case skipped:
@@ -154,30 +135,6 @@ func (b batchRun) run(ctx context.Context, names []string, fn batchItemResultFun
 		}
 	}
 	return outcome
-}
-
-// gone completes the row of a box the sweep removed or could not apply the
-// policy of. A named box that was removed fails, as it would on its own;
-// under --all it is skipped.
-func (b batchRun) gone(result ActionResult, err error) (bool, ActionResult, error) {
-	removed, isRemoved := errors.AsType[*RemovedError](err)
-	if isRemoved && b.all {
-		result.Status = ActionSkipped
-		result.StatusCode = StatusCodeNotFound
-		// The sweep has said so on stderr.
-		result.Detail = SanitizeDetail("removed: " + removed.Reason)
-		return true, result, nil
-	}
-	result.Status = ActionFailed
-	result.StatusCode = StatusCodeManagerError
-	if isRemoved {
-		result.StatusCode = StatusCodeNotFound
-	}
-	result.Detail = SanitizeDetail(err.Error())
-	if !b.json {
-		ui.DefaultLogger.Error(err)
-	}
-	return false, result, err
 }
 
 // batchSummaryConfig controls the wording and exit semantics of the final
@@ -230,7 +187,7 @@ func runLockLikeBatch(
 		return nil, err
 	}
 
-	run := batchRun{cm: cm, action: cfg.Action, rootful: rootful, json: jsonOutput, all: all}
+	run := batchRun{cm: cm, action: cfg.Action, rootful: rootful}
 	outcome := run.run(ctx, resolved, func(ctx context.Context, name string, result ActionResult) (bool, ActionResult, error) {
 		if err := act(ctx, name, jsonOutput); err != nil {
 			if errors.Is(err, cfg.SkipErr) {

@@ -214,9 +214,8 @@ func (s *daemonScope) rows(ctx context.Context, boxes []containermanager.Contain
 	rows := make([]daemon.Row, 0, len(boxes))
 	for _, c := range boxes {
 		ephemeralJSON := json.RawMessage("null")
-		record, err := loadBoxRecord(s.recordDir, c.Key(s.key.Manager), c.Labels[containermanager.LabelCreationToken])
-		if err == nil && record.Ephemeral != nil {
-			if data, err := json.Marshal(newEphemeralInfo(*record.Ephemeral, record.Locked)); err == nil {
+		if info := listedEphemeral(s.recordDir, s.key.Manager, c); info != nil {
+			if data, err := json.Marshal(info); err == nil {
 				ephemeralJSON = data
 			}
 		}

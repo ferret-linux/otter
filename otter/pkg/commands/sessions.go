@@ -204,13 +204,13 @@ func settleBoxSessions(
 }
 
 // settledView is record with its sessions settled in memory: receipts
-// applied and, for a running box, gone helpers completed; nothing is
-// revoked or written. Every session is admitted into the record before it
+// applied and, with probe, a running box's gone helpers completed;
+// nothing is revoked or written. Every session is admitted into the record before it
 // runs, so when the box's sessions can't be read, record itself errs only
 // toward keeping the box.
 func settledView(
 	ctx context.Context, cm containermanager.ContainerManager, inspect *containermanager.InspectResult,
-	record hoststate.Record, now time.Time,
+	record hoststate.Record, now time.Time, probe bool,
 ) hoststate.Record {
 	view := record
 	view.Sessions = maps.Clone(record.Sessions)
@@ -222,7 +222,7 @@ func settledView(
 	if err != nil {
 		return record
 	}
-	if _, _, err := settleSessions(ctx, cm, inspect, &view, dir, now, settle{probe: true}); err != nil {
+	if _, _, err := settleSessions(ctx, cm, inspect, &view, dir, now, settle{probe: probe}); err != nil {
 		return record
 	}
 	return view

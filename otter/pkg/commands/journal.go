@@ -37,7 +37,7 @@ func (c *JournalCommand) Execute(ctx context.Context, opts JournalOptions) error
 		return errors.New("journal only accepts a single container name")
 	}
 
-	if !sweptExists(ctx, c.containerManager, opts.ContainerName) {
+	if !c.containerManager.Exists(ctx, opts.ContainerName) {
 		return fmt.Errorf("container '%s' not found", opts.ContainerName)
 	}
 

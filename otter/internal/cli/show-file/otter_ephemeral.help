@@ -40,6 +40,7 @@
 {2}│{R} {5}Its home is ~/.local/share/otter/ephemeral/⟮name⟯,{R}              {2}│{R}
 {2}│{R} {5}deleted with it; a --home of your own never is.{R}                 {2}│{R}
 {2}│{R} {5}A locked box, or one in use, is never removed.{R}                  {2}│{R}
+{2}│{R} {5}The user daemon removes it: 'otter daemon run'.{R}                 {2}│{R}
 {2}│{R} {5}Exits with the session's exit code.{R}                             {2}│{R}
 {2}│{R} {5}Change it later: 'otter modify --ephemeral ⟮policy⟯'.{R}           {2}│{R}
 {2}├─────────────────────────────────────────────────────────────────┤{R}

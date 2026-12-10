@@ -85,10 +85,6 @@ func (c *DipCommand) Execute(ctx context.Context, opts DipOptions) (int, error) 
 	if err != nil {
 		return 0, err
 	}
-	// Boxes whose policy is due go first; a name may come free.
-	if _, err := NewSweeper(c.cm).All(ctx, true); err != nil {
-		return 0, err
-	}
 	userHome := userenv.LoadTargetUserEnvironment(ctx).Home
 	// Without a home of its own, the box gets ephemeral/<name>, which must
 	// not be a folder an earlier box left.
@@ -98,6 +94,9 @@ func (c *DipCommand) Execute(ctx context.Context, opts DipOptions) (int, error) 
 	}
 	name, err := c.name(ctx, opts.Name, homesRoot)
 	if err != nil {
+		return 0, err
+	}
+	if err := requireUserDaemon(ctx); err != nil {
 		return 0, err
 	}
 	state := ephemeral.NewState(policy, time.Now(), hoststate.BootID())
@@ -116,9 +115,6 @@ func (c *DipCommand) Execute(ctx context.Context, opts DipOptions) (int, error) 
 	}
 	if err == nil {
 		return 0, nil
-	}
-	if _, removed := errors.AsType[*RemovedError](err); removed {
-		return 0, err
 	}
 	// A box whose setup failed, or that never got its session (interrupted,
 	// a stalled setup), is of no use, and no policy would remove it: it
@@ -253,17 +249,15 @@ type DipListRow struct {
 	Error    string `json:"error,omitempty"`
 }
 
-// RunDipList sweeps, then lists the ephemeral boxes left.
+// RunDipList lists the ephemeral boxes and how far each is toward its
+// removal.
 func RunDipList(ctx context.Context, cm containermanager.ContainerManager, w io.Writer, jsonOutput bool) error {
-	rows, err := NewSweeper(cm).All(ctx, true)
+	rows, err := NewSweeper(cm).All(ctx, false)
 	if err != nil {
 		return err
 	}
 	out := make([]DipListRow, 0, len(rows))
 	for _, r := range rows {
-		if r.Action == SweepRemoved {
-			continue
-		}
 		out = append(out, DipListRow{Name: r.Name, State: r.State, Policy: r.Policy, Progress: r.Progress, Error: r.Error})
 	}
 	if jsonOutput {
@@ -286,12 +280,24 @@ func RunDipList(ctx context.Context, cm containermanager.ContainerManager, w io.
 	return nil
 }
 
-// RunDipSweep applies every ephemeral box's policy now; without apply it
-// shows what it would remove.
+// RunDipSweep has the user daemon apply every ephemeral box's policy now;
+// without apply it shows what cm's boxes would lose, itself.
 func RunDipSweep(ctx context.Context, cm containermanager.ContainerManager, w io.Writer, apply, jsonOutput bool) error {
-	rows, err := NewSweeper(cm).All(ctx, apply)
-	if err != nil {
-		return err
+	var rows []SweepRow
+	if apply {
+		reply, err := requestUserPass(ctx)
+		if err != nil {
+			return withDaemonHint(err)
+		}
+		rows = reply.Results
+		for _, e := range reply.Errors {
+			ui.DefaultLogger.Warn("could not apply the policies", "manager", e.Manager, "error", e.Detail)
+		}
+	} else {
+		var err error
+		if rows, err = NewSweeper(cm).All(ctx, false); err != nil {
+			return err
+		}
 	}
 	if rows == nil {
 		rows = []SweepRow{}

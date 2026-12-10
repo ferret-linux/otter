@@ -114,18 +114,7 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 		return fail(StatusCodeInvalidInput, formatErr.Error(), formatErr)
 	}
 
-	ctx, err = SweepBefore(ctx, c.containerManager, opts.Name)
-	if err != nil {
-		code := StatusCodeManagerError
-		if _, removed := errors.AsType[*RemovedError](err); removed {
-			code = StatusCodeNotFound
-		}
-		return fail(code, err.Error(), err)
-	}
-
-	// The sweep has just read the box, and backup reads it before changing
-	// anything.
-	inspect, inspectErr := sweptInspect(ctx, c.containerManager, opts.Name)
+	inspect, inspectErr := c.containerManager.InspectContainer(ctx, opts.Name)
 	if inspectErr != nil {
 		code := StatusCodeManagerError
 		if errors.Is(inspectErr, containermanager.ErrContainerNotFound) {
@@ -142,15 +131,8 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 		return fail(StatusCodeInvalidState, detail, errors.New(detail))
 	}
 	desktopBaseDir := userenv.LoadTargetUserEnvironment(ctx).DesktopEntryBaseDir
-	_, markerFiles := sweptRead(ctx, opts.Name)
-	var record *CreateRecord
-	var recordErr error
-	if markerFiles == nil {
-		record, markerFiles, recordErr = readCreateRecord(ctx, c.containerManager, inspect,
-			managerName, opts.Name, opts.Rootful, desktopBaseDir)
-	} else {
-		record, recordErr = createRecord(inspect, markerFiles, managerName, opts.Name, opts.Rootful, desktopBaseDir)
-	}
+	record, markerFiles, recordErr := readCreateRecord(ctx, c.containerManager, inspect,
+		managerName, opts.Name, opts.Rootful, desktopBaseDir)
 	if recordErr != nil {
 		return fail(StatusCodeManagerError, recordErr.Error(), recordErr)
 	}
@@ -167,7 +149,7 @@ func (c *BackupCommand) Execute(ctx context.Context, opts BackupOptions) (result
 		return fail(StatusCodeManagerError, cause.Error(), cause)
 	}
 
-	locked, lockErr := sweptLockState(ctx, c.containerManager, inspect, opts.Name)
+	locked, lockErr := boxLocked(ctx, c.containerManager, inspect, opts.Name)
 	if lockErr != nil {
 		return fail(StatusCodeLockStateUnknown, lockErr.Error(), lockErr)
 	}

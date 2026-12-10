@@ -207,6 +207,11 @@ func (ac *AssembleCommand) Execute(ctx context.Context, opts AssembleOptions) (*
 			return nil, fmt.Errorf("cannot run in root mode: %w", err)
 		}
 	}
+	if !opts.DryRun && slices.ContainsFunc(boxNames, func(name string) bool { return itemsByName[name].Ephemeral != "" }) {
+		if err := requireUserDaemon(ctx); err != nil {
+			return nil, err
+		}
+	}
 
 	if opts.JSON {
 		ac.progress = ui.NewDevNullProgress()
@@ -388,14 +393,7 @@ func (ac *AssembleCommand) makeItem(
 	ctx context.Context, cm containermanager.ContainerManager, item manifest.Item, previousHome string, rootful, jsonOutput bool,
 ) error {
 	if cm.Exists(ctx, item.Name) {
-		// A box whose policy is due goes, and the manifest makes it again.
-		swept, err := NewSweeper(cm).One(ctx, item.Name)
-		if err != nil {
-			return fmt.Errorf("box %q is due for removal, but removing it failed: %w", item.Name, err)
-		}
-		if !swept.Removed {
-			return fmt.Errorf("box %q already exists; use --replace to replace it", item.Name)
-		}
+		return fmt.Errorf("box %q already exists; use --replace to replace it", item.Name)
 	}
 	userHome := userenv.LoadTargetUserEnvironment(ctx).Home
 	state, home, err := assembleEphemeral(item, userHome, previousHome)

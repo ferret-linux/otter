@@ -182,9 +182,7 @@ func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error
 		return errors.New("inspect only accepts a single container name")
 	}
 
-	// The sweep before this command has just read the box; inspect changes
-	// nothing, so it shows that read.
-	result, err := sweptInspect(ctx, c.containerManager, opts.ContainerName)
+	result, err := c.containerManager.InspectContainer(ctx, opts.ContainerName)
 	if errors.Is(err, containermanager.ErrContainerNotFound) {
 		return fmt.Errorf("container '%s' not found", opts.ContainerName)
 	}
@@ -194,14 +192,11 @@ func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error
 	if image, ok := c.containerManager.InspectImage(ctx, result.ImageID); ok {
 		result.ContainerPlatform = image.Platform
 	}
-	_, markerFiles := sweptRead(ctx, opts.ContainerName)
-	if markerFiles == nil {
-		markerFiles, err = c.containerManager.ReadMarkers(ctx, opts.ContainerName)
-		if err != nil {
-			return fmt.Errorf("could not read the markers of %q: %w", opts.ContainerName, err)
-		}
+	markerFiles, err := c.containerManager.ReadMarkers(ctx, opts.ContainerName)
+	if err != nil {
+		return fmt.Errorf("could not read the markers of %q: %w", opts.ContainerName, err)
 	}
-	boxRecord, err := sweptBoxRecord(ctx, c.containerManager, result, opts.ContainerName)
+	boxRecord, err := lockRecord(ctx, c.containerManager, result, opts.ContainerName)
 	if err != nil {
 		return err
 	}
@@ -214,7 +209,7 @@ func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error
 	}
 	state := resolveInspectState(ctx, c.containerManager, opts.ContainerName, result)
 	mapping := readHomeMappingStatus(markerFiles)
-	ephemeralState, facts := inspectEphemeralState(ctx, c.containerManager, result, opts.ContainerName, boxRecord, state)
+	ephemeralState, facts := inspectEphemeralState(ctx, c.containerManager, result, boxRecord, state)
 
 	if opts.JSON {
 		return printInspectJSON(result, record, mapping, state, locked, inspectEphemeral(ephemeralState, locked), opts)

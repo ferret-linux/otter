@@ -287,3 +287,38 @@ func printWatchRows(w io.Writer, rows map[daemon.Key]daemon.Row, failures map[da
 		fmt.Fprintf(w, "%s (%s): %s\n", key.Manager, scopeMode(key.Rootful), failures[key])
 	}
 }
+
+// requireUserDaemon fails unless the account's user daemon is running:
+// only it removes ephemeral boxes once they are made.
+func requireUserDaemon(ctx context.Context) error {
+	stopped, err := userDaemonStopped(ctx)
+	if err != nil {
+		return fmt.Errorf("find the user daemon: %w", err)
+	}
+	if stopped {
+		return errors.New("ephemeral boxes need the user daemon, which removes them: start it with 'otter daemon run'")
+	}
+	return nil
+}
+
+// requestUserPass asks the user daemon to apply every ephemeral box's
+// policy now, and returns what it did.
+func requestUserPass(ctx context.Context) (passReply, error) {
+	c, err := openUserDaemon(ctx, daemon.RequestRunPass)
+	if err != nil {
+		return passReply{}, err
+	}
+	defer c.Close()
+	line, err := c.Receive()
+	if err != nil {
+		return passReply{}, &daemon.Error{StatusCode: daemon.CodeUnavailable, Detail: "the user daemon: " + err.Error()}
+	}
+	if err := daemon.ReplyError(line); err != nil {
+		return passReply{}, err //nolint:wrapcheck // the daemon's own error
+	}
+	var reply passReply
+	if err := json.Unmarshal(line, &reply); err != nil {
+		return passReply{}, &daemon.Error{StatusCode: daemon.CodeUnavailable, Detail: "the user daemon sent an unreadable reply"}
+	}
+	return reply, nil
+}

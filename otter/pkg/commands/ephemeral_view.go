@@ -41,23 +41,29 @@ func newEphemeralInfo(m ephemeral.State, locked bool) *EphemeralInfo {
 	return info
 }
 
-// inspectEphemeralState is a box's ephemeral state, with the sessions it
-// has not had settled applied, and what inspect needs to judge its policy:
-// nil for a normal box. The command's sweep has read both already.
+// listedEphemeral is a listed box's ephemeral state, from its host record
+// in dir: nil for a normal box, or one whose record can't be read.
+func listedEphemeral(dir, manager string, c containermanager.Container) *EphemeralInfo {
+	record, err := loadBoxRecord(dir, c.Key(manager), c.Labels[containermanager.LabelCreationToken])
+	if err != nil || record.Ephemeral == nil {
+		return nil
+	}
+	return newEphemeralInfo(*record.Ephemeral, record.Locked)
+}
+
+// inspectEphemeralState is a box's ephemeral state, with the receipts its
+// sessions wrote applied, and what inspect needs to judge its policy: nil
+// for a normal box. It looks into no box: a session whose helper died
+// counts as open until the user daemon sees it gone.
 func inspectEphemeralState(
 	ctx context.Context, cm containermanager.ContainerManager, inspect *containermanager.InspectResult,
-	name string, record hoststate.Record, state string,
+	record hoststate.Record, state string,
 ) (*ephemeral.State, ephemeral.Facts) {
 	if record.Ephemeral == nil {
 		return nil, ephemeral.Facts{}
 	}
-	if result, ok := swept(ctx, name); ok && result.ephemeral != nil {
-		facts := result.facts
-		facts.State = state
-		return result.ephemeral, facts
-	}
 	now := time.Now()
-	view := settledView(ctx, cm, inspect, record, now)
+	view := settledView(ctx, cm, inspect, record, now, false)
 	return view.Ephemeral, ephemeral.Facts{
 		State: state, Locked: record.Locked, BootID: hoststate.BootID(), Now: now, Sessions: len(view.Sessions),
 	}

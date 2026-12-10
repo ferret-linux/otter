@@ -2297,6 +2297,8 @@ expect_fail 'dip refuses --stop without --clone' '--stop is for --clone' \
     "$OTTER" --container-manager=podman ephemeral --stop
 expect_fail 'dip refuses a name in use' "a box named 'otter-smoke' already exists" \
     "$OTTER" --container-manager=podman dip --name otter-smoke
+expect_fail 'dip refuses without the user daemon' "start it with 'otter daemon run'" \
+    "$OTTER" --container-manager=podman dip --name planned-box
 if grep -Eq '^(create|run|start|rm|stop) ' "$OTTER_FAKE_MANAGER_LOG"; then
     fail "a refused dip changed things: $(grep -E '^(create|run|start|rm|stop) ' "$OTTER_FAKE_MANAGER_LOG")"
 fi
@@ -2307,6 +2309,26 @@ expect_ok 'dip sweep --no-apply --json' '[]' \
     "$OTTER" --container-manager=podman dp sw --no-apply --json
 expect_fail 'dip list takes no arguments' 'list takes no arguments' \
     "$OTTER" --container-manager=podman dip ls extra
+
+# With no user daemon, commands leave policies to it: a due ephemeral box is
+# listed, inspected, stopped and started, never removed or looked into for
+# its policy (inspect reads the markers it shows).
+printf '{"creation_token":"","ephemeral":{"policy":"exit","generation":"G","created":"2026-01-01T00:00:00Z","boot_id":"b","runs":1}}\n' \
+    > "$SMOKE_RECORD"
+: > "$OTTER_FAKE_MANAGER_LOG"
+expect_ok 'list shows a due box' 'otter-smoke ⧗ exit' "$OTTER" --container-manager=podman list
+expect_ok 'stop leaves a due box' 'stopped' "$OTTER" --container-manager=podman stop otter-smoke
+expect_ok 'start leaves a due box' 'started' "$OTTER" --container-manager=podman start otter-smoke
+if grep -Eq '^(rm|container rm) |otter-probe|^cp -- otter-smoke:' "$OTTER_FAKE_MANAGER_LOG"; then
+    fail "a command applied a policy: $(grep -E '^(rm|container rm) |otter-probe|^cp -- otter-smoke:' "$OTTER_FAKE_MANAGER_LOG")"
+fi
+: > "$OTTER_FAKE_MANAGER_LOG"
+expect_ok 'inspect shows a due box' 'exit' "$OTTER" --container-manager=podman inspect otter-smoke
+if grep -Eq '^(rm|container rm) |otter-probe' "$OTTER_FAKE_MANAGER_LOG"; then
+    fail "inspect applied a policy: $(grep -E '^(rm|container rm) |otter-probe' "$OTTER_FAKE_MANAGER_LOG")"
+fi
+pass 'commands leave policies to the user daemon'
+cp "$SCRATCH/smoke-record.json" "$SMOKE_RECORD"
 
 python3 - "$OTTER" "$SCRATCH" "$ENTER_BIN" "$FAKE_ESCALATOR" <<'PY'
 import json

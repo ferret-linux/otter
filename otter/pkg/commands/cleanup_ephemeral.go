@@ -19,61 +19,6 @@ const categoryEphemeralHome = "ephemeral-home"
 // before cleanup judges it: otter dip makes the home before the box.
 const ephemeralHomeSettle = 10 * time.Minute
 
-const categoryEphemeralBox = "ephemeral"
-
-// planEphemeralBoxes queues the ephemeral boxes whose policy is due, in each
-// queried scope. Applying one sweeps it again, so a box a session opened
-// meanwhile, or one another otter removed, is left alone.
-func (p *cleanupPlanner) planEphemeralBoxes() {
-	for _, scope := range p.scopes {
-		if scope.state != "ok" || scope.cm == nil {
-			continue
-		}
-		label := scopeLabel(scope.manager, scope.root)
-		sweeper := NewSweeper(scope.cm)
-		rows, err := sweeper.All(p.ctx, false)
-		if err != nil {
-			p.fail(categoryEphemeralBox, label, "", err.Error())
-			continue
-		}
-		for _, row := range rows {
-			switch row.Action {
-			case SweepUnreadable:
-				p.note(categoryEphemeralBox, label, row.Name, "unreadable; kept: "+row.Error)
-			case SweepWouldRemove:
-				action := p.ephemeralBoxAction(sweeper, label, row)
-				p.actions[action.key] = action
-			}
-		}
-	}
-}
-
-// ephemeralBoxAction removes a due box when cleanup applies, through the
-// sweep; one that is gone or no longer due counts as nothing done.
-func (p *cleanupPlanner) ephemeralBoxAction(sweeper *Sweeper, label string, row SweepRow) cleanupAction {
-	name := row.Name
-	return cleanupAction{
-		CleanupItem: CleanupItem{
-			Category: categoryEphemeralBox,
-			Scope:    label,
-			Path:     name,
-			Reason:   row.Reason,
-			Action:   actionRemove,
-		},
-		key: categoryEphemeralBox + ":" + label + ":" + name,
-		apply: func() error {
-			removed, _, err := sweeper.remove(p.ctx, name, row.key)
-			if err != nil {
-				return err
-			}
-			if !removed {
-				return errCleanupAlreadyAbsent
-			}
-			return nil
-		},
-	}
-}
-
 // planEphemeralHomes queues the homes under ephemeral/ whose box is gone, left
 // by a crash between removing a box and its home. The owner marker names
 // only the box, not its engine, so a home is kept while any home anchor

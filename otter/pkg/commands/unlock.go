@@ -61,7 +61,7 @@ func (c *UnlockCommand) unlockOne(ctx context.Context, name string, jsonOutput b
 		return err
 	}
 
-	locked, err := sweptLockState(ctx, c.containerManager, inspect, name)
+	locked, err := boxLocked(ctx, c.containerManager, inspect, name)
 	if err != nil {
 		return err
 	}

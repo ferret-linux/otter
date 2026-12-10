@@ -34,9 +34,9 @@ func (c *RestartCommand) Execute(ctx context.Context, opts *RestartOptions) (*Ba
 		return nil, err
 	}
 
-	run := batchRun{cm: c.containerManager, action: "restart", rootful: opts.Rootful, json: opts.JSON, all: opts.All}
+	run := batchRun{cm: c.containerManager, action: "restart", rootful: opts.Rootful}
 	outcome := run.run(ctx, containerNames, func(ctx context.Context, name string, result ActionResult) (bool, ActionResult, error) {
-		if inspect, err := sweptInspect(ctx, c.containerManager, name); err == nil {
+		if inspect, err := c.containerManager.InspectContainer(ctx, name); err == nil {
 			var release func()
 			ctx, release = holdOperation(ctx, inspect.Key(c.containerManager.Name()), containermanager.StateRestarting)
 			defer release()

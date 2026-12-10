@@ -32,7 +32,7 @@ func (c *StartCommand) Execute(ctx context.Context, opts *StartOptions) (*BatchR
 		return nil, err
 	}
 
-	run := batchRun{cm: c.containerManager, action: "start", rootful: opts.Rootful, json: opts.JSON, all: opts.All}
+	run := batchRun{cm: c.containerManager, action: "start", rootful: opts.Rootful}
 	outcome := run.run(ctx, containerNames, func(ctx context.Context, name string, result ActionResult) (bool, ActionResult, error) {
 		if err := c.startOne(ctx, name); err != nil {
 			result.Status = ActionFailed
@@ -58,7 +58,5 @@ func (c *StartCommand) Execute(ctx context.Context, opts *StartOptions) (*BatchR
 }
 
 func (c *StartCommand) startOne(ctx context.Context, containerName string) error {
-	// Nothing has changed the box since the sweep read it.
-	inspect, _ := sweptRead(ctx, containerName)
-	return startContainer(ctx, c.containerManager, containerName, inspect)
+	return startContainer(ctx, c.containerManager, containerName, nil)
 }

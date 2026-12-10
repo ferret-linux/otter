@@ -147,10 +147,10 @@ manifest items require the user daemon to be running and name
 `otter daemon run` (and, after plan 5, `otter daemon install --enable-now`)
 when it isn't; a dip whose session never ran is still removed by dip.
 
-- [ ] Probes: with no daemon, `list`, `inspect`, `start`, `stop` run no
+- [x] Probes: with no daemon, `list`, `inspect`, `start`, `stop` run no
   marker copy or session probe (CLI fake-engine trace); dip refuses without
   a daemon; `ephemeral sweep` asks the daemon.
-- [ ] Update docs and help; commit.
+- [x] Update docs and help; commit.
 
 ### Task 6: real engines
 

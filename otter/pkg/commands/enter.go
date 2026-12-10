@@ -86,16 +86,11 @@ func (c *EnterCommand) Execute(ctx context.Context, opts EnterOptions) (*EnterRe
 		return nil, errors.New("enter only accepts a single container name")
 	}
 
-	// A box whose policy is due is removed instead of entered.
-	ctx, err := SweepBefore(ctx, c.containerManager, opts.ContainerName)
-	if err != nil {
-		return nil, err
-	}
-	inspectResult, err := sweptInspect(ctx, c.containerManager, opts.ContainerName)
+	inspectResult, err := c.containerManager.InspectContainer(ctx, opts.ContainerName)
 	if err != nil {
 		return nil, fmt.Errorf("container '%s' not found", opts.ContainerName)
 	}
-	// Another otter may be removing it (a sweep elsewhere found it due).
+	// Another otter may be removing it (the user daemon found it due).
 	if op, held := oplock.Current(inspectResult.Key(c.containerManager.Name())); held && op == containermanager.StateRemoving {
 		return nil, fmt.Errorf("another otter is removing '%s'", opts.ContainerName)
 	}
@@ -135,8 +130,7 @@ func (c *EnterCommand) Execute(ctx context.Context, opts EnterOptions) (*EnterRe
 		ui.DefaultLogger.Info("entering...", containerValue, opts.ContainerName)
 	}
 
-	result, _ := swept(ctx, opts.ContainerName)
-	removed, err := c.enterSession(ctx, NewSweeper(c.containerManager), cmdOpts, result.Ephemeral, opts.JSON)
+	removed, err := c.enterSession(ctx, NewSweeper(c.containerManager), cmdOpts, opts.JSON)
 	// A removed box's removal was reported; there is no box left to mention.
 	return finishEnter(err, opts.ContainerName, opts.Background, opts.JSON || removed)
 }
@@ -159,19 +153,21 @@ func finishEnter(err error, name string, background, quiet bool) (*EnterResult, 
 
 // enterSession runs a session the box admits first, so it counts toward
 // the box's policy and protects it while open, and settles the box's
-// sessions when it returns. A box that can't admit it refuses it when
-// ephemeral, and runs it uncounted otherwise. Some engine clients leave
-// their remote session running after SIGHUP or when ctx cancels the client
-// process, so a foreground session is signalled through its helper before
-// it is counted.
+// sessions when it returns; an ephemeral box's policy is then applied by
+// the user daemon, and enterSession reports whether it removed the box.
+// A box that can't admit the session refuses it when ephemeral, and runs
+// it uncounted otherwise. Some engine clients leave their remote session
+// running after SIGHUP or when ctx cancels the client process, so a
+// foreground session is signalled through its helper before it is
+// counted.
 func (c *EnterCommand) enterSession(
 	ctx context.Context,
 	sweeper *Sweeper,
 	cmdOpts containermanager.EnterOptions,
-	ephemeralBox, quiet bool,
+	quiet bool,
 ) (bool, error) {
 	token := rand.Text()
-	if err := admitSession(ctx, c.containerManager, cmdOpts.InspectResult, token); err != nil {
+	if ephemeralBox, err := admitSession(ctx, c.containerManager, cmdOpts.InspectResult, token); err != nil {
 		if ephemeralBox {
 			return false, fmt.Errorf("could not admit the session into '%s': %w", cmdOpts.ContainerName, err)
 		}
@@ -196,21 +192,47 @@ func (c *EnterCommand) enterSession(
 	} else {
 		err = c.containerManager.Enter(ctx, cmdOpts)
 	}
-	ended, endErr := sweeper.SessionEnded(context.WithoutCancel(ctx), cmdOpts.ContainerName,
-		cmdOpts.InspectResult.Key(c.containerManager.Name()), token, foreground)
+	ctx = context.WithoutCancel(ctx)
+	key := cmdOpts.InspectResult.Key(c.containerManager.Name())
+	ephemeralBox, endErr := sweeper.SessionEnded(ctx, cmdOpts.ContainerName, key, token, foreground)
 	if endErr != nil && !quiet {
 		ui.DefaultLogger.Warn("could not count the session", containerValue, cmdOpts.ContainerName, "error", endErr)
 	}
-	return ended.Removed, err //nolint:wrapcheck // the caller wraps the session's error
+	removed := ephemeralBox && passAfterSession(ctx, cmdOpts.ContainerName, key, quiet)
+	return removed, err //nolint:wrapcheck // the caller wraps the session's error
+}
+
+// passAfterSession asks the user daemon to apply the policies now that a
+// session in the box key names has ended, and reports whether it removed
+// the box. Without the daemon the policy waits for it.
+func passAfterSession(ctx context.Context, name string, key containermanager.BoxKey, quiet bool) bool {
+	reply, err := requestUserPass(ctx)
+	if err != nil {
+		if !quiet {
+			ui.DefaultLogger.Warn("its removal policy waits for the user daemon", containerValue, name,
+				"error", withDaemonHint(err))
+		}
+		return false
+	}
+	for _, row := range reply.Results {
+		if row.Name == name && row.Manager == key.Manager && row.Rootful == key.Rootful && row.Action == SweepRemoved {
+			fmt.Fprintf(os.Stderr, "%s removed: %s\n", name, row.Reason)
+			return true
+		}
+	}
+	return false
 }
 
 // admitSession reserves token for a session in the inspected box, after
-// settling the sessions it holds.
+// settling the sessions it holds, and reports whether the box is
+// ephemeral, as far as its host record could be read.
 func admitSession(
 	ctx context.Context, cm containermanager.ContainerManager, inspect *containermanager.InspectResult, token string,
-) error {
+) (bool, error) {
 	now := time.Now()
-	return settleBoxSessions(ctx, cm, inspect, now, settle{revoke: stale(now)}, func(r *hoststate.Record) (bool, error) {
+	ephemeralBox := false
+	err := settleBoxSessions(ctx, cm, inspect, now, settle{revoke: stale(now)}, func(r *hoststate.Record) (bool, error) {
+		ephemeralBox = r.Ephemeral != nil
 		err := r.Admit(token, now)
 		if errors.Is(err, hoststate.ErrTooManySessions) {
 			// Sessions whose helper died without a receipt fill the record
@@ -222,6 +244,7 @@ func admitSession(
 		}
 		return err == nil, err //nolint:wrapcheck // worded by hoststate
 	})
+	return ephemeralBox, err
 }
 
 func (c *EnterCommand) forwardSessionSignal(

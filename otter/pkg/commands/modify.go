@@ -418,8 +418,8 @@ func (c *ModifyCommand) Execute(ctx context.Context, opts ModifyOptions) (*Modif
 	if err := validateModifyOptions(opts); err != nil {
 		return nil, err
 	}
-	if !opts.NoApply {
-		if err := SweepNamed(ctx, c.cm, opts.Name); err != nil {
+	if opts.Ephemeral != "" && !opts.NoApply {
+		if err := requireUserDaemon(ctx); err != nil {
 			return nil, err
 		}
 	}

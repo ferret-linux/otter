@@ -61,7 +61,7 @@ func (c *LockCommand) lockOne(ctx context.Context, name string, jsonOutput bool)
 		return err
 	}
 
-	locked, err := sweptLockState(ctx, c.containerManager, inspect, name)
+	locked, err := boxLocked(ctx, c.containerManager, inspect, name)
 	if err != nil {
 		return err
 	}
@@ -79,12 +79,11 @@ func (c *LockCommand) lockOne(ctx context.Context, name string, jsonOutput bool)
 	return nil
 }
 
-// lockTarget inspects the box lock or unlock changes, from this command's
-// sweep when it read the box.
+// lockTarget inspects the box lock or unlock changes.
 func lockTarget(
 	ctx context.Context, cm containermanager.ContainerManager, name string,
 ) (*containermanager.InspectResult, error) {
-	inspect, err := sweptInspect(ctx, cm, name)
+	inspect, err := cm.InspectContainer(ctx, name)
 	if errors.Is(err, containermanager.ErrContainerNotFound) {
 		return nil, fmt.Errorf("container '%s' not found", name)
 	}
@@ -92,16 +91,6 @@ func lockTarget(
 		return nil, fmt.Errorf("inspect '%s': %w", name, err)
 	}
 	return inspect, nil
-}
-
-// sweptLockState is whether the inspected box is locked, from the sweep's
-// host record when this command's sweep read it. The same rule as
-// sweptRead applies.
-func sweptLockState(
-	ctx context.Context, cm containermanager.ContainerManager, inspect *containermanager.InspectResult, name string,
-) (bool, error) {
-	record, err := sweptBoxRecord(ctx, cm, inspect, name)
-	return record.Locked, err
 }
 
 // readLockState inspects the box and reads whether it is locked.
@@ -119,17 +108,6 @@ func boxLocked(
 ) (bool, error) {
 	record, err := lockRecord(ctx, cm, inspect, name)
 	return record.Locked, err
-}
-
-// sweptBoxRecord is the inspected box's host record, from this command's
-// sweep when it read it. The same rule as sweptRead applies.
-func sweptBoxRecord(
-	ctx context.Context, cm containermanager.ContainerManager, inspect *containermanager.InspectResult, name string,
-) (hoststate.Record, error) {
-	if result, ok := swept(ctx, name); ok && result.record != nil {
-		return *result.record, nil
-	}
-	return lockRecord(ctx, cm, inspect, name)
 }
 
 // lockRecord is readBoxRecord, whose failure leaves the lock state unknown.
