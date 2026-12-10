@@ -9,7 +9,6 @@ import (
 	"slices"
 
 	"github.com/urfave/cli/v3"
-	"golang.org/x/term"
 
 	"github.com/ferret-linux/otter/pkg/commands"
 	"github.com/ferret-linux/otter/pkg/config"
@@ -17,6 +16,7 @@ import (
 	"github.com/ferret-linux/otter/pkg/daemon"
 	"github.com/ferret-linux/otter/pkg/rootcheck"
 	"github.com/ferret-linux/otter/pkg/services"
+	"github.com/ferret-linux/otter/pkg/ttyutil"
 )
 
 // daemonNames are otter daemon's name and aliases.
@@ -110,7 +110,7 @@ func newDaemonWatchCommand(_ *config.Values) *cli.Command {
 			&cli.BoolFlag{Name: flagJSON, Aliases: []string{"j"}, Usage: flagJSONUsage},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
-			redraw := cmd.Root().Writer == os.Stdout && term.IsTerminal(int(os.Stdout.Fd()))
+			redraw := cmd.Root().Writer == os.Stdout && ttyutil.IsTerminal(os.Stdout)
 			return commands.RunDaemonWatch(ctx, cmd.Root().Writer, cmd.Bool(flagJSON), redraw)
 		},
 	}
