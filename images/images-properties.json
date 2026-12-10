@@ -770,31 +770,6 @@
       "build_number": 615
     },
     {
-      "name": "alpine",
-      "official_image": "ghcr.io/ferret-linux/alpine-otr:latest",
-      "family": "alpine",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-10T02:09:02Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 339855669,
-          "disk_size": 956669354
-        },
-        "arm64": {
-          "compressed_size": 336298245,
-          "disk_size": 991148480
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/alpine:latest",
-      "build_number": 631
-    },
-    {
       "name": "guix",
       "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
       "family": "guix",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
       "build_number": 564
+    },
+    {
+      "name": "alpine",
+      "official_image": "ghcr.io/ferret-linux/alpine-otr:latest",
+      "family": "alpine",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-10T06:10:36Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 339853832,
+          "disk_size": 956669354
+        },
+        "arm64": {
+          "compressed_size": 336296014,
+          "disk_size": 991148480
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/alpine:latest",
+      "build_number": 632
     }
   ]
 }
