@@ -20,14 +20,21 @@ import (
 const maxRecordSize = 64 << 10
 
 // Record is what otter keeps about one box on the host. A box without a
-// record is unlocked and not ephemeral. Callers hold the box's operation
-// lock from a Load to the Save that follows it.
+// record is unlocked, not ephemeral and has no sessions. Callers hold the
+// box's operation lock from a Load to the Save that follows it.
 type Record struct {
 	// CreationToken is the box's otter.creation_token label when the
 	// record was made; a box whose label differs is another box.
 	CreationToken string           `json:"creation_token"`
 	Locked        bool             `json:"locked"`
 	Ephemeral     *ephemeral.State `json:"ephemeral,omitempty"`
+	// Sessions are the box's sessions otter has not seen end, by token.
+	Sessions map[string]Session `json:"sessions,omitempty"`
+}
+
+// Empty reports whether the record holds nothing a box without one lacks.
+func (r *Record) Empty() bool {
+	return !r.Locked && r.Ephemeral == nil && len(r.Sessions) == 0
 }
 
 func recordPath(dir string, key containermanager.BoxKey) (string, error) {

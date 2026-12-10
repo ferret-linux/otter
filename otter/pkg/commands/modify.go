@@ -394,7 +394,7 @@ func (c *ModifyCommand) planEphemeral(ctx context.Context, plan *modifyPlan, opt
 }
 
 // setEphemeralState gives the box's host record the plan's policy, keeping the
-// counters of a box that stays ephemeral.
+// generation and counters of a box that stays ephemeral.
 func (p *modifyPlan) setEphemeralState(r *hoststate.Record) bool {
 	switch {
 	case p.ephemeral == nil:

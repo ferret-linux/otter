@@ -6477,7 +6477,7 @@ import (
 func TestBoxRecordProbe(t *testing.T) {
 	dir := t.TempDir()
 	key := containermanager.BoxKey{Manager: "podman", ID: "abc123"}
-	if r, ok, err := Load(dir, key); err != nil || ok || r != (Record{}) {
+	if r, ok, err := Load(dir, key); err != nil || ok || !r.Empty() || r.CreationToken != "" {
 		t.Fatalf("missing record: %+v %v %v", r, ok, err)
 	}
 
@@ -6543,6 +6543,170 @@ func TestBoxRecordProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'box record probe' pkg/hoststate zz_box_record_probe_test.go TestBoxRecordProbe
+
+cat > "$tmp/zz_box_sessions_probe_test.go" <<'EOF'
+package hoststate
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/ephemeral"
+)
+
+func TestBoxSessionsProbe(t *testing.T) {
+	const (
+		tokenA = "AAAAAAAAAAAAAAAAAAAAAAAAAA"
+		tokenB = "BBBBBBBBBBBBBBBBBBBBBBBBBB"
+		tokenC = "CCCCCCCCCCCCCCCCCCCCCCCCCC"
+		stray  = "DDDDDDDDDDDDDDDDDDDDDDDDDD"
+	)
+	base := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	state := ephemeral.NewState(ephemeral.Policy{}, base, "boot")
+	if state.Generation == "" || ephemeral.NewState(ephemeral.Policy{}, base, "boot").Generation == state.Generation {
+		t.Fatalf("NewState did not start a new generation: %q", state.Generation)
+	}
+	record := Record{CreationToken: tokenA, Ephemeral: state}
+	for _, token := range []string{tokenA, tokenB} {
+		if err := record.Admit(token, base); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := record.Admit(tokenA, base); err == nil {
+		t.Fatal("a token was admitted twice")
+	}
+	if err := record.Admit("../escape", base); err == nil {
+		t.Fatal("a path-like token was admitted")
+	}
+
+	// A session admitted before the policy changed blocks nothing new but
+	// must not count toward the new generation.
+	record.Sessions[tokenC] = Session{Generation: "an-older-generation", Reserved: base}
+
+	dir := t.TempDir()
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(tokenA+".start", `{"token":"`+tokenA+`","pid":42,"start_ticks":7,"boot_id":"b","time":"2026-12-10T09:00:00Z"}`)
+	write(tokenA+".end", `{"token":"`+tokenA+`","status":0,"time":"2026-12-10T10:05:00Z"}`)
+	write(tokenB+".end", `{"token":"`+tokenB+`","status":1,"time":"2999-01-01T00:00:00Z"}`)
+	write(tokenC+".end", `{"token":"`+tokenC+`","status":0,"time":"2026-12-10T10:01:00Z"}`)
+	write(stray+".end", `{"token":"`+stray+`","status":0,"time":"2026-12-10T10:01:00Z"}`)
+	write(tokenA+".start.bad", `{}`)
+	write("."+tokenB+".tmp", `partial`)
+	write(stray+".start", `{"token":"`+tokenA+`","pid":1,"start_ticks":1,"boot_id":"b","time":"2026-12-10T10:00:00Z"}`)
+	write("EEEEEEEEEEEEEEEEEEEEEEEEEE.end", `{"token":"EEEEEEEEEEEEEEEEEEEEEEEEEE","status":0,"time":"2026-12-10T10:00:00Z","extra":1}`)
+	big := make([]byte, maxReceiptSize+10)
+	for i := range big {
+		big[i] = ' '
+	}
+	write("FFFFFFFFFFFFFFFFFFFFFFFFFF.end", string(big))
+	if err := os.Symlink(filepath.Join(dir, tokenA+".end"), filepath.Join(dir, "GGGGGGGGGGGGGGGGGGGGGGGGGG.end")); err != nil {
+		t.Fatal(err)
+	}
+
+	receipts, err := ReadReceipts(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(receipts.Starts) != 1 || len(receipts.Ends) != 4 {
+		t.Fatalf("read %d starts and %d ends, want 1 and 4: %+v", len(receipts.Starts), len(receipts.Ends), receipts)
+	}
+	if len(receipts.Invalid) != 5 {
+		t.Fatalf("invalid receipts %v, want the mismatched, extra-field, oversized, linked and misnamed ones", receipts.Invalid)
+	}
+
+	now := base.Add(10 * time.Minute)
+	if !record.Reconcile(receipts, now) {
+		t.Fatal("Reconcile changed nothing")
+	}
+	if len(record.Sessions) != 0 {
+		t.Fatalf("sessions left open: %+v", record.Sessions)
+	}
+	// Two ends seen at once both count; the older generation's doesn't.
+	if record.Ephemeral.Runs != 2 {
+		t.Fatalf("runs %d, want 2", record.Ephemeral.Runs)
+	}
+	// A guest time in the future is clamped to now.
+	if !record.Ephemeral.LastSessionEnd.Equal(now) {
+		t.Fatalf("last session end %v, want %v", record.Ephemeral.LastSessionEnd, now)
+	}
+	// The same receipts again count nothing.
+	if record.Reconcile(receipts, now.Add(time.Minute)) || record.Ephemeral.Runs != 2 {
+		t.Fatalf("a duplicate receipt counted: runs %d", record.Ephemeral.Runs)
+	}
+
+	// A start receipt clamps an early guest time to the reservation.
+	if err := record.Admit(tokenA, now); err != nil {
+		t.Fatal(err)
+	}
+	only := Receipts{Starts: map[string]StartReceipt{tokenA: receipts.Starts[tokenA]}}
+	if !record.Reconcile(only, now) {
+		t.Fatal("a start receipt changed nothing")
+	}
+	if got := record.Sessions[tokenA]; !got.Started.Equal(now) || got.PID != 42 || got.StartTicks != 7 {
+		t.Fatalf("started session %+v", got)
+	}
+	if !record.Retire(tokenA) || record.Retire(tokenA) || record.Ephemeral.Runs != 2 {
+		t.Fatal("Retire counted the session or retired it twice")
+	}
+
+	// A box that is not ephemeral still tracks its sessions.
+	plain := Record{CreationToken: tokenA}
+	if err := plain.Admit(tokenB, base); err != nil || plain.Empty() || plain.Sessions[tokenB].Generation != "" {
+		t.Fatalf("plain admission: %v %+v", err, plain)
+	}
+	if !plain.Complete(tokenB, base, now) || !plain.Empty() {
+		t.Fatalf("plain completion left %+v", plain)
+	}
+
+	for i := range maxSessions {
+		token := []byte("AAAAAAAAAAAAAAAAAAAAAAAAAA")
+		token[0], token[1] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[i%26], "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[i/26]
+		if err := plain.Admit(string(token), base); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := plain.Admit("ZZZZZZZZZZZZZZZZZZZZZZZZZZ", base); err != ErrTooManySessions {
+		t.Fatalf("admission past the limit returned %v", err)
+	}
+
+	// Sessions survive a save and load.
+	machine := t.TempDir()
+	key := containermanager.BoxKey{Manager: "docker", ID: "abc123"}
+	saved := Record{CreationToken: tokenA}
+	if err := saved.Admit(tokenB, base); err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(machine, key, saved); err != nil {
+		t.Fatal(err)
+	}
+	loaded, ok, err := Load(machine, key)
+	if err != nil || !ok || !loaded.Sessions[tokenB].Reserved.Equal(base) {
+		t.Fatalf("loaded %+v, %v", loaded, err)
+	}
+
+	if _, err := ReceiptDir(machine, "../x"); err == nil {
+		t.Fatal("ReceiptDir accepted a path-like token")
+	}
+	if got, err := ReceiptDir(machine, tokenA); err != nil || got != filepath.Join(machine, "receipts", tokenA) {
+		t.Fatalf("ReceiptDir = %q, %v", got, err)
+	}
+	if err := RemoveReceipts(dir, []string{tokenA + ".end", "missing"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, tokenA+".end")); !os.IsNotExist(err) {
+		t.Fatal("RemoveReceipts kept the receipt")
+	}
+}
+EOF
+overlay_probe 'box sessions probe' pkg/hoststate zz_box_sessions_probe_test.go TestBoxSessionsProbe
 
 cat > "$tmp/zz_owner_labels_probe_test.go" <<'EOF'
 package providers

@@ -1,0 +1,142 @@
+# Otter daemon plan 2: receipts and session accounting
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to
+> implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** every otter session in a box is admitted with a host-issued token and
+leaves start and end receipts in a host folder the box can write, so a
+session's end counts toward its box's policy even when the host CLI that
+started it is gone.
+
+**Architecture:** a box gets a receipt folder in the owner's machine folder,
+keyed by its creation token and mounted into the box. `otter enter` reserves
+a token in the box's host record under the box lock, then runs the session
+through an in-box helper that writes a start receipt, runs the command and
+writes an end receipt. The host reconciles receipts into the record: a
+completion counts once, toward the policy generation it was admitted under.
+
+**Tech Stack:** Go, POSIX `sh` and Python 3.9 inside boxes, the six engine
+modes.
+
+**Spec:** `docs/superpowers/specs/2026-12-10-otter-daemon-design.md`
+("Ephemeral state and session accounting", "Operation ownership").
+
+## Global Constraints
+
+- No backwards compatibility: boxes made before this plan need not work.
+- All six modes work; rootless docker and nerdctl have no keep-id, so the box
+  user is a host sub-UID and the host user is root in the box.
+- In-box scripts are POSIX `sh` (busybox and GNU); in-box Python is 3.9.
+- Receipts are untrusted input: bounded size, strict JSON, no symlinks,
+  tokens matched against reservations, guest times only hints.
+- Terminal, exit status and signal behaviour of sessions are unchanged.
+
+## Review Focus
+
+1. A session whose host CLI is killed (terminal closed, SIGKILL) still counts
+   once its receipt or a confirmed exit is seen.
+2. Two sessions ending at once both count, exactly once each.
+3. An engine that refuses to start the session leaves no reservation that
+   blocks removal forever.
+4. `modify --ephemeral` on a box with an open session: that session blocks
+   removal but does not count toward the new generation.
+5. A receipt written by the box for a token the host never issued is
+   ignored and does not crash or block reconciliation.
+
+---
+
+### Task 1: prove the receipt mount and helper
+
+Run a throwaway spike, one engine mode at a time, before changing otter:
+create an `otter-test-*` box with an extra bind mount of a scratch host
+folder at `/usr/lib/otter/receipts`, then, as the box user and as box root,
+write a file there and read it back on the host; on rootless docker and
+nerdctl first grant the box user with `otter-home-map acl` from box root.
+Repeat with a custom home and with `--unshare-host-fs`. Record per mode who
+owns the written file on the host and whether the host user can read and
+delete it.
+
+- [ ] Spike in all six modes; record the findings in this task.
+- [ ] Decide the in-box path and the grant from the findings.
+
+### Task 2: sessions in the host record
+
+**Files:** `pkg/ephemeral/state.go`, `pkg/hoststate/sessions.go` (new),
+`pkg/hoststate/record.go`, probes.
+
+**Interfaces (produces):**
+
+```go
+// ephemeral.State gains Generation string; NewState makes a new one.
+// hoststate:
+type Session struct{ Generation string; Reserved, Started time.Time; PID int; StartTicks uint64; BootID string }
+// Record gains Sessions map[string]Session.
+type StartReceipt struct{ Token string; PID int; StartTicks uint64; BootID string; Time time.Time }
+type EndReceipt struct{ Token string; Status int; Time time.Time }
+type Receipts struct{ Starts map[string]StartReceipt; Ends map[string]EndReceipt; Invalid []string }
+func ReceiptDir(dir, creationToken string) (string, error)
+func ReadReceipts(dir string) (Receipts, error)
+func RemoveReceipts(dir string, names []string) error
+func (r *Record) Admit(token string, now time.Time) error
+func (r *Record) Retire(token string) bool
+func (r *Record) Complete(token string, end, now time.Time) bool
+func (r *Record) Reconcile(receipts Receipts, now time.Time) bool
+func (r *Record) Empty() bool
+```
+
+`Reconcile` moves a reserved session to started on its start receipt,
+completes a session on its end receipt (counting it only when its generation
+is the state's), and never counts a token twice. Guest times are clamped to
+`[Reserved, now]`.
+
+- [ ] Probes: two ends at once both count; a duplicate end counts once; an
+  end for an unknown token is ignored; an old generation's end updates the
+  idle time but not the run count; a guest time in the future is clamped.
+- [ ] Implement; run; commit.
+
+### Task 3: the receipt folder and mount
+
+**Files:** `pkg/hoststate` (folder path), `providers/engine.go` (mount),
+`otter-init` (grant on rootless docker and nerdctl), `commands/remove.go`
+(delete the folder with the box).
+
+- [ ] Probes: the create argv mounts `<machine folder>/receipts/<token>`; a
+  box without a token gets none; remove deletes the folder.
+- [ ] Implement; docs (How Otter Works); run; commit.
+
+### Task 4: the session helper
+
+**Files:** `internal/cli` (hidden in-box command), `containermanager/helpers.go`
+(`withSession`), `providers/engine.go` (mount the binary for every engine).
+
+The helper writes `<token>.start`, runs the command as its child in the same
+process group, forwards `SIGHUP` and `SIGTERM`, catches `SIGINT` and
+`SIGQUIT` so the child keeps their default handling, writes `<token>.end`
+and exits with the child's status, re-raising a fatal signal.
+
+- [ ] Probes: exit status and signal death pass through; receipts are
+  written atomically; an unwritable folder still runs the command.
+- [ ] Shell regression: a box shell still gets `^C` and job control.
+- [ ] Implement; run; commit.
+
+### Task 5: admission and completion
+
+**Files:** `commands/enter.go`, `commands/ephemeral_sweep.go`,
+`commands/boxrecord.go`.
+
+`enter` reserves its token under the box lock, releases the lock, runs the
+session, and on return reconciles the box's receipts. A launch the engine
+refuses retires the reservation. The sweeper reconciles every ephemeral
+box's receipts before deciding, and a started session whose process is
+confirmed gone is completed at the time it was first seen gone. Detached
+sessions count when their end receipt arrives.
+
+- [ ] Probes: launch failure, loss of the host client, conversion with an
+  open session, an unclean restart (reservation without receipts on a new
+  box boot).
+- [ ] Implement; docs (30.ephemeral, 16.Ephemeral Containers); run; commit.
+
+### Task 6: real engines
+
+- [ ] `tests/e2e/ci/ephemeral.sh` gains a killed-client case and a detached
+  session case; run it in all six modes, one at a time.
