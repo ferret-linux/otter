@@ -15504,3 +15504,31 @@ func TestDecodeInspectProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'decode inspect' pkg/containermanager/providers zz_decode_inspect_probe_test.go TestDecodeInspectProbe
+
+cat > "$tmp/zz_daemon_dial_error_probe_test.go" <<'EOF'
+package daemon
+
+import (
+	"strings"
+	"testing"
+)
+
+// A daemon that isn't there is named by its socket in its folder, the same
+// way at every try.
+func TestDaemonDialErrorProbe(t *testing.T) {
+	dir := t.TempDir()
+	var details []string
+	for range 2 {
+		_, err := Dial(t.Context(), dir)
+		if err == nil {
+			t.Fatal("dialled a folder with no daemon")
+		}
+		details = append(details, err.Error())
+	}
+	if !strings.Contains(details[0], dir+"/daemon.sock") || strings.Contains(details[0], "/proc/self/fd") ||
+		details[0] != details[1] {
+		t.Fatalf("dial errors %q", details)
+	}
+}
+EOF
+overlay_probe 'daemon dial error' pkg/daemon zz_daemon_dial_error_probe_test.go TestDaemonDialErrorProbe

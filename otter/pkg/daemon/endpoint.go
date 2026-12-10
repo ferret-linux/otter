@@ -8,10 +8,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -214,13 +216,26 @@ func Dial(ctx context.Context, dir string) (*net.UnixConn, error) {
 
 // throughDir runs use with a short path to dir, through an open descriptor
 // of it: a socket's path is limited to 108 bytes, which a long home passes.
+// The errors of use name dir, not the short path.
 func throughDir(dir string, use func(string) error) error {
 	fd, err := unix.Open(dir, unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return fmt.Errorf("open %s: %w", dir, err)
 	}
 	defer unix.Close(fd)
-	return use("/proc/self/fd/" + strconv.Itoa(fd))
+	short := "/proc/self/fd/" + strconv.Itoa(fd)
+	err = use(short)
+	// The descriptor's number differs from one call to the next, and names
+	// nothing to the user.
+	if opErr, ok := errors.AsType[*net.OpError](err); ok {
+		if addr, ok := opErr.Addr.(*net.UnixAddr); ok && strings.HasPrefix(addr.Name, short) {
+			opErr.Addr = &net.UnixAddr{Name: dir + strings.TrimPrefix(addr.Name, short), Net: addr.Net}
+		}
+	}
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok && strings.HasPrefix(pathErr.Path, short) {
+		pathErr.Path = dir + strings.TrimPrefix(pathErr.Path, short)
+	}
+	return err
 }
 
 // PeerUID is the UID of the process at the other end of conn.
