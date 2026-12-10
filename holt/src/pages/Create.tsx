@@ -8,7 +8,6 @@ import IconButton from '@mui/material/IconButton';
 import Accordion from '@mui/material/Accordion';
 import AccordionSummary from '@mui/material/AccordionSummary';
 import AccordionDetails from '@mui/material/AccordionDetails';
-import Divider from '@mui/material/Divider';
 import FormControl from '@mui/material/FormControl';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import InputLabel from '@mui/material/InputLabel';
@@ -425,7 +424,7 @@ export default function Create() {
                   placeholder="commands run at the start of initialization"
                 />
 
-                <Divider sx={{ my: 2 }} />
+                <Box sx={{ mt: 2 }} />
 
                 <FormControlLabel
                   control={<Switch checked={noEntry} onChange={(e) => setNoEntry(e.target.checked)} />}

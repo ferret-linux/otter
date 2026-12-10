@@ -96,12 +96,11 @@ export default function BulkActions({ disabled, managers, onRemoved }: BulkActio
         anchorEl={anchor}
         open={Boolean(anchor)}
         onClose={() => setAnchor(null)}
-        slotProps={{ list: { id: menuId, 'aria-label': 'Bulk actions' }, paper: { elevation: 0 } }}
+        slotProps={{ list: { id: menuId, 'aria-label': 'Bulk actions' } }}
       >
         {actions.map((item) => (
           <MenuItem
             key={item.label}
-            divider={item.args[0] === 'entry' && item.args.includes('--delete')}
             sx={item.args[0] === 'remove' ? { color: 'error.main' } : undefined}
             onClick={() => selectAction(item)}
           >
@@ -114,7 +113,6 @@ export default function BulkActions({ disabled, managers, onRemoved }: BulkActio
         onClose={busy ? undefined : () => setOpen(false)}
         aria-labelledby={titleId}
         aria-describedby={outcome === null ? descriptionId : undefined}
-        slotProps={{ paper: { elevation: 0 } }}
         fullWidth
         maxWidth="xs"
       >

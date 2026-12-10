@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { styled } from '@mui/material/styles';
 import Box from '@mui/material/Box';
-import Divider from '@mui/material/Divider';
 import Drawer from '@mui/material/Drawer';
 import List from '@mui/material/List';
 import ListItem from '@mui/material/ListItem';
@@ -117,7 +116,7 @@ export default function Sidebar({ collapsed }: { collapsed: boolean }) {
         </List>
         <Box sx={{ mt: 'auto', pb: 1 }}>
           <NotificationToggle collapsed={collapsed} />
-          <Divider sx={{ mx: 2, mb: 1 }} />
+          <Box sx={{ height: 8 }} />
           {BOTTOM.map((item) => (
             <NavItem key={item.to} item={item} collapsed={collapsed} />
           ))}
