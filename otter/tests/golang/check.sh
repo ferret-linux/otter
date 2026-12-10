@@ -6330,6 +6330,15 @@ func TestOplockGuardProbe(t *testing.T) {
 	case <-time.After(300 * time.Millisecond):
 	}
 
+	// Another box is not held up by this one.
+	unrelated, unrelatedCancel := context.WithTimeout(context.Background(), time.Second)
+	defer unrelatedCancel()
+	if _, release, err := Hold(unrelated, containermanager.BoxKey{Manager: "nerdctl", ID: "def"}, "copying"); err != nil {
+		t.Fatalf("another box waited for this one's lock: %v", err)
+	} else {
+		release()
+	}
+
 	cancelled, cancel := context.WithCancel(context.Background())
 	go func() { time.Sleep(100 * time.Millisecond); cancel() }()
 	if _, _, err := Hold(cancelled, key, "copying"); !errors.Is(err, context.Canceled) {
