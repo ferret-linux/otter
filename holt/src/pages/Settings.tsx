@@ -4,9 +4,8 @@ import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Typography from '@mui/material/Typography';
 import Button from '@mui/material/Button';
-import Divider from '@mui/material/Divider';
 import FormControl from '@mui/material/FormControl';
-import FormControlLabel from '@mui/material/FormControlLabel';
+import FormHelperText from '@mui/material/FormHelperText';
 import InputLabel from '@mui/material/InputLabel';
 import MenuItem from '@mui/material/MenuItem';
 import Select from '@mui/material/Select';
@@ -105,35 +104,43 @@ export default function Settings({ version }: { version: string }) {
       e.kind === 'text' && e.numeric && typeof value === 'string' && value.length > 0 && !isInt(value);
 
     if (e.kind === 'toggle') {
-      if (e.field === 'rootful') {
-        return (
-          <Box key={e.field}>
-            <FormControlLabel
-              control={<Switch checked={false} disabled />}
-              label={e.field}
-              sx={{ opacity: 0.6 }}
-            />
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 4, mb: 2 }}>
-              Not managed here — Holt does not respect this setting; it always uses user-scoped (rootless) containers.
+      // Holt only manages rootless boxes, so it shows rootful but never sets it.
+      const unmanaged = e.field === 'rootful';
+      const off = busy || unmanaged;
+      // A switch row: the name and description, with the switch at the end;
+      // the whole row toggles it.
+      return (
+        <Box
+          key={e.field}
+          component="label"
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 2,
+            mb: 2,
+            px: 1.5,
+            py: 1,
+            borderRadius: 1,
+            opacity: unmanaged ? 0.6 : 1,
+            cursor: off ? 'default' : 'pointer',
+            transition: 'background-color 150ms',
+            '&:hover': { bgcolor: off ? undefined : 'action.hover' },
+          }}
+        >
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography variant="body1">{e.field}</Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+              {unmanaged
+                ? 'Not managed here — Holt does not respect this setting; it always uses user-scoped (rootless) containers.'
+                : e.description}
             </Typography>
           </Box>
-        );
-      }
-      return (
-        <Box key={e.field}>
-          <FormControlLabel
-            control={
-              <Switch
-                checked={Boolean(value)}
-                onChange={(ev) => set(e.field, ev.target.checked)}
-                disabled={busy}
-              />
-            }
-            label={e.field}
+          <Switch
+            checked={!unmanaged && Boolean(value)}
+            onChange={(ev) => set(e.field, ev.target.checked)}
+            disabled={off}
+            sx={{ m: 0 }}
           />
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 4, mb: 2 }}>
-            {e.description}
-          </Typography>
         </Box>
       );
     }
@@ -147,7 +154,6 @@ export default function Settings({ version }: { version: string }) {
               labelId={`${e.field}-label`}
               value={typeof value === 'string' ? value : ''}
               onChange={(ev) => set(e.field, ev.target.value)}
-              label={e.field}
               disabled={busy}
             >
               {e.options.map((opt) => (
@@ -156,10 +162,8 @@ export default function Settings({ version }: { version: string }) {
                 </MenuItem>
               ))}
             </Select>
+            <FormHelperText>{e.description}</FormHelperText>
           </FormControl>
-          <Typography variant="caption" color="text.secondary" sx={{ ml: 1, mt: 0.5 }}>
-            {e.description}
-          </Typography>
         </Box>
       );
     }
@@ -195,36 +199,35 @@ export default function Settings({ version }: { version: string }) {
     <Box sx={{ maxWidth: FORM_WIDTH }}>
       <PageHeader title="Settings" subtitle="otter's defaults, saved in otter.conf" />
 
-      <Card>
-        <CardContent>
-          {sections.map((s, i) => (
-            <Box key={s.section}>
-              {i > 0 && <Divider sx={{ my: 2 }} />}
-              <Typography variant="h6" component="h2" sx={{ fontWeight: 600, textTransform: 'capitalize', mb: 1.5 }}>
-                {s.section}
-              </Typography>
-              {s.items.map(renderField)}
-            </Box>
-          ))}
+      {sections.map((s) => (
+        <Card key={s.section} sx={{ mb: 2 }}>
+          <CardContent sx={{ pb: 0 }}>
+            <Typography variant="h6" component="h2" sx={{ fontWeight: 500, textTransform: 'capitalize', mb: 2 }}>
+              {s.section}
+            </Typography>
+            {s.items.map(renderField)}
+          </CardContent>
+        </Card>
+      ))}
 
-          <Box sx={{ mt: 2, display: 'flex', alignItems: 'center', gap: 2 }}>
-            <Button
-              variant="contained"
-              startIcon={busy ? <CircularProgress size={18} color="inherit" /> : null}
-              disabled={!dirty || busy}
-              onClick={() => void save()}
-            >
-              {busy ? 'Saving…' : 'Save settings'}
-            </Button>
-            {dirty && !busy && (
-              <Typography variant="body2" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'warning.main', display: 'inline-block' }} />
-                Unsaved changes
-              </Typography>
-            )}
-          </Box>
-        </CardContent>
-      </Card>
+      {/* The save row stays in view while the sections scroll under it; -24px
+          undoes the page's padding so it sits on the window's edge. */}
+      <Box sx={{ position: 'sticky', bottom: -24, zIndex: 1, display: 'flex', alignItems: 'center', gap: 2, pt: 2, pb: 3, bgcolor: 'background.default' }}>
+        <Button
+          variant="contained"
+          startIcon={busy ? <CircularProgress size={18} color="inherit" /> : null}
+          disabled={!dirty || busy}
+          onClick={() => void save()}
+        >
+          {busy ? 'Saving…' : 'Save settings'}
+        </Button>
+        {dirty && !busy && (
+          <Typography variant="body2" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'warning.main', display: 'inline-block' }} />
+            Unsaved changes
+          </Typography>
+        )}
+      </Box>
       {version && (
         <Box component="details" sx={{ mt: 2 }}>
           <Typography component="summary" variant="body2" sx={{ cursor: 'pointer' }}>Otter version</Typography>
