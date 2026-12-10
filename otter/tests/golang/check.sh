@@ -13850,8 +13850,23 @@ func TestDaemonRefusalProbe(t *testing.T) {
 		}
 	}
 }
+
+// TypeOf reads a leading type field alone, and any other line in full.
+func TestDaemonTypeOfProbe(t *testing.T) {
+	for line, want := range map[string]string{
+		`{"type":"snapshot","results":[{"name":"a"}]}`: "snapshot",
+		`{"results":[],"type":"change"}`:               "change",
+		`{"type":7}`:                                   "",
+		`[]`:                                           "",
+		``:                                             "",
+	} {
+		if got := TypeOf([]byte(line)); got != want {
+			t.Errorf("TypeOf(%s) = %q, want %q", line, got, want)
+		}
+	}
+}
 EOF
-overlay_probe 'daemon endpoint' pkg/daemon zz_daemon_endpoint_probe_test.go 'TestDaemon(Endpoint|WatchExecutable|Refusal)Probe'
+overlay_probe 'daemon endpoint' pkg/daemon zz_daemon_endpoint_probe_test.go 'TestDaemon(Endpoint|WatchExecutable|Refusal|TypeOf)Probe'
 
 cat > "$tmp/zz_daemon_store_probe_test.go" <<'EOF'
 package daemon

@@ -2,7 +2,6 @@ package commands
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -104,16 +103,12 @@ func (f *systemFeed) subscribe(ctx context.Context, ready func()) error {
 		return err //nolint:wrapcheck // worded by daemon
 	}
 	for {
-		line, err := c.Receive()
-		if err != nil {
-			return fmt.Errorf("the system daemon's stream ended: %w", err)
-		}
-		if err := daemon.ReplyError(line); err != nil {
-			return err //nolint:wrapcheck // a *daemon.Error from the system daemon
-		}
 		var update daemon.Update
-		if err := json.Unmarshal(line, &update); err != nil {
-			return fmt.Errorf("read the system daemon's stream: %w", err)
+		if err := c.ReceiveInto(&update); err != nil {
+			if _, ok := errors.AsType[*daemon.Error](err); ok {
+				return err //nolint:wrapcheck // a *daemon.Error from the system daemon
+			}
+			return fmt.Errorf("the system daemon's stream ended: %w", err)
 		}
 		f.apply(update)
 		if update.Type == daemon.TypeSnapshot {
@@ -260,22 +255,20 @@ func (e *systemEngine) ask(ctx context.Context, req daemon.Request) (daemon.BoxR
 	if err := c.Send(req); err != nil {
 		return reply, err //nolint:wrapcheck // worded by daemon
 	}
-	line, err := c.Receive()
-	if err != nil {
+	err = c.ReceiveInto(&reply)
+	daemonErr, ok := errors.AsType[*daemon.Error](err)
+	switch {
+	case err == nil:
+		return reply, nil
+	case ok && daemonErr.StatusCode == daemon.CodeRefused:
+		// The system daemon refuses a box that is gone or another's, which
+		// is none of the account's.
+		return reply, fmt.Errorf("%w: %s", containermanager.ErrContainerNotFound, daemonErr.Detail)
+	case ok:
+		return reply, err //nolint:wrapcheck // a *daemon.Error from the system daemon
+	default:
 		return reply, fmt.Errorf("the system daemon did not answer: %w", err)
 	}
-	if err := daemon.ReplyError(line); err != nil {
-		if daemonErr, ok := errors.AsType[*daemon.Error](err); ok && daemonErr.StatusCode == daemon.CodeRefused {
-			// The system daemon refuses a box that is gone or another's,
-			// which is none of the account's.
-			return reply, fmt.Errorf("%w: %s", containermanager.ErrContainerNotFound, daemonErr.Detail)
-		}
-		return reply, err //nolint:wrapcheck // a *daemon.Error from the system daemon
-	}
-	if err := json.Unmarshal(line, &reply); err != nil {
-		return reply, fmt.Errorf("read the system daemon's reply: %w", err)
-	}
-	return reply, nil
 }
 
 // InspectContainer reads the box the feed's rows name name.

@@ -123,19 +123,21 @@ func daemonStatus(ctx context.Context) (daemon.Status, error) {
 		return daemon.Status{}, err
 	}
 	defer c.Close()
-	line, err := c.Receive()
-	if err != nil {
-		return daemon.Status{}, &daemon.Error{StatusCode: daemon.CodeUnavailable, Detail: "the user daemon: " + err.Error()}
-	}
-	if err := daemon.ReplyError(line); err != nil {
-		return daemon.Status{}, err //nolint:wrapcheck // the daemon's own error
-	}
 	var status daemon.Status
-	if err := json.Unmarshal(line, &status); err != nil {
-		return daemon.Status{}, &daemon.Error{StatusCode: daemon.CodeUnavailable, Detail: "the user daemon sent an unreadable status"}
+	if err := c.ReceiveInto(&status); err != nil {
+		return daemon.Status{}, userDaemonFailed(err)
 	}
 	status.Type = ""
 	return status, nil
+}
+
+// userDaemonFailed is a failed reply of the user daemon as a daemon error:
+// its own, or daemon_unavailable.
+func userDaemonFailed(err error) error {
+	if _, ok := errors.AsType[*daemon.Error](err); ok {
+		return err
+	}
+	return &daemon.Error{StatusCode: daemon.CodeUnavailable, Detail: "the user daemon: " + err.Error()}
 }
 
 // systemDaemonState is the system daemon's state as a client of it sees it:
@@ -338,16 +340,9 @@ func requestUserPass(ctx context.Context) (passReply, error) {
 		return passReply{}, err
 	}
 	defer c.Close()
-	line, err := c.Receive()
-	if err != nil {
-		return passReply{}, &daemon.Error{StatusCode: daemon.CodeUnavailable, Detail: "the user daemon: " + err.Error()}
-	}
-	if err := daemon.ReplyError(line); err != nil {
-		return passReply{}, err //nolint:wrapcheck // the daemon's own error
-	}
 	var reply passReply
-	if err := json.Unmarshal(line, &reply); err != nil {
-		return passReply{}, &daemon.Error{StatusCode: daemon.CodeUnavailable, Detail: "the user daemon sent an unreadable reply"}
+	if err := c.ReceiveInto(&reply); err != nil {
+		return passReply{}, userDaemonFailed(err)
 	}
 	return reply, nil
 }

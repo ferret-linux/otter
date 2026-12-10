@@ -160,13 +160,39 @@ func (c *Conn) Receive() ([]byte, error) {
 	}
 }
 
-// TypeOf is the type of a message line.
+// TypeOf is the type of a message line. otter writes type first, so a
+// snapshot of every box is not read in full to learn it is one.
 func TypeOf(line []byte) string {
+	dec := json.NewDecoder(bytes.NewReader(line))
+	if open, err := dec.Token(); err != nil || open != json.Delim('{') {
+		return ""
+	}
+	if key, err := dec.Token(); err == nil && key == "type" {
+		value, _ := dec.Token()
+		typ, _ := value.(string)
+		return typ
+	}
 	var message struct {
 		Type string `json:"type"`
 	}
 	_ = json.Unmarshal(line, &message)
 	return message.Type
+}
+
+// ReceiveInto reads the next line into v. A daemon's error reply comes
+// back as its *Error.
+func (c *Conn) ReceiveInto(v any) error {
+	line, err := c.Receive()
+	if err != nil {
+		return err
+	}
+	if err := ReplyError(line); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(line, v); err != nil {
+		return fmt.Errorf("read the daemon's reply: %w", err)
+	}
+	return nil
 }
 
 // Greet is the daemon's side of the hellos: it reads the client's and
