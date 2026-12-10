@@ -562,8 +562,8 @@ EOF
 	# Start user Systemd unit, this will attempt until Systemd is ready
 	# shellcheck disable=SC2154 # container_user_uid assigned by otter-init before sourcing this file
 	sh -c "timeout=120 && sleep 1 && while [ \"\${timeout}\" -gt 0 ]; do \
-	    systemctl is-system-running | grep -E 'running|degraded' && break; \
-		echo 'waiting for systemd to come up...\n' && sleep 1 && timeout=\$(( timeout -1 )); \
+	    systemctl is-system-running 2> /dev/null | grep -qE '^(running|degraded)$' && break; \
+		printf 'waiting for systemd to come up...\n' && sleep 1 && timeout=\$(( timeout -1 )); \
 	done && [ \"\${timeout}\" -gt 0 ] && \
 	systemctl start user@${container_user_uid}.service && \
 	systemctl start user-integration@${container_user_uid}.service && \
@@ -622,7 +622,7 @@ wait_for_sysvinit_runlevel()
 	sh -c "timeout=120 && sleep 1 && while [ \"\${timeout}\" -gt 0 ]; do \
 	    current_runlevel=\$(runlevel | awk '{print \$2}'); \
 	    [ \"\${current_runlevel}\" != \"unknown\" ] && [ -n \"\${current_runlevel}\" ] && break; \
-		echo 'waiting for sysvinit to come up...\n' && sleep 1 && timeout=\$(( timeout -1 )); \
+		printf 'waiting for sysvinit to come up...\n' && sleep 1 && timeout=\$(( timeout -1 )); \
 	done && [ \"\${timeout}\" -gt 0 ] && \
 	{ [ ! -e /lib/init/bootclean.sh ] || touch /run/.tmpfs /run/lock/.tmpfs 2> /dev/null || :; } && \
 	touch /usr/lib/otter/container.ready && \
@@ -987,7 +987,7 @@ EOF
 	sh -c "timeout=120 && sleep 1 && while [ \"\${timeout}\" -gt 0 ]; do \
 	    current_softlevel=\$(cat /run/openrc/softlevel 2> /dev/null); \
 	    [ \"\${current_softlevel}\" = \"default\" ] && break; \
-		echo 'waiting for openrc to come up...\n' && sleep 1 && timeout=\$(( timeout -1 )); \
+		printf 'waiting for openrc to come up...\n' && sleep 1 && timeout=\$(( timeout -1 )); \
 	done && [ \"\${timeout}\" -gt 0 ] && \
 	touch /usr/lib/otter/container.ready && \
 	touch /usr/lib/otter/markers/bootstrapped && \
@@ -1095,7 +1095,7 @@ EOF
 	# Stage 2 is up once runsv reports the integration service running.
 	sh -c "timeout=120 && sleep 1 && while [ \"\${timeout}\" -gt 0 ]; do \
 	    sv status /var/service/otter-user-integration 2> /dev/null | grep -q '^run:' && break; \
-		echo 'waiting for runit services to come up...\n' && sleep 1 && timeout=\$(( timeout -1 )); \
+		printf 'waiting for runit services to come up...\n' && sleep 1 && timeout=\$(( timeout -1 )); \
 	done && [ \"\${timeout}\" -gt 0 ] && \
 	touch /usr/lib/otter/container.ready && \
 	touch /usr/lib/otter/markers/bootstrapped && \
@@ -1220,7 +1220,7 @@ EOF
 	# tree) to report started before marking the container ready.
 	sh -c "timeout=120 && sleep 1 && while [ \"\${timeout}\" -gt 0 ]; do \
 	    dinitctl status boot 2> /dev/null | grep -q 'State: STARTED' && break; \
-		echo 'waiting for dinit to come up...\n' && sleep 1 && timeout=\$(( timeout -1 )); \
+		printf 'waiting for dinit to come up...\n' && sleep 1 && timeout=\$(( timeout -1 )); \
 	done && [ \"\${timeout}\" -gt 0 ] && \
 	touch /usr/lib/otter/container.ready && \
 	touch /usr/lib/otter/markers/bootstrapped && \

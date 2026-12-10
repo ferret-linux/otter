@@ -596,6 +596,40 @@ for case in 'mnt/|0' 'media|0' 'mntx|1' 'missing|1'; do
 done
 pass 'host folders with a mount on or below them are found'
 
+# Each init's wait loop prints only its waiting line and the done line
+# otter start reads, and marks the box ready, once the init is up.
+initsys="$ROOT_DIR/internal/insidecontainer/assets/initialization-scripts/setup_initsystem.sh"
+waitbin="$tmp/waitbin"
+mkdir -p "$waitbin"
+# Each stub answers "not up" on its first call and "up" after.
+for stub in 'systemctl|running|starting' 'runlevel|N 2|unknown unknown' 'sv|run: x|down: x' \
+	'dinitctl|State: STARTED|State: STARTING' 'cat|default|boot'; do
+	IFS='|' read -r name up down <<<"$stub"
+	printf '#!/bin/sh\ncase "$1" in start) exit 0 ;; esac\nif [ -e "$0.seen" ]; then echo "%s"; exit 0; fi\n: >"$0.seen"; echo "%s"; exit 1\n' \
+		"$up" "$down" >"$waitbin/$name"
+	chmod +x "$waitbin/$name"
+done
+printf '#!/bin/sh\nexit 0\n' >"$waitbin/sleep"
+printf '#!/bin/sh\nexit 0\n' >"$waitbin/loginctl"
+chmod +x "$waitbin/sleep" "$waitbin/loginctl"
+mkdir -p "$tmp/waitroot"
+waits=0
+while IFS= read -r -d '' block; do
+	waits=$((waits + 1))
+	label="$(printf '%s\n' "$block" | sed -n "s/.*printf 'waiting for \(.*\) to come up.*/\1/p")"
+	rm -f "$waitbin"/*.seen "$tmp/waitroot/ready"
+	block="${block%&}"
+	block="${block//\/usr\/lib\/otter\/container.ready/$tmp/waitroot/ready}"
+	block="${block//\/usr\/lib\/otter\/markers\/bootstrapped/$tmp/waitroot/bootstrapped}"
+	block="${block//\/lib\/init\/bootclean.sh/$tmp/waitroot/no-bootclean}"
+	got="$(PATH="$waitbin:$PATH" container_user_uid=1000 sh -c "$block")"
+	want="$(printf 'waiting for %s to come up...\ncontainer_setup_done' "$label")"
+	[ "$got" = "$want" ] || fail "the $label wait loop printed: $got"
+	[ -e "$tmp/waitroot/ready" ] || fail "the $label wait loop did not mark the box ready"
+done < <(awk '/sh -c "timeout=120/ { c = 1; b = "" } c { b = b $0 "\n" } c && /\|\| :" &$/ { printf "%s%c", b, 0; c = 0 }' "$initsys")
+[ "$waits" = 5 ] || fail "expected 5 init wait loops, found $waits"
+pass 'init wait loops print only their progress and mark the box ready'
+
 initsystem="$ROOT_DIR/internal/insidecontainer/assets/initialization-scripts/setup_initsystem.sh"
 localtime_expr="$(sed -n "/^[[:space:]]*# Restore the symlink to host's timezone$/,/^[[:space:]]*fi$/p" "$initsystem")"
 [ -n "$localtime_expr" ] || fail 'missing localtime symlink fragment'
