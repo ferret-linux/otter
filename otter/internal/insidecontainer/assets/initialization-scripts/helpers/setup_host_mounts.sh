@@ -28,36 +28,8 @@ setup_host_mounts()
 #	None
 has_submounts()
 {
-	target_dir="${1%/}"
-
-	# only directories can host mounts
-	[ -d "${target_dir}" ] || return 1
-
-	# Mount points are the 5th whitespace-separated field of
-	# /proc/self/mountinfo; look for the target itself or anything below
-	if command -v awk > /dev/null 2>&1; then
-		awk -v t="${target_dir}" '
-			{
-				split($5, m, " ")
-				mp = m[1]
-				if (mp == t || index(mp, t "/") == 1) {
-					found = 1
-				}
-			}
-			END { exit !found }
-		' /proc/self/mountinfo
-		return $?
-	fi
-
-	# Fallback for minimal systems without awk
-	while read -r _ _ _ _ mountpoint _; do
-		if [ "${mountpoint}" = "${target_dir}" ] ||
-			[ "${mountpoint#"${target_dir}"/}" != "${mountpoint}" ]; then
-			return 0
-		fi
-	done < /proc/self/mountinfo
-
-	return 1
+	[ -d "${1}" ] || return 1
+	awk -v t="${1%/}" '$5 == t || index($5, t "/") == 1 { found = 1; exit } END { exit !found }' /proc/self/mountinfo
 }
 
 ###############################################################################

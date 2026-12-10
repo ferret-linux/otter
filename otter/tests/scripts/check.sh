@@ -564,6 +564,23 @@ if ! grep -qx 'tty:x:5:' "$tmp/tty-group" || ! grep -qx 'video:x:44:' "$tmp/tty-
 fi
 pass 'the tty group is found by name and added as its own line'
 
+# A host folder is bound over only when nothing is mounted on or below it.
+sub_expr="$(awk '/^has_submounts\(\)$/ { c = 1 } c { print } c && /^}$/ { exit }' \
+	"$ROOT_DIR/internal/insidecontainer/assets/initialization-scripts/helpers/setup_host_mounts.sh")"
+[ -n "$sub_expr" ] || fail 'missing has_submounts fragment'
+sub_expr="${sub_expr//\/proc\/self\/mountinfo/$tmp/mountinfo}"
+mkdir -p "$tmp/subroot/mnt" "$tmp/subroot/media" "$tmp/subroot/mntx"
+printf '%s\n' "1 0 0:1 / $tmp/subroot/mnt/my\\040disk rw - ext4 /dev/x rw" \
+	"2 0 0:2 / $tmp/subroot/media rw - ext4 /dev/y rw" "3 0 0:3 / $tmp/subroot/mntxy rw - ext4 /dev/z rw" >"$tmp/mountinfo"
+for case in 'mnt/|0' 'media|0' 'mntx|1' 'missing|1'; do
+	set +e
+	bash -c "set -euo pipefail; $sub_expr; has_submounts '$tmp/subroot/${case%|*}'"
+	status=$?
+	set -e
+	[ "$status" = "${case#*|}" ] || fail "has_submounts ${case%|*}: $status"
+done
+pass 'host folders with a mount on or below them are found'
+
 initsystem="$ROOT_DIR/internal/insidecontainer/assets/initialization-scripts/setup_initsystem.sh"
 localtime_expr="$(sed -n "/^[[:space:]]*# Restore the symlink to host's timezone$/,/^[[:space:]]*fi$/p" "$initsystem")"
 [ -n "$localtime_expr" ] || fail 'missing localtime symlink fragment'
