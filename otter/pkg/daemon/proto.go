@@ -3,6 +3,7 @@ package daemon
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -176,14 +177,13 @@ func Open(ctx context.Context, dir, buildID, kind string) (*Conn, error) {
 		}
 	}
 	c := NewConn(raw, MaxReply)
-	if err := c.Send(Hello{Type: TypeHello, BuildID: buildID}); err != nil {
-		_ = c.Close()
-		return nil, &Error{StatusCode: CodeUnavailable, Detail: fmt.Sprintf("the %s daemon: %v", kind, err)}
-	}
+	// A daemon that refuses a client may say why and close before the
+	// hello arrives: its reply is still there to read.
+	sendErr := c.Send(Hello{Type: TypeHello, BuildID: buildID})
 	line, err := c.Receive()
 	if err != nil {
 		_ = c.Close()
-		return nil, &Error{StatusCode: CodeUnavailable, Detail: fmt.Sprintf("the %s daemon: %v", kind, err)}
+		return nil, &Error{StatusCode: CodeUnavailable, Detail: fmt.Sprintf("the %s daemon: %v", kind, cmp.Or(sendErr, err))}
 	}
 	if err := ReplyError(line); err != nil {
 		_ = c.Close()

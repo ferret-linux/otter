@@ -13698,8 +13698,37 @@ func TestDaemonWatchExecutableProbe(t *testing.T) {
 		t.Fatalf("build ID %q, %v", id, err)
 	}
 }
+
+// A daemon that refuses a client and closes at once is heard, however
+// soon it closes: the client reads why even when its hello can't be sent.
+func TestDaemonRefusalProbe(t *testing.T) {
+	dir := t.TempDir()
+	endpoint, err := Listen(dir, "build")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer endpoint.Close()
+	go func() {
+		for {
+			raw, _, err := endpoint.Accept()
+			if err != nil {
+				return
+			}
+			c := NewConn(raw, MaxRequest)
+			_ = c.Send(Reply{Type: TypeError, Errors: []Error{{StatusCode: CodeRefused, Detail: "not yours"}}})
+			_ = c.Close()
+		}
+	}()
+	for i := range 300 {
+		var daemonErr *Error
+		if _, err := Open(t.Context(), dir, "build", KindUser); !errors.As(err, &daemonErr) ||
+			daemonErr.StatusCode != CodeRefused {
+			t.Fatalf("try %d: %v", i, err)
+		}
+	}
+}
 EOF
-overlay_probe 'daemon endpoint' pkg/daemon zz_daemon_endpoint_probe_test.go 'TestDaemon(Endpoint|WatchExecutable)Probe'
+overlay_probe 'daemon endpoint' pkg/daemon zz_daemon_endpoint_probe_test.go 'TestDaemon(Endpoint|WatchExecutable|Refusal)Probe'
 
 cat > "$tmp/zz_daemon_store_probe_test.go" <<'EOF'
 package daemon
