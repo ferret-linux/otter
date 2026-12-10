@@ -90,20 +90,33 @@ func ResolveListStates(
 	return states
 }
 
-// resolveInspectState resolves one inspected container's state.
+// resolveInspectState resolves one inspected container's state, an otter
+// operation in progress included.
 func resolveInspectState(
 	ctx context.Context,
 	cm containermanager.ContainerManager,
 	name string,
 	inspect *containermanager.InspectResult,
 ) string {
-	engineState, _ := containermanager.ParseEngineStatus(inspect.ContainerStatus)
-	exitCode := -1
+	if op, held := oplock.Current(inspect.Key(cm.Name())); held && op != "" {
+		return op
+	}
+	return inspectedState(ctx, cm, name, inspect)
+}
+
+// inspectedState is an inspected container's state as list resolves it,
+// before any operation lock counts.
+func inspectedState(
+	ctx context.Context,
+	cm containermanager.ContainerManager,
+	name string,
+	inspect *containermanager.InspectResult,
+) string {
+	engineState, exitCode := containermanager.ParseEngineStatus(inspect.ContainerStatus)
 	if engineState == containermanager.StateStopped {
 		exitCode = inspect.ContainerExitCode
 	}
-	op, held := oplock.Current(inspect.Key(cm.Name()))
-	return ResolveState(engineState, exitCode, op, held, func() (bool, bool) { return readyCheck(ctx, cm, name) })
+	return ResolveState(engineState, exitCode, "", false, func() (bool, bool) { return readyCheck(ctx, cm, name) })
 }
 
 // holdOperation marks op (restarting or removing) on the box until the

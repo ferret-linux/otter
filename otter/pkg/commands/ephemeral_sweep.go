@@ -86,11 +86,7 @@ type localEngine struct {
 }
 
 func (e localEngine) readyState(ctx context.Context, name string, inspect *containermanager.InspectResult) string {
-	engineState, exitCode := containermanager.ParseEngineStatus(inspect.ContainerStatus)
-	if engineState == containermanager.StateStopped {
-		exitCode = inspect.ContainerExitCode
-	}
-	return ResolveState(engineState, exitCode, "", false, func() (bool, bool) { return readyCheck(ctx, e, name) })
+	return inspectedState(ctx, e, name, inspect)
 }
 
 // setUp reads the box's markers: reading a stopped box's costs a quick
