@@ -74,7 +74,7 @@ function stalenessChip(entry: RegistryEntry): StalenessChip {
     case 'unknown':
       return { label: 'Unknown', color: 'default' };
     case 'not_pulled':
-      return { label: 'Not pulled', color: 'error' };
+      return { label: 'Not pulled', color: 'default' };
   }
 }
 
@@ -324,7 +324,7 @@ export default function Registry({ search }: RegistryProps) {
                 </Typography>
               </CardContent>
 
-              <CardActions sx={{ borderTop: 1, borderColor: 'divider', px: 2, py: 1 }}>
+              <CardActions>
                 <Tooltip title={sync.tooltip}>
                   <span>
                     <Button
