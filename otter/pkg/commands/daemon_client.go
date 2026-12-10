@@ -7,8 +7,12 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"os"
 	"slices"
 	"strings"
+	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/ferret-linux/otter/pkg/daemon"
 	"github.com/ferret-linux/otter/pkg/ui"
@@ -202,6 +206,8 @@ func writeJSONLine(w io.Writer, v any) error {
 // goes: in JSON the daemon's lines as they come, otherwise the list, drawn
 // again after each change. redraw clears the terminal before each drawing.
 func RunDaemonWatch(ctx context.Context, w io.Writer, jsonOutput, redraw bool) error {
+	ctx, cancel := untilReaderGone(ctx, w)
+	defer cancel()
 	c, err := openUserDaemon(ctx, daemon.RequestSubscribe)
 	if err != nil {
 		return failRequest(w, jsonOutput, err)
@@ -243,6 +249,36 @@ func RunDaemonWatch(ctx context.Context, w io.Writer, jsonOutput, redraw bool) e
 		}
 		printWatchRows(w, rows, failures)
 	}
+}
+
+// readerCheck is how often a watch looks for a reader gone from its output.
+const readerCheck = time.Second
+
+// untilReaderGone returns a context that also ends once nothing reads w, a
+// pipe or terminal: a watch writes only on a change, so it would otherwise
+// outlive the program reading it until the next one.
+func untilReaderGone(ctx context.Context, w io.Writer) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(ctx)
+	file, ok := w.(*os.File)
+	if !ok {
+		return ctx, cancel
+	}
+	go func() {
+		// A pipe whose reader closed, or a terminal hung up, polls as an
+		// error or hang-up with no events asked for.
+		fds := []unix.PollFd{{Fd: int32(file.Fd())}} //nolint:gosec // a descriptor fits an int32
+		for ctx.Err() == nil {
+			n, err := unix.Poll(fds, int(readerCheck.Milliseconds()))
+			if err != nil && !errors.Is(err, unix.EINTR) {
+				return
+			}
+			if n > 0 && fds[0].Revents&(unix.POLLERR|unix.POLLHUP|unix.POLLNVAL) != 0 {
+				cancel()
+				return
+			}
+		}
+	}()
+	return ctx, cancel
 }
 
 // applyUpdate applies an update to a client's rows.

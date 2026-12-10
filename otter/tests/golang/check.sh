@@ -15505,6 +15505,51 @@ func TestDecodeInspectProbe(t *testing.T) {
 EOF
 overlay_probe 'decode inspect' pkg/containermanager/providers zz_decode_inspect_probe_test.go TestDecodeInspectProbe
 
+cat > "$tmp/zz_watch_reader_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// A watch ends once nothing reads its output, and not while a file or a
+// pipe still read is its output.
+func TestWatchReaderGoneProbe(t *testing.T) {
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer write.Close()
+	ctx, cancel := untilReaderGone(t.Context(), write)
+	defer cancel()
+	file, err := os.Create(filepath.Join(t.TempDir(), "out"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	fileCtx, fileCancel := untilReaderGone(t.Context(), file)
+	defer fileCancel()
+	select {
+	case <-ctx.Done():
+		t.Fatal("a pipe still read ended the watch")
+	case <-time.After(1500 * time.Millisecond):
+	}
+	_ = read.Close()
+	select {
+	case <-ctx.Done():
+	case <-time.After(3 * time.Second):
+		t.Fatal("a pipe whose reader closed did not end the watch")
+	}
+	if fileCtx.Err() != nil {
+		t.Fatal("a file ended the watch")
+	}
+}
+EOF
+overlay_probe 'watch reader gone' pkg/commands zz_watch_reader_probe_test.go TestWatchReaderGoneProbe
+
 cat > "$tmp/zz_daemon_dial_error_probe_test.go" <<'EOF'
 package daemon
 
