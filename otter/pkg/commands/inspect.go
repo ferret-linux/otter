@@ -201,10 +201,11 @@ func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error
 			return fmt.Errorf("could not read the markers of %q: %w", opts.ContainerName, err)
 		}
 	}
-	locked, err := sweptLockState(ctx, c.containerManager, result, opts.ContainerName)
+	boxRecord, err := sweptBoxRecord(ctx, c.containerManager, result, opts.ContainerName)
 	if err != nil {
 		return err
 	}
+	locked := boxRecord.Locked
 
 	record, err := createRecord(result, markerFiles,
 		opts.Manager, opts.ContainerName, result.Rootful, inspectDesktopBaseDir(ctx, opts))
@@ -215,12 +216,12 @@ func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error
 	mapping := readHomeMappingStatus(markerFiles)
 
 	if opts.JSON {
-		return printInspectJSON(result, record, mapping, state, locked, inspectEphemeral(markerFiles, locked), opts)
+		return printInspectJSON(result, record, mapping, state, locked, inspectEphemeral(boxRecord.Ephemeral, locked), opts)
 	}
 
 	rows := inspectRows(result, record, mapping, opts, state, locked)
-	facts := inspectEphemeralFacts(ctx, c.containerManager, opts.ContainerName, markerFiles, state, locked)
-	rows = append(rows, inspectEphemeralRows(markerFiles, facts)...)
+	facts := inspectEphemeralFacts(ctx, c.containerManager, opts.ContainerName, boxRecord.Ephemeral, state, locked)
+	rows = append(rows, inspectEphemeralRows(boxRecord.Ephemeral, facts)...)
 
 	t := ui.NewTable(os.Stdout, "SECTION", "KEY", "VALUE")
 	lastSection := ""

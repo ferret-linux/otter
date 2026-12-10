@@ -86,10 +86,6 @@ func ValidHomeMapping(v string) error {
 // has finished. A container without it has never been set up.
 const MarkerBootstrapped = "bootstrapped"
 
-// MarkerEphemeral makes a box ephemeral (see pkg/ephemeral); empty means it
-// is not.
-const MarkerEphemeral = "ephemeral"
-
 // NopasswdMountPath is mounted (from /dev/null) to tell otter-init that the
 // user needs no password for sudo.
 const NopasswdMountPath = "/run/.nopasswd"

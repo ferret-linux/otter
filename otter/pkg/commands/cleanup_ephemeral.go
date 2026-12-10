@@ -39,7 +39,7 @@ func (p *cleanupPlanner) planEphemeralBoxes() {
 		for _, row := range rows {
 			switch row.Action {
 			case SweepUnreadable:
-				p.note(categoryEphemeralBox, label, row.Name, "ephemeral marker unreadable; kept: "+row.Error)
+				p.note(categoryEphemeralBox, label, row.Name, "unreadable; kept: "+row.Error)
 			case SweepWouldRemove:
 				action := p.ephemeralBoxAction(sweeper, label, row)
 				p.actions[action.key] = action

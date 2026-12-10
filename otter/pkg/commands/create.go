@@ -17,6 +17,8 @@ import (
 	"github.com/ferret-linux/otter/internal/userenv"
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/ephemeral"
+	"github.com/ferret-linux/otter/pkg/hoststate"
 	"github.com/ferret-linux/otter/pkg/registry"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
@@ -40,9 +42,9 @@ type CreateOptions struct {
 	// creationToken lets clone identify the container during rollback;
 	// create makes one when it is empty.
 	creationToken string
-	// Ephemeral is the ephemeral marker the box starts with (see
-	// pkg/ephemeral); nil for a normal box.
-	Ephemeral []byte
+	// Ephemeral is the ephemeral state the box starts with, written into
+	// its host record; nil for a normal box.
+	Ephemeral *ephemeral.State
 	// ClonedFrom records what a clone was made from; zero for any other
 	// container.
 	ClonedFrom containermanager.CloneOrigin
@@ -770,7 +772,7 @@ func (c *CreateCommand) discardUnrecorded(ctx context.Context, name string, opts
 }
 
 // recordCreateOptions writes the marker files that keep the create options
-// no label or engine value records.
+// no label or engine value records, and an ephemeral box's host record.
 func (c *CreateCommand) recordCreateOptions(
 	ctx context.Context,
 	name string,
@@ -795,13 +797,20 @@ func (c *CreateCommand) recordCreateOptions(
 	if err != nil {
 		return fmt.Errorf("encode markers: %w", err)
 	}
-	// Every container starts not ephemeral, unless made so: a copied image
-	// may carry the marker.
-	files[containermanager.MarkerEphemeral] = opts.Ephemeral
 	if err := c.containerManager.WriteMarkers(ctx, name, files); err != nil {
 		return fmt.Errorf("write markers: %w", err)
 	}
-	return nil
+	if opts.Ephemeral == nil {
+		return nil
+	}
+	inspect, err := c.containerManager.InspectContainer(ctx, name)
+	if err != nil {
+		return fmt.Errorf("inspect the new box: %w", err)
+	}
+	return updateBoxRecord(ctx, c.containerManager, inspect, func(r *hoststate.Record) bool {
+		r.Ephemeral = opts.Ephemeral
+		return true
+	})
 }
 
 var cpusetPattern = regexp.MustCompile(`^[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*$`)

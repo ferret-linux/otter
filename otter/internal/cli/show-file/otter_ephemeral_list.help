@@ -23,7 +23,7 @@
 {2}├────────┴───────────────────────────────────────┤{R}
 {2}│{R} {3}▸ Notes:{R}                                       {2}│{R}
 {2}│{R} {5}Boxes whose policy is due are removed first.{R}   {2}│{R}
-{2}│{R} {5}A box whose marker cannot be read is listed{R}    {2}│{R}
+{2}│{R} {5}A box whose record cannot be read is listed{R}    {2}│{R}
 {2}│{R} {5}as unreadable, and never removed.{R}              {2}│{R}
 {2}├────────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ See also:{R}                                    {2}│{R}

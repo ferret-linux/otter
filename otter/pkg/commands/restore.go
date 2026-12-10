@@ -1018,7 +1018,7 @@ func (s *restoreRun) stageHomeAtFinalPath() error {
 
 // restoreLock sets the restored box's lock in its host record.
 func (s *restoreRun) restoreLock(ctx context.Context, locked bool) error {
-	if err := updateBoxRecord(ctx, s.cm, s.created, func(r *hoststate.Record) { r.Locked = locked }); err != nil {
+	if err := updateBoxRecord(ctx, s.cm, s.created, func(r *hoststate.Record) bool { r.Locked = locked; return true }); err != nil {
 		return restoreErr(StatusCodeManagerError, "failed to restore the lock: %v", err)
 	}
 	s.lockWritten = locked

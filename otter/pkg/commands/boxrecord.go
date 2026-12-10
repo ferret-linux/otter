@@ -51,10 +51,12 @@ func loadBoxRecord(dir string, key containermanager.BoxKey, token string) (hosts
 }
 
 // updateBoxRecord applies change to the inspected box's host record under
-// the box's operation lock.
+// the box's operation lock; change reports whether it changed anything. A
+// record left unlocked and not ephemeral is deleted, as a box without one
+// reads the same.
 func updateBoxRecord(
 	ctx context.Context, cm containermanager.ContainerManager, inspect *containermanager.InspectResult,
-	change func(*hoststate.Record),
+	change func(*hoststate.Record) bool,
 ) error {
 	dir, err := boxRecordDir(ctx)
 	if err != nil {
@@ -70,8 +72,16 @@ func updateBoxRecord(
 	if err != nil {
 		return err
 	}
+	if !change(&record) {
+		return nil
+	}
+	if !record.Locked && record.Ephemeral == nil {
+		if err := hoststate.Delete(dir, key); err != nil {
+			return fmt.Errorf("delete the host record: %w", err)
+		}
+		return nil
+	}
 	record.CreationToken = inspect.CreationToken
-	change(&record)
 	if err := hoststate.Save(dir, key, record); err != nil {
 		return fmt.Errorf("update the host record: %w", err)
 	}

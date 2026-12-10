@@ -1213,6 +1213,24 @@ PY
     pass "$batch_cmd --json apply emits the envelope"
 done
 
+# list, lock and unlock read a stopped box's lock and policy from its host
+# record: they never copy markers out of it, which on rootless nerdctl
+# would start it.
+: > "$OTTER_FAKE_MANAGER_LOG"
+for command in list unlock lock; do
+    if [[ "$command" == list ]]; then
+        OTTER_FAKE_STOPPED=1 "$OTTER" --container-manager=podman list --json > "$OUT" 2>&1 ||
+            fail "list on a stopped box failed: $(cat "$OUT")"
+    else
+        OTTER_FAKE_STOPPED=1 "$OTTER" --container-manager=podman "$command" --json otter-smoke > "$OUT" 2>&1 ||
+            fail "$command on a stopped box failed: $(cat "$OUT")"
+    fi
+done
+if grep -q '^cp ' "$OTTER_FAKE_MANAGER_LOG"; then
+    fail "list, lock or unlock copied markers out of a stopped box: $(grep '^cp ' "$OTTER_FAKE_MANAGER_LOG")"
+fi
+pass 'list, lock and unlock never copy out of a stopped box'
+
 # watch_states PID: poll otter-smoke's list state every 0.2 s (at most 20 s)
 # while PID runs; print each distinct state seen.
 watch_states() {

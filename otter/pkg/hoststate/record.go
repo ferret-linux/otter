@@ -67,6 +67,9 @@ func Load(dir string, key containermanager.BoxKey) (Record, bool, error) {
 	if err := decoder.Decode(&record); err != nil {
 		return Record{}, false, fmt.Errorf("decode box record %s: %w", path, err)
 	}
+	if record.Ephemeral != nil && record.Ephemeral.Runs < 0 {
+		return Record{}, false, fmt.Errorf("box record %s counts %d sessions", path, record.Ephemeral.Runs)
+	}
 	return record, true, nil
 }
 

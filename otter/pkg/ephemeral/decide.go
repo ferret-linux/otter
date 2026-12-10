@@ -7,7 +7,7 @@ import (
 	"github.com/ferret-linux/otter/pkg/containermanager"
 )
 
-// Facts are what the removal decision reads about a box besides its marker.
+// Facts are what the removal decision reads about a box besides its state.
 type Facts struct {
 	// State is the box's state (containermanager.State*).
 	State string

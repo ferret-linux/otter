@@ -99,11 +99,11 @@ func (c *DipCommand) Execute(ctx context.Context, opts DipOptions) (int, error) 
 	if err != nil {
 		return 0, err
 	}
-	marker := ephemeral.NewState(policy, time.Now(), hostBootID()).Bytes()
+	state := ephemeral.NewState(policy, time.Now(), hostBootID())
 	if opts.Clone != "" {
-		err = c.clone(ctx, opts, name, userHome, marker)
+		err = c.clone(ctx, opts, name, userHome, state)
 	} else {
-		err = c.create(ctx, opts, name, userHome, marker)
+		err = c.create(ctx, opts, name, userHome, state)
 	}
 	if err != nil {
 		return 0, err
@@ -144,12 +144,13 @@ func (c *DipCommand) Execute(ctx context.Context, opts DipOptions) (int, error) 
 // sessionRan reports whether a session in the box has ended; true when
 // that can't be read, so the box is left to its policy.
 func (c *DipCommand) sessionRan(ctx context.Context, name string) bool {
-	files, err := c.cm.ReadMarkers(context.WithoutCancel(ctx), name)
+	ctx = context.WithoutCancel(ctx)
+	inspect, err := c.cm.InspectContainer(ctx, name)
 	if err != nil {
 		return true
 	}
-	m, ok, err := ephemeral.ParseMarker(files[containermanager.MarkerEphemeral])
-	return err != nil || !ok || m.Runs > 0
+	record, err := readBoxRecord(ctx, c.cm, inspect)
+	return err != nil || record.Ephemeral == nil || record.Ephemeral.Runs > 0
 }
 
 // name is the given name, checked, or a generated unused one. With
@@ -181,11 +182,11 @@ func (c *DipCommand) name(ctx context.Context, name, dataDir string) (string, er
 	return name, nil
 }
 
-func (c *DipCommand) create(ctx context.Context, opts DipOptions, name, userHome string, marker []byte) error {
+func (c *DipCommand) create(ctx context.Context, opts DipOptions, name, userHome string, state *ephemeral.State) error {
 	create := opts.Create
 	create.ContainerName = name
 	create.GenerateEntry = false
-	create.Ephemeral = marker
+	create.Ephemeral = state
 	if create.ContainerUserCustomHome == "" {
 		create.ContainerUserCustomHome = ephemeral.HomeDir(containermanager.OtterDataDir(userHome), name)
 	}
@@ -199,7 +200,7 @@ func (c *DipCommand) create(ctx context.Context, opts DipOptions, name, userHome
 	return nil
 }
 
-func (c *DipCommand) clone(ctx context.Context, opts DipOptions, name, userHome string, marker []byte) error {
+func (c *DipCommand) clone(ctx context.Context, opts DipOptions, name, userHome string, state *ephemeral.State) error {
 	overrides := opts.CloneOverrides
 	if overrides.Set == nil {
 		overrides.Set = map[string]bool{}
@@ -219,7 +220,7 @@ func (c *DipCommand) clone(ctx context.Context, opts DipOptions, name, userHome 
 		JSON:      opts.Create.JSON,
 		Home:      CloneHomeChoice{Path: home, Duplicate: opts.CloneDuplicateHome},
 		Overrides: overrides,
-		Ephemeral: marker,
+		Ephemeral: state,
 	})
 	if err != nil {
 		return fmt.Errorf("clone '%s': %w", opts.Clone, err)

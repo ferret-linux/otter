@@ -16,6 +16,7 @@ import (
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/ephemeral"
+	"github.com/ferret-linux/otter/pkg/hoststate"
 	"github.com/ferret-linux/otter/pkg/oplock"
 )
 
@@ -102,9 +103,9 @@ type modifyPlan struct {
 	userHome   string
 	// mapping is the new home mapping, empty when it stays.
 	mapping string
-	// ephemeral is the new ephemeral marker (empty for a normal box);
+	// ephemeral is the new ephemeral policy (nil for a normal box);
 	// setEphemeral says it changes.
-	ephemeral    []byte
+	ephemeral    *ephemeral.Policy
 	setEphemeral bool
 	// boxHome is the box's custom home, empty for a shared one.
 	boxHome string
@@ -112,8 +113,8 @@ type modifyPlan struct {
 	restart bool
 	running bool
 	paused  bool
-	// key is the box's operation lock key.
-	key containermanager.BoxKey
+	// inspect is the box as the plan found it.
+	inspect *containermanager.InspectResult
 }
 
 // plan checks opts against the box and works out every change. All
@@ -138,7 +139,7 @@ func (c *ModifyCommand) plan(ctx context.Context, opts ModifyOptions) (*modifyPl
 			inspect.ContainerStatus == containermanager.StatePaused,
 		paused:   inspect.ContainerStatus == containermanager.StatePaused,
 		userHome: userenv.LoadTargetUserEnvironment(ctx).Home,
-		key:      inspect.Key(c.cm.Name()),
+		inspect:  inspect,
 		boxHome:  inspect.ContainerCustomHomeSource,
 	}
 	if err := plan.limits(inspect, opts); err != nil {
@@ -347,7 +348,7 @@ func (c *ModifyCommand) planHomeMapping(ctx context.Context, plan *modifyPlan, o
 }
 
 // planMarkers plans the changes kept in the box's markers: the home
-// mapping and the ephemeral marker.
+// mapping and the ephemeral policy.
 func (c *ModifyCommand) planMarkers(ctx context.Context, plan *modifyPlan, opts ModifyOptions) error {
 	if opts.HomeMapping != "" {
 		if err := c.planHomeMapping(ctx, plan, opts); err != nil {
@@ -360,25 +361,20 @@ func (c *ModifyCommand) planMarkers(ctx context.Context, plan *modifyPlan, opts 
 	return nil
 }
 
-// planEphemeral plans an ephemeral change: a new marker for a normal box,
-// a new policy with the counters kept, or an empty marker. A marker that
-// can't be read is replaced.
+// planEphemeral plans an ephemeral change: a policy for a normal box, a
+// new policy with the counters kept, or none.
 func (c *ModifyCommand) planEphemeral(ctx context.Context, plan *modifyPlan, opts ModifyOptions) error {
-	files, err := c.cm.ReadMarkers(ctx, opts.Name)
+	record, err := readBoxRecord(ctx, c.cm, plan.inspect)
 	if err != nil {
-		return fmt.Errorf("read the ephemeral marker of '%s': %w", opts.Name, err)
+		return fmt.Errorf("read the ephemeral state of '%s': %w", opts.Name, err)
 	}
-	marker, ok, parseErr := ephemeral.ParseMarker(files[containermanager.MarkerEphemeral])
 	from := modifyUnset
-	switch {
-	case parseErr != nil:
-		from, ok = "unreadable", false
-	case ok:
-		from = marker.Policy.String()
+	if record.Ephemeral != nil {
+		from = record.Ephemeral.Policy.String()
 	}
 	if opts.NoEphemeral {
 		if from != modifyUnset {
-			plan.ephemeral, plan.setEphemeral = []byte{}, true
+			plan.setEphemeral = true
 			plan.add(modifyOptionEphemeral, from, modifyUnset, modifyNow)
 			if plan.boxHome != "" && ephemeral.PolicyHome(containermanager.OtterDataDir(plan.userHome), plan.boxHome) {
 				plan.notes = append(plan.notes, fmt.Sprintf(
@@ -389,17 +385,26 @@ func (c *ModifyCommand) planEphemeral(ctx context.Context, plan *modifyPlan, opt
 		return nil
 	}
 	policy, _ := ephemeral.ParsePolicy(opts.Ephemeral)
-	if ok && marker.Policy == policy {
+	if record.Ephemeral != nil && record.Ephemeral.Policy == policy {
 		return nil
 	}
-	if ok {
-		marker.Policy = policy
-	} else {
-		marker = ephemeral.NewState(policy, time.Now(), hostBootID())
-	}
-	plan.ephemeral, plan.setEphemeral = marker.Bytes(), true
+	plan.ephemeral, plan.setEphemeral = &policy, true
 	plan.add(modifyOptionEphemeral, from, policy.String(), modifyNow)
 	return nil
+}
+
+// setEphemeralState gives the box's host record the plan's policy, keeping the
+// counters of a box that stays ephemeral.
+func (p *modifyPlan) setEphemeralState(r *hoststate.Record) bool {
+	switch {
+	case p.ephemeral == nil:
+		r.Ephemeral = nil
+	case r.Ephemeral != nil:
+		r.Ephemeral.Policy = *p.ephemeral
+	default:
+		r.Ephemeral = ephemeral.NewState(*p.ephemeral, time.Now(), hostBootID())
+	}
+	return true
 }
 
 func (p *modifyPlan) add(option, from, to, applies string) {
@@ -477,16 +482,15 @@ func (r *modifyRun) apply(ctx context.Context) error {
 		r.done = append(r.done, modifyOptionHomeMapping)
 	}
 	if plan.setEphemeral {
-		files := map[string][]byte{containermanager.MarkerEphemeral: plan.ephemeral}
-		if err := r.c.cm.WriteMarkers(ctx, name, files); err != nil {
-			return r.partial(fmt.Errorf("write the ephemeral marker: %w", err))
+		if err := updateBoxRecord(ctx, r.c.cm, plan.inspect, plan.setEphemeralState); err != nil {
+			return r.partial(fmt.Errorf("change the ephemeral policy: %w", err))
 		}
 		r.done = append(r.done, modifyOptionEphemeral)
 	}
 	if !plan.restart {
 		return nil
 	}
-	ctx, release := holdOperation(ctx, plan.key, containermanager.StateRestarting)
+	ctx, release := holdOperation(ctx, plan.inspect.Key(r.c.cm.Name()), containermanager.StateRestarting)
 	defer release()
 	if err := r.c.cm.Stop(ctx, []string{name}, false); err != nil {
 		return r.partial(fmt.Errorf("restart '%s': %w", name, err))

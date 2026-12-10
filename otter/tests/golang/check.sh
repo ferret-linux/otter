@@ -8666,10 +8666,11 @@ func TestLockCommandWritesRecordProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := containermanager.BoxKey{Manager: "nerdctl", ID: "dev-id"}
+	// An unlocked box that is not ephemeral keeps no record.
 	locked := func() bool {
 		t.Helper()
 		record, ok, err := hoststate.Load(dir, key)
-		if err != nil || !ok || record.CreationToken != "tok" {
+		if err != nil || ok != record.Locked || (ok && record.CreationToken != "tok") {
 			t.Fatalf("record = %+v, %v, %v", record, ok, err)
 		}
 		return record.Locked
@@ -9500,10 +9501,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/ephemeral"
+	"github.com/ferret-linux/otter/pkg/hoststate"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
@@ -10155,26 +10158,51 @@ func TestCloneExportPathsProbe(t *testing.T) {
 	}
 }
 
-// Every box starts not ephemeral, as it starts unlocked: a copied image
-// may carry the marker. A box made ephemeral gets the marker it was given.
-func TestCreateEphemeralMarkerProbe(t *testing.T) {
+// cloneProbeState is a box's ephemeral state, from its host record.
+func cloneProbeState(t *testing.T, m *cloneProbeManager, name string) *ephemeral.State {
+	t.Helper()
+	inspect, err := m.InspectContainer(context.Background(), name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, err := readBoxRecord(context.Background(), m, inspect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return record.Ephemeral
+}
+
+// A clone of an ephemeral box is not ephemeral. A box made ephemeral gets
+// the state it was given in its host record.
+func TestCreateEphemeralStateProbe(t *testing.T) {
 	m, _ := cloneProbeSetup(t, "exited")
-	m.boxes["dev"].markers[containermanager.MarkerEphemeral] = []byte("policy=exit\n")
+	exit, _ := ephemeral.ParsePolicy("exit")
+	source, err := m.InspectContainer(context.Background(), "dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := updateBoxRecord(context.Background(), m, source, func(r *hoststate.Record) bool {
+		r.Ephemeral = ephemeral.NewState(exit, time.Now(), "boot")
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := cloneProbeRun(m, CloneOptions{Source: "dev"}); err != nil {
 		t.Fatal(err)
 	}
-	if data, ok := m.boxes["dev-clone"].markers[containermanager.MarkerEphemeral]; !ok || len(data) != 0 {
-		t.Errorf("a clone's ephemeral marker = %q (written %v), want empty", data, ok)
+	if state := cloneProbeState(t, m, "dev-clone"); state != nil {
+		t.Errorf("a clone's ephemeral state = %+v, want none", state)
 	}
+	runs, _ := ephemeral.ParsePolicy("runs:2")
 	created, err := NewCreateCommand(&config.Values{}, m, ui.NewDevNullProgress()).Execute(context.Background(), CreateOptions{
 		ContainerName: "eph", ContainerImage: "docker.io/x:1",
-		Ephemeral: []byte("policy=runs:2\n"),
+		Ephemeral: ephemeral.NewState(runs, time.Now(), "boot"),
 	})
 	if err != nil || created == nil {
 		t.Fatalf("create: %v", err)
 	}
-	if data := string(m.boxes["eph"].markers[containermanager.MarkerEphemeral]); data != "policy=runs:2\n" {
-		t.Errorf("an ephemeral box's marker = %q", data)
+	if state := cloneProbeState(t, m, "eph"); state == nil || state.Policy != runs {
+		t.Errorf("an ephemeral box's state = %+v", state)
 	}
 	if m.boxes["eph"].creationToken == "" {
 		t.Error("create made a box without a creation token")
@@ -10301,8 +10329,8 @@ func TestDipProbe(t *testing.T) {
 	if owner, err := os.ReadFile(filepath.Join(wantHome, ".otter-custom-home")); err != nil || !strings.Contains(string(owner), name) {
 		t.Errorf("home owner marker = %q, %v", owner, err)
 	}
-	if marker := string(box.markers[containermanager.MarkerEphemeral]); !strings.HasPrefix(marker, "policy=exit\n") {
-		t.Errorf("marker = %q", marker)
+	if state := cloneProbeState(t, m, name); state == nil || state.Policy.String() != "exit" {
+		t.Errorf("state = %+v", state)
 	}
 	if _, err := os.Stat(filepath.Join(home, ".local", "share", "applications", "podman-"+name+".desktop")); err == nil {
 		t.Error("dip made a desktop entry")
@@ -10318,7 +10346,7 @@ func TestDipProbe(t *testing.T) {
 		t.Fatalf("dip = %d, %v", code, err)
 	}
 	if box := m.boxes["quiet-reed"]; box == nil || box.home != own ||
-		!strings.HasPrefix(string(box.markers[containermanager.MarkerEphemeral]), "policy=idle:2d\n") {
+		cloneProbeState(t, m, "quiet-reed").Policy.String() != "idle:2d" {
 		t.Errorf("box %+v", box)
 	}
 
@@ -10358,7 +10386,7 @@ func TestDipProbe(t *testing.T) {
 		t.Fatalf("dip --clone: %v", err)
 	}
 	if box := m.boxes["copy"]; box == nil || box.home != filepath.Join(home, ".local", "share", "otter", "ephemeral", "copy") ||
-		!strings.HasPrefix(string(box.markers[containermanager.MarkerEphemeral]), "policy=exit\n") || box.private == "" {
+		cloneProbeState(t, m, "copy").Policy.String() != "exit" || box.private == "" {
 		t.Errorf("clone box %+v", box)
 	}
 	// A running box is refused without --stop.
@@ -10369,7 +10397,7 @@ func TestDipProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'clone command' pkg/commands zz_clone_command_probe_test.go \
-    'TestClone(Box|ImageOfClone|RunningSource|Rollback|FailedStop|PausedSource|LeftoverImage|Refusals|RootfulValidation|Plan|RestartFailureKeepsClone|CreateLeftovers|ValidatesFirst|HomeCopyRollback|ExportPaths)Probe|TestCreateEphemeralMarkerProbe|TestDip(LeftoverHome|Interrupted|InvalidCreate)?Probe'
+    'TestClone(Box|ImageOfClone|RunningSource|Rollback|FailedStop|PausedSource|LeftoverImage|Refusals|RootfulValidation|Plan|RestartFailureKeepsClone|CreateLeftovers|ValidatesFirst|HomeCopyRollback|ExportPaths)Probe|TestCreateEphemeralStateProbe|TestDip(LeftoverHome|Interrupted|InvalidCreate)?Probe'
 
 cat > "$tmp/zz_manifest_clone_probe_test.go" <<'EOF'
 package manifest
@@ -10484,7 +10512,6 @@ import (
 	"testing"
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/ephemeral"
 	"github.com/ferret-linux/otter/pkg/manifest"
 )
 
@@ -10516,7 +10543,7 @@ func TestAssembleCloneOverridesProbe(t *testing.T) {
 	}
 }
 
-// An ephemeral item gets a marker, no entry, and its own home under
+// An ephemeral item gets a state, no entry, and its own home under
 // ephemeral/ unless it names a home or, as a clone, reuses or shares one.
 func TestAssembleEphemeralProbe(t *testing.T) {
 	home := t.TempDir()
@@ -10532,13 +10559,12 @@ func TestAssembleEphemeralProbe(t *testing.T) {
 		{manifest.Item{Name: "shared", Clone: "dev", Ephemeral: "exit", SharedHome: &on}, ""},
 		{manifest.Item{Name: "reused", Clone: "dev", Ephemeral: "exit", ReuseHome: &on}, ""},
 	} {
-		marker, got, err := assembleEphemeral(tc.item, home, "")
+		state, got, err := assembleEphemeral(tc.item, home, "")
 		if err != nil {
 			t.Fatalf("%s: %v", tc.item.Name, err)
 		}
-		m, ok, err := ephemeral.ParseMarker(marker)
-		if err != nil || !ok || m.Policy.String() != "exit" || m.Created.IsZero() {
-			t.Errorf("%s: marker %q", tc.item.Name, marker)
+		if state == nil || state.Policy.String() != "exit" || state.Created.IsZero() {
+			t.Errorf("%s: state %+v", tc.item.Name, state)
 		}
 		if got != tc.home {
 			t.Errorf("%s: home = %q, want %q", tc.item.Name, got, tc.home)
@@ -10564,8 +10590,8 @@ func TestAssembleEphemeralProbe(t *testing.T) {
 		got != left {
 		t.Errorf("replacing onto its own home: %q, %v", got, err)
 	}
-	if marker, got, err := assembleEphemeral(manifest.Item{Name: "plain", Home: "/srv/plain"}, home, ""); marker != nil || got != "/srv/plain" || err != nil {
-		t.Errorf("a normal item: %q, %q, %v", marker, got, err)
+	if state, got, err := assembleEphemeral(manifest.Item{Name: "plain", Home: "/srv/plain"}, home, ""); state != nil || got != "/srv/plain" || err != nil {
+		t.Errorf("a normal item: %+v, %q, %v", state, got, err)
 	}
 
 	over := cloneOverridesFromItem(manifest.Item{Name: "copy", Clone: "dev", Ephemeral: "exit", Settings: manifest.Settings{Entry: &on}})
@@ -10680,6 +10706,7 @@ import (
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/ephemeral"
+	"github.com/ferret-linux/otter/pkg/hoststate"
 	"github.com/ferret-linux/otter/pkg/oplock"
 )
 
@@ -11128,24 +11155,42 @@ func TestModifyEphemeralProbe(t *testing.T) {
 	cmd, cm, _ := modifyProbeSetup(t)
 	cm.inspect.ContainerStatus = containermanager.StateRunning
 	ctx := t.Context()
+	dir, err := boxRecordDir(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := containermanager.BoxKey{Manager: "docker", ID: "dev-id"}
+	state := func() *ephemeral.State {
+		t.Helper()
+		record, _, err := hoststate.Load(dir, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return record.Ephemeral
+	}
 	res, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", Ephemeral: "idle:2d"})
 	if err != nil || len(res.Changes) != 1 ||
 		res.Changes[0] != (ModifyChange{Option: "ephemeral", From: "none", To: "idle:2d", Applies: "now"}) {
 		t.Fatalf("--ephemeral on a normal box: %+v, %v", res, err)
 	}
-	m, ok, err := ephemeral.ParseMarker(cm.markers[containermanager.MarkerEphemeral])
-	if err != nil || !ok || m.Policy.String() != "idle:2d" || m.Created.IsZero() || m.Runs != 0 {
-		t.Fatalf("marker = %+v, %v, %v", m, ok, err)
+	m := state()
+	if m == nil || m.Policy.String() != "idle:2d" || m.Created.IsZero() || m.Runs != 0 {
+		t.Fatalf("state = %+v", m)
+	}
+	if len(cm.calls) != 0 {
+		t.Errorf("--ephemeral touched the box: %q", cm.calls)
 	}
 
-	m.Runs = 3
-	cm.markers[containermanager.MarkerEphemeral] = m.Bytes()
+	if err := hoststate.Save(dir, key, hoststate.Record{Ephemeral: &ephemeral.State{
+		Policy: m.Policy, Created: m.Created, BootID: m.BootID, Runs: 3,
+	}}); err != nil {
+		t.Fatal(err)
+	}
 	res, err = cmd.Execute(ctx, ModifyOptions{Name: "dev", Ephemeral: "exit"})
 	if err != nil || res.Changes[0].From != "idle:2d" || res.Changes[0].To != "exit" {
 		t.Fatalf("a policy change: %+v, %v", res, err)
 	}
-	again, _, _ := ephemeral.ParseMarker(cm.markers[containermanager.MarkerEphemeral])
-	if again.Runs != 3 || !again.Created.Equal(m.Created) || again.Policy.String() != "exit" {
+	if again := state(); again == nil || again.Runs != 3 || !again.Created.Equal(m.Created) || again.Policy.String() != "exit" {
 		t.Errorf("a policy change lost the counters: %+v", again)
 	}
 	if _, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", Ephemeral: "exit"}); err == nil ||
@@ -11161,18 +11206,23 @@ func TestModifyEphemeralProbe(t *testing.T) {
 	if res, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", NoEphemeral: true}); err != nil || res.Changes[0].From != "exit" {
 		t.Errorf("--no-ephemeral: %+v, %v", res, err)
 	}
-	if len(cm.markers[containermanager.MarkerEphemeral]) != 0 {
-		t.Errorf("--no-ephemeral left %q", cm.markers[containermanager.MarkerEphemeral])
+	if _, kept, err := hoststate.Load(dir, key); kept || err != nil {
+		t.Errorf("--no-ephemeral left a record (%v)", err)
 	}
 	if _, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", NoEphemeral: true}); err == nil ||
 		!strings.Contains(err.Error(), "nothing to change") {
 		t.Errorf("--no-ephemeral on a normal box: %v", err)
 	}
 
-	// An unreadable marker can be replaced or reset.
-	cm.markers[containermanager.MarkerEphemeral] = []byte("policy=bogus\n")
-	if res, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", NoEphemeral: true}); err != nil || res.Changes[0].From != "unreadable" {
-		t.Errorf("--no-ephemeral on an unreadable marker: %+v, %v", res, err)
+	// A record made for another box with this ID is never changed.
+	if err := hoststate.Save(dir, key, hoststate.Record{CreationToken: "old", Ephemeral: m}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", NoEphemeral: true}); !errors.Is(err, errRecordOfAnotherBox) {
+		t.Errorf("--no-ephemeral on another box's record: %v", err)
+	}
+	if state() == nil {
+		t.Error("another box's record was changed")
 	}
 
 	cm.calls = nil
@@ -11256,6 +11306,7 @@ cat > "$tmp/zz_ephemeral_probe_test.go" <<'EOF'
 package ephemeral
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -11302,40 +11353,28 @@ func TestEphemeralPolicyProbe(t *testing.T) {
 	}
 }
 
-func TestEphemeralMarkerProbe(t *testing.T) {
-	if _, ok, err := ParseMarker(nil); ok || err != nil {
-		t.Errorf("empty marker: ok %v, err %v", ok, err)
-	}
-	if _, ok, err := ParseMarker([]byte("\n")); ok || err != nil {
-		t.Errorf("blank marker: ok %v, err %v", ok, err)
-	}
+// A box's ephemeral state is stored as JSON in its host record.
+func TestEphemeralStateProbe(t *testing.T) {
 	created := time.Date(2026, 12, 8, 1, 20, 0, 0, time.FixedZone("", 19800))
-	ended := created.Add(2 * time.Hour)
-	data := []byte("policy=idle:2d\ncreated=" + created.Format(time.RFC3339) +
-		"\nboot-id=abc\nruns=2\nlast-session-end=" + ended.Format(time.RFC3339) + "\ncolor=blue\n")
-	m, ok, err := ParseMarker(data)
-	if err != nil || !ok {
-		t.Fatalf("ParseMarker: ok %v, err %v", ok, err)
+	fresh := NewState(Policy{Kind: KindIdle, Idle: 48 * time.Hour}, created, "boot-1")
+	data, err := json.Marshal(fresh)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if m.Policy.String() != "idle:2d" || !m.Created.Equal(created) || m.BootID != "abc" || m.Runs != 2 || !m.LastSessionEnd.Equal(ended) {
-		t.Errorf("parsed %+v", m)
+	if s := string(data); !strings.Contains(s, `"policy":"idle:2d"`) || !strings.Contains(s, `"runs":0`) ||
+		strings.Contains(s, "last_session_end") {
+		t.Errorf("a new state: %s", s)
 	}
-	m.Runs = 3
-	out := string(m.Bytes())
-	if !strings.Contains(out, "color=blue\n") || !strings.Contains(out, "runs=3\n") || !strings.HasPrefix(out, "policy=idle:2d\n") {
-		t.Errorf("rewrite lost a key: %q", out)
+	fresh.Runs, fresh.LastSessionEnd = 2, created.Add(2*time.Hour)
+	data, _ = json.Marshal(fresh)
+	var again State
+	if err := json.Unmarshal(data, &again); err != nil || again.Policy != fresh.Policy || again.Runs != 2 ||
+		!again.Created.Equal(created) || !again.LastSessionEnd.Equal(fresh.LastSessionEnd) || again.BootID != "boot-1" {
+		t.Errorf("round trip: %+v, %v", again, err)
 	}
-	again, ok, err := ParseMarker(m.Bytes())
-	if err != nil || !ok || again.Runs != 3 || again.BootID != "abc" {
-		t.Errorf("round trip: %+v, %v, %v", again, ok, err)
-	}
-	fresh := NewState(Policy{Kind: KindExit}, created, "boot-1")
-	if s := string(fresh.Bytes()); strings.Contains(s, "last-session-end") || !strings.Contains(s, "runs=0\n") {
-		t.Errorf("a new marker: %q", s)
-	}
-	for _, bad := range []string{"policy=bogus\n", "runs=2\n", "policy=exit\nruns=x\n", "policy=exit\ncreated=yesterday\n", "policy=exit\nnot a pair\n"} {
-		if _, _, err := ParseMarker([]byte(bad)); err == nil {
-			t.Errorf("ParseMarker(%q) wants an error", bad)
+	for _, bad := range []string{`{"policy":"bogus"}`, `{"policy":3}`, `{"policy":"exit","created":"yesterday"}`} {
+		if err := json.Unmarshal([]byte(bad), &again); err == nil {
+			t.Errorf("%s wants an error", bad)
 		}
 	}
 }
@@ -11349,7 +11388,7 @@ func TestEphemeralDecideProbe(t *testing.T) {
 		}
 		m := NewState(p, now.Add(-72*time.Hour), "boot-1")
 		m.Runs, m.LastSessionEnd = runs, lastEnd
-		return m
+		return *m
 	}
 	running := Facts{State: containermanager.StateRunning, SetUp: true, BootID: "boot-1", Now: now}
 	stopped := Facts{State: containermanager.StateStopped, SetUp: true, BootID: "boot-1", Now: now}
@@ -11493,7 +11532,7 @@ func TestEphemeralDescribeProbe(t *testing.T) {
 	}
 }
 EOF
-overlay_probe 'ephemeral policies, marker, decision, names and homes' pkg/ephemeral zz_ephemeral_probe_test.go 'TestEphemeral(Policy|Marker|Decide|Names|Home|Describe)Probe'
+overlay_probe 'ephemeral policies, state, decision, names and homes' pkg/ephemeral zz_ephemeral_probe_test.go 'TestEphemeral(Policy|State|Decide|Names|Home|Describe)Probe'
 
 cat > "$tmp/zz_sessions_probe_test.go" <<'EOF'
 package containermanager
@@ -11829,17 +11868,58 @@ func sweepProbeSetup(t *testing.T) *sweepProbeEnv {
 	return e
 }
 
-// lock locks a box in its host record.
-func (e *sweepProbeEnv) lock(t *testing.T, name string) {
+// record is the folder of the box records and a box's key in it.
+func (e *sweepProbeEnv) record(t *testing.T, name string) (string, containermanager.BoxKey) {
 	t.Helper()
 	dir, err := boxRecordDir(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := containermanager.BoxKey{Manager: e.m.Name(), ID: name + "-id"}
-	if err := hoststate.Save(dir, key, hoststate.Record{Locked: true}); err != nil {
+	return dir, containermanager.BoxKey{Manager: e.m.Name(), ID: name + "-id"}
+}
+
+// change changes a box's host record.
+func (e *sweepProbeEnv) change(t *testing.T, name string, change func(*hoststate.Record)) {
+	t.Helper()
+	dir, key := e.record(t, name)
+	record, _, err := hoststate.Load(dir, key)
+	if err != nil {
 		t.Fatal(err)
 	}
+	change(&record)
+	if err := hoststate.Save(dir, key, record); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// lock locks a box in its host record.
+func (e *sweepProbeEnv) lock(t *testing.T, name string) {
+	t.Helper()
+	e.change(t, name, func(r *hoststate.Record) { r.Locked = true })
+}
+
+// damage makes a box's host record unreadable.
+func (e *sweepProbeEnv) damage(t *testing.T, name string) {
+	t.Helper()
+	dir, key := e.record(t, name)
+	file, err := key.FileName()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "boxes", file+".json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// state is a box's ephemeral state, from its host record.
+func (e *sweepProbeEnv) state(t *testing.T, name string) *ephemeral.State {
+	t.Helper()
+	dir, key := e.record(t, name)
+	record, _, err := hoststate.Load(dir, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return record.Ephemeral
 }
 
 // box adds an ephemeral box with its own home under ephemeral/.
@@ -11849,18 +11929,18 @@ func (e *sweepProbeEnv) box(t *testing.T, name, status, policy string, runs int)
 	if err := containermanager.EnsureCustomHome(home, name, e.home); err != nil {
 		t.Fatal(err)
 	}
-	marker := []byte{}
 	if policy != "" {
 		p, err := ephemeral.ParsePolicy(policy)
 		if err != nil {
 			t.Fatal(err)
 		}
-		m := ephemeral.NewState(p, e.now.Add(-time.Hour), "boot-1")
-		m.Runs = runs
-		marker = m.Bytes()
+		e.change(t, name, func(r *hoststate.Record) {
+			r.Ephemeral = ephemeral.NewState(p, e.now.Add(-time.Hour), "boot-1")
+			r.Ephemeral.Runs = runs
+		})
 	}
 	b := &sweepProbeBox{status: status, home: home, markers: map[string][]byte{
-		containermanager.MarkerEphemeral: marker, containermanager.MarkerBootstrapped: {},
+		containermanager.MarkerBootstrapped: {},
 	}}
 	e.m.boxes[name] = b
 	return b
@@ -11979,10 +12059,12 @@ func TestSweepOneProbe(t *testing.T) {
 func TestSweepAllProbe(t *testing.T) {
 	e := sweepProbeSetup(t)
 	e.box(t, "a-broken-read", "exited", "stop", 0).readErr = errors.New("cp failed")
-	e.box(t, "b-bad-marker", "exited", "stop", 0).markers[containermanager.MarkerEphemeral] = []byte("policy=bogus\n")
+	e.box(t, "b-bad-record", "exited", "stop", 0)
+	e.damage(t, "b-bad-record")
 	e.box(t, "c-due", "exited", "stop", 0)
 	e.box(t, "d-idle", "exited", "idle:2d", 0)
-	e.box(t, "e-normal", "exited", "", 0)
+	// A box without a host record is normal: its markers are never read.
+	e.box(t, "e-normal", "exited", "", 0).readErr = errors.New("a normal box's markers were read")
 
 	rows, err := e.s.All(t.Context(), false)
 	if err != nil {
@@ -11998,7 +12080,7 @@ func TestSweepAllProbe(t *testing.T) {
 	if _, ok := got["e-normal"]; ok || len(rows) != 4 {
 		t.Errorf("rows = %+v", rows)
 	}
-	if got["a-broken-read"].Action != SweepUnreadable || got["b-bad-marker"].Action != SweepUnreadable ||
+	if got["a-broken-read"].Action != SweepUnreadable || got["b-bad-record"].Action != SweepUnreadable ||
 		got["c-due"].Action != SweepWouldRemove || got["d-idle"].Action != SweepKept ||
 		got["d-idle"].Progress != "idle 1h of 2d" || got["c-due"].Policy != "stop" {
 		t.Errorf("rows = %+v", rows)
@@ -12011,7 +12093,7 @@ func TestSweepAllProbe(t *testing.T) {
 	if _, ok := e.m.boxes["c-due"]; ok {
 		t.Error("the due box was kept")
 	}
-	for _, name := range []string{"a-broken-read", "b-bad-marker", "d-idle", "e-normal"} {
+	for _, name := range []string{"a-broken-read", "b-bad-record", "d-idle", "e-normal"} {
 		if _, ok := e.m.boxes[name]; !ok {
 			t.Errorf("%s was removed", name)
 		}
@@ -12047,16 +12129,15 @@ func TestSweepReplacementProbe(t *testing.T) {
 
 func TestSweepSessionEndedProbe(t *testing.T) {
 	e := sweepProbeSetup(t)
-	b := e.box(t, "runs", "running", "runs:3", 0)
+	e.box(t, "runs", "running", "runs:3", 0)
 	res, err := e.s.SessionEnded(t.Context(), "runs", containermanager.BoxKey{Manager: "podman", ID: "runs-id"})
 	if err != nil || res.Removed {
 		t.Fatalf("SessionEnded = %+v, %v", res, err)
 	}
-	m, ok, err := ephemeral.ParseMarker(b.markers[containermanager.MarkerEphemeral])
-	if err != nil || !ok || m.Runs != 1 || !m.LastSessionEnd.Equal(e.now) {
-		t.Errorf("marker after a session = %+v, %v, %v", m, ok, err)
+	if m := e.state(t, "runs"); m == nil || m.Runs != 1 || !m.LastSessionEnd.Equal(e.now) || len(e.m.calls) != 0 {
+		t.Errorf("state after a session = %+v, calls %q", m, e.m.calls)
 	}
-	b.markers[containermanager.MarkerEphemeral] = func() []byte { m.Runs = 2; return m.Bytes() }()
+	e.change(t, "runs", func(r *hoststate.Record) { r.Ephemeral.Runs = 2 })
 	if res, err := e.s.SessionEnded(t.Context(), "runs", containermanager.BoxKey{Manager: "podman", ID: "runs-id"}); err != nil || !res.Removed {
 		t.Errorf("the third run: %+v, %v", res, err)
 	}
@@ -12089,7 +12170,7 @@ func TestSweepBatchProbe(t *testing.T) {
 		outcome := run.run(t.Context(), []string{"kept", "due"},
 			func(ctx context.Context, name string, result ActionResult) (bool, ActionResult, error) {
 				ran = append(ran, name)
-				if inspect, files := sweptRead(ctx, name); inspect == nil || files == nil {
+				if result, _ := swept(ctx, name); result.inspect == nil || result.record == nil {
 					t.Errorf("all=%t: %s ran without the sweep's read", all, name)
 				}
 				result.Status = ActionChanged
@@ -12183,15 +12264,14 @@ func TestListEphemeralProbe(t *testing.T) {
 }
 
 // inspect shows an Ephemeral section with the facts, progress and when it
-// goes; a normal box has none, an unreadable marker says so.
+// goes; a normal box has none.
 func TestInspectEphemeralProbe(t *testing.T) {
 	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
 	p, _ := ephemeral.ParsePolicy("runs:5")
 	m := ephemeral.NewState(p, now.Add(-time.Hour), "boot-1")
 	m.Runs = 2
 	m.LastSessionEnd = now.Add(-time.Minute)
-	files := map[string][]byte{containermanager.MarkerEphemeral: m.Bytes()}
-	rows := inspectEphemeralRows(files, ephemeral.Facts{State: "running", Sessions: 1, Now: now})
+	rows := inspectEphemeralRows(m, ephemeral.Facts{State: "running", Sessions: 1, Now: now})
 	got := map[string]string{}
 	for _, r := range rows {
 		if r.section != "Ephemeral" {
@@ -12212,18 +12292,14 @@ func TestInspectEphemeralProbe(t *testing.T) {
 			t.Errorf("%s = %q, want %q (rows %+v)", k, got[k], w, rows)
 		}
 	}
-	locked := inspectEphemeralRows(files, ephemeral.Facts{State: "stopped", Locked: true, Now: now})
+	locked := inspectEphemeralRows(m, ephemeral.Facts{State: "stopped", Locked: true, Now: now})
 	for _, r := range locked {
 		if r.key == "Progress" && r.value != "paused: locked" {
 			t.Errorf("locked progress = %q", r.value)
 		}
 	}
-	if rows := inspectEphemeralRows(map[string][]byte{containermanager.MarkerEphemeral: {}}, ephemeral.Facts{}); len(rows) != 0 {
+	if rows := inspectEphemeralRows(nil, ephemeral.Facts{}); len(rows) != 0 {
 		t.Errorf("a normal box has rows %+v", rows)
-	}
-	bad := inspectEphemeralRows(map[string][]byte{containermanager.MarkerEphemeral: []byte("policy=bogus\n")}, ephemeral.Facts{})
-	if len(bad) != 1 || bad[0].key != "Marker" || !strings.HasPrefix(bad[0].value, "unreadable: ") {
-		t.Errorf("an unreadable marker = %+v", bad)
 	}
 }
 
@@ -12430,6 +12506,7 @@ import (
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/ephemeral"
+	"github.com/ferret-linux/otter/pkg/hoststate"
 )
 
 type enterSignalProbeManager struct {
@@ -12495,19 +12572,23 @@ func TestEnterEphemeralSignalProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 	mkMgr := func(sessions int, enterFn func(context.Context) error) (*enterSignalProbeManager, *Sweeper) {
-		m := ephemeral.NewState(policy, now.Add(-time.Hour), "boot-1")
 		mgr := &enterSignalProbeManager{
 			sessions: sessions,
-			markers: map[string][]byte{
-				containermanager.MarkerEphemeral:    m.Bytes(),
-				containermanager.MarkerBootstrapped: {},
-			},
-			enterFn: enterFn,
+			markers:  map[string][]byte{containermanager.MarkerBootstrapped: {}},
+			enterFn:  enterFn,
 		}
 		var out bytes.Buffer
 		home := t.TempDir()
 		t.Setenv("HOME", home)
 		t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+		dir, err := boxRecordDir(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		record := hoststate.Record{Ephemeral: ephemeral.NewState(policy, now.Add(-time.Hour), "boot-1")}
+		if err := hoststate.Save(dir, containermanager.BoxKey{Manager: "podman", ID: "term-id"}, record); err != nil {
+			t.Fatal(err)
+		}
 		sw := &Sweeper{cm: mgr, now: func() time.Time { return now }, bootID: func() string { return "boot-1" }, out: &out, userHome: home}
 		return mgr, sw
 	}

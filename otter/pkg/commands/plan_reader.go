@@ -18,7 +18,7 @@ type PlanReader interface {
 	InspectImage(ctx context.Context, rootful bool, image string) (containermanager.ImageInfo, bool)
 	ContainerImageID(ctx context.Context, rootful bool, name string) (string, bool)
 	InspectContainer(ctx context.Context, rootful bool, name string) (*containermanager.InspectResult, error)
-	// Locked reports the container's lock marker.
+	// Locked reports whether the box is locked, from its host record.
 	Locked(ctx context.Context, rootful bool, name string) (bool, error)
 }
 

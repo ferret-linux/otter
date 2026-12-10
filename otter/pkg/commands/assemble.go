@@ -397,18 +397,18 @@ func (ac *AssembleCommand) makeItem(
 		}
 	}
 	userHome := userenv.LoadTargetUserEnvironment(ctx).Home
-	marker, home, err := assembleEphemeral(item, userHome, previousHome)
+	state, home, err := assembleEphemeral(item, userHome, previousHome)
 	if err != nil {
 		return err
 	}
 	if item.Clone != "" {
-		return ac.cloneItem(ctx, cm, item, home, marker, rootful, jsonOutput)
+		return ac.cloneItem(ctx, cm, item, home, state, rootful, jsonOutput)
 	}
 
 	opts := ac.itemCreateOptions(item, rootful, jsonOutput)
 	opts.ContainerUserCustomHome = home
-	if marker != nil {
-		opts.Ephemeral, opts.GenerateEntry = marker, false
+	if state != nil {
+		opts.Ephemeral, opts.GenerateEntry = state, false
 	}
 	createCmd := ac.createCmd
 	if rootful {
@@ -527,12 +527,12 @@ func (ac *AssembleCommand) finishItem(ctx context.Context, item manifest.Item, r
 	return nil
 }
 
-// assembleEphemeral is an ephemeral item's marker and home, as otter dip
+// assembleEphemeral is an ephemeral item's state and home, as otter dip
 // makes them: its own home under ephemeral/ unless the item names one or,
-// as a clone, reuses or shares one. A normal item gets no marker and the
+// as a clone, reuses or shares one. A normal item gets no state and the
 // home it names. An existing implicit home must be the replaced box's
 // own previous home.
-func assembleEphemeral(item manifest.Item, userHome, previousHome string) ([]byte, string, error) {
+func assembleEphemeral(item manifest.Item, userHome, previousHome string) (*ephemeral.State, string, error) {
 	if item.Ephemeral == "" {
 		return nil, item.Home, nil
 	}
@@ -540,11 +540,11 @@ func assembleEphemeral(item manifest.Item, userHome, previousHome string) ([]byt
 	if err != nil {
 		return nil, "", fmt.Errorf("container '%s': ephemeral: %w", item.Name, err)
 	}
-	marker := ephemeral.NewState(policy, time.Now(), hostBootID()).Bytes()
+	state := ephemeral.NewState(policy, time.Now(), hostBootID())
 	reuse := item.ReuseHome != nil && *item.ReuseHome
 	shared := item.SharedHome != nil && *item.SharedHome
 	if item.Home != "" || (item.Clone != "" && (reuse || shared)) {
-		return marker, item.Home, nil
+		return state, item.Home, nil
 	}
 	data := containermanager.OtterDataDir(userHome)
 	home := ephemeral.HomeDir(data, item.Name)
@@ -558,7 +558,7 @@ func assembleEphemeral(item manifest.Item, userHome, previousHome string) ([]byt
 				item.Name, home)
 		}
 	}
-	return marker, home, nil
+	return state, home, nil
 }
 
 // cloneItem makes a manifest's clone item with otter clone.
@@ -567,7 +567,7 @@ func (ac *AssembleCommand) cloneItem(
 	cm containermanager.ContainerManager,
 	item manifest.Item,
 	home string,
-	marker []byte,
+	state *ephemeral.State,
 	rootful, jsonOutput bool,
 ) error {
 	_, err := NewCloneCommand(ac.cfg, cm, ac.progress).Execute(ctx, CloneOptions{
@@ -577,7 +577,7 @@ func (ac *AssembleCommand) cloneItem(
 		IncludeExports: item.IncludeExports != nil && *item.IncludeExports,
 		Rootful:        rootful,
 		JSON:           jsonOutput,
-		Ephemeral:      marker,
+		Ephemeral:      state,
 		Home: CloneHomeChoice{
 			Path:      home,
 			Reuse:     item.ReuseHome != nil && *item.ReuseHome,

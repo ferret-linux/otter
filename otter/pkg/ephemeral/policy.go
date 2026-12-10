@@ -1,5 +1,5 @@
 // Package ephemeral holds the rules for boxes that remove themselves: their
-// removal policies, the marker that makes a box ephemeral, the decision to
+// removal policies, the state that makes a box ephemeral, the decision to
 // remove one, and the names and homes otter dip gives them.
 package ephemeral
 

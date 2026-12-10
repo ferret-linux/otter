@@ -69,7 +69,7 @@ func (c *LockCommand) lockOne(ctx context.Context, name string, jsonOutput bool)
 		return fmt.Errorf("'%s' %w", name, ErrAlreadyLocked)
 	}
 
-	if err := updateBoxRecord(ctx, c.containerManager, inspect, func(r *hoststate.Record) { r.Locked = true }); err != nil {
+	if err := updateBoxRecord(ctx, c.containerManager, inspect, func(r *hoststate.Record) bool { r.Locked = true; return true }); err != nil {
 		return fmt.Errorf("failed to lock '%s': %w", name, err)
 	}
 
@@ -100,10 +100,8 @@ func lockTarget(
 func sweptLockState(
 	ctx context.Context, cm containermanager.ContainerManager, inspect *containermanager.InspectResult, name string,
 ) (bool, error) {
-	if result, ok := swept(ctx, name); ok && result.record != nil {
-		return result.record.Locked, nil
-	}
-	return boxLocked(ctx, cm, inspect, name)
+	record, err := sweptBoxRecord(ctx, cm, inspect, name)
+	return record.Locked, err
 }
 
 // readLockState inspects the box and reads whether it is locked.
@@ -119,9 +117,28 @@ func readLockState(ctx context.Context, cm containermanager.ContainerManager, na
 func boxLocked(
 	ctx context.Context, cm containermanager.ContainerManager, inspect *containermanager.InspectResult, name string,
 ) (bool, error) {
+	record, err := lockRecord(ctx, cm, inspect, name)
+	return record.Locked, err
+}
+
+// sweptBoxRecord is the inspected box's host record, from this command's
+// sweep when it read it. The same rule as sweptRead applies.
+func sweptBoxRecord(
+	ctx context.Context, cm containermanager.ContainerManager, inspect *containermanager.InspectResult, name string,
+) (hoststate.Record, error) {
+	if result, ok := swept(ctx, name); ok && result.record != nil {
+		return *result.record, nil
+	}
+	return lockRecord(ctx, cm, inspect, name)
+}
+
+// lockRecord is readBoxRecord, whose failure leaves the lock state unknown.
+func lockRecord(
+	ctx context.Context, cm containermanager.ContainerManager, inspect *containermanager.InspectResult, name string,
+) (hoststate.Record, error) {
 	record, err := readBoxRecord(ctx, cm, inspect)
 	if err != nil {
-		return false, fmt.Errorf("could not verify lock state for %q: %w", name, err)
+		return record, fmt.Errorf("could not verify lock state for %q: %w", name, err)
 	}
-	return record.Locked, nil
+	return record, nil
 }

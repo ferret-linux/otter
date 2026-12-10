@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"bytes"
 	"context"
 	"strconv"
 	"time"
@@ -14,10 +13,10 @@ import (
 // policy.
 const ephemeralSuffix = " ⧗ "
 
-// ephemeralTimeLayout shows a marker's times in inspect.
+// ephemeralTimeLayout shows an ephemeral box's times in inspect.
 const ephemeralTimeLayout = "2006-01-02 15:04:05"
 
-// EphemeralInfo is an ephemeral box's marker, as list --json and
+// EphemeralInfo is an ephemeral box's state, as list --json and
 // inspect --json show it.
 type EphemeralInfo struct {
 	Policy         string  `json:"policy"`
@@ -45,10 +44,10 @@ func newEphemeralInfo(m ephemeral.State, locked bool) *EphemeralInfo {
 // sessions are counted only for a running ephemeral box.
 func inspectEphemeralFacts(
 	ctx context.Context, cm containermanager.ContainerManager, name string,
-	files map[string][]byte, state string, locked bool,
+	m *ephemeral.State, state string, locked bool,
 ) ephemeral.Facts {
 	facts := ephemeral.Facts{State: state, Locked: locked, BootID: hostBootID(), Now: time.Now()}
-	if state == containermanager.StateRunning && len(bytes.TrimSpace(files[containermanager.MarkerEphemeral])) > 0 {
+	if state == containermanager.StateRunning && m != nil {
 		if sessions, err := cm.OpenSessions(ctx, name); err == nil {
 			facts.Sessions = sessions
 		}
@@ -56,25 +55,20 @@ func inspectEphemeralFacts(
 	return facts
 }
 
-// inspectEphemeral parses a box's ephemeral marker for inspect: nil for a
-// normal box or one whose marker can't be read.
-func inspectEphemeral(files map[string][]byte, locked bool) *EphemeralInfo {
-	m, ok, err := ephemeral.ParseMarker(files[containermanager.MarkerEphemeral])
-	if err != nil || !ok {
+// inspectEphemeral is a box's ephemeral state for inspect: nil for a
+// normal box.
+func inspectEphemeral(m *ephemeral.State, locked bool) *EphemeralInfo {
+	if m == nil {
 		return nil
 	}
-	return newEphemeralInfo(m, locked)
+	return newEphemeralInfo(*m, locked)
 }
 
 // inspectEphemeralRows is inspect's Ephemeral section: none for a normal
-// box, one row for a marker that can't be read.
-func inspectEphemeralRows(files map[string][]byte, facts ephemeral.Facts) []inspectRow {
+// box.
+func inspectEphemeralRows(m *ephemeral.State, facts ephemeral.Facts) []inspectRow {
 	const section = "Ephemeral"
-	m, ok, err := ephemeral.ParseMarker(files[containermanager.MarkerEphemeral])
-	if err != nil {
-		return []inspectRow{{section, "Marker", "unreadable: " + err.Error()}}
-	}
-	if !ok {
+	if m == nil {
 		return nil
 	}
 	lastEnd := "never"
@@ -84,7 +78,7 @@ func inspectEphemeralRows(files map[string][]byte, facts ephemeral.Facts) []insp
 	return []inspectRow{
 		{section, "Policy", m.Policy.String()},
 		{section, "Removed", m.Policy.Describe()},
-		{section, "Progress", ephemeral.Progress(m, facts)},
+		{section, "Progress", ephemeral.Progress(*m, facts)},
 		{section, "Since", m.Created.Format(ephemeralTimeLayout)},
 		{section, "Runs", strconv.Itoa(m.Runs)},
 		{section, "Last Session End", lastEnd},

@@ -69,7 +69,7 @@ func (c *UnlockCommand) unlockOne(ctx context.Context, name string, jsonOutput b
 		return fmt.Errorf("'%s' %w", name, ErrNotLocked)
 	}
 
-	if err := updateBoxRecord(ctx, c.containerManager, inspect, func(r *hoststate.Record) { r.Locked = false }); err != nil {
+	if err := updateBoxRecord(ctx, c.containerManager, inspect, func(r *hoststate.Record) bool { r.Locked = false; return true }); err != nil {
 		return fmt.Errorf("failed to unlock '%s': %w", name, err)
 	}
 

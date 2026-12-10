@@ -15,6 +15,7 @@ import (
 	"github.com/ferret-linux/otter/internal/userenv"
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/ephemeral"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
@@ -35,9 +36,9 @@ type CloneOptions struct {
 	JSON           bool
 	Home           CloneHomeChoice
 	Overrides      CloneOverrides
-	// Ephemeral is the ephemeral marker the clone starts with (otter dip
+	// Ephemeral is the ephemeral state the clone starts with (otter dip
 	// --clone); a clone is otherwise never ephemeral.
-	Ephemeral []byte
+	Ephemeral *ephemeral.State
 }
 
 // CloneResult is the clone otter made.
