@@ -6,7 +6,7 @@ After=network.target containerd.service docker.service
 
 [Service]
 Environment="PATH=/usr/local/bin:/usr/bin"
-ExecStart="/usr/bin/otter" daemon run --system
+ExecStart=/usr/bin/env "/usr/bin/otter" daemon run --system
 Restart=always
 RestartSec=2
 
@@ -21,7 +21,7 @@ After=network.target otter-daemon.service
 [Service]
 User=dev
 Environment="PATH=/usr/local/bin:/usr/bin"
-ExecStart="/usr/bin/otter" daemon run
+ExecStart=/usr/bin/env "/usr/bin/otter" daemon run
 Restart=always
 RestartSec=2
 
@@ -36,7 +36,7 @@ After=network.target otter-daemon.service
 [Service]
 User=dev
 Environment="PATH=/usr/bin"
-ExecStart="/opt/my otter/$$x%%i" daemon run
+ExecStart=/usr/bin/env "/opt/my otter/$$x%%i" daemon run
 Restart=always
 RestartSec=2
 

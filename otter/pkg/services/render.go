@@ -188,7 +188,8 @@ func systemdQuote(s string) string {
 }
 
 // systemdExecQuote quotes s as one word of ExecStart=, which also expands
-// $ variables.
+// $ variables. It quotes an argument: systemd refuses an executable path
+// with a quote or backslash, so the services start otter through env.
 func systemdExecQuote(s string) string {
 	return systemdQuote(strings.ReplaceAll(s, "$", "$$"))
 }

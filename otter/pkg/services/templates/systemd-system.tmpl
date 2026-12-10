@@ -5,7 +5,7 @@ After=network.target containerd.service docker.service
 
 [Service]
 Environment={{printf "PATH=%s" .Unit.Path | sd}}
-ExecStart={{sdx .Unit.Executable}} daemon run --system
+ExecStart=/usr/bin/env {{sdx .Unit.Executable}} daemon run --system
 Restart=always
 RestartSec=2
 
