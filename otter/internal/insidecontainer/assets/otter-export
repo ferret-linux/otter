@@ -1675,13 +1675,13 @@ if enter_flags:
 # (su-exec is not an option: it only drops privileges, so it fails for the
 # unprivileged container user the wrapper runs as.)
 if is_sudo:
-    if shutil.which("sudo"):
+    if shutil.which("doas"):
+        sudo_prefix = "doas"
+    elif shutil.which("sudo"):
         # -n never prompts: a hidden password prompt would hang the export.
         # Passwordless sudo keeps -S so a terminal-less launch still works.
         probe = subprocess.run(["sudo", "-n", "true"], stdin=subprocess.DEVNULL, capture_output=True, check=False)
         sudo_prefix = "sudo -S" if probe.returncode == 0 else "sudo"
-    if shutil.which("doas"):
-        sudo_prefix = "doas"
     if not sudo_prefix:
         print("Error: --sudo needs sudo or doas inside the container.", file=sys.stderr)
         sys.exit(1)

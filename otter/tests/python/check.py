@@ -704,6 +704,8 @@ def check_export_sudo_selection() -> None:
             namespace = {"is_sudo": True, "sudo_prefix": "", "shutil": shutil, "subprocess": subprocess, "sys": sys}
             try:
                 exec(code, namespace)
+                if (bin_dir / "sudo.asked").exists():
+                    return "sudo asked", 0
                 return namespace["sudo_prefix"], 0
             except SystemExit as exc:
                 return namespace["sudo_prefix"], int(exc.code or 0)
@@ -711,12 +713,13 @@ def check_export_sudo_selection() -> None:
                 os.environ["PATH"] = saved_path
 
     # A sudo that only answers -n without prompting; anything else "prompts" (hangs).
+    # Beside doas, sudo is never asked: one that is leaves sudo.asked behind.
     passwordless = 'case " $* " in *" -n "*) exit 0 ;; esac; sleep 30'
     needs_password = 'case " $* " in *" -n "*) exit 1 ;; esac; sleep 30'
     cases = [
         ("passwordless sudo", {"sudo": passwordless}, ("sudo -S", 0)),
         ("sudo needing a password", {"sudo": needs_password}, ("sudo", 0)),
-        ("doas", {"sudo": passwordless, "doas": "exit 0"}, ("doas", 0)),
+        ("doas", {"sudo": 'touch "$0.asked"', "doas": "exit 0"}, ("doas", 0)),
         ("su-exec cannot elevate", {"sudo": passwordless, "su-exec": "exit 0"}, ("sudo -S", 0)),
     ]
     if not shutil.which("sudo", path="/usr/bin:/bin") and not shutil.which("doas", path="/usr/bin:/bin"):
