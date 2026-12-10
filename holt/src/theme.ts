@@ -201,6 +201,9 @@ export const theme = createTheme(base, {
           color: base.palette.text.secondary,
           '&.Mui-selected, &.Mui-selected:hover': { backgroundColor: selectedTint, color: primary },
         },
+        // With the track's 2px padding, a small segmented button stands as
+        // tall as a small button beside it.
+        sizeSmall: { padding: '2px 12px', fontSize: '0.8125rem' },
       },
     },
     MuiListItemButton: {
