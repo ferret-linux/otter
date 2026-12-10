@@ -12,9 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ferret-linux/otter/internal/userenv"
 	"github.com/ferret-linux/otter/pkg/daemon"
-	"github.com/ferret-linux/otter/pkg/hoststate"
 )
 
 // executableCheck is how often a daemon looks for an upgrade replacing its
@@ -73,9 +71,9 @@ func RunUserDaemon(ctx context.Context, opts UserDaemonOptions) error {
 	if len(opts.Installed) == 0 {
 		return errNoEngines
 	}
-	dir, err := hoststate.DirFor(userenv.LoadTargetUserEnvironment(ctx).Home)
+	dir, err := machineDir(ctx)
 	if err != nil {
-		return err //nolint:wrapcheck // worded by hoststate
+		return err
 	}
 	core, err := newDaemonCore(daemon.KindUser, opts.Log)
 	if err != nil {
