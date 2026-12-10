@@ -42,6 +42,9 @@ export const FORM_WIDTH = 960;
 /** The one corner radius used across Holt. */
 export const RADIUS = 8;
 
+/** Shadow of a surface floating over the page: toasts, menus and panels. */
+export const floatingShadow = '0 6px 20px rgba(0, 0, 0, 0.4)';
+
 /** Background of a selected item: navigation, list rows, segmented buttons. */
 export const selectedTint = alpha(primary, 0.16);
 

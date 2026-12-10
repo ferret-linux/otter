@@ -27,7 +27,7 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
 import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined';
 import ErrorOutlineOutlinedIcon from '@mui/icons-material/ErrorOutlineOutlined';
-import { selectedTint, surfaces } from './theme';
+import { floatingShadow, selectedTint, surfaces } from './theme';
 
 export type NotifKind = 'info' | 'success' | 'warning' | 'error';
 
@@ -40,32 +40,13 @@ export interface OtterNotif {
   read: boolean;
 }
 
-const TOAST_MS = 3000;
-const FADE_MS = 220;
-const MAX_TOASTS = 5;
+const TOAST_MS = 4000;
+const FADE_MS = 200;
 
-const shrink = keyframes`
-  from { width: 100%; }
-  to { width: 0%; }
-`;
-
-const growIn = keyframes`
-  from { opacity: 0; transform: translateY(8px); }
+const riseIn = keyframes`
+  from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: translateY(0); }
 `;
-
-function kindColor(kind: NotifKind): string {
-  switch (kind) {
-    case 'info':
-      return 'primary.main';
-    case 'success':
-      return 'success.main';
-    case 'warning':
-      return 'warning.main';
-    case 'error':
-      return 'error.main';
-  }
-}
 
 function kindIcon(kind: NotifKind): ReactNode {
   const sx = { fontSize: 20 };
@@ -108,31 +89,33 @@ let notifId = 1;
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const [notifs, setNotifs] = useState<OtterNotif[]>([]);
-  const [toasts, setToasts] = useState<OtterNotif[]>([]);
+  // One toast at a time: a new notification replaces the one showing, and
+  // the panel keeps every earlier one.
+  const [toast, setToast] = useState<OtterNotif | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
 
   const notify = useCallback((kind: NotifKind, title: string, message?: string) => {
     const n: OtterNotif = { id: notifId++, kind, title, message, ts: Date.now(), read: false };
     setNotifs((prev) => [n, ...prev]);
-    setToasts((prev) => [...prev.slice(-(MAX_TOASTS - 1)), n]);
+    setToast(n);
   }, []);
 
   const markRead = useCallback((id: number) => {
     setNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
   }, []);
 
+  const dismissToast = useCallback((id: number) => {
+    setToast((current) => (current?.id === id ? null : current));
+  }, []);
+
   const remove = useCallback((id: number) => {
     setNotifs((prev) => prev.filter((n) => n.id !== id));
-    setToasts((prev) => prev.filter((n) => n.id !== id));
-  }, []);
+    dismissToast(id);
+  }, [dismissToast]);
 
   const clearAll = useCallback(() => {
     setNotifs([]);
-    setToasts([]);
-  }, []);
-
-  const dismissToast = useCallback((id: number) => {
-    setToasts((prev) => prev.filter((n) => n.id !== id));
+    setToast(null);
   }, []);
 
   const unread = useMemo(() => notifs.filter((n) => !n.read).length, [notifs]);
@@ -146,37 +129,24 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     <NotificationContext.Provider value={value}>
       {children}
 
-      <Stack
-        sx={{
-          position: 'fixed',
-          right: 16,
-          bottom: 16,
-          zIndex: 2000,
-          gap: 1,
-          width: 340,
-          maxWidth: 'calc(100vw - 32px)',
-          pointerEvents: 'none',
-        }}
-      >
-        {toasts.map((n) => (
-          <Box key={n.id} sx={{ pointerEvents: 'auto' }}>
-            <Toast
-              notif={n}
-              onDone={dismissToast}
-              onRead={() => {
-                markRead(n.id);
-                dismissToast(n.id);
-              }}
-            />
-          </Box>
-        ))}
-      </Stack>
+      {toast && (
+        <Toast
+          key={toast.id}
+          notif={toast}
+          onDone={dismissToast}
+          onRead={() => {
+            markRead(toast.id);
+            dismissToast(toast.id);
+          }}
+        />
+      )}
 
       {panelOpen && <NotificationPanel />}
     </NotificationContext.Provider>
   );
 }
 
+/** The toast in the bottom right: a flat snackbar that clears itself. */
 function Toast({
   notif,
   onDone,
@@ -201,52 +171,55 @@ function Toast({
 
   return (
     <Paper
-      elevation={4}
+      role="status"
       onClick={onRead}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') onRead();
-      }}
       sx={{
+        position: 'fixed',
+        right: 16,
+        bottom: 16,
+        zIndex: 2000,
+        width: 360,
+        maxWidth: 'calc(100vw - 32px)',
         cursor: 'pointer',
-        p: 1.5,
-        borderLeft: 4,
-        borderLeftColor: kindColor(notif.kind),
-        borderRadius: 1,
-        bgcolor: surfaces.high,
-        animation: `${growIn} 180ms ease`,
+        display: 'flex',
+        alignItems: 'flex-start',
+        gap: 1.5,
+        py: 1.5,
+        pl: 2,
+        pr: 1,
+        bgcolor: surfaces.highest,
+        boxShadow: floatingShadow,
+        animation: `${riseIn} ${FADE_MS}ms ease-out`,
         opacity: closing ? 0 : 1,
-        transition: `opacity ${FADE_MS}ms ease`,
+        transform: closing ? 'translateY(12px)' : 'none',
+        transition: `opacity ${FADE_MS}ms ease-in, transform ${FADE_MS}ms ease-in`,
       }}
     >
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
-        {kindIcon(notif.kind)}
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography variant="body2" sx={{ fontWeight: 600 }}>
-            {notif.title}
+      <Box sx={{ display: 'flex', pt: 0.25 }}>{kindIcon(notif.kind)}</Box>
+      <Box sx={{ flex: 1, minWidth: 0, py: 0.25 }}>
+        <Typography variant="body2" sx={{ fontWeight: 500 }}>
+          {notif.title}
+        </Typography>
+        {notif.message && (
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ mt: 0.25, overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}
+          >
+            {notif.message}
           </Typography>
-          {notif.message && (
-            <Typography
-              variant="body2"
-              color="text.secondary"
-              sx={{ mt: 0.25, overflowWrap: 'anywhere' }}
-            >
-              {notif.message}
-            </Typography>
-          )}
-        </Box>
-      </Stack>
-      <Box
-        sx={{
-          height: 3,
-          mt: 1,
-          borderRadius: 1,
-          bgcolor: 'secondary.main',
-          opacity: 0.7,
-          animation: `${shrink} ${TOAST_MS}ms linear forwards`,
+        )}
+      </Box>
+      <IconButton
+        size="small"
+        aria-label="Dismiss notification"
+        onClick={(e) => {
+          e.stopPropagation();
+          setClosing(true);
         }}
-      />
+      >
+        <CloseOutlinedIcon fontSize="small" />
+      </IconButton>
     </Paper>
   );
 }

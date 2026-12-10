@@ -220,7 +220,7 @@ export default { base: './', logLevel: 'error', oxc: { jsx: { runtime: 'automati
 JS
 cat >"$ui/entry.tsx" <<TSX
 import { createRoot } from 'react-dom/client';
-import { NotificationProvider } from '$holt/src/notifications';
+import { NotificationProvider, useNotifications } from '$holt/src/notifications';
 import Registry from '$holt/src/pages/Registry';
 import Cleanup from '$holt/src/pages/Cleanup';
 TSX
@@ -291,7 +291,24 @@ const mount = async (page: JSX.Element) => {
 const results: string[] = [];
 const ok = (what: string) => results.push(`ok   ${what}`);
 
+let notify: ReturnType<typeof useNotifications>['notify'] = () => {};
+function Notifier() {
+  notify = useNotifications().notify;
+  return null;
+}
+
 async function run() {
+  const notifier = await mount(<Notifier />);
+  notify('success', 'First');
+  await tick();
+  notify('error', 'Second', 'it broke');
+  await tick();
+  const toasts = [...document.querySelectorAll('[role="status"]')];
+  check(toasts.length === 1 && toasts[0].textContent!.includes('Second') && !toasts[0].textContent!.includes('First'),
+    `a new notification did not replace the toast showing: ${toasts.map((toast) => toast.textContent).join(' | ')}`);
+  ok('notifications: one toast at a time, the newest replacing the last');
+  notifier.close();
+
   const registry = await mount(<Registry />);
   const remove = (name: string) =>
     registry.host.querySelector<HTMLButtonElement>(`button[aria-label="Remove ${name}"]`)!;
