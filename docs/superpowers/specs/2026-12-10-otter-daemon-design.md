@@ -30,10 +30,12 @@ init system remain responsible for their own processes.
   sweeps, including the end-of-session removal path. Session commands record
   lifecycle facts. Ordinary commands retain the operation locks and checks
   their own work requires.
-- Ephemeral cleanup and publishing container events are jobs. Enable either
-  job or both in the same worker. Configure engine and privilege scope once
-  for that worker. One worker per owning host user prevents duplicate
-  schedulers.
+- The worker runs ephemeral policy handling, live updates, or both.
+  Both jobs share one set of engine subscriptions and observations per scope.
+  Configure engine and privilege scope once for the worker. One worker per
+  owning host user prevents duplicate schedulers.
+- `otter daemon list` reads the worker's latest container snapshot.
+  `--watch` keeps that subscription open for further snapshots.
 - Otter emits structured data through public CLI commands. Holt only invokes
   Otter and keeps its rootless scope. Provider code consumes native structured
   engine data. Human-readable output is for display.
@@ -48,22 +50,22 @@ global `--container-manager` and `--sudo-command` options before the command.
 Give `daemon` and its subcommands their normal help screens and completions.
 
 ```text
-otter daemon [--mode <mode>] [--all-managers] [--events] [--ephemeral-cleanup]
+otter daemon [--mode <mode>] [--all-managers] [--live-updates] [--handle-ephemeral]
 otter daemon status [--json]
-otter daemon setup [--mode <mode>] [--all-managers] [--events] [--ephemeral-cleanup]
+otter daemon list [--watch] [--root] [--all-managers] [--json]
+otter daemon setup [--mode <mode>] [--all-managers] [--live-updates] [--handle-ephemeral]
                    [--init <init>] [--system --user <account>]
                    [--service-dir <path>] [--replace] [--enable-now]
                    [--no-apply] [--json]
 otter daemon uninstall [--system --user <account>] [--no-apply] [--json]
-otter list --watch [--root] [--all-managers] [--json]
 ```
 
 | Worker option | Behavior |
 | --- | --- |
-| `--events` | Publish current container snapshots and changes to local subscribers. |
 | `--mode <mode>` | Select `rootless`, `rootful`, or `both` for each chosen engine. Default is `rootless`. |
+| `--live-updates` | Maintain current container snapshots and serve them to `daemon list` clients. |
 | `--all-managers` | Select every detected manager. Conflicts with explicit `--container-manager`. |
-| `--ephemeral-cleanup` | Evaluate policy deadlines, reconcile state, and remove eligible boxes. |
+| `--handle-ephemeral` | Track session facts and policy deadlines, reconcile state, and remove eligible ephemeral boxes. |
 
 At least one job is required for the worker and setup. Bare `otter daemon`
 shows usage with examples for one and both jobs and exits with a usage error.
@@ -79,24 +81,42 @@ the selected non-root account and elevates only engine calls that need it.
 `daemon status` reports whether the worker is running, its enabled jobs,
 engine scopes, readiness, and the latest error per scope. Its JSON includes a
 top-level `state` (`stopped`, `starting`, `ready`, `degraded`, or
-`unreachable`), a `jobs` array containing `events` and/or
-`ephemeral-cleanup`, and a `scopes` array. Each scope has `manager`, `rootful`,
+`unreachable`), a `jobs` array containing `live-updates` and/or
+`handle-ephemeral`, and a `scopes` array. Each scope has `manager`, `rootful`,
 and `state`, plus `last_reconciled_at` and an error when applicable. A
 confirmed stopped worker is a successful status query. An inaccessible
 endpoint yields a structured error and a failing exit status. A worker with
-every requested scope unavailable
-fails startup after a bounded attempt. While one healthy scope remains,
-retry failed scopes independently.
+every requested scope unavailable fails startup after a bounded attempt.
+While one healthy scope remains, retry failed scopes independently.
+
+### Listing options
+
+| Option | Behavior |
+| --- | --- |
+| `--json` | Emit the documented snapshot object. With `--watch`, emit one object per line. |
+| `--root` | Select rootful boxes for one manager. With `--all-managers`, include both modes. |
+| `--watch` | Return the current snapshot, then stream updates. Omit it for one snapshot. |
+| `--all-managers` | Request all detected engines in one subscription. Conflicts with explicit `--container-manager`. |
+
+The default is the configured engine in rootless mode. `--root=false`
+explicitly selects rootless boxes. The listing client requests a subset of
+the worker's engine and mode coverage. Resolve engine names using the shared
+configured-manager and installed-binary detection rules. Treat `--root` and
+`--all-managers` as subscription selectors. The client uses the socket for
+all container data, including rootful results. The worker owns provider
+construction, engine calls, and any required privilege escalation.
 
 ```sh
-otter daemon --ephemeral-cleanup
-otter daemon --all-managers --events --ephemeral-cleanup
-otter --container-manager=docker daemon --mode both --ephemeral-cleanup --events
+otter daemon --handle-ephemeral
+otter daemon --live-updates
+otter daemon --all-managers --live-updates --handle-ephemeral
+otter --container-manager=docker daemon --mode both --handle-ephemeral --live-updates
 otter daemon status --json
-otter daemon setup --init systemd --events --ephemeral-cleanup --enable-now
-otter daemon setup --init runit --system --user dev --ephemeral-cleanup --no-apply
+otter daemon setup --init systemd --live-updates --handle-ephemeral --enable-now
+otter daemon setup --init runit --system --user dev --handle-ephemeral --no-apply
 otter daemon uninstall --no-apply --json
-otter list --all-managers --watch --json
+otter daemon list --json
+otter daemon list --watch --all-managers --json
 ```
 
 ## Service setup and templates
@@ -341,16 +361,22 @@ used by the CLI. A lost stream triggers a resync with bounded retry.
 Periodic reconciliation works from native structured
 list data and catches changes the provider did not report.
 
-`otter list --watch --json` subscribes through the private per-user endpoint.
-Use one JSON object per line for every requested scope selection. Send a
-complete initial snapshot and a new snapshot when the displayed data or scope
-health changes. This is the proposed envelope:
+`--live-updates` maintains the latest snapshot in memory. Provider events
+trigger refreshes rather than becoming public output. During a burst of
+events, coalesce refresh requests and emit a snapshot when displayed data
+or scope health changes. A worker running only `--live-updates` uses the
+read-only observation path throughout.
+
+`otter daemon list --json` returns one snapshot through the private
+per-user endpoint. `otter daemon list --watch --json` uses the same envelope
+for the initial snapshot and emits each subsequent snapshot on one line.
+This is the proposed envelope:
 
 ```json
 {
   "results": [
     {
-      "id": "7b20c8",
+      "id": "7b20c8155b3210c94d1d0dd6ebf51eadec512e95b5a65bddeebbd5670794e963",
       "name": "dev",
       "state": "running",
       "image": "debian",
@@ -366,31 +392,51 @@ health changes. This is the proposed envelope:
 }
 ```
 
-Both single-manager and all-manager watch include the manager, mode, and
-ephemeral metadata on each row. Scope errors use `manager`, `rootful`,
-`status_code`, and `detail`. An empty successful scope has a ready entry
-and zero results. A failed scope carries an error so clients can distinguish
-failure from absence. Ordinary `list --json` emits a single result.
-Human watch output uses the normal list format for updates.
+Both single-manager and all-manager snapshots include the manager, mode, and
+ephemeral metadata on each row. Use the full engine ID as part of the row's
+identity. Scope errors use `manager`, `rootful`, `status_code`, and `detail`.
+An empty successful scope has a ready entry and zero results. While the
+initial scan runs, its scope is `starting`. A failed scope carries an error
+so clients can distinguish failure from absence. Ordinary `list --json`
+emits a single result. Human watch output uses the normal list format for
+updates.
 
-Require the worker's events job and coverage of every requested scope.
-If the worker covers only the configured engine, an all-manager subscription
-reports which scopes it needs. A covered scope can temporarily fail and
-recover in-stream. Loss of the worker ends the subscription with a failing
-status and a stderr diagnostic. Queue only the latest available snapshot for
-each consumer, so subscriber speed is independent of cleanup and other clients.
+Require `--live-updates` and coverage of every requested scope for either
+listing form. If the worker covers only the configured engine, an all-manager
+request reports which scopes it needs. Rejected requests exit nonzero. In JSON
+mode they emit one envelope with empty results and a typed error code. Use
+`daemon_unavailable`, `live_updates_disabled`, or `scope_not_covered`.
+Request-level errors may omit manager and mode. A covered scope can fail and
+recover in-stream. A one-shot request returns the latest snapshot and exits
+nonzero if any requested scope failed. A watch client stays subscribed
+through scope failures. Loss of the worker ends the subscription with a
+failing status and a stderr diagnostic. Keep one pending snapshot per consumer
+so subscriber speed is independent of cleanup and other clients.
 
-Holt uses `otter list --watch --json` for either engine scope with
-`--root=false`. It replaces rows for successfully refreshed scopes and marks
-last-known rows stale when their scope fails. It cancels obsolete streams
-when the scope changes and refreshes on focus or reconnect. If live updates
-are unavailable, Holt can refresh through the ordinary read-only JSON list
-and show the connection state. Holt uses the public Otter CLI as its sole
-interface. The socket checks the peer's host UID and authorizes requests for
-that user's selected worker scope. Its directory and files are private to
-that user. Before using an endpoint, check the recorded path, socket owner,
-and peer credentials. The worker replaces stale endpoints only after
-acquiring its canonical lock and verifying directory ownership.
+Holt replaces rows for scopes that report ready and marks last-known rows
+stale when their scope fails. Cancel obsolete streams when the scope
+changes. On disconnect, show the last-known rows as stale and retry with
+bounded backoff. For a disabled job or uncovered scope, try again on focus,
+explicit refresh, or a scope change. If live updates are unavailable, show
+the connection state and offer a read-only refresh through
+`otter list --root=false --json`. Include `--all-managers` for the All
+engines view. Discard a fallback result if it belongs to an old scope or
+a newer subscription has taken over.
+
+Use a typed Electron request that accepts the Configured engine or All
+engines scope. Build `otter daemon list --watch --json --root=false` in
+the main process and append `--all-managers` only for All engines. The
+renderer supplies the scope value. Give the streaming bridge independent
+stdout and stderr channels. Decode buffered UTF-8 JSON lines from stdout
+and handle status and diagnostics separately. Keep memory bounded and
+preserve the stream's first snapshot when wiring the renderer. Stop the
+CLI client when its owner closes or changes scope. The daemon keeps running.
+
+The socket checks the peer's host UID and authorizes requests for that
+user's selected worker scope. Its directory and files are private to that
+user. Before using an endpoint, check the recorded path, socket owner, and
+peer credentials. The worker replaces stale endpoints only after acquiring
+its canonical lock and verifying directory ownership.
 
 ## Alternatives and rationale
 
@@ -420,8 +466,10 @@ acquiring its canonical lock and verifying directory ownership.
    Test same-box contention, unrelated boxes progressing concurrently,
    simultaneous completion, launch failure, duplicate receipts, loss of
    the host client, conversion with an open session, and an unclean restart.
-3. **Add the worker and CLI.** Test job flags, scope selection and duplicate
-   startup, permission failures, signal shutdown, and partial scope health.
+3. **Add the worker and CLI.** Test each job alone and both together, scope
+   selection, duplicate startup, permission failures, signal shutdown, and
+   partial scope health. Assert that a live-updates worker makes no
+   policy-driven engine changes and a combined worker shares engine subscriptions.
    Drive an injected clock through idle, stop, boot, exit, and runs policies.
    Cover a lock or session appearing immediately before removal, a
    replacement with the same name during an interrupted cleanup, shared
@@ -438,11 +486,12 @@ acquiring its canonical lock and verifying directory ownership.
    replacement of a live service, noninteractive rootful access, and partial
    activation failures. Check a no-apply run has zero host writes. Render
    executable paths containing spaces and verify literal arguments.
-6. **Connect live updates.** Test snapshots after external start, stop, and
-   remove. Simulate missed events, uncovered scopes, disconnects, slow
-   consumers, same-name boxes on two engines, and scope switches. Run Holt
-   against the CLI fixture and distinguish a failed scope from an empty one.
-   Confirm the list can refresh with the daemon absent.
+6. **Connect live updates.** Verify that one-shot listing and the first watch
+   snapshot have the same schema. Test external start, stop, and removal,
+   missed events, uncovered scopes, disconnects, slow consumers, and same-name
+   boxes on two engines. Run Holt with a fixture that splits JSON and UTF-8
+   across chunks and writes diagnostics to stderr. Verify first-snapshot
+   delivery, rootless arguments, scope switches, and daemon-absent refresh.
 7. **Verify and document.** Add embedded help, built-in docs and completions
    for the worker, service commands, and watch. Update the ephemeral design
    rationale and help for the cutover. Run the Go overlay checks,
