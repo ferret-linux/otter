@@ -183,7 +183,6 @@ export default function AppsTab({ name, manager, ownerManager }: AppsTabProps) {
                         </Tooltip>
                       )}
                       <Button
-                        variant={app.exported ? 'tonal' : 'contained'}
                         color={app.exported ? 'inherit' : 'primary'}
                         disabled={busy !== null}
                         onClick={() =>
