@@ -39,6 +39,16 @@ be removed; its overview and logs stay viewable. The Console's groups and
 order are saved by Holt in `consoleLayout.json` in its user-data directory,
 not by otter.
 
+Home, the Console and container pages follow the user daemon's stream
+(`otter daemon watch --json`, one per window), so a container created,
+started or removed from a terminal shows up without a refresh. Without the
+daemon, Holt says so, shows the containers it last knew marked "last
+known", lists read-only through `otter list` when asked, and reconnects on
+its own once the daemon runs (`otter daemon run`, or `otter daemon
+install` to run it as a service). The configured engine is otter's
+`container-manager`; with `autodetect`, the first engine the daemon
+covers, in otter's order.
+
 The menu button at the top left collapses the sidebar to its icons, with
 each page's name in a tooltip; Holt remembers the choice.
 

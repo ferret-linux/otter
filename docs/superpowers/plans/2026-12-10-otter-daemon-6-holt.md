@@ -88,6 +88,17 @@ Console filter it per view and replace their list calls and busy polling;
 the container page reads its row's state to inspect again. Stale rows are
 dimmed; the connection state shows with Refresh when the stream is away.
 
-- [ ] Implement; Holt's build passes; run Holt against the real daemon
+- [x] Implement; Holt's build passes; run Holt against the real daemon
   and with it stopped; commit.
+
+  Run headless (`--ozone-platform=headless`, page text read over the
+  DevTools protocol) with a scratch HOME and config and a scratch user
+  daemon over rootless podman: one watch client per window; a box
+  created, started and removed from a terminal appeared, changed and went
+  without a refresh; the All engines view started no client; with the
+  daemon killed rows showed "last known" and Refresh listed read-only;
+  Holt reconnected when the daemon came back; closing Holt ended its
+  client. While the stream is away, Home and Console list once when they
+  have nothing to show, and again after Holt's own commands and while a
+  box is changing. The fixture test now kills its fake clients on exit.
 - [ ] Tick "Live updates" in `parity-to-do.md`; commit.

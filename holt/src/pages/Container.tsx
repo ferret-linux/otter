@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Alert from '@mui/material/Alert';
@@ -33,6 +33,7 @@ import { isBusy, lifecycle as allowedActions, stateColor, stateLabel } from '../
 import { useNotifications } from '../notifications';
 import { envelopeError, errorMessage, runAction, runJson } from '../otterJson';
 import useOtterEvents from '../useOtterEvents';
+import { useConfiguredManager, useLiveState } from '../useLiveBoxes';
 import { useKeepAlive } from '../KeepAlive';
 import OverviewTab from '../components/container/OverviewTab';
 import LogsTab from '../components/container/LogsTab';
@@ -88,12 +89,26 @@ export default function Container() {
 
   useOtterEvents(load);
 
-  // While the container is changing on its own, refresh quietly until it settles.
+  // Inspect again when the stream shows the box changed, or gone.
+  const live = useLiveState();
+  const configured = useConfiguredManager(live);
+  const streaming = live?.connection === 'live';
+  const row = live?.rows.find((r) => !r.rootful && r.name === name && r.manager === (manager ?? configured));
+  const rowKey = row ? `${row.id}\n${row.state}` : '';
+  const seenRow = useRef<string | null>(null);
   useEffect(() => {
-    if (!info || !isBusy(info.state)) return undefined;
+    if (!streaming) return;
+    if (seenRow.current !== null && seenRow.current !== rowKey) void load(true);
+    seenRow.current = rowKey;
+  }, [streaming, rowKey, load]);
+
+  // Without the stream, refresh quietly while the container is changing on
+  // its own, until it settles.
+  useEffect(() => {
+    if (streaming || !info || !isBusy(info.state)) return undefined;
     const timer = window.setTimeout(() => void load(true), 2000);
     return () => window.clearTimeout(timer);
-  }, [info, load]);
+  }, [streaming, info, load]);
 
   const run = async (action: HeaderAction) => {
     setBusy(action.key);

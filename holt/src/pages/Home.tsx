@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
@@ -24,23 +24,23 @@ import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined';
 import OpenInNewOutlinedIcon from '@mui/icons-material/OpenInNewOutlined';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import { Link } from 'react-router-dom';
-import type { AllManagersList, DataContainer, InspectInfo, Manager } from '../types';
+import type { InspectInfo, Manager } from '../types';
 import type { StartupResult } from '../startup';
 import PageHeader from '../components/PageHeader';
 import BulkActions from '../components/container/BulkActions';
 import RemoveDialog from '../components/container/RemoveDialog';
 import ForceActions from '../components/container/ForceActions';
 import { useNotifications } from '../notifications';
-import useOtterEvents from '../useOtterEvents';
+import useLiveBoxes, { connectionNotice } from '../useLiveBoxes';
+import type { ContainerRow } from '../useLiveBoxes';
 import { useKeepAlive } from '../KeepAlive';
 import { errorMessage, runJson } from '../otterJson';
-import { isBusy, lifecycle, stateColor, stateLabel } from '../containerState';
+import { lifecycle, stateColor, stateLabel } from '../containerState';
 import { distroIcon } from '../distros';
-import { containerPage, isManager, managerArgs } from '../boxScope';
+import { containerPage, managerArgs } from '../boxScope';
 
 type Action = 'start' | 'stop' | 'restart' | 'pause';
 type ListScope = 'configured' | 'all';
-type ContainerRow = DataContainer & { manager?: Manager };
 
 interface HomeProps {
   search?: string;
@@ -49,13 +49,15 @@ interface HomeProps {
 
 export default function Home({ search = '', takeStartup }: HomeProps) {
   const { notify } = useNotifications();
-  const [all, setAll] = useState<ContainerRow[]>([]);
   const [scope, setScope] = useState<ListScope>('configured');
-  const requestedScope = useRef<ListScope | null>(null);
-  const requestId = useRef(0);
-  const [scopeErrors, setScopeErrors] = useState<AllManagersList['errors']>([]);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  // The startup check's list stands in until the stream's first snapshot.
+  const startup = useRef<StartupResult | null | undefined>(undefined);
+  if (startup.current === undefined) startup.current = takeStartup();
+  const list = useLiveBoxes(scope, startup.current?.status === 'ready' ? startup.current.containers : undefined);
+  const all = list.rows ?? [];
+  const loading = list.rows === null && !list.refreshError;
+  const away = list.live !== null && list.live.connection !== 'live';
+  const notice = connectionNotice(list.live);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<Action | null>(null);
   const [removeTarget, setRemoveTarget] = useState<{ info: InspectInfo; manager?: Manager } | null>(null);
@@ -70,64 +72,10 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
     }
   };
 
-  // quiet: a background refresh, without the header's loading spinner.
-  const load = useCallback(async (quiet = false) => {
-    const id = ++requestId.current;
-    if (!quiet) setLoading(true);
-    setFailed(false);
-    try {
-      if (scope === 'all') {
-        const list = await runJson<AllManagersList>(['list', '--all-managers', '--json']);
-        if (id !== requestId.current) return;
-        setAll(list.results.filter((row) => !row.rootful && isManager(row.manager)));
-        setScopeErrors(list.errors.filter((entry) => !entry.rootful));
-      } else {
-        const res = await window.otter.run('otter', ['list', '--json']);
-        if (id !== requestId.current) return;
-        if (res.stderr.trim()) notify('warning', 'otter reported', res.stderr.trim());
-        setAll(JSON.parse(res.stdout) as DataContainer[]);
-        setScopeErrors([]);
-      }
-    } catch (err) {
-      if (id !== requestId.current) return;
-      const e = err as { message?: string; stderr?: string };
-      setAll([]);
-      setScopeErrors([]);
-      setFailed(true);
-      notify('error', 'Failed to list containers', e.stderr || e.message || 'Unknown error');
-    } finally {
-      if (id === requestId.current) setLoading(false);
-    }
-  }, [notify, scope]);
-
   useEffect(() => {
-    if (requestedScope.current === scope) return;
-    const first = requestedScope.current === null;
-    requestedScope.current = scope;
-    const initial = first ? takeStartup() : null;
-    if (initial) {
-      if (initial.status === 'ready') {
-        setAll(initial.containers);
-        if (initial.warning) notify('warning', 'otter reported', initial.warning);
-      } else {
-        setFailed(true);
-      }
-      setLoading(false);
-      return;
-    }
-    void load();
-  }, [load, notify, scope, takeStartup]);
-
-  useOtterEvents(load);
-
-  // While a container is starting, stopping, restarting or being removed,
-  // refresh quietly until it settles.
-  const changing = all.some((c) => isBusy(c.state));
-  useEffect(() => {
-    if (!changing) return undefined;
-    const timer = window.setTimeout(() => void load(true), 2000);
-    return () => window.clearTimeout(timer);
-  }, [changing, all, load]);
+    const warning = startup.current?.status === 'ready' ? startup.current.warning : '';
+    if (warning) notify('warning', 'otter reported', warning);
+  }, [notify]);
 
   const runAction = async (action: Action, container: ContainerRow, force = false) => {
     setBusyAction(action);
@@ -173,7 +121,7 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
     const dotColor = stateColor(c.state);
     const icon = distroIcon(c.image);
     return (
-      <Card key={route} variant="outlined" sx={{ mb: 1.5 }}>
+      <Card key={route} variant="outlined" sx={{ mb: 1.5, opacity: c.stale ? 0.6 : 1 }}>
         <CardContent
           sx={{ py: 1.5, cursor: 'pointer' }}
           onClick={() => setExpanded(isExpanded ? null : route)}
@@ -197,6 +145,7 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
             </Typography>
             <Chip label={stateLabel(c.state)} color={dotColor} size="small" />
             {c.manager && <Chip label={c.manager} size="small" />}
+            {c.stale && <Chip label="last known" size="small" />}
             <IconButton
               size="small"
               aria-label={`Actions for ${c.name}${c.manager ? ` on ${c.manager}` : ''}`}
@@ -272,8 +221,8 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
       <PageHeader
         title="Containers"
         subtitle="Manage otter containers"
-        loading={loading}
-        onRefresh={() => void load()}
+        loading={loading || list.refreshing}
+        onRefresh={away ? () => void list.refresh() : undefined}
         wrap
         actions={(
           <>
@@ -285,10 +234,7 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
               sx={{ whiteSpace: 'nowrap' }}
               onChange={(_event, next: ListScope | null) => {
                 if (!next) return;
-                requestId.current++;
                 setExpanded(null);
-                setScopeErrors([]);
-                setAll([]);
                 setScope(next);
               }}
             >
@@ -296,7 +242,7 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
               <ToggleButton value="all">All engines</ToggleButton>
             </ToggleButtonGroup>
             <BulkActions
-              disabled={loading || failed || all.length === 0 || busyAction !== null}
+              disabled={loading || all.length === 0 || busyAction !== null}
               managers={bulkManagers}
               onRemoved={(name, manager) => {
                 dropPage(containerPage(name, manager));
@@ -309,13 +255,25 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
         )}
       />
 
-      {scopeErrors.map((error) => (
+      {notice && (
+        <Alert severity="info" sx={{ mb: 1.5 }}>
+          {notice}
+        </Alert>
+      )}
+
+      {list.refreshError && list.rows === null && (
+        <Alert severity="error" sx={{ mb: 1.5 }}>
+          Failed to list containers: {list.refreshError}
+        </Alert>
+      )}
+
+      {list.errors.map((error) => (
         <Alert key={error.manager} severity="warning" sx={{ mb: 1.5 }}>
           {error.manager} · {error.detail || error.status_code}
         </Alert>
       ))}
 
-      {!loading && !failed && scopeErrors.length === 0 && all.length === 0 && (
+      {list.rows !== null && list.errors.length === 0 && all.length === 0 && (
         <Card variant="outlined" sx={{ textAlign: 'center', py: 6, px: 3 }}>
           <Typography variant="h6" sx={{ fontWeight: 600 }}>
             No containers yet

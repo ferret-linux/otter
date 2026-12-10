@@ -106,6 +106,35 @@ export interface ManagedContainer extends DataContainer {
   rootful: boolean;
 }
 
+/** A box from the user daemon's stream (mirrors electron/liveList.ts). */
+export interface LiveRow extends ManagedContainer {
+  ephemeral: unknown;
+  /** Last-known: its engine failed or the stream is away. */
+  stale: boolean;
+}
+
+export interface LiveScope {
+  manager: string;
+  rootful: boolean;
+  state: string;
+  last_reconciled_at: string | null;
+}
+
+/** The window's live box list, kept by Electron's main process. */
+export interface LiveState {
+  connection: 'connecting' | 'live' | 'retrying' | 'unavailable';
+  rows: LiveRow[];
+  scopes: LiveScope[];
+  /** Failed engines' errors, or the request's error while unavailable. */
+  errors: ActionError[];
+  /** otter daemon watch's last stderr lines. */
+  diagnostic: string;
+  /** Counts snapshots: a fallback list read before a newer one is dropped. */
+  generation: number;
+  /** Counts changes: the newest state wins. */
+  version: number;
+}
+
 export interface AllManagersList {
   results: ManagedContainer[];
   errors: { manager: string; rootful: boolean; status_code: string; detail: string }[];
@@ -282,6 +311,11 @@ export interface OtterApi {
   stopStream: (id: number) => Promise<void>;
   onStreamLine: (callback: (id: number, line: string) => void) => () => void;
   onStreamEnd: (callback: (id: number, code: number | null) => void) => () => void;
+  live: {
+    /** The window's live box list, starting its otter daemon watch. */
+    get: () => Promise<LiveState>;
+    onState: (callback: (state: LiveState) => void) => () => void;
+  };
   term: {
     spawn: (name: string, cols: number, rows: number, manager?: Manager) => Promise<number>;
     attach: (id: number) => Promise<string>;

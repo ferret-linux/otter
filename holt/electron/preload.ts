@@ -18,6 +18,10 @@ const api = {
     subscribe<[number, string]>('otter:stream-line', callback),
   onStreamEnd: (callback: (id: number, code: number | null) => void) =>
     subscribe<[number, number | null]>('otter:stream-end', callback),
+  live: {
+    get: () => ipcRenderer.invoke('live:get'),
+    onState: (callback: (state: unknown) => void) => subscribe<[unknown]>('live:state', callback),
+  },
   term: {
     spawn: (name: string, cols: number, rows: number, manager?: string) => ipcRenderer.invoke('term:spawn', name, cols, rows, manager),
     attach: (id: number) => ipcRenderer.invoke('term:attach', id),

@@ -18,7 +18,8 @@ if ! command -v node >/dev/null 2>&1 || [[ ! -x "$holt/node_modules/.bin/tsc" ]]
 fi
 
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+# A failed run must not leave the fake otter's clients running.
+trap 'pkill -f "$tmp/otter" || true; rm -rf "$tmp"' EXIT
 
 (cd "$holt" && node_modules/.bin/tsc --ignoreConfig electron/liveList.ts --outDir "$tmp/out" --module nodenext \
     --moduleResolution nodenext --target es2022 --strict --types node --skipLibCheck)

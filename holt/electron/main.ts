@@ -6,6 +6,7 @@ import * as path from 'path';
 import { spawn } from 'child_process';
 import type { ChildProcessWithoutNullStreams } from 'child_process';
 import * as pty from 'node-pty';
+import { LiveList } from './liveList';
 import { keepTail, LOG_MAX_BYTES, LOG_MAX_COMMANDS, OUTPUT_MAX_BYTES, overflow } from './logCap';
 
 function createWindow(): void {
@@ -35,11 +36,13 @@ function createWindow(): void {
   // on the page selected by the main process.
   win.webContents.on('will-navigate', (event) => event.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  // Terminal sessions and log streams outlive page navigation, not the window.
+  // Terminal sessions, log streams and the live list outlive page
+  // navigation, not the window.
   const contents = win.webContents;
   win.on('closed', () => {
     killTerminals((session) => session.owner === contents);
     killStreams((stream) => stream.owner === contents);
+    stopLive(contents);
   });
 }
 
@@ -386,6 +389,67 @@ ipcMain.handle('otter:stream-stop', (_event, id: number) => {
   streams.delete(id);
   stream.child.kill();
 });
+
+// ---- Live box list: one `otter daemon watch --json` per window ----
+
+/** The renderer is sent the state at most this often, in milliseconds. */
+const LIVE_PUSH_MS = 100;
+
+interface LiveSession {
+  list: LiveList;
+  cancelPush: () => void;
+}
+
+const liveSessions = new Map<WebContents, LiveSession>();
+
+/** The window's live list, its client started on first use. */
+const liveSession = (owner: WebContents): LiveSession => {
+  const existing = liveSessions.get(owner);
+  if (existing) return existing;
+  let push: NodeJS.Timeout | null = null;
+  let lastOutcome = '';
+  const list = new LiveList({
+    command: 'otter',
+    args: ['daemon', 'watch', '--json'],
+    onChange: () => {
+      push ??= setTimeout(() => {
+        push = null;
+        sendTo(owner, 'live:state', list.state());
+      }, LIVE_PUSH_MS);
+    },
+    onRunEnd: ({ args, startedAt, code, stderr }) => {
+      // A client that keeps failing the same way is logged once, not at
+      // every retry.
+      const outcome = `${String(code)}\n${stderr}`;
+      if (outcome === lastOutcome) return;
+      lastOutcome = outcome;
+      appendLog({
+        id: logId++,
+        ts: startedAt,
+        command: 'otter',
+        args,
+        status: code === 0 ? 'ok' : 'error',
+        exitCode: code ?? undefined,
+        durationMs: Date.now() - startedAt,
+        stderr: keepTail(stripAnsi(stderr), OUTPUT_MAX_BYTES),
+      });
+    },
+  });
+  const session = { list, cancelPush: () => { if (push) clearTimeout(push); } };
+  liveSessions.set(owner, session);
+  list.start();
+  return session;
+};
+
+const stopLive = (owner: WebContents): void => {
+  const session = liveSessions.get(owner);
+  if (!session) return;
+  liveSessions.delete(owner);
+  session.cancelPush();
+  session.list.stop();
+};
+
+ipcMain.handle('live:get', (event) => liveSession(event.sender).list.state());
 
 // ---- Built-in terminal: `otter enter <name>` on a pty ----
 

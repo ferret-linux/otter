@@ -7,17 +7,16 @@ import CircularProgress from '@mui/material/CircularProgress';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import TerminalOutlinedIcon from '@mui/icons-material/TerminalOutlined';
-import type { ConsoleLayout, DataContainer, InspectInfo, Manager, TerminalInfo } from '../types';
+import type { ConsoleLayout, InspectInfo, Manager, TerminalInfo } from '../types';
 import ContainerList from '../components/console/ContainerList';
 import ConsolePane from '../components/console/ConsolePane';
 import RemoveDialog from '../components/container/RemoveDialog';
 import PageHeader from '../components/PageHeader';
 import { emptyLayout, reconcileLayout } from '../consoleLayout';
-import { isBusy } from '../containerState';
 import { useKeepAlive } from '../KeepAlive';
 import { useNotifications } from '../notifications';
 import { errorMessage, runJson } from '../otterJson';
-import useOtterEvents from '../useOtterEvents';
+import useLiveBoxes, { connectionNotice } from '../useLiveBoxes';
 import { containerPage, managerArgs } from '../boxScope';
 
 /**
@@ -30,33 +29,24 @@ export default function Console({ manager }: { manager?: Manager }) {
   const location = useLocation();
   const { notify } = useNotifications();
   const { drop: dropPage } = useKeepAlive();
-  const [containers, setContainers] = useState<DataContainer[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const list = useLiveBoxes(manager ?? 'configured');
+  const containers = list.rows;
+  const loadError = containers === null ? list.refreshError : null;
+  const notice = connectionNotice(list.live);
   const [saved, setSaved] = useState<ConsoleLayout | null>(null);
   const [sessions, setSessions] = useState<TerminalInfo[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [removeInfo, setRemoveInfo] = useState<InspectInfo | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      setContainers(await runJson<DataContainer[]>(managerArgs(manager, ['list', '--json'])));
-      setLoadError(null);
-    } catch (err) {
-      setLoadError(errorMessage(err));
-    }
-  }, [manager]);
 
   const loadSessions = useCallback(async () => {
     setSessions(await window.otter.term.list(manager));
   }, [manager]);
 
   useEffect(() => {
-    void load();
     void loadSessions();
     void window.otter.layout.get(manager).then(setSaved, () => setSaved(emptyLayout()));
-  }, [load, loadSessions, manager]);
+  }, [loadSessions, manager]);
 
-  useOtterEvents(load);
   useEffect(() => window.otter.term.onExit(() => void loadSessions()), [loadSessions]);
 
   // "Open in Console" links here with ?c=<name>; each visit selects it.
@@ -65,20 +55,15 @@ export default function Console({ manager }: { manager?: Manager }) {
     if (name) setSelected(name);
   }, [location.key, location.search]);
 
-  // While a container changes on its own, refresh quietly until it settles.
-  const changing = containers?.some((c) => isBusy(c.state)) ?? false;
-  useEffect(() => {
-    if (!changing) return undefined;
-    const timer = window.setTimeout(() => void load(), 2000);
-    return () => window.clearTimeout(timer);
-  }, [changing, containers, load]);
-
-  // A new session may start or resume its container: look again shortly.
+  // A new session may start or resume its container. The stream shows it;
+  // without the stream, look again shortly.
   const timers = useRef<number[]>([]);
   useEffect(() => () => timers.current.forEach((timer) => window.clearTimeout(timer)), []);
+  const { live, refresh } = list;
   const refreshSoon = useCallback(() => {
-    for (const delay of [1500, 4000]) timers.current.push(window.setTimeout(() => void load(), delay));
-  }, [load]);
+    if (live?.connection === 'live') return;
+    for (const delay of [1500, 4000]) timers.current.push(window.setTimeout(() => void refresh(), delay));
+  }, [live?.connection, refresh]);
 
   const names = useMemo(() => containers?.map((c) => c.name) ?? [], [containers]);
   const layout = useMemo(() => (saved ? reconcileLayout(saved, names) : null), [saved, names]);
@@ -121,6 +106,11 @@ export default function Console({ manager }: { manager?: Manager }) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 112px)', minHeight: 420 }}>
       <PageHeader title="Console" subtitle={manager ? `Containers on ${manager}` : 'A shell inside your containers, never on the host'} />
+      {notice && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          {notice}
+        </Alert>
+      )}
       <Box sx={{ display: 'flex', gap: 2, flexGrow: 1, minHeight: 0 }}>
         <Card sx={{ width: 300, flexShrink: 0 }}>
           {layout && containers ? (
