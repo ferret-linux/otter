@@ -1,22 +1,27 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # shellcheck disable=SC2250 # matches the existing scripts' unbraced variable style
-# Real-engine checks for ephemeral boxes, one engine and mode per run:
+# Real-engine checks for ephemeral boxes, one engine and mode per run, with
+# a scratch user daemon removing them:
+#   - the daemon starts once, reports its scope ready, streams the boxes,
+#     stops on SIGTERM and serves a home too long for a socket path;
 #   - otter dip -- true removes the box and its home, and passes the
 #     session's exit code through;
 #   - closing the terminal under a dip's shell ends the session, and the
 #     box goes;
 #   - an exit box with a second session open is kept until that ends too;
-#   - runs:2 goes after its second session; stop when otter stop stops it;
-#     boot once the record's boot ID is another boot's; idle
-#     once its last session ended long enough ago;
+#   - runs:2 goes after its second session, a detached one counted within
+#     a minute; stop when the box stops; boot when the daemon starts after
+#     the record's boot ID became another boot's; idle on its deadline;
 #   - modify --ephemeral / --no-ephemeral, and a --home of your own kept;
 #   - dip --clone copies a normal box, and only the copy goes;
 #   - a locked box is kept until it is unlocked;
 #   - cleanup plans an orphaned ephemeral home, and removes it in CI.
 #
 # otter runs with a scratch HOME, so every home is a scratch folder, never
-# your real home. Every box is named otter-eph-*, and removed on exit.
+# your real home. Every box is named otter-eph-*, and removed on exit. The
+# daemon also reads your own boxes, but only those with a host record in
+# the scratch HOME are ephemeral to it.
 
 set -euo pipefail
 
@@ -37,6 +42,10 @@ if ! is_truthy "${OTTER_E2E_MUTATE:-}" && ! is_truthy "${CI:-}"; then
     skip 'set OTTER_E2E_MUTATE=1 to run the container-mutating checks (CI enables them)'
     exit 0
 fi
+if [[ "$mode" == rootful ]]; then
+    skip 'rootful ephemeral boxes need the system daemon, which otter does not have yet'
+    exit 0
+fi
 
 suffix="${OTTER_E2E_ID:-$$}"
 [[ "$suffix" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,23}$ ]] || die "invalid OTTER_E2E_ID '$suffix'"
@@ -46,7 +55,8 @@ clean_image="${OTTER_E2E_CLEAN_IMAGE:-docker.io/library/alpine:latest}"
 work="$(mktemp -d "${TMPDIR:-/tmp}/otter-eph.XXXXXX")"
 # The engine keeps its state under the real data folder.
 data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
-E2E_OTTER=(env HOME="$work" XDG_DATA_HOME="$data_home" otter --container-manager="$runtime")
+E2E_ENV=(env HOME="$work" XDG_DATA_HOME="$data_home")
+E2E_OTTER=("${E2E_ENV[@]}" otter --container-manager="$runtime")
 E2E_ENGINE=("$runtime")
 E2E_ROOT_FLAGS=()
 E2E_FAILURES=()
@@ -73,7 +83,7 @@ if [[ "$runtime" == nerdctl ]]; then
     box_flags+=(--additional-flags "--net=host")
 fi
 
-names=(exit code hup term two lost detached runs stop boot idle idle2 mod src copy locked)
+names=(exit code hup term two lost detached runs stop boot idle mod src copy locked)
 boxes=()
 for n in "${names[@]}"; do
     boxes+=("otter-eph-$n-$suffix")
@@ -86,7 +96,62 @@ for b in "${boxes[@]}"; do
 done
 box() { printf 'otter-eph-%s-%s' "$1" "$suffix"; }
 
+# The daemons run outside this shell's jobs, so a wait for a dip never
+# waits for them; each pid is in its log folder.
+long_home="$work/$(printf 'a-home-folder-deep-enough-for-a-long-socket-path/%.0s' 1 2 3)"
+daemon_pid() { cat "$1/daemon.pid" 2>/dev/null; }
+# start_daemon [home] runs a user daemon for the home, $work by default,
+# and waits until its scope for this runtime is ready.
+start_daemon() {
+    local home="${1:-$work}"
+    mkdir -p "$home"
+    (env HOME="$home" XDG_DATA_HOME="$data_home" setsid otter daemon run >>"$home/daemon.log" 2>&1 &
+        echo $! >"$home/daemon.pid")
+    if ! wait_for 90 daemon_ready "$home"; then
+        cat "$home/daemon.log"
+        return 1
+    fi
+    echo started
+}
+# scope_state [home] prints the state of the daemon's scope for this
+# runtime.
+scope_state() {
+    env HOME="${1:-$work}" XDG_DATA_HOME="$data_home" otter daemon status --json |
+        python3 -c 'import json, sys
+status = json.load(sys.stdin)
+print(next((s["state"] for s in status["scopes"] if s["manager"] == sys.argv[1] and not s["rootful"]), status["state"]))' \
+            "$runtime"
+}
+daemon_ready() { [[ "$(scope_state "$1")" == ready ]]; }
+# stop_daemon [home] stops the home's daemon with SIGTERM and waits for it.
+stop_daemon() {
+    local home="${1:-$work}" pid
+    pid="$(daemon_pid "$home")" || return 0
+    kill -TERM "$pid" 2>/dev/null || return 0
+    wait_for 20 not_running "$pid" || return 1
+    rm -f "$home/daemon.pid"
+    env HOME="$home" XDG_DATA_HOME="$data_home" otter daemon status
+}
+not_running() { ! kill -0 "$1" 2>/dev/null; }
+# watch_has <box> succeeds when the daemon's stream names the box.
+watch_has() {
+    local out
+    out="$(timeout 5 "${E2E_ENV[@]}" otter daemon watch --json || true)"
+    if grep -Fq -- "\"name\":\"$1\"" <<< "$out"; then
+        echo streamed
+        return 0
+    fi
+    printf 'not in the stream: %s\n%s\n' "$1" "$out"
+    return 1
+}
+
 cleanup() {
+    for home in "$work" "$long_home"; do
+        if pid="$(daemon_pid "$home")"; then
+            kill -TERM "$pid" 2>/dev/null || true
+            wait_for 20 not_running "$pid" || kill -KILL "$pid" 2>/dev/null || true
+        fi
+    done
     for b in "${boxes[@]}"; do
         "${E2E_OTTER[@]}" unlock "${E2E_ROOT_FLAGS[@]}" "$b" >/dev/null 2>&1 || true
         "${E2E_OTTER[@]}" remove "${E2E_ROOT_FLAGS[@]}" --force "$b" >/dev/null 2>&1 || true
@@ -288,22 +353,24 @@ PYTHON
 # two_sessions <box> holds a dip's session open while a second session in
 # the box ends, then lets the first end.
 two_sessions() {
+    local job
     dip --image "$image" "${box_flags[@]}" --name "$1" -- sleep 20 >/dev/null 2>&1 &
+    job=$!
     wait_for 180 session_started "$1"
     if ! otter_cmd enter "$1" -- true >/dev/null 2>&1; then
         echo 'the second session failed'
-        wait
+        wait "$job"
         return 1
     fi
     printf 'after the second session: '
-    present "$1" || { wait; return 1; }
-    wait
+    present "$1" || { wait "$job"; return 1; }
+    wait "$job"
     printf 'after the first: '
     gone "$1"
 }
 # lost_client <box> kills the otter running a dip's session: the session
 # runs on and keeps the box. Its helper is then killed without writing an
-# end receipt, and a sweep sees the session gone.
+# end receipt, and the daemon's pass sees the session gone.
 lost_client() {
     local job pid start
     dip --image "$image" "${box_flags[@]}" --name "$1" -- sleep 600 >/dev/null 2>&1 &
@@ -340,6 +407,15 @@ inspect_field() {
 
 printf '==> ephemeral | runtime=%s | mode=%s\n' "$runtime" "$mode"
 
+# --- the user daemon ----------------------------------------------------------
+expect_fail_step 'dip refuses to run without the user daemon' "otter daemon run" \
+    dip --image "$image" "${box_flags[@]}" --name "$(box exit)" -- true
+run_step 'the user daemon starts' 'started' start_daemon
+expect_fail_step 'a second user daemon refuses to start' 'is already running (PID' \
+    "${E2E_ENV[@]}" otter daemon run
+run_step 'status shows the scope ready' "$runtime" "${E2E_ENV[@]}" otter daemon status
+run_step "the first daemon still serves" 'ready' scope_state
+
 # --- exit ---------------------------------------------------------------------
 b="$(box exit)"
 run_step 'dip runs a command in a new box' '' dip --image "$image" "${box_flags[@]}" --name "$b" -- true
@@ -374,8 +450,7 @@ run_step 'dip with runs:2 for a detached session' '' \
 run_step 'a detached session' '' otter_cmd enter --background "$b" -- sleep 5
 run_step 'the box is kept while it runs' 'present' present "$b"
 run_step 'the detached session ends' '' wait_for 60 session_ended "$b"
-run_step 'a sweep counts it' '2 of 2 runs done' otter_cmd dip sweep
-run_step 'the box went after its detached run' 'gone' gone "$b"
+run_step 'the daemon counts it within a minute' 'gone' wait_for 75 gone "$b"
 
 # --- runs:2 -------------------------------------------------------------------
 b="$(box runs)"
@@ -386,6 +461,7 @@ run_step 'list marks it' "$b ⧗ runs:2" otter_cmd list
 run_step 'list --json carries its marker' '"runs": 1' otter_cmd list --json
 run_step 'dip list shows its progress' "['1/2 runs']" dip_field "$b" progress
 run_step 'inspect shows when it goes' 'when its 2nd session ends' otter_cmd inspect "$b"
+run_step 'watch streams the box' 'streamed' watch_has "$b"
 run_step 'a second session' '' otter_cmd enter "$b" -- true
 run_step 'the box went after its second run' 'gone' gone "$b"
 run_step 'its home went with it' 'missing' missing_path "$(eph_home "$b")"
@@ -394,38 +470,30 @@ run_step 'its home went with it' 'missing' missing_path "$(eph_home "$b")"
 b="$(box stop)"
 run_step 'dip with stop' '' dip --image "$image" "${box_flags[@]}" --name "$b" --rm-policy stop -- true
 run_step 'a running box is kept' 'present' present "$b"
-run_step 'otter stop removes it' "$b removed: it stopped" otter_cmd stop "$b"
-run_step 'the stopped box went' 'gone' gone "$b"
+run_step 'otter stop stops it' 'stopped' otter_cmd stop "$b"
+run_step 'the daemon removes the stopped box' 'gone' wait_for 60 gone "$b"
 run_step 'and its home' 'missing' missing_path "$(eph_home "$b")"
 
 # --- boot ---------------------------------------------------------------------
 b="$(box boot)"
 run_step 'dip with boot' '' dip --image "$image" "${box_flags[@]}" --name "$b" --rm-policy boot -- true
 run_step 'a sweep keeps it this boot' 'kept' otter_cmd dip sweep --json
+run_step 'SIGTERM stops the user daemon' 'user daemon: stopped' stop_daemon
 run_step 'make its record an earlier boot' 'boot_id=an-earlier-boot' set_state "$b" boot_id an-earlier-boot
-expect_fail_step 'invalid modify options are rejected before sweeping' 'invalid --memory' \
+expect_fail_step 'invalid modify options are rejected' 'invalid --memory' \
     otter_cmd modify --memory invalid "$b"
-run_step 'the invalid modify kept the box' 'present' present "$b"
 run_step 'sweep --no-apply shows it would go' 'would remove' otter_cmd dip sweep --no-apply
-run_step 'sweep --no-apply kept it' 'present' present "$b"
-run_step 'sweep removes it' 'the host rebooted' otter_cmd dip sweep
-run_step 'the box from an earlier boot went' 'gone' gone "$b"
+expect_fail_step 'sweep needs the user daemon' 'otter daemon run' otter_cmd dip sweep
+run_step 'with no daemon the box waits' 'present' present "$b"
+run_step 'the user daemon starts again' 'started' start_daemon
+run_step 'its first pass removes the box from an earlier boot' 'gone' wait_for 60 gone "$b"
 
 # --- idle ---------------------------------------------------------------------
 b="$(box idle)"
 run_step 'dip with idle:1m' '' dip --image "$image" "${box_flags[@]}" --name "$b" --rm-policy idle:1m -- true
 run_step 'a box used just now is kept' 'present' present "$b"
-b2="$(box idle2)"
-run_step 'dip a second with idle:1m' '' dip --image "$image" "${box_flags[@]}" --name "$b2" --rm-policy idle:1m -- true
-run_step 'the second one idled long ago' 'last_session_end=2000-01-01T00:00:00Z' \
-    set_state "$b2" last_session_end 2000-01-01T00:00:00Z
-expect_fail_step 'a batch sweeps every box it names' "'$b2' was removed: idle for 1m" otter_cmd start "$b" "$b2"
-run_step 'the second idle box went' 'gone' gone "$b2"
-run_step 'the first was kept' 'present' present "$b"
-run_step 'its last session ended long ago' 'last_session_end=2000-01-01T00:00:00Z' \
-    set_state "$b" last_session_end 2000-01-01T00:00:00Z
-expect_fail_step 'naming the box sweeps it' "'$b' was removed: idle for 1m" otter_cmd inspect "$b"
-run_step 'the idle box went' 'gone' gone "$b"
+run_step 'inspect shows it idle' 'of 1m' otter_cmd inspect "$b"
+run_step 'the daemon removes it on its deadline' 'gone' wait_for 90 gone "$b"
 
 # --- modify -------------------------------------------------------------------
 b="$(box mod)"
@@ -443,7 +511,7 @@ run_step 'its user can write the box receipt folder' 'written' otter_cmd enter "
     sh -c 'f=/usr/lib/otter/receipts/.e2e-probe && echo x >"$f" && rm "$f" && echo written'
 run_step 'a normal box is kept' 'present' present "$b"
 run_step 'make it ephemeral with exit' 'ephemeral: none → exit (now)' otter_cmd modify --ephemeral exit "$b"
-run_step 'its next session ends it, keeping your home' 'is not an ephemeral home' otter_cmd enter "$b" -- true
+run_step 'its next session ends it' "$b removed: its last session ended" otter_cmd enter "$b" -- true
 run_step 'the box went' 'gone' gone "$b"
 run_step 'a home of your own is kept' 'exists' existing_path "$own"
 
@@ -460,13 +528,13 @@ run_step 'remove the copied box' '' otter_cmd remove --force "$src"
 # --- locked -------------------------------------------------------------------
 b="$(box locked)"
 run_step 'dip with boot, to lock' '' dip --image "$image" "${box_flags[@]}" --name "$b" --rm-policy boot -- true
-# Locked first: a command that names a due box removes it.
+# Locked first: the daemon removes a due box.
 run_step 'lock it' '' otter_cmd lock "$b"
 run_step 'make its record an earlier boot' 'boot_id=an-earlier-boot' set_state "$b" boot_id an-earlier-boot
 run_step 'a locked box is kept' 'paused: locked' otter_cmd dip sweep
 run_step 'the locked box is there' 'present' present "$b"
 run_step 'unlock it' '' otter_cmd unlock "$b"
-run_step 'the next sweep removes the unlocked box' 'the host rebooted' otter_cmd dip sweep
+run_step 'a sweep after unlocking' '' otter_cmd dip sweep
 run_step 'the unlocked box went' 'gone' gone "$b"
 
 # --- orphaned home ------------------------------------------------------------
@@ -483,7 +551,13 @@ else
     skip 'cleanup apply: set OTTER_E2E_CLEANUP_APPLY=1 (CI runs it)'
 fi
 
+# --- a long home ---------------------------------------------------------------
+run_step 'a daemon serves a home too long for a socket path' 'started' start_daemon "$long_home"
+run_step 'and stops' 'user daemon: stopped' stop_daemon "$long_home"
+
 if (( ${#E2E_FAILURES[@]} > 0 )); then
+    printf "the user daemon's log:\n"
+    cat "$work/daemon.log" 2>/dev/null || true
     fail "failed steps: ${E2E_FAILURES[*]}"
     exit 1
 fi

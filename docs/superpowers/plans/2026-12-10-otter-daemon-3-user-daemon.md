@@ -154,7 +154,12 @@ when it isn't; a dip whose session never ran is still removed by dip.
 
 ### Task 6: real engines
 
-- [ ] `tests/e2e/ci/ephemeral.sh` runs a scratch user daemon and waits for
+- [x] `tests/e2e/ci/ephemeral.sh` runs a scratch user daemon and waits for
   removals; add duplicate startup, signal shutdown, a long home path,
   `status` and `watch` steps. Run the rootless modes one at a time
   (rootful waits for plan 4).
+
+  Results (83 steps each, no leftovers): podman, docker and nerdctl
+  rootless all pass. The first nerdctl run found the minute passes reading
+  stopped boxes' markers, a quick start under the box's lock on rootless
+  nerdctl; fixed in `292783a05`, then every mode was run again.
