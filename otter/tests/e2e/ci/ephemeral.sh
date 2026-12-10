@@ -8,7 +8,7 @@
 #     box goes;
 #   - an exit box with a second session open is kept until that ends too;
 #   - runs:2 goes after its second session; stop when otter stop stops it;
-#     boot once the marker's boot-id is another boot's; idle
+#     boot once the record's boot ID is another boot's; idle
 #     once its last session ended long enough ago;
 #   - modify --ephemeral / --no-ephemeral, and a --home of your own kept;
 #   - dip --clone copies a normal box, and only the copy goes;
@@ -131,11 +131,28 @@ present() {
 }
 missing_path() { if [[ -e "$1" ]]; then echo "exists $1"; return 1; fi; echo missing; }
 existing_path() { if [[ -e "$1" ]]; then echo exists; else echo "missing $1"; return 1; fi; }
-# set_marker <box> <key> <value> rewrites one key of a running box's marker,
-# as a later boot or a long idle would leave it.
-set_marker() {
-    "${E2E_ENGINE[@]}" exec --user root "$1" sh -c \
-        "sed -i 's|^$2=.*|$2=$3|' /usr/lib/otter/markers/ephemeral && grep '^$2=' /usr/lib/otter/markers/ephemeral"
+# set_state <box> <key> <value> rewrites one key of a box's ephemeral state
+# in its host record, as a later boot or a long idle would leave it.
+set_state() {
+    local file id machine_id='' prefix=''
+    for file in /etc/machine-id /var/lib/dbus/machine-id /var/lib/otter/machine-id; do
+        machine_id="$(cat "$file" 2>/dev/null || true)"
+        [[ "$machine_id" =~ ^[0-9a-f]{32}$ ]] && break
+    done
+    id="$("${E2E_ENGINE[@]}" inspect --format '{{.Id}}' "$1")" || return 1
+    [[ "$mode" == rootful ]] && prefix=rootful-
+    python3 - "$work/.local/share/otter/hosts/$machine_id/boxes/$prefix$runtime-$id.json" "$2" "$3" <<'PY'
+import json
+import sys
+
+path, key, value = sys.argv[1:]
+with open(path, encoding="utf-8") as f:
+    record = json.load(f)
+record["ephemeral"][key] = value
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(record, f)
+print(f"{key}={value}")
+PY
 }
 # dip_field <box> <key> prints one field of the box's dip list row.
 dip_field() {
@@ -306,7 +323,7 @@ run_step 'and its home' 'missing' missing_path "$(eph_home "$b")"
 b="$(box boot)"
 run_step 'dip with boot' '' dip --image "$image" "${box_flags[@]}" --name "$b" --rm-policy boot -- true
 run_step 'a sweep keeps it this boot' 'kept' otter_cmd dip sweep --json
-run_step 'make its marker an earlier boot' 'boot-id=an-earlier-boot' set_marker "$b" boot-id an-earlier-boot
+run_step 'make its record an earlier boot' 'boot_id=an-earlier-boot' set_state "$b" boot_id an-earlier-boot
 expect_fail_step 'invalid modify options are rejected before sweeping' 'invalid --memory' \
     otter_cmd modify --memory invalid "$b"
 run_step 'the invalid modify kept the box' 'present' present "$b"
@@ -321,13 +338,13 @@ run_step 'dip with idle:1m' '' dip --image "$image" "${box_flags[@]}" --name "$b
 run_step 'a box used just now is kept' 'present' present "$b"
 b2="$(box idle2)"
 run_step 'dip a second with idle:1m' '' dip --image "$image" "${box_flags[@]}" --name "$b2" --rm-policy idle:1m -- true
-run_step 'the second one idled long ago' 'last-session-end=2000-01-01T00:00:00Z' \
-    set_marker "$b2" last-session-end 2000-01-01T00:00:00Z
+run_step 'the second one idled long ago' 'last_session_end=2000-01-01T00:00:00Z' \
+    set_state "$b2" last_session_end 2000-01-01T00:00:00Z
 expect_fail_step 'a batch sweeps every box it names' "'$b2' was removed: idle for 1m" otter_cmd start "$b" "$b2"
 run_step 'the second idle box went' 'gone' gone "$b2"
 run_step 'the first was kept' 'present' present "$b"
-run_step 'its last session ended long ago' 'last-session-end=2000-01-01T00:00:00Z' \
-    set_marker "$b" last-session-end 2000-01-01T00:00:00Z
+run_step 'its last session ended long ago' 'last_session_end=2000-01-01T00:00:00Z' \
+    set_state "$b" last_session_end 2000-01-01T00:00:00Z
 expect_fail_step 'naming the box sweeps it' "'$b' was removed: idle for 1m" otter_cmd inspect "$b"
 run_step 'the idle box went' 'gone' gone "$b"
 
@@ -364,7 +381,7 @@ b="$(box locked)"
 run_step 'dip with boot, to lock' '' dip --image "$image" "${box_flags[@]}" --name "$b" --rm-policy boot -- true
 # Locked first: a command that names a due box removes it.
 run_step 'lock it' '' otter_cmd lock "$b"
-run_step 'make its marker an earlier boot' 'boot-id=an-earlier-boot' set_marker "$b" boot-id an-earlier-boot
+run_step 'make its record an earlier boot' 'boot_id=an-earlier-boot' set_state "$b" boot_id an-earlier-boot
 run_step 'a locked box is kept' 'paused: locked' otter_cmd dip sweep
 run_step 'the locked box is there' 'present' present "$b"
 run_step 'unlock it' '' otter_cmd unlock "$b"
