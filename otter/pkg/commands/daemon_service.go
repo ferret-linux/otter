@@ -39,19 +39,28 @@ const systemPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 // ServiceAccount is the account a daemon service is for: the one named,
 // else the one otter acts for.
 func ServiceAccount(ctx context.Context, named string) (string, error) {
+	u, err := serviceUser(ctx, named)
+	if err != nil {
+		return "", err
+	}
+	return u.Username, nil
+}
+
+// serviceUser is ServiceAccount's account.
+func serviceUser(ctx context.Context, named string) (*user.User, error) {
 	account := cmp.Or(named, userenv.LoadTargetUserEnvironment(ctx).User)
 	if err := services.CheckAccount(account); err != nil {
-		return "", err //nolint:wrapcheck // worded by services
+		return nil, err //nolint:wrapcheck // worded by services
 	}
 	u, err := user.Lookup(account)
 	if err != nil {
-		return "", fmt.Errorf("find the account %s: %w", account, err)
+		return nil, fmt.Errorf("find the account %s: %w", account, err)
 	}
 	if u.Uid == "0" {
-		return "", errors.New("root's boxes are the system daemon's: name the account whose user daemon to install " +
+		return nil, errors.New("root's boxes are the system daemon's: name the account whose user daemon to install " +
 			"with --account")
 	}
-	return account, nil
+	return u, nil
 }
 
 // EnginePath is the user daemon's PATH: the folders of the installed
@@ -122,13 +131,9 @@ func serviceUnits(ctx context.Context, host services.Host, opts DaemonServiceOpt
 	services.Target, [2]services.Unit, error,
 ) {
 	var units [2]services.Unit
-	account, err := ServiceAccount(ctx, opts.Account)
+	u, err := serviceUser(ctx, opts.Account)
 	if err != nil {
 		return services.Target{}, units, err
-	}
-	u, err := user.Lookup(account)
-	if err != nil {
-		return services.Target{}, units, fmt.Errorf("find the account %s: %w", account, err)
 	}
 	target, err := services.Detect(host, services.Init(opts.Init), opts.RunitDir)
 	if err != nil {
@@ -140,7 +145,7 @@ func serviceUnits(ctx context.Context, host services.Host, opts DaemonServiceOpt
 	}
 	path := cmp.Or(opts.Path, EnginePath())
 	units[0] = services.Unit{Executable: exe, Path: path}
-	units[1] = services.Unit{Account: account, Home: u.HomeDir, Executable: exe, Path: path}
+	units[1] = services.Unit{Account: u.Username, Home: u.HomeDir, Executable: exe, Path: path}
 	return target, units, nil
 }
 
