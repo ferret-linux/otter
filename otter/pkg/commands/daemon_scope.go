@@ -88,6 +88,9 @@ func (s *daemonScope) run(ctx context.Context, first chan<- bool) {
 	s.set(daemon.ScopeStarting, nil, nil)
 	wait, tries := retryFirst, 0
 	for ctx.Err() == nil {
+		if !s.key.Rootful {
+			ensureRuntimeDir()
+		}
 		if err := s.reread(ctx); err != nil {
 			tries++
 			if tries == firstTries && first != nil {

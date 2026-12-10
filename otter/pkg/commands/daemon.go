@@ -84,7 +84,6 @@ func RunUserDaemon(ctx context.Context, opts UserDaemonOptions) error {
 	d := &userDaemon{daemonCore: core, uid: os.Getuid(), dir: dir}
 	d.system = &systemFeed{dir: opts.SystemDir, buildID: d.buildID, recordDir: dir, store: d.store,
 		scopes: map[string]*daemonScope{}, state: daemon.StateStarting}
-	ensureRuntimeDir()
 	for _, manager := range opts.Installed {
 		cm, err := opts.Build(manager, false, "")
 		if err != nil {
@@ -176,9 +175,10 @@ func (d *daemonCore) wait(ctx context.Context, first <-chan bool, replaced <-cha
 	}
 }
 
-// ensureRuntimeDir gives the engines the account's runtime folder when it
-// exists and the daemon started without one: rootless docker and nerdctl
-// find their engine through it.
+// ensureRuntimeDir gives the engines the account's runtime folder once it
+// exists, when the daemon started without one: rootless docker and
+// nerdctl find their engine through it, and a daemon started at boot sees
+// it appear at the account's first login.
 func ensureRuntimeDir() {
 	if os.Getenv("XDG_RUNTIME_DIR") != "" {
 		return

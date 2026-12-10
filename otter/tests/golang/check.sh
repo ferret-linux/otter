@@ -14325,6 +14325,23 @@ func until(t *testing.T, what string, check func() bool) {
 // The user daemon serves a ready scope beside a failed one, streams a box
 // an event names, rereads a scope whose stream dropped, refuses a second
 // daemon, and clears its address when it stops.
+// A daemon started before the account's first login, with no runtime
+// folder in its environment, gives its engines the folder once it exists.
+func TestUserDaemonRuntimeDirProbe(t *testing.T) {
+	dir := "/run/user/" + itoa(os.Getuid())
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		t.Skip("no runtime folder on this host")
+	}
+	t.Setenv("XDG_RUNTIME_DIR", "")
+	if err := os.Unsetenv("XDG_RUNTIME_DIR"); err != nil {
+		t.Fatal(err)
+	}
+	podman := newDaemonProbeManager("podman")
+	cancel, done := startProbeDaemon(t, podman)
+	defer func() { cancel(); <-done }()
+	until(t, "the runtime folder", func() bool { return os.Getenv("XDG_RUNTIME_DIR") == dir })
+}
+
 func TestUserDaemonProbe(t *testing.T) {
 	systemDaemonDir = t.TempDir()
 	t.Cleanup(func() { systemDaemonDir = daemon.SystemDir })
@@ -14813,7 +14830,7 @@ func mustBuildID(t *testing.T) string {
 	return id
 }
 EOF
-overlay_probe 'user daemon' pkg/commands zz_daemon_server_probe_test.go 'TestUserDaemon(Fails|Rootful)?Probe|TestSystemDaemon(Requests)?Probe'
+overlay_probe 'user daemon' pkg/commands zz_daemon_server_probe_test.go 'TestUserDaemon(Fails|Rootful|RuntimeDir)?Probe|TestSystemDaemon(Requests)?Probe'
 
 cat > "$tmp/zz_services_render_probe_test.go" <<'EOF'
 package services
