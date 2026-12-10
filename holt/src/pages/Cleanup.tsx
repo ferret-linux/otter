@@ -80,7 +80,7 @@ export default function Cleanup() {
   return (
     <Box sx={{ maxWidth: FORM_WIDTH }}>
       <PageHeader title="Cleanup" subtitle="Remove leftovers otter no longer needs: stale exports, icons and images" />
-      <Card variant="outlined">
+      <Card>
         <CardContent>
           <Stack sx={{ gap: 2 }}>
             <FormControlLabel

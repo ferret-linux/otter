@@ -175,7 +175,7 @@ export default function Create() {
       <PageHeader title="Create container" subtitle="Spin up a new otter container from a registry image" />
 
       {busy ? (
-        <Card variant="outlined" sx={{ py: 8, px: 3, textAlign: 'center' }}>
+        <Card sx={{ py: 8, px: 3, textAlign: 'center' }}>
           <CircularProgress size={48} />
           <Typography variant="h6" sx={{ mt: 2, fontWeight: 600 }}>
             Creating container…
@@ -195,7 +195,7 @@ export default function Create() {
           )}
         </Card>
       ) : (
-        <Card variant="outlined">
+        <Card>
           <CardContent>
             <Box
               sx={{
@@ -367,6 +367,7 @@ export default function Create() {
                 {volumes.map((volume, i) => (
                   <Box key={i} sx={{ display: 'flex', gap: 1, mb: 1, alignItems: 'center' }}>
                     <TextField
+                      hiddenLabel
                       fullWidth
                       placeholder="/host/path:/container/path:rw"
                       value={volume}

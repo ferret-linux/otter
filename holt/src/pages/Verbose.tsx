@@ -97,7 +97,7 @@ export default function Verbose() {
         }
       />
 
-      <Card variant="outlined">
+      <Card>
         <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
           <Box
             ref={scrollRef}

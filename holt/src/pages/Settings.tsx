@@ -195,7 +195,7 @@ export default function Settings({ version }: { version: string }) {
     <Box sx={{ maxWidth: FORM_WIDTH }}>
       <PageHeader title="Settings" subtitle="otter's defaults, saved in otter.conf" />
 
-      <Card variant="outlined">
+      <Card>
         <CardContent>
           {sections.map((s, i) => (
             <Box key={s.section}>

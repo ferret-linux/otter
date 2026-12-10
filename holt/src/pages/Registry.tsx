@@ -280,7 +280,6 @@ export default function Registry({ search }: RegistryProps) {
           return (
             <Card
               key={entry.name}
-              variant="outlined"
               sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}
             >
               <CardContent sx={{ flexGrow: 1, minWidth: 0, pb: 1 }}>

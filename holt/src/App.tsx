@@ -125,6 +125,7 @@ export default function App() {
           <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 1.5 }}>
             {showTools && (
               <TextField
+                hiddenLabel
                 size="small"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}

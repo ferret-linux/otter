@@ -81,7 +81,7 @@ export default function Assemble() {
   return (
     <Box sx={{ maxWidth: FORM_WIDTH }}>
       <PageHeader title="Assemble" subtitle="Create or remove the containers declared in a manifest" />
-      <Card variant="outlined">
+      <Card>
         <CardContent>
           <Stack sx={{ gap: 2 }}>
             <Stack sx={{ flexDirection: 'row', gap: 1 }}>

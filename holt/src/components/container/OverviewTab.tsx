@@ -63,7 +63,7 @@ export default function OverviewTab({ info }: OverviewTabProps) {
   return (
     <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
       {groups.map((group) => (
-        <Card key={group.title} variant="outlined">
+        <Card key={group.title}>
           <CardContent>
             <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
               {group.title}

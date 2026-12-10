@@ -121,7 +121,7 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
     const dotColor = stateColor(c.state);
     const icon = distroIcon(c.image);
     return (
-      <Card key={route} variant="outlined" sx={{ mb: 1.5, opacity: c.stale ? 0.6 : 1 }}>
+      <Card key={route} sx={{ mb: 1.5, opacity: c.stale ? 0.6 : 1 }}>
         <CardContent
           sx={{ py: 1.5, cursor: 'pointer' }}
           onClick={() => setExpanded(isExpanded ? null : route)}
@@ -274,7 +274,7 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
       ))}
 
       {list.rows !== null && list.errors.length === 0 && all.length === 0 && (
-        <Card variant="outlined" sx={{ textAlign: 'center', py: 6, px: 3 }}>
+        <Card sx={{ textAlign: 'center', py: 6, px: 3 }}>
           <Typography variant="h6" sx={{ fontWeight: 600 }}>
             No containers yet
           </Typography>

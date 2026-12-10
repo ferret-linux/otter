@@ -101,6 +101,7 @@ export default function AppsTab({ name, manager, ownerManager }: AppsTabProps) {
     <Box>
       <Stack sx={{ flexDirection: 'row', alignItems: 'center', gap: 2, mb: 2 }}>
         <TextField
+          hiddenLabel
           size="small"
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
@@ -133,7 +134,7 @@ export default function AppsTab({ name, manager, ownerManager }: AppsTabProps) {
       <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
         Applications
       </Typography>
-      <Card variant="outlined" sx={{ mb: 3 }}>
+      <Card sx={{ mb: 3 }}>
         {apps === null ? (
           <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
             {loading ? <CircularProgress /> : <Typography color="text.secondary">No data.</Typography>}
@@ -216,7 +217,7 @@ export default function AppsTab({ name, manager, ownerManager }: AppsTabProps) {
       <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
         Binaries
       </Typography>
-      <Card variant="outlined">
+      <Card>
         <Stack
           component="form"
           sx={{ flexDirection: 'row', gap: 1, p: 2 }}
@@ -228,6 +229,7 @@ export default function AppsTab({ name, manager, ownerManager }: AppsTabProps) {
           }}
         >
           <TextField
+            hiddenLabel
             size="small"
             value={binary}
             onChange={(event) => setBinary(event.target.value)}

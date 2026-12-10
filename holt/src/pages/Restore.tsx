@@ -133,7 +133,7 @@ export default function Restore() {
   return (
     <Box sx={{ maxWidth: FORM_WIDTH }}>
       <PageHeader title="Restore" subtitle="Bring a container back from an otter backup archive" />
-      <Card variant="outlined">
+      <Card>
         <CardContent>
           <Stack sx={{ gap: 2 }}>
             <Stack sx={{ flexDirection: 'row', gap: 1 }}>
