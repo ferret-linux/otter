@@ -15436,3 +15436,38 @@ func TestServicesRunitCancelProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'service plans' pkg/services zz_services_plan_probe_test.go 'TestServices(Detect|Install|Partial|Runit|RunitCancel)Probe'
+
+cat > "$tmp/zz_box_tables_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/daemon"
+	"github.com/ferret-linux/otter/pkg/ui"
+)
+
+// list and daemon watch draw a box's ID and an ephemeral box's name alike.
+func TestBoxTablesProbe(t *testing.T) {
+	ui.SetNoColor(false)
+	defer ui.SetNoColor(true)
+	id := "0123456789abcdef"
+	var listed, watched bytes.Buffer
+	printList(&listed, &ListResult{Containers: []containermanager.Container{{ID: id, Name: "box", Image: "alpine"}}},
+		map[string]string{id: "running"}, map[string]*EphemeralInfo{"box": {Policy: "exit"}})
+	row := daemon.Row{ID: id, Name: "box", State: "running", Image: "alpine", Manager: "podman",
+		Ephemeral: json.RawMessage(`{"policy":"exit"}`)}
+	printWatchRows(&watched, map[daemon.Key]daemon.Row{row.Key(): row}, nil)
+	name := ui.Teal("box") + ui.Dim(ephemeralSuffix+"exit")
+	for what, out := range map[string]string{"list": listed.String(), "watch": watched.String()} {
+		if !strings.Contains(out, name) || !strings.Contains(out, "0123456789ab") || strings.Contains(out, id) {
+			t.Errorf("%s drew %q", what, out)
+		}
+	}
+}
+EOF
+overlay_probe 'box tables' pkg/commands zz_box_tables_probe_test.go 'TestBoxTablesProbe'

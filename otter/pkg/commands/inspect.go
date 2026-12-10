@@ -267,15 +267,10 @@ func inspectRows(
 		cpuThreads = fmt.Sprintf("%d threads", result.CPUThreads)
 	}
 
-	id := result.ContainerID
-	if len(id) > containerIDDisplayLength {
-		id = id[:containerIDDisplayLength]
-	}
-
 	//nolint:goconst // A new constant is useless here
 	rows := []inspectRow{
 		{"General", "Name", opts.ContainerName},
-		{"General", "ID", id},
+		{"General", "ID", shortID(result.ContainerID)},
 		{"General", "Created", created},
 		{"General", "State", state},
 		{"General", "Image", ui.TrimImageRef(result.ContainerImage)},

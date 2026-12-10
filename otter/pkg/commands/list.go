@@ -134,23 +134,23 @@ func printList(w io.Writer, result *ListResult, states map[string]string, infos 
 
 	t := ui.NewTable(w, "ID", "NAME", "STATE", "IMAGE")
 	for _, c := range result.Containers {
-		id := c.ID
-		if len(id) > containerIDDisplayLength {
-			id = id[:containerIDDisplayLength]
-		}
 		state, stateColor := formatState(states[c.ID])
-		name, nameColor := c.Name, ui.Teal
+		policy := ""
 		if info := infos[c.Name]; info != nil {
-			suffix := ephemeralSuffix + info.Policy
-			name = c.Name + suffix
-			nameColor = func(string) string { return ui.Teal(c.Name) + ui.Dim(suffix) }
+			policy = info.Policy
 		}
+		name, nameColor := listName(c.Name, policy)
 		t.AddRow(
-			[]string{id, name, state, ui.TrimImageRef(c.Image)},
+			[]string{shortID(c.ID), name, state, ui.TrimImageRef(c.Image)},
 			[]func(string) string{ui.Dim, nameColor, stateColor, ui.Dim},
 		)
 	}
 	t.Render()
+}
+
+// shortID is a box's ID as tables show it.
+func shortID(id string) string {
+	return id[:min(len(id), containerIDDisplayLength)]
 }
 
 // formatState renders a state with its marker and colour: green while
@@ -357,13 +357,9 @@ func PrintAllManagersList(envelope AllManagersListEnvelope) {
 
 	t := ui.NewTable(os.Stdout, "ID", "NAME", "STATE", "IMAGE", "MANAGER")
 	for _, row := range envelope.Results {
-		id := row.ID
-		if len(id) > containerIDDisplayLength {
-			id = id[:containerIDDisplayLength]
-		}
 		status, statusColor := formatState(row.State)
 		t.AddRow(
-			[]string{id, row.Name, status, ui.TrimImageRef(row.Image), row.Manager},
+			[]string{shortID(row.ID), row.Name, status, ui.TrimImageRef(row.Image), row.Manager},
 			[]func(string) string{ui.Dim, ui.Teal, statusColor, ui.Dim, ui.Dim},
 		)
 	}

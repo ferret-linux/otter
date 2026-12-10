@@ -8,11 +8,22 @@ import (
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/ephemeral"
 	"github.com/ferret-linux/otter/pkg/hoststate"
+	"github.com/ferret-linux/otter/pkg/ui"
 )
 
 // ephemeralSuffix follows an ephemeral box's name in list, before its
 // policy.
 const ephemeralSuffix = " ⧗ "
+
+// listName is a box's name as tables show it, an ephemeral box's policy
+// dimmed after it, with its colour.
+func listName(name, policy string) (string, func(string) string) {
+	if policy == "" {
+		return name, ui.Teal
+	}
+	suffix := ephemeralSuffix + policy
+	return name + suffix, func(string) string { return ui.Teal(name) + ui.Dim(suffix) }
+}
 
 // ephemeralTimeLayout shows an ephemeral box's times in inspect.
 const ephemeralTimeLayout = "2006-01-02 15:04:05"

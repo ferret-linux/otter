@@ -282,22 +282,16 @@ func printWatchRows(w io.Writer, rows map[daemon.Key]daemon.Row, failures map[da
 	})
 	t := ui.NewTable(w, "ID", "NAME", "STATE", "IMAGE", "MANAGER")
 	for _, row := range sorted {
-		id := row.ID
-		if len(id) > containerIDDisplayLength {
-			id = id[:containerIDDisplayLength]
-		}
-		name := row.Name
 		var info EphemeralInfo
-		if json.Unmarshal(row.Ephemeral, &info) == nil && info.Policy != "" {
-			name += ephemeralSuffix + info.Policy
-		}
+		_ = json.Unmarshal(row.Ephemeral, &info)
+		name, nameColor := listName(row.Name, info.Policy)
 		state, stateColor := formatState(row.State)
 		manager := row.Manager
 		if row.Rootful {
 			manager += " (rootful)"
 		}
-		t.AddRow([]string{id, name, state, ui.TrimImageRef(row.Image), manager},
-			[]func(string) string{ui.Dim, ui.Teal, stateColor, ui.Dim, ui.Dim})
+		t.AddRow([]string{shortID(row.ID), name, state, ui.TrimImageRef(row.Image), manager},
+			[]func(string) string{ui.Dim, nameColor, stateColor, ui.Dim, ui.Dim})
 	}
 	t.Render()
 	for _, key := range slices.SortedFunc(maps.Keys(failures), func(a, b daemon.ScopeKey) int {
