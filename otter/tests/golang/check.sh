@@ -53,6 +53,12 @@ fi
 # the go overlay injects it into the package only for this test process.
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
+# Probes write otter's host files (operation locks, anchors) under $HOME;
+# point it at scratch, keeping Go's caches where they are.
+GOENV="$(go env GOENV)" GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)" GOPATH="$(go env GOPATH)"
+export GOENV GOCACHE GOMODCACHE GOPATH
+export HOME="$tmp/home"
+mkdir -p "$HOME"
 cat > "$tmp/zz_custom_home_probe_test.go" <<'EOF'
 package containermanager
 
@@ -5665,7 +5671,7 @@ package oplock
 import "testing"
 
 func TestOplockProbe(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
 	if _, held := Current("abc"); held {
 		t.Fatal("held before Hold")
 	}
@@ -5686,6 +5692,39 @@ func TestOplockProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'operation lock probe' pkg/oplock zz_oplock_probe_test.go TestOplockProbe
+
+cat > "$tmp/zz_oplock_dir_probe_test.go" <<'EOF'
+package oplock
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// Two otter processes for one user can start with different runtime dirs (a
+// desktop session, an ssh login, a service); they must still share a lock.
+func TestOplockDirProbe(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(home, "run-a"))
+	release, err := Hold("abc", "removing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	for _, runtime := range []string{filepath.Join(home, "run-b"), ""} {
+		t.Setenv("XDG_RUNTIME_DIR", runtime)
+		if op, held := Current("abc"); !held || op != "removing" {
+			t.Fatalf("XDG_RUNTIME_DIR=%q: got %q %v, want the held lock", runtime, op, held)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(home, ".local", "share", "otter", "ops", "abc")); err != nil {
+		t.Fatalf("lock not in otter's data dir: %v", err)
+	}
+}
+EOF
+overlay_probe 'operation lock dir probe' pkg/oplock zz_oplock_dir_probe_test.go TestOplockDirProbe
 
 cat > "$tmp/zz_resolve_state_probe_test.go" <<'EOF'
 package commands
@@ -5770,7 +5809,7 @@ func (m *readyProbeManager) FileExistsInContainer(context.Context, string, strin
 }
 
 func TestResolveListStatesProbe(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
 	cm := &readyProbeManager{notReady: "booting"}
 	containers := []containermanager.Container{
 		{ID: "a1", Name: "up", Status: "Up 1 hour"},
@@ -6073,7 +6112,7 @@ import (
 )
 
 func TestOplockReentrantProbe(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
 	outer, err := Hold("abc", "removing")
 	if err != nil {
 		t.Fatal(err)
@@ -6280,7 +6319,6 @@ func TestNerdctlQuickStartProbe(t *testing.T) {
 		}
 		t.Setenv("HOME", home)
 		t.Setenv("USER", "tester")
-		t.Setenv("XDG_RUNTIME_DIR", filepath.Join(base, "run"))
 		log := filepath.Join(base, "calls.log")
 		key := containermanager.ContainerKey("nerdctl", root, "box")
 		hold := filepath.Join(containermanager.HoldDir(home), key)
@@ -6754,7 +6792,6 @@ func TestNerdctlQuickStartCopiesProbe(t *testing.T) {
 			}
 			t.Setenv("HOME", home)
 			t.Setenv("USER", "tester")
-			t.Setenv("XDG_RUNTIME_DIR", filepath.Join(base, "run"))
 			log := filepath.Join(base, "calls.log")
 			running := filepath.Join(base, "running")
 			script := `#!/usr/bin/env bash
@@ -7698,7 +7735,7 @@ func TestEnterHomeLayerProbe(t *testing.T) {
 // A box another otter is removing (a sweep elsewhere found it due) is
 // refused by name, not entered as it goes.
 func TestEnterBeingRemovedProbe(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
 	release := holdOperation("box-id", containermanager.StateRemoving)
 	defer release()
 	mgr := &homeLayerEnterManager{}
@@ -9239,7 +9276,6 @@ func cloneProbeSetup(t *testing.T, status string) (*cloneProbeManager, string) {
 	t.Setenv("HOME", home)
 	t.Setenv("USER", "tester")
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(base, "config"))
-	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(base, "run"))
 	t.Setenv("OTTER_REGISTRY_PROPERTIES_FILE", filepath.Join(base, "no-registry.json"))
 	restoreControllers := cgroupControllers
 	t.Cleanup(func() { cgroupControllers = restoreControllers })
@@ -10269,7 +10305,6 @@ func modifyProbeSetup(t *testing.T) (*ModifyCommand, *modifyProbeManager, string
 	}
 	t.Setenv("HOME", home)
 	t.Setenv("USER", "tester")
-	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(base, "run"))
 	restoreControllers := cgroupControllers
 	t.Cleanup(func() { cgroupControllers = restoreControllers })
 	cgroupControllers = func() (map[string]bool, bool) {
@@ -11322,7 +11357,6 @@ func sweepProbeSetup(t *testing.T) *sweepProbeEnv {
 		}
 	}
 	t.Setenv("HOME", home)
-	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(base, "run"))
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(base, "config"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 	e := &sweepProbeEnv{
@@ -12007,7 +12041,6 @@ func TestEnterEphemeralSignalProbe(t *testing.T) {
 		home := t.TempDir()
 		t.Setenv("HOME", home)
 		t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
-		t.Setenv("XDG_RUNTIME_DIR", filepath.Join(home, "run"))
 		sw := &Sweeper{cm: mgr, now: func() time.Time { return now }, bootID: func() string { return "boot-1" }, out: &out, userHome: home}
 		return mgr, sw
 	}

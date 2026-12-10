@@ -12,11 +12,13 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/user"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"sync"
 	"syscall"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
 )
 
 // maxOpLength bounds how much of a lock file is read back.
@@ -26,20 +28,30 @@ const maxOpLength = 64
 // leading dots, so an ID can never address a file outside the lock dir.
 var validID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
 
-// dir is $XDG_RUNTIME_DIR/otter/ops, or a per-user directory under the
-// system temp dir when XDG_RUNTIME_DIR is unset.
-func dir() string {
-	if runtime := os.Getenv("XDG_RUNTIME_DIR"); runtime != "" {
-		return filepath.Join(runtime, "otter", "ops")
+// dir returns the ops folder in otter's data dir. The runtime dir differs
+// between a desktop session, an ssh login and a service (or is unset), so
+// locks kept there would not exclude each other; the home is the same.
+func dir() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		u, uerr := user.Current()
+		if uerr != nil || u.HomeDir == "" {
+			return "", fmt.Errorf("failed to find the home directory for operation locks: %w", err)
+		}
+		home = u.HomeDir
 	}
-	return filepath.Join(os.TempDir(), "otter-"+strconv.Itoa(os.Getuid()), "ops")
+	return filepath.Join(containermanager.OtterDataDir(home), "ops"), nil
 }
 
 func path(containerID string) (string, error) {
 	if !validID.MatchString(containerID) {
 		return "", fmt.Errorf("invalid container id %q for an operation lock", containerID)
 	}
-	return filepath.Join(dir(), containerID), nil
+	lockDir, err := dir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(lockDir, containerID), nil
 }
 
 // held tracks the locks this process holds, so a nested Hold on the same

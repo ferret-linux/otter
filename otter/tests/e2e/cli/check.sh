@@ -45,9 +45,6 @@ XDG_DIR="$SCRATCH/config"
 mkdir -p "$HOME_DIR" "$XDG_DIR"
 export HOME="$HOME_DIR"
 export XDG_CONFIG_HOME="$XDG_DIR"
-# Operation locks (restarting/removing) live under the runtime dir.
-export XDG_RUNTIME_DIR="$SCRATCH/runtime"
-mkdir -p "$XDG_RUNTIME_DIR"
 export NO_COLOR=1
 export TERM=dumb
 
