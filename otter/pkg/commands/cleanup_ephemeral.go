@@ -62,7 +62,7 @@ func (p *cleanupPlanner) ephemeralBoxAction(sweeper *Sweeper, label string, row 
 		},
 		key: categoryEphemeralBox + ":" + label + ":" + name,
 		apply: func() error {
-			removed, _, err := sweeper.remove(p.ctx, name, row.id)
+			removed, _, err := sweeper.remove(p.ctx, name, row.key)
 			if err != nil {
 				return err
 			}

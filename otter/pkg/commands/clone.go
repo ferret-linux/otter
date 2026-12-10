@@ -293,7 +293,8 @@ type cloneRun struct {
 // and starts the source again if clone stopped it.
 func (c *CloneCommand) Execute(ctx context.Context, opts CloneOptions) (*CloneResult, error) {
 	if inspect, err := c.cm.InspectContainer(ctx, opts.Source); err == nil {
-		release := holdOperation(inspect.ContainerID, containermanager.StateCopying)
+		var release func()
+		ctx, release = holdOperation(ctx, inspect.Key(c.cm.Name()), containermanager.StateCopying)
 		defer release()
 	}
 	plan, err := c.Plan(ctx, opts)

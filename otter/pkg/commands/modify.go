@@ -107,12 +107,13 @@ type modifyPlan struct {
 	ephemeral    []byte
 	setEphemeral bool
 	// boxHome is the box's custom home, empty for a shared one.
-	boxHome     string
-	notes       []string
-	restart     bool
-	running     bool
-	paused      bool
-	containerID string
+	boxHome string
+	notes   []string
+	restart bool
+	running bool
+	paused  bool
+	// key is the box's operation lock key.
+	key containermanager.BoxKey
 }
 
 // plan checks opts against the box and works out every change. All
@@ -128,17 +129,17 @@ func (c *ModifyCommand) plan(ctx context.Context, opts ModifyOptions) (*modifyPl
 	if isBroken(ctx, c.cm, opts.Name, inspect) {
 		return nil, BrokenError(opts.Name)
 	}
-	if op, held := oplock.Current(inspect.ContainerID); held {
+	if op, held := oplock.Current(inspect.Key(c.cm.Name())); held {
 		return nil, fmt.Errorf("'%s' is %s; try again when that is done", opts.Name, op)
 	}
 
 	plan := &modifyPlan{
 		running: inspect.ContainerStatus == containermanager.StateRunning ||
 			inspect.ContainerStatus == containermanager.StatePaused,
-		paused:      inspect.ContainerStatus == containermanager.StatePaused,
-		userHome:    userenv.LoadTargetUserEnvironment(ctx).Home,
-		containerID: inspect.ContainerID,
-		boxHome:     inspect.ContainerCustomHomeSource,
+		paused:   inspect.ContainerStatus == containermanager.StatePaused,
+		userHome: userenv.LoadTargetUserEnvironment(ctx).Home,
+		key:      inspect.Key(c.cm.Name()),
+		boxHome:  inspect.ContainerCustomHomeSource,
 	}
 	if err := plan.limits(inspect, opts); err != nil {
 		return nil, err
@@ -485,7 +486,7 @@ func (r *modifyRun) apply(ctx context.Context) error {
 	if !plan.restart {
 		return nil
 	}
-	release := holdOperation(plan.containerID, containermanager.StateRestarting)
+	ctx, release := holdOperation(ctx, plan.key, containermanager.StateRestarting)
 	defer release()
 	if err := r.c.cm.Stop(ctx, []string{name}, false); err != nil {
 		return r.partial(fmt.Errorf("restart '%s': %w", name, err))

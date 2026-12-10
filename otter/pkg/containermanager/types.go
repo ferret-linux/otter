@@ -172,6 +172,16 @@ func (c Container) IsOtterContainer() bool {
 	return c.Labels["otter.managed_container"] == "1"
 }
 
+// Key names the listed box on the engine manager lists from.
+func (c Container) Key(manager string) BoxKey {
+	return BoxKey{Manager: manager, Rootful: c.Labels["otter.rootful"] == "1", ID: c.ID}
+}
+
+// Key names the inspected box on the engine manager inspects with.
+func (r *InspectResult) Key(manager string) BoxKey {
+	return BoxKey{Manager: manager, Rootful: r.Rootful, ID: r.ContainerID}
+}
+
 // Container states otter reports. These ten are the only states that ever
 // appear in otter's output; engine-specific wording never does.
 const (

@@ -1,13 +1,20 @@
-// Package oplock records which otter operation is working on a container,
-// so other otter processes can report it (the restarting and removing
-// states). An operation holds an exclusive flock on a per-container file
-// for as long as it runs; readers probe it with a non-blocking shared lock.
-// The kernel drops the lock when the holder exits, even if it is killed, so
-// a leftover file never reports a stale operation. The last release deletes
-// the file, so the folder only holds locks of running operations.
+// Package oplock records which otter operation is working on a box, so
+// other otter processes and flows can report it (the restarting and
+// removing states) and wait for it. An operation holds an exclusive flock
+// on a per-box file for as long as it runs; readers probe it with a
+// non-blocking shared lock. The kernel drops the lock when the holder
+// exits, even if it is killed, so a leftover file never reports a stale
+// operation. The release deletes the file, so the folder only holds locks
+// of running operations.
+//
+// A flock belongs to an open file, so two flows in one process that each
+// open the file exclude each other as two processes do. A flow that
+// already holds a box's lock passes the context Hold returned to the
+// operations it runs, and their Hold and Wait on that box return at once.
 package oplock
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -18,6 +25,7 @@ import (
 	"regexp"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
 )
@@ -25,9 +33,13 @@ import (
 // maxOpLength bounds how much of a lock file is read back.
 const maxOpLength = 64
 
-// validID accepts container IDs (and names) without path separators or
-// leading dots, so an ID can never address a file outside the lock dir.
-var validID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
+// pollInterval is how often a waiting Hold or Wait tries the lock again;
+// polling, unlike a blocking flock, stops when the context ends.
+const pollInterval = 20 * time.Millisecond
+
+// validName accepts lock file names without path separators or leading
+// dots, so a key can never address a file outside the lock dir.
+var validName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
 
 // dir returns the ops folder in otter's data dir. The runtime dir differs
 // between a desktop session, an ssh login and a service (or is unset), so
@@ -44,78 +56,90 @@ func dir() (string, error) {
 	return filepath.Join(containermanager.OtterDataDir(home), "ops"), nil
 }
 
-func path(containerID string) (string, error) {
-	if !validID.MatchString(containerID) {
-		return "", fmt.Errorf("invalid container id %q for an operation lock", containerID)
+func path(key containermanager.BoxKey) (string, error) {
+	name := key.String()
+	if key.ID == "" || !validName.MatchString(name) {
+		return "", fmt.Errorf("invalid box id %q for an operation lock", key.ID)
 	}
 	lockDir, err := dir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(lockDir, containerID), nil
+	return filepath.Join(lockDir, name), nil
 }
 
-// held tracks the locks this process holds, so a nested Hold on the same
-// container (a copy inside a remove, say) does not wait on its own flock.
-//
-//nolint:gochecknoglobals // process-wide: a flock belongs to the process
-var (
-	heldMu sync.Mutex
-	held   = map[string]*heldLock{}
-)
+// heldKey is the context key for the locks a flow holds.
+type heldKey struct{}
 
-type heldLock struct {
-	file  *os.File
-	path  string
-	count int
+// heldLocks is one lock a flow holds, linked to the ones it held before.
+type heldLocks struct {
+	key    containermanager.BoxKey
+	parent *heldLocks
 }
 
-// Hold marks op (for example "restarting") as running on containerID until
-// release is called. It waits if another otter process holds the lock. In
-// the process that already holds it, Hold returns at once and the operation
-// recorded by the outermost Hold stays in place.
-func Hold(containerID, op string) (func(), error) {
-	lockPath, err := path(containerID)
-	if err != nil {
-		return nil, err
+// holds reports whether ctx carries key's lock.
+func holds(ctx context.Context, key containermanager.BoxKey) bool {
+	for h, _ := ctx.Value(heldKey{}).(*heldLocks); h != nil; h = h.parent {
+		if h.key == key {
+			return true
+		}
 	}
-	heldMu.Lock()
-	defer heldMu.Unlock()
-	if lock, ok := held[containerID]; ok {
-		lock.count++
-		return releaser(containerID), nil
+	return false
+}
+
+// Hold marks op (for example "restarting") as running on the box until
+// release is called, and returns a context that carries the lock. It
+// waits while another flow holds the lock, until ctx ends. On a context
+// that already carries the lock it returns at once, and the operation
+// recorded by the outer Hold stays in place.
+func Hold(ctx context.Context, key containermanager.BoxKey, op string) (context.Context, func(), error) {
+	lockPath, err := path(key)
+	if err != nil {
+		return ctx, nil, err
+	}
+	if holds(ctx, key) {
+		return ctx, func() {}, nil
 	}
 	lockDir := filepath.Dir(lockPath)
 	if err := os.MkdirAll(lockDir, 0o700); err != nil {
-		return nil, fmt.Errorf("failed to create operation lock directory: %w", err)
+		return ctx, nil, fmt.Errorf("failed to create operation lock directory: %w", err)
 	}
 	if info, err := os.Lstat(lockDir); err != nil || !info.IsDir() {
-		return nil, fmt.Errorf("refusing to use operation lock directory %s", lockDir)
+		return ctx, nil, fmt.Errorf("refusing to use operation lock directory %s", lockDir)
 	}
-	file, err := lockFile(lockPath)
+	file, err := lockFile(ctx, lockPath)
 	if err != nil {
-		return nil, err
+		return ctx, nil, err
 	}
 	// A holder that was killed leaves its file and text behind.
 	if err := file.Truncate(0); err == nil {
 		_, _ = file.WriteAt([]byte(op), 0)
 	}
-	held[containerID] = &heldLock{file: file, path: lockPath, count: 1}
-	return releaser(containerID), nil
+	var once sync.Once
+	release := func() {
+		once.Do(func() {
+			// Deleting before unlocking means no other flow can lock this
+			// file and still find it at the path.
+			_ = os.Remove(lockPath)
+			_ = file.Close()
+		})
+	}
+	parent, _ := ctx.Value(heldKey{}).(*heldLocks)
+	return context.WithValue(ctx, heldKey{}, &heldLocks{key: key, parent: parent}), release, nil
 }
 
 // lockFile opens lockPath and takes its exclusive flock. A holder deletes
-// the file on release, so a process that was waiting may hold a deleted
-// file; it opens the path again until the file it locked is the one there.
-func lockFile(lockPath string) (*os.File, error) {
+// the file on release, so a flow that was waiting may hold a deleted file;
+// it opens the path again until the file it locked is the one there.
+func lockFile(ctx context.Context, lockPath string) (*os.File, error) {
 	for {
 		file, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
 		if err != nil {
 			return nil, fmt.Errorf("failed to open operation lock: %w", err)
 		}
-		if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
+		if err := flockWait(ctx, file, syscall.LOCK_EX); err != nil {
 			_ = file.Close()
-			return nil, fmt.Errorf("failed to take operation lock: %w", err)
+			return nil, err
 		}
 		locked, lerr := file.Stat()
 		current, cerr := os.Lstat(lockPath)
@@ -132,41 +156,34 @@ func lockFile(lockPath string) (*os.File, error) {
 	}
 }
 
-// releaser returns a release for one Hold; the last one unlocks.
-func releaser(containerID string) func() {
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			heldMu.Lock()
-			defer heldMu.Unlock()
-			lock, ok := held[containerID]
-			if !ok {
-				return
-			}
-			lock.count--
-			if lock.count > 0 {
-				return
-			}
-			delete(held, containerID)
-			// Deleting before unlocking means no other process can lock
-			// this file and still find it at the path.
-			_ = os.Remove(lock.path)
-			_ = lock.file.Close()
-		})
+// flockWait takes how (LOCK_EX or LOCK_SH) on file, trying again every
+// pollInterval until it succeeds or ctx ends.
+func flockWait(ctx context.Context, file *os.File, how int) error {
+	for {
+		err := syscall.Flock(int(file.Fd()), how|syscall.LOCK_NB)
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) {
+			return fmt.Errorf("failed to take operation lock: %w", err)
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("waiting for operation lock: %w", ctx.Err())
+		case <-time.After(pollInterval):
+		}
 	}
 }
 
-// Wait blocks until no other otter process holds containerID's lock. It
-// returns at once when this process holds it, or nobody does.
-func Wait(containerID string) error {
-	lockPath, err := path(containerID)
+// Wait blocks until no other flow holds the box's lock, or ctx ends. It
+// returns at once on a context that carries the lock, or when nobody
+// holds it.
+func Wait(ctx context.Context, key containermanager.BoxKey) error {
+	lockPath, err := path(key)
 	if err != nil {
 		return err
 	}
-	heldMu.Lock()
-	_, mine := held[containerID]
-	heldMu.Unlock()
-	if mine {
+	if holds(ctx, key) {
 		return nil
 	}
 	file, err := os.OpenFile(lockPath, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
@@ -177,17 +194,13 @@ func Wait(containerID string) error {
 		return fmt.Errorf("failed to open operation lock: %w", err)
 	}
 	defer func() { _ = file.Close() }()
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_SH); err != nil {
-		return fmt.Errorf("failed to wait for operation lock: %w", err)
-	}
-	_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
-	return nil
+	return flockWait(ctx, file, syscall.LOCK_SH)
 }
 
-// Current reports the operation a live otter process is running on
-// containerID. held is false when no process holds the lock.
-func Current(containerID string) (string, bool) {
-	lockPath, err := path(containerID)
+// Current reports the operation a live flow is running on the box. held
+// is false when nobody holds the lock.
+func Current(key containermanager.BoxKey) (string, bool) {
+	lockPath, err := path(key)
 	if err != nil {
 		return "", false
 	}

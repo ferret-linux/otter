@@ -68,7 +68,7 @@ func startContainer(
 			return BrokenError(name)
 		}
 		// A quick start copying markers holds the lock; let it finish.
-		if err := oplock.Wait(inspect.ContainerID); err != nil {
+		if err := oplock.Wait(ctx, inspect.Key(cm.Name())); err != nil {
 			return fmt.Errorf("cannot start container '%s': %w", name, err)
 		}
 		if err := containermanager.CheckHomeAnchor(inspect); err != nil {

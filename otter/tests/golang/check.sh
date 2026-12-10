@@ -1155,6 +1155,8 @@ func (m *allManagersProbeManager) ListContainers(context.Context) ([]containerma
 	return m.containers, m.err
 }
 
+func (m *allManagersProbeManager) Name() string { return "podman" }
+
 func (m *allManagersProbeManager) IsSetupDone(context.Context, string) bool {
 	return true
 }
@@ -5668,26 +5670,38 @@ overlay_probe 'engine status parsing probe' pkg/containermanager zz_engine_statu
 cat > "$tmp/zz_oplock_probe_test.go" <<'EOF'
 package oplock
 
-import "testing"
+import (
+	"context"
+	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+)
 
 func TestOplockProbe(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	if _, held := Current("abc"); held {
+	key := containermanager.BoxKey{Manager: "podman", ID: "abc"}
+	if _, held := Current(key); held {
 		t.Fatal("held before Hold")
 	}
-	release, err := Hold("abc", "removing")
+	_, release, err := Hold(context.Background(), key, "removing")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if op, held := Current("abc"); !held || op != "removing" {
+	if op, held := Current(key); !held || op != "removing" {
 		t.Fatalf("got %q %v", op, held)
 	}
+	if _, held := Current(containermanager.BoxKey{Manager: "podman", Rootful: true, ID: "abc"}); held {
+		t.Fatal("the rootful box with the same ID shares the rootless box's lock")
+	}
 	release()
-	if _, held := Current("abc"); held {
+	if _, held := Current(key); held {
 		t.Fatal("held after release")
 	}
-	if _, held := Current("../escape"); held {
+	if _, held := Current(containermanager.BoxKey{Manager: "podman", ID: "../escape"}); held {
 		t.Fatal("path-like id accepted")
+	}
+	if _, _, err := Hold(context.Background(), containermanager.BoxKey{Manager: "podman", ID: "../escape"}, "removing"); err == nil {
+		t.Fatal("Hold accepted a path-like id")
 	}
 }
 EOF
@@ -5697,9 +5711,12 @@ cat > "$tmp/zz_oplock_dir_probe_test.go" <<'EOF'
 package oplock
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
 )
 
 // Two otter processes for one user can start with different runtime dirs (a
@@ -5708,18 +5725,19 @@ func TestOplockDirProbe(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(home, "run-a"))
-	release, err := Hold("abc", "removing")
+	key := containermanager.BoxKey{Manager: "podman", ID: "abc"}
+	_, release, err := Hold(context.Background(), key, "removing")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer release()
 	for _, runtime := range []string{filepath.Join(home, "run-b"), ""} {
 		t.Setenv("XDG_RUNTIME_DIR", runtime)
-		if op, held := Current("abc"); !held || op != "removing" {
+		if op, held := Current(key); !held || op != "removing" {
 			t.Fatalf("XDG_RUNTIME_DIR=%q: got %q %v, want the held lock", runtime, op, held)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(home, ".local", "share", "otter", "ops", "abc")); err != nil {
+	if _, err := os.Stat(filepath.Join(home, ".local", "share", "otter", "ops", "podman-abc")); err != nil {
 		t.Fatalf("lock not in otter's data dir: %v", err)
 	}
 }
@@ -5731,19 +5749,23 @@ package oplock
 
 import (
 	"bufio"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
 )
 
-// The last release deletes the lock file, so the ops folder holds nothing
-// once no operation runs. A process that was waiting on the deleted file
-// must take the lock on a live one, or the next process would not see it.
+// The release deletes the lock file, so the ops folder holds nothing once
+// no operation runs. A process that was waiting on the deleted file must
+// take the lock on a live one, or the next process would not see it.
 func TestOplockUnlinkProbe(t *testing.T) {
+	key := containermanager.BoxKey{Manager: "podman", ID: "abc"}
 	if os.Getenv("OPLOCK_PROBE_CHILD") == "1" {
-		release, err := Hold("abc", "removing")
+		_, release, err := Hold(context.Background(), key, "removing")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -5754,23 +5776,23 @@ func TestOplockUnlinkProbe(t *testing.T) {
 	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	lockPath := filepath.Join(home, ".local", "share", "otter", "ops", "abc")
+	lockPath := filepath.Join(home, ".local", "share", "otter", "ops", "podman-abc")
 
-	outer, err := Hold("abc", "removing")
+	ctx, outer, err := Hold(context.Background(), key, "removing")
 	if err != nil {
 		t.Fatal(err)
 	}
-	inner, err := Hold("abc", "copying")
+	_, inner, err := Hold(ctx, key, "copying")
 	if err != nil {
 		t.Fatal(err)
 	}
 	inner()
 	if _, err := os.Stat(lockPath); err != nil {
-		t.Fatalf("inner release removed the lock file: %v", err)
+		t.Fatalf("nested release removed the lock file: %v", err)
 	}
 	outer()
 	if _, err := os.Stat(lockPath); !os.IsNotExist(err) {
-		t.Fatalf("lock file left after the last release: %v", err)
+		t.Fatalf("lock file left after the release: %v", err)
 	}
 
 	child := exec.Command(os.Args[0], "-test.run=^TestOplockUnlinkProbe$")
@@ -5789,12 +5811,12 @@ func TestOplockUnlinkProbe(t *testing.T) {
 	if line, err := bufio.NewReader(stdout).ReadString('\n'); err != nil || line != "held\n" {
 		t.Fatalf("child did not take the lock: %q %v", line, err)
 	}
-	if op, held := Current("abc"); !held || op != "removing" {
+	if op, held := Current(key); !held || op != "removing" {
 		t.Fatalf("child's lock not seen: %q %v", op, held)
 	}
 	got := make(chan func(), 1)
 	go func() {
-		release, err := Hold("abc", "copying")
+		_, release, err := Hold(context.Background(), key, "copying")
 		if err != nil {
 			t.Error(err)
 			release = func() {}
@@ -5903,6 +5925,8 @@ func (m *readyProbeManager) IsSetupDone(_ context.Context, name string) bool {
 func (m *readyProbeManager) FileExistsInContainer(context.Context, string, string) (bool, error) {
 	return false, nil
 }
+
+func (m *readyProbeManager) Name() string { return "podman" }
 
 func TestResolveListStatesProbe(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
@@ -6199,62 +6223,94 @@ func TestHomeAnchorProbe(t *testing.T) {
 EOF
 overlay_probe 'home anchor probe' pkg/containermanager zz_home_anchor_probe_test.go TestHomeAnchorProbe
 
-cat > "$tmp/zz_oplock_reentrant_probe_test.go" <<'EOF'
+cat > "$tmp/zz_oplock_guard_probe_test.go" <<'EOF'
 package oplock
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
 )
 
-func TestOplockReentrantProbe(t *testing.T) {
+// Nesting comes from the context a Hold returns. Two flows in one process
+// that don't share it exclude each other, as two processes do.
+func TestOplockGuardProbe(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	outer, err := Hold("abc", "removing")
+	key := containermanager.BoxKey{Manager: "nerdctl", ID: "abc"}
+	ctx, outer, err := Hold(context.Background(), key, "removing")
 	if err != nil {
 		t.Fatal(err)
 	}
-	done := make(chan func(), 1)
+
+	nested := make(chan error, 1)
 	go func() {
-		inner, err := Hold("abc", "copying")
-		if err != nil {
-			t.Error(err)
-			done <- func() {}
-			return
+		_, inner, err := Hold(ctx, key, "copying")
+		if err == nil {
+			inner()
 		}
-		done <- inner
+		nested <- err
 	}()
-	var inner func()
 	select {
-	case inner = <-done:
+	case err := <-nested:
+		if err != nil {
+			t.Fatal(err)
+		}
 	case <-time.After(time.Second):
-		t.Fatal("nested Hold in the same process blocked")
+		t.Fatal("a Hold on the holder's context blocked")
 	}
-	inner()
-	if _, held := Current("abc"); !held {
-		t.Fatal("lock must stay held until the outermost release")
+	if op, held := Current(key); !held || op != "removing" {
+		t.Fatalf("the nested release changed the lock: %q %v", op, held)
+	}
+	if err := Wait(ctx, key); err != nil {
+		t.Fatal(err)
 	}
 
+	other := make(chan func(), 1)
+	go func() {
+		_, release, err := Hold(context.Background(), key, "copying")
+		if err != nil {
+			t.Error(err)
+			release = func() {}
+		}
+		other <- release
+	}()
 	waited := make(chan error, 1)
-	go func() { waited <- Wait("abc") }()
+	go func() { waited <- Wait(context.Background(), key) }()
+	select {
+	case <-other:
+		t.Fatal("a Hold on another context in this process did not wait")
+	case <-waited:
+		t.Fatal("a Wait on another context in this process did not wait")
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	cancelled, cancel := context.WithCancel(context.Background())
+	go func() { time.Sleep(100 * time.Millisecond); cancel() }()
+	if _, _, err := Hold(cancelled, key, "copying"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a cancelled Hold returned %v, want context.Canceled", err)
+	}
+
+	outer()
+	select {
+	case release := <-other:
+		release()
+	case <-time.After(5 * time.Second):
+		t.Fatal("the waiting Hold did not get the lock after the release")
+	}
 	select {
 	case err := <-waited:
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(time.Second):
-		t.Fatal("Wait blocked on a lock this process holds")
-	}
-
-	outer()
-	if _, held := Current("abc"); held {
-		t.Fatal("lock still held after the outermost release")
-	}
-	if err := Wait("free"); err != nil {
-		t.Fatal(err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("Wait did not return after the release")
 	}
 }
 EOF
-overlay_probe 'oplock reentrant probe' pkg/oplock zz_oplock_reentrant_probe_test.go TestOplockReentrantProbe
+overlay_probe 'operation lock guard probe' pkg/oplock zz_oplock_guard_probe_test.go TestOplockGuardProbe
 
 cat > "$tmp/zz_create_home_anchor_probe_test.go" <<'EOF'
 package providers
@@ -7808,6 +7864,7 @@ func (m *homeLayerEnterManager) ReadMarkers(context.Context, string) (map[string
 func (m *homeLayerEnterManager) CheckHomeLayer(context.Context, string) error {
 	return m.layerErr
 }
+func (m *homeLayerEnterManager) Name() string { return "podman" }
 func (m *homeLayerEnterManager) Enter(context.Context, containermanager.EnterOptions) error {
 	m.entered = true
 	return nil
@@ -7832,9 +7889,9 @@ func TestEnterHomeLayerProbe(t *testing.T) {
 // refused by name, not entered as it goes.
 func TestEnterBeingRemovedProbe(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	release := holdOperation("box-id", containermanager.StateRemoving)
-	defer release()
 	mgr := &homeLayerEnterManager{}
+	_, release := holdOperation(context.Background(), containermanager.BoxKey{Manager: mgr.Name(), ID: "box-id"}, containermanager.StateRemoving)
+	defer release()
 	_, err := NewEnterCommand(mgr).Execute(context.Background(), EnterOptions{ContainerName: "box", JSON: true})
 	if err == nil || !strings.Contains(err.Error(), "another otter is removing 'box'") || mgr.entered {
 		t.Fatalf("enter during a removal: err = %v entered = %v", err, mgr.entered)
@@ -10480,8 +10537,8 @@ func TestModifyRefusalsProbe(t *testing.T) {
 		{"broken", ModifyOptions{Memory: "4g"},
 			func(m *modifyProbeManager) { m.inspect.ContainerExitCode = containermanager.BrokenExitCode }, "broken"},
 		{"missing", ModifyOptions{Memory: "4g"}, func(m *modifyProbeManager) { m.missing = true }, "no box named 'dev'"},
-		{"busy", ModifyOptions{Memory: "4g"}, func(*modifyProbeManager) {
-			release, err := oplock.Hold("dev-id", containermanager.StateRemoving)
+		{"busy", ModifyOptions{Memory: "4g"}, func(m *modifyProbeManager) {
+			_, release, err := oplock.Hold(context.Background(), containermanager.BoxKey{Manager: m.Name(), ID: "dev-id"}, containermanager.StateRemoving)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -11666,7 +11723,7 @@ func TestSweepAllProbe(t *testing.T) {
 func TestSweepReplacementProbe(t *testing.T) {
 	e := sweepProbeSetup(t)
 	e.box(t, "reused", "exited", "stop", 0)
-	if removed, _, err := e.s.remove(t.Context(), "reused", "original-id"); err != nil || removed {
+	if removed, _, err := e.s.remove(t.Context(), "reused", containermanager.BoxKey{Manager: "podman", ID: "original-id"}); err != nil || removed {
 		t.Fatalf("sweep against the old ID removed its replacement: removed=%t, err=%v", removed, err)
 	}
 	if len(e.m.calls) != 0 {
@@ -11677,7 +11734,7 @@ func TestSweepReplacementProbe(t *testing.T) {
 func TestSweepSessionEndedProbe(t *testing.T) {
 	e := sweepProbeSetup(t)
 	b := e.box(t, "runs", "running", "runs:3", 0)
-	res, err := e.s.SessionEnded(t.Context(), "runs", "runs-id")
+	res, err := e.s.SessionEnded(t.Context(), "runs", containermanager.BoxKey{Manager: "podman", ID: "runs-id"})
 	if err != nil || res.Removed {
 		t.Fatalf("SessionEnded = %+v, %v", res, err)
 	}
@@ -11686,20 +11743,20 @@ func TestSweepSessionEndedProbe(t *testing.T) {
 		t.Errorf("marker after a session = %+v, %v, %v", m, ok, err)
 	}
 	b.markers[containermanager.MarkerEphemeral] = func() []byte { m.Runs = 2; return m.Bytes() }()
-	if res, err := e.s.SessionEnded(t.Context(), "runs", "runs-id"); err != nil || !res.Removed {
+	if res, err := e.s.SessionEnded(t.Context(), "runs", containermanager.BoxKey{Manager: "podman", ID: "runs-id"}); err != nil || !res.Removed {
 		t.Errorf("the third run: %+v, %v", res, err)
 	}
 
 	// A second session still open keeps an exit box.
 	e = sweepProbeSetup(t)
 	e.box(t, "two", "running", "exit", 0).sessions = 1
-	if res, err := e.s.SessionEnded(t.Context(), "two", "two-id"); err != nil || res.Removed {
+	if res, err := e.s.SessionEnded(t.Context(), "two", containermanager.BoxKey{Manager: "podman", ID: "two-id"}); err != nil || res.Removed {
 		t.Errorf("with a session open: %+v, %v", res, err)
 	}
 	// A normal box is not touched.
 	e.box(t, "normal", "running", "", 0)
 	e.m.calls = nil
-	if res, err := e.s.SessionEnded(t.Context(), "normal", "normal-id"); err != nil || res.Ephemeral || len(e.m.calls) != 0 {
+	if res, err := e.s.SessionEnded(t.Context(), "normal", containermanager.BoxKey{Manager: "podman", ID: "normal-id"}); err != nil || res.Ephemeral || len(e.m.calls) != 0 {
 		t.Errorf("normal box: %+v, %v, %q", res, err, e.m.calls)
 	}
 }

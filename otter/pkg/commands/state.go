@@ -70,7 +70,7 @@ func ResolveListStates(
 	group.SetLimit(readyConcurrency)
 	for _, c := range containers {
 		engineState, exitCode := containermanager.ParseEngineStatus(c.Status)
-		op, held := oplock.Current(c.ID)
+		op, held := oplock.Current(c.Key(cm.Name()))
 		if held || engineState != containermanager.StateRunning {
 			mu.Lock()
 			states[c.ID] = ResolveState(engineState, exitCode, op, held, nil)
@@ -102,19 +102,19 @@ func resolveInspectState(
 	if engineState == containermanager.StateStopped {
 		exitCode = inspect.ContainerExitCode
 	}
-	op, held := oplock.Current(inspect.ContainerID)
+	op, held := oplock.Current(inspect.Key(cm.Name()))
 	return ResolveState(engineState, exitCode, op, held, func() (bool, bool) { return readyCheck(ctx, cm, name) })
 }
 
-// holdOperation marks op (restarting or removing) on the container with
-// this ID until the returned release runs, so list and inspect report it.
-// It waits while another otter process runs an operation on the same
-// container. Best effort: if the lock cannot be taken, the operation still
-// runs, only unmarked.
-func holdOperation(containerID, op string) func() {
-	release, err := oplock.Hold(containerID, op)
+// holdOperation marks op (restarting or removing) on the box until the
+// returned release runs, so list and inspect report it, and returns the
+// context the operation runs in. It waits while another flow runs an
+// operation on the same box. Best effort: if the lock cannot be taken, the
+// operation still runs, only unmarked.
+func holdOperation(ctx context.Context, key containermanager.BoxKey, op string) (context.Context, func()) {
+	held, release, err := oplock.Hold(ctx, key, op)
 	if err != nil {
-		return func() {}
+		return ctx, func() {}
 	}
-	return release
+	return held, release
 }

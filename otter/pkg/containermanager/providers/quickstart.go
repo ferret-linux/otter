@@ -85,7 +85,7 @@ func (n *Nerdctl) withQuickStart(ctx context.Context, containerName string, copy
 		return fmt.Errorf("cannot start %s for copying: %w", containerName, err)
 	}
 
-	release, err := oplock.Hold(inspect.ContainerID, containermanager.StateCopying)
+	_, release, err := oplock.Hold(ctx, inspect.Key(n.Name()), containermanager.StateCopying)
 	if err != nil {
 		return fmt.Errorf("lock %s for copying: %w", containerName, err)
 	}

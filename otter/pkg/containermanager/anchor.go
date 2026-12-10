@@ -33,6 +33,19 @@ func ContainerKey(manager string, rootful bool, name string) string {
 	return key
 }
 
+// BoxKey names one box by its engine, mode and full ID, which stay fixed
+// for the box's life while its name can change.
+type BoxKey struct {
+	Manager string
+	Rootful bool
+	ID      string
+}
+
+// String is the key in ContainerKey's form, with the ID for the name.
+func (k BoxKey) String() string {
+	return ContainerKey(k.Manager, k.Rootful, k.ID)
+}
+
 // OtterDataDir is otter's data directory in userHome.
 func OtterDataDir(userHome string) string {
 	return filepath.Join(userHome, ".local", "share", "otter")

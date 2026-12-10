@@ -234,7 +234,7 @@ func (c *DipCommand) remove(ctx context.Context, name, userHome string) (bool, e
 	if err != nil {
 		return false, fmt.Errorf("inspect '%s': %w", name, err)
 	}
-	release := holdOperation(inspect.ContainerID, containermanager.StateRemoving)
+	ctx, release := holdOperation(ctx, inspect.Key(c.cm.Name()), containermanager.StateRemoving)
 	defer release()
 	home := inspect.ContainerCustomHomeSource
 	policyHome := home != "" && ephemeral.PolicyHome(containermanager.OtterDataDir(userHome), home)

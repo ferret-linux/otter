@@ -95,7 +95,7 @@ func (c *EnterCommand) Execute(ctx context.Context, opts EnterOptions) (*EnterRe
 		return nil, fmt.Errorf("container '%s' not found", opts.ContainerName)
 	}
 	// Another otter may be removing it (a sweep elsewhere found it due).
-	if op, held := oplock.Current(inspectResult.ContainerID); held && op == containermanager.StateRemoving {
+	if op, held := oplock.Current(inspectResult.Key(c.containerManager.Name())); held && op == containermanager.StateRemoving {
 		return nil, fmt.Errorf("another otter is removing '%s'", opts.ContainerName)
 	}
 	if isBroken(ctx, c.containerManager, opts.ContainerName, inspectResult) {
@@ -181,7 +181,7 @@ func (c *EnterCommand) enterEphemeral(
 	err := c.containerManager.Enter(ctx, cmdOpts)
 	close(done)
 	<-handled
-	ended, endErr := sweeper.SessionEnded(context.WithoutCancel(ctx), cmdOpts.ContainerName, cmdOpts.InspectResult.ContainerID)
+	ended, endErr := sweeper.SessionEnded(context.WithoutCancel(ctx), cmdOpts.ContainerName, cmdOpts.InspectResult.Key(c.containerManager.Name()))
 	if endErr != nil && !quiet {
 		ui.DefaultLogger.Warn("could not count the session", containerValue, cmdOpts.ContainerName, "error", endErr)
 	}
