@@ -142,7 +142,7 @@ LC_CTYPE=${HOST_LOCALE}
 EOF
 	fi
 
-	# Install additional packages passed at otter-create time
+	# Install additional packages passed at otter create time
 	if [ -n "${container_additional_packages}" ]; then
 		# shellcheck disable=SC2086
 		emerge --ask=n --autounmask-continue --noreplace --quiet-build \

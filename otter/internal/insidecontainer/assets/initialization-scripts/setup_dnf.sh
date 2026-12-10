@@ -267,7 +267,7 @@ setup_dnf()
 		${manager} reinstall -y tzdata
 	fi
 
-	# Install additional packages passed at otter-create time
+	# Install additional packages passed at otter create time
 	if [ -n "${container_additional_packages}" ]; then
 		# shellcheck disable=SC2086
 		${manager} install -y ${container_additional_packages}

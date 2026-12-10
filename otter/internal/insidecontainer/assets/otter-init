@@ -136,14 +136,11 @@ fi
 
 # Check we're running inside a container and not on the host
 if [ ! -f /run/.containerenv ] && [ ! -f /.dockerenv ] && [ -z "${container:-}" ]; then
-	printf >&2 "You must run %s inside a container!\n" " $(basename "$0")"
-	printf >&2 "otter-init should only be used as an entrypoint for a otter!\n\n"
-	printf >&2 "This is not intended to be used manually, but instead used by otter-enter\n"
-	printf >&2 "to set up the container's entrypoint.\n"
+	printf >&2 "Error: otter-init runs only as an otter box's entrypoint, which otter create sets up.\n"
 	exit 126
 fi
 
-# Ensure the foundamental variables are set and not empty, we will not proceed if
+# Ensure the fundamental variables are set and not empty, we will not proceed if
 # they are not all set.
 if [ "${upgrade}" -eq 0 ]; then
 	[ -z "${container_user_gid}" ] && printf "Error: Invalid arguments, missing user gid\n" && exit 2
@@ -250,8 +247,6 @@ fi
 root_home="$(getent passwd root | cut -f 6 -d :)"
 HOME="${root_home:-/root}"
 export HOME
-
-# rootful is set explicitly via --rootful flag passed by otter-create at container creation time.
 
 # Get host $LANG: the last LANG of the host's locale file, unquoted, as the
 # shell that sources the file reads it.

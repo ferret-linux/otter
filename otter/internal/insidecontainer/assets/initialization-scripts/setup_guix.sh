@@ -39,7 +39,7 @@ setup_guix()
 		printf "Info: guix does not require additional setup on non-official images.\n"
 	fi
 
-	# Install additional packages passed at otter-create time. Added one at
+	# Install additional packages passed at otter create time. Added one at
 	# a time, rather than a single `guix install` call, so a single bad or
 	# unresolvable package name doesn't abort the whole run under `set -o
 	# errexit` -- warn and continue instead.

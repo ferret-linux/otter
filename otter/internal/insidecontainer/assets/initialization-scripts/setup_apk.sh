@@ -201,7 +201,7 @@ setup_apk()
 		apk add tzdata
 	fi
 
-	# Install additional packages passed at otter-create time
+	# Install additional packages passed at otter create time
 	if [ -n "${container_additional_packages}" ]; then
 		# shellcheck disable=SC2086
 		apk add --force-overwrite ${container_additional_packages}

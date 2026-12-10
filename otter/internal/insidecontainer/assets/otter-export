@@ -130,7 +130,7 @@ HELP_TEXT = """\
 {2}│{R} {4}--export-label{R} {2}┆{R} {4}-el{R}  {5}Label to append to exported application{R}   {2}│{R}
 {2}│{R} {4}--skip-ask{R}     {2}┆{R}       {5}Pick the top-ranked app without prompting{R} {2}│{R}
 {2}│{R}{3}▸ Execution:{R}                                                     {2}│{R}
-{2}│{R} {4}--enter-flags{R}  {2}┆{R} {4}-nf{R}  {5}Flags to pass to otter-enter{R}              {2}│{R}
+{2}│{R} {4}--enter-flags{R}  {2}┆{R} {4}-nf{R}  {5}Flags to pass to otter enter{R}              {2}│{R}
 {2}│{R} {4}--extra-flags{R}  {2}┆{R} {4}-ef{R}  {5}Extra flags to append to the command{R}      {2}│{R}
 {2}│{R}{3}▸ Management:{R}                                                    {2}│{R}
 {2}│{R} {4}--json{R}          {2}┆{R} {4}-j{R}   {5}Print --available as JSON{R}                {2}│{R}

@@ -488,6 +488,23 @@ printing="$(grep -rnE 'command -v' "$ROOT_DIR/internal/insidecontainer/assets" |
 [ -z "$printing" ] || fail "command -v prints into the box's log: $printing"
 pass "in-box scripts' tool checks print nothing"
 
+# Run outside a box, otter-init refuses with one line naming the command
+# that sets it up, as otter's commands are named now.
+guard_expr="$(sed -n "/^# Check we're running inside a container/,/^fi$/p" "$init")"
+[ -n "$guard_expr" ] || fail 'missing outside-a-box guard'
+guard_expr="${guard_expr//\/run\/.containerenv/$tmp/no-containerenv}"
+guard_expr="${guard_expr//\/.dockerenv/$tmp/no-dockerenv}"
+set +e
+got="$(env -u container sh -c "$guard_expr" 2>&1)"
+status=$?
+set -e
+[ "$status" = 126 ] && [ "$got" = "Error: otter-init runs only as an otter box's entrypoint, which otter create sets up." ] ||
+	fail "otter-init outside a box: $status $got"
+if grep -rnE 'otter-(create|enter)\b' "$ROOT_DIR/internal/insidecontainer/assets"; then
+	fail 'in-box scripts name otter-create or otter-enter'
+fi
+pass 'otter-init outside a box says what sets it up, and no script names old commands'
+
 initsystem="$ROOT_DIR/internal/insidecontainer/assets/initialization-scripts/setup_initsystem.sh"
 localtime_expr="$(sed -n "/^[[:space:]]*# Restore the symlink to host's timezone$/,/^[[:space:]]*fi$/p" "$initsystem")"
 [ -n "$localtime_expr" ] || fail 'missing localtime symlink fragment'

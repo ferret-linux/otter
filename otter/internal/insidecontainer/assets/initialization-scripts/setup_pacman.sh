@@ -253,7 +253,7 @@ setup_pacman()
 		locale-gen -a
 	fi
 
-	# Install additional packages passed at otter-create time
+	# Install additional packages passed at otter create time
 	if [ -n "${container_additional_packages}" ]; then
 		# shellcheck disable=SC2086
 		pacman -S --needed --noconfirm ${container_additional_packages}

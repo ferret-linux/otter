@@ -274,7 +274,7 @@ EOF
 		zypper install -f -y timezone
 	fi
 
-	# Install additional packages passed at otter-create time
+	# Install additional packages passed at otter create time
 	if [ -n "${container_additional_packages}" ]; then
 		# shellcheck disable=SC2086
 		zypper install -y ${container_additional_packages}
