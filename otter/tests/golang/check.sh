@@ -15471,3 +15471,36 @@ func TestBoxTablesProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'box tables' pkg/commands zz_box_tables_probe_test.go 'TestBoxTablesProbe'
+
+cat > "$tmp/zz_decode_inspect_probe_test.go" <<'EOF'
+package providers
+
+import (
+	"errors"
+	"testing"
+)
+
+// A box's inspect reads as an image's does: a list, one object or JSON
+// lines, and nothing printed is told apart from output that isn't JSON.
+func TestDecodeInspectProbe(t *testing.T) {
+	for _, output := range []string{
+		`[{"Id":"abc","State":{"Status":"running"}}]`,
+		`{"Id":"abc","State":{"Status":"running"}}`,
+		"warning: something\n{\"Id\":\"abc\",\"State\":{\"Status\":\"running\"}}\n",
+	} {
+		box, err := decodeInspect[inspectOutput](output)
+		if err != nil || box.ID != "abc" || box.State.Status != "running" {
+			t.Errorf("%q: %+v %v", output, box, err)
+		}
+	}
+	for _, output := range []string{"", " \n", "[]"} {
+		if _, err := decodeInspect[inspectOutput](output); !errors.Is(err, errInspectEmpty) {
+			t.Errorf("%q: %v, want errInspectEmpty", output, err)
+		}
+	}
+	if _, err := decodeInspect[inspectOutput]("[{"); err == nil || errors.Is(err, errInspectEmpty) {
+		t.Errorf("broken JSON: %v", err)
+	}
+}
+EOF
+overlay_probe 'decode inspect' pkg/containermanager/providers zz_decode_inspect_probe_test.go TestDecodeInspectProbe

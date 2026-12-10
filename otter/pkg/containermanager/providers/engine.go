@@ -1369,23 +1369,14 @@ func (e *engine) inspectBox(ctx context.Context, containerName string) (inspectO
 	if err != nil {
 		return inspectOutput{}, inspectError(containerName, err)
 	}
-	var inspect inspectOutput
-	if trimmed := strings.TrimSpace(output); strings.HasPrefix(trimmed, "[") {
-		var inspects []inspectOutput
-		err = json.Unmarshal([]byte(trimmed), &inspects)
-		if len(inspects) > 0 {
-			inspect = inspects[0]
-		}
-	} else {
-		err = json.Unmarshal([]byte(trimmed), &inspect)
-	}
-	if err != nil {
-		return inspectOutput{}, fmt.Errorf("error unmarshaling json into containerInspect: %w", err)
-	}
-	if inspect.ID == "" {
+	inspect, err := decodeInspect[inspectOutput](output)
+	switch {
+	case errors.Is(err, errInspectEmpty) || (err == nil && inspect.ID == ""):
 		return inspectOutput{}, fmt.Errorf("container %q: %w", containerName, containermanager.ErrContainerNotFound)
+	case err != nil:
+		return inspectOutput{}, fmt.Errorf("read the inspect of %q: %w", containerName, err)
 	}
-	return inspect, nil
+	return *inspect, nil
 }
 
 // ContainerImageID is the ID of the image the box was made from.
@@ -1414,18 +1405,24 @@ func (e *engine) inspectImage(ctx context.Context, imageName string) (*InspectIm
 	return decodeInspect[InspectImageOutput](out)
 }
 
+// errInspectEmpty is an inspect that printed no entry.
+var errInspectEmpty = errors.New("the engine's inspect printed nothing")
+
 // decodeInspect reads the first entry of an engine's JSON inspect: a list
 // (podman, docker), or, depending on nerdctl's version, one object or JSON
 // lines.
 func decodeInspect[T any](output string) (*T, error) {
 	trimmed := strings.TrimSpace(output)
 	if trimmed == "" {
-		return nil, errors.New("empty image inspect output")
+		return nil, errInspectEmpty
 	}
 	if strings.HasPrefix(trimmed, "[") {
 		var entries []T
-		if err := json.Unmarshal([]byte(trimmed), &entries); err != nil || len(entries) == 0 {
-			return nil, errors.New("failed to parse image inspect output")
+		if err := json.Unmarshal([]byte(trimmed), &entries); err != nil {
+			return nil, fmt.Errorf("read the engine's inspect: %w", err)
+		}
+		if len(entries) == 0 {
+			return nil, errInspectEmpty
 		}
 		return &entries[0], nil
 	}
@@ -1443,7 +1440,7 @@ func decodeInspect[T any](output string) (*T, error) {
 			return &candidate, nil
 		}
 	}
-	return nil, errors.New("failed to parse image inspect output")
+	return nil, errors.New("the engine's inspect is not JSON")
 }
 
 func (e *engine) ImageExists(ctx context.Context, imageName string) bool {
