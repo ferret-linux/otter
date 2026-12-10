@@ -46,6 +46,7 @@ FILES=(
     tests/e2e/cli/check.sh
     tests/e2e/backup/check.sh
     tests/e2e/images/check.sh
+    tests/holt/check.sh
 )
 
 for file in "${FILES[@]}"; do

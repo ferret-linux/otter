@@ -107,3 +107,4 @@ tests-local:
 	bash tests/e2e/cli/check.sh
 	bash tests/e2e/backup/check.sh
 	bash tests/e2e/images/check.sh
+	bash tests/holt/check.sh
