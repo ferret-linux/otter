@@ -15,6 +15,7 @@ import (
 	"text/template"
 
 	"github.com/ferret-linux/otter/internal/userenv"
+	"github.com/ferret-linux/otter/pkg/atomicfile"
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
@@ -368,7 +369,7 @@ func (c *EntryCommand) writeDesktopEntryFile(
 	if err := t.Execute(&rendered, data); err != nil {
 		return fmt.Errorf("failed to execute desktop entry template: %w", err)
 	}
-	if err := writeFileAtomic(entryFilePath, []byte(rendered.String()), 0644); err != nil {
+	if err := atomicfile.Write(entryFilePath, []byte(rendered.String()), 0644); err != nil {
 		return fmt.Errorf("failed to write desktop entry file: %w", err)
 	}
 	return nil

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/ferret-linux/otter/internal/userenv"
+	"github.com/ferret-linux/otter/pkg/atomicfile"
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
@@ -277,39 +278,6 @@ func (p *exportPaths) withExportLock(fn func() error) error {
 	return fn()
 }
 
-func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-		return fmt.Errorf("create export directory: %w", err)
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".otter.write.*")
-	if err != nil {
-		return fmt.Errorf("create temporary export file: %w", err)
-	}
-	tmpPath := tmp.Name()
-	defer func() {
-		_ = os.Remove(tmpPath)
-	}()
-
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("write temporary export file: %w", err)
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("sync temporary export file: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("close temporary export file: %w", err)
-	}
-	if err := os.Chmod(tmpPath, mode); err != nil {
-		return fmt.Errorf("set export file permissions: %w", err)
-	}
-	if err := os.Rename(tmpPath, path); err != nil {
-		return fmt.Errorf("replace export file: %w", err)
-	}
-	return nil
-}
-
 func (p *exportPaths) writeRecord(record ExportRecord) error {
 	data, err := json.MarshalIndent(record, "", "  ")
 	if err != nil {
@@ -320,7 +288,10 @@ func (p *exportPaths) writeRecord(record ExportRecord) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(recordPath, data, 0o644)
+	if err := atomicfile.Write(recordPath, data, 0o644); err != nil {
+		return fmt.Errorf("write export record: %w", err)
+	}
+	return nil
 }
 
 func (p *exportPaths) removeRecord(owner ExportOwner, exportPath string) error {

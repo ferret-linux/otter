@@ -6360,6 +6360,55 @@ func TestMachineIDProbe(t *testing.T) {
 EOF
 overlay_probe 'machine id probe' pkg/hoststate zz_machine_id_probe_test.go TestMachineIDProbe
 
+cat > "$tmp/zz_atomicfile_probe_test.go" <<'EOF'
+package atomicfile
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestAtomicFileProbe(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "made", "here")
+	path := filepath.Join(dir, "record.json")
+	if err := Write(path, []byte("one\n"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(path, []byte("two\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != "two\n" {
+		t.Fatalf("got %q %v", data, err)
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("mode: %v %v", info.Mode(), err)
+	}
+	if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0o750 {
+		t.Fatalf("folder mode: %v %v", info.Mode(), err)
+	}
+
+	blocked := filepath.Join(dir, "blocked")
+	if err := os.MkdirAll(filepath.Join(blocked, "child"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(blocked, []byte("x"), 0o600); err == nil {
+		t.Fatal("replacing a folder succeeded")
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.Name() != "record.json" && e.Name() != "blocked" {
+			t.Fatalf("left behind %s", e.Name())
+		}
+	}
+}
+EOF
+overlay_probe 'atomic file probe' pkg/atomicfile zz_atomicfile_probe_test.go TestAtomicFileProbe
+
 cat > "$tmp/zz_create_home_anchor_probe_test.go" <<'EOF'
 package providers
 
