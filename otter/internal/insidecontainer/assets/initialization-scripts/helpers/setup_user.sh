@@ -33,7 +33,7 @@ setup_user()
 	# by documented AD/LDAP names such as DOMAIN\user.
 	# shellcheck disable=SC2154 # assigned by parse_args.sh (sourced+called by otter-init) before sourcing this file
 	case "${container_user_name}" in
-		*[!A-Za-z0-9._-]*)
+		*[!A-Za-z0-9._\\-]*)
 			printf "Error: unsupported container username: %s\n" "${container_user_name}" >&2
 			exit 1
 			;;

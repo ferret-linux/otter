@@ -492,7 +492,8 @@ done
 pass 'the network is checked only on a boot that installs packages'
 
 # setup_user adds the box's user to the admin group that exists, prints only
-# its steps into the box's log, and refuses a name sed and grep can't take.
+# its steps into the box's log, finds a DOMAIN\user it added on the next boot,
+# and refuses a name sudoers can't quote.
 uroot="$tmp/userroot"
 mkdir -p "$uroot/etc" "$uroot/var/tmp"
 user_expr="$(sed -e "s|/etc/|$uroot/etc/|g" -e "s|/var/tmp|$uroot/var/tmp|g" -e "s|/run/host/|$uroot/nohost/|g" \
@@ -504,7 +505,7 @@ user_probe="$tmp/setup-user-probe.sh"
 	cat <<'STUBS'
 getent() { awk -F: -v k="$2" '$1 == k || $3 == k { print; found = 1 } END { exit !found }' "$ETC/passwd"; }
 groupadd() { printf '%s:x:%s:\n' "$4" "$3" >>"$ETC/group"; }
-useradd() { echo "USERADD $*" >&2; printf '%s:x:1000:1000::/home/u:/bin/sh\n' "$(eval "echo \${$#}")" >>"$ETC/passwd"; }
+useradd() { echo "USERADD $*" >&2; eval "_name=\${$#}"; printf '%s:x:1000:1000::/home/u:/bin/sh\n' "$_name" >>"$ETC/passwd"; }
 usermod() { :; }
 id() { echo "$2"; }
 chpasswd() { cat >/dev/null; }
@@ -527,10 +528,17 @@ rm -f "$uroot/etc/passwd.done"
 got="$(sh "$user_probe" u 2>"$tmp/setup-user.err")" || fail "setup_user on an existing UID failed: $(cat "$tmp/setup-user.err")"
 stray="$(printf '%s\n' "$got" | grep -v '^otter: ' || :)"
 [ -z "$stray" ] || fail "setup_user printed into the box's log for an existing UID: $stray"
-if sh "$user_probe" 'a\b' >/dev/null 2>&1; then
-	fail 'setup_user took a user name with a backslash'
+printf 'root:x:0:0::/root:/bin/sh\n' >"$uroot/etc/passwd"
+rm -f "$uroot/etc/passwd.done"
+for boot in first second; do
+	sh "$user_probe" 'DOMAIN\user' >/dev/null 2>"$tmp/setup-user.err" ||
+		fail "setup_user DOMAIN\\user, $boot boot: $(cat "$tmp/setup-user.err")"
+done
+[ "$(grep -c '^DOMAIN\\user:' "$uroot/etc/passwd")" = 1 ] || fail "setup_user DOMAIN\\user: $(cat "$uroot/etc/passwd")"
+if sh "$user_probe" 'a b' >/dev/null 2>&1; then
+	fail 'setup_user took a user name with a space'
 fi
-pass "setup_user picks the admin group, logs only its steps and refuses odd names"
+pass "setup_user picks the admin group, logs only its steps and takes DOMAIN\\user"
 
 # The su wrapper goes in only when su has no --pty, whatever its version.
 su_expr="$(sed -n '/^# otter enter runs su --pty/,/^fi$/p' "$init")"
