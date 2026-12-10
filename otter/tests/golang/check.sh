@@ -13518,3 +13518,165 @@ func TestDaemonWatchExecutableProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'daemon endpoint' pkg/daemon zz_daemon_endpoint_probe_test.go 'TestDaemon(Endpoint|WatchExecutable)Probe'
+
+cat > "$tmp/zz_daemon_store_probe_test.go" <<'EOF'
+package daemon
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math/rand/v2"
+	"reflect"
+	"testing"
+	"time"
+)
+
+// apply applies an update to a client's state, as a client does.
+func apply(state map[Key]Row, u Update) map[Key]Row {
+	if u.Type == TypeSnapshot {
+		state = map[Key]Row{}
+	}
+	for _, row := range u.Results {
+		state[row.Key()] = row
+	}
+	for _, key := range u.Removed {
+		delete(state, key)
+	}
+	return state
+}
+
+// roundTrip sends an update through JSON, as the socket does.
+func roundTrip(t *testing.T, u Update) Update {
+	t.Helper()
+	data, err := json.Marshal(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back Update
+	if err := json.Unmarshal(data, &back); err != nil {
+		t.Fatal(err)
+	}
+	return back
+}
+
+// Replaying every change over the first snapshot gives what a fresh
+// snapshot shows, with 1,000 boxes over two scopes and random edits.
+func TestDaemonStoreReplayProbe(t *testing.T) {
+	store := NewStore()
+	sub := store.Subscribe()
+	defer sub.Close()
+	random := rand.New(rand.NewPCG(1, 2))
+	scopes := []Scope{{Manager: "podman", State: ScopeReady}, {Manager: "docker", State: ScopeReady}}
+	rowOf := func(i int, state string) Row {
+		scope := scopes[i%2]
+		return Row{ID: fmt.Sprintf("%064d", i), Name: fmt.Sprintf("box-%d", i), State: state, Image: "alpine",
+			Manager: scope.Manager, Ephemeral: json.RawMessage("null")}
+	}
+	var full [2][]Row
+	for i := range 1000 {
+		full[i%2] = append(full[i%2], rowOf(i, "running"))
+	}
+	store.SetScope(scopes[0], nil, full[0])
+	store.SetScope(scopes[1], nil, full[1])
+
+	var state map[Key]Row
+	drain := func() {
+		for {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond)
+			u, err := sub.Next(ctx)
+			cancel()
+			if err != nil {
+				return
+			}
+			state = apply(state, roundTrip(t, u))
+		}
+	}
+	drain()
+	for range 2000 {
+		i := random.IntN(1200)
+		switch random.IntN(6) {
+		case 0:
+			store.DeleteRow(rowOf(i, "").Key())
+		case 3:
+			store.SetRow(rowOf(i, "running"))
+		case 1:
+			store.SetRow(rowOf(i, "stopped"))
+		case 2:
+			row := rowOf(i, "running")
+			row.Ephemeral = json.RawMessage(`{"policy":"exit"}`)
+			store.SetRow(row)
+		default:
+			// A reread of a scope with a few boxes gone.
+			scope := scopes[random.IntN(2)]
+			snap := store.Snapshot()
+			var rows []Row
+			for _, row := range snap.Results {
+				if row.Manager == scope.Manager && random.IntN(200) != 0 {
+					rows = append(rows, row)
+				}
+			}
+			store.SetScope(scope, nil, rows)
+		}
+		if random.IntN(10) == 0 {
+			drain()
+		}
+	}
+	drain()
+	want := apply(nil, roundTrip(t, store.Snapshot()))
+	if !reflect.DeepEqual(state, want) {
+		t.Fatalf("replayed %d rows, a fresh snapshot has %d", len(state), len(want))
+	}
+	if len(want) < 300 {
+		t.Fatalf("too few rows left to mean anything: %d", len(want))
+	}
+}
+
+// A subscriber that falls behind gets a snapshot in place of its backlog;
+// a reread that changes nothing emits nothing; a failing scope keeps its
+// rows and says so once.
+func TestDaemonStoreSubscriberProbe(t *testing.T) {
+	store := NewStore()
+	scope := Scope{Manager: "podman", State: ScopeReady}
+	row := Row{ID: "a", Name: "a", Manager: "podman", State: "running"}
+	store.SetScope(scope, nil, []Row{row})
+	sub := store.Subscribe()
+	if u, _ := sub.Next(t.Context()); u.Type != TypeSnapshot || len(u.Results) != 1 {
+		t.Fatalf("first update %+v", u)
+	}
+	if u := store.SetScope(scope, nil, []Row{row}); !u.empty() {
+		t.Fatalf("an unchanged reread emitted %+v", u)
+	}
+	for i := range queueSize + 5 {
+		store.SetRow(Row{ID: fmt.Sprint(i), Manager: "podman"})
+	}
+	if len(sub.queue) > queueSize {
+		t.Fatalf("queue grew to %d", len(sub.queue))
+	}
+	if u, _ := sub.Next(t.Context()); u.Type != TypeSnapshot || len(u.Results) != queueSize+6 {
+		t.Fatalf("a slow subscriber got %s with %d rows", u.Type, len(u.Results))
+	}
+	failed := Scope{Manager: "podman", State: ScopeFailed}
+	err := &Error{Manager: "podman", StatusCode: "engine_not_running", Detail: "down"}
+	if u := store.SetScope(failed, err, nil); len(u.Scopes) != 1 || len(u.Errors) != 1 || len(u.Removed) != 0 {
+		t.Fatalf("a failing scope: %+v", u)
+	}
+	if u := store.SetScope(failed, err, nil); !u.empty() {
+		t.Fatalf("the same failure again: %+v", u)
+	}
+	if _, ok := store.Row(row.Key()); !ok {
+		t.Fatal("a failing scope lost its rows")
+	}
+	// A reread without a box removes it, and only that scope's boxes.
+	other := Row{ID: "b", Manager: "docker"}
+	store.SetRow(other)
+	if u := store.SetScope(scope, nil, []Row{}); len(u.Removed) != queueSize+6 || len(store.Snapshot().Results) != 1 {
+		t.Fatalf("a reread without its boxes: removed %d, left %d", len(u.Removed), len(store.Snapshot().Results))
+	}
+	data, _ := json.Marshal(Update{Type: TypeChange})
+	if string(data) != `{"type":"change","results":[],"removed":[],"errors":[],"scopes":[]}` {
+		t.Fatalf("an empty change: %s", data)
+	}
+}
+EOF
+overlay_probe 'daemon store' pkg/daemon zz_daemon_store_probe_test.go 'TestDaemonStore(Replay|Subscriber)Probe'
