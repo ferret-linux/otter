@@ -64,16 +64,10 @@ These need otter first; Holt follows.
 - [x] **Ephemeral containers**: distrobox `ephemeral` creates a container that is
   removed when you exit it. Done: `otter ephemeral` with idle and stop policies,
   `ephemeral list` and `ephemeral sweep`. Holt doesn't expose it yet (section 1).
-- [ ] **Dry run for create and enter**: distrobox prints the container engine
-  command without running it (`--dry-run`). otter previews only `remove`,
-  `restore`, `cleanup` and `assemble`.
 - [ ] **More `otter.conf` defaults**: distrobox has config keys for
   `container_home_prefix` (a home directory per container under one prefix),
   `container_clean_path`, `container_skip_workdir`, `container_always_pull` and
   removing the custom home on `rm`. otter has these only as per-command flags.
-- [ ] **Environment overrides for settings**: distrobox's `DBX_*` variables
-  override any setting. otter's `OTTER_*` variables are internal, set inside
-  containers.
 - [x] **Foreground without a TTY**: `otter enter --no-tty`.
 
 Not applicable:
@@ -99,8 +93,6 @@ manifest `include`, nerdctl and the config file layering.
 - [x] **Launch an exported app** from the GUI.
 - [ ] **External terminal**: open a container in the user's terminal, from a
   configurable list. Holt only has its built-in Console.
-- [ ] **Create preview**: show the generated command before creating. Needs a
-  dry run in otter first (section 2).
 - [x] **Distro icons** in the container list.
 - [ ] **Sort by last used**.
 - [x] **First-run check**: Holt checks for Otter and queries the configured
