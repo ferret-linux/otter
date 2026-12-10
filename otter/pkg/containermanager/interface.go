@@ -16,6 +16,13 @@ type ContainerManager interface {
 	CloneAsRoot() ContainerManager
 	Enter(ctx context.Context, options EnterOptions) error
 	ListContainers(ctx context.Context) ([]Container, error)
+	// ListByID is ListContainers for the boxes with these full IDs; one
+	// that is gone is missing from it.
+	ListByID(ctx context.Context, ids []string) ([]Container, error)
+	// Events follows the engine's box events until ctx ends or the engine
+	// closes the stream, calling seen with the full ID of each box an event
+	// is about.
+	Events(ctx context.Context, seen func(id string)) error
 	Create(ctx context.Context, opts CreateOptions) error
 	Remove(ctx context.Context, containerName string, opts RmOptions) error
 	Exists(ctx context.Context, containerName string) bool

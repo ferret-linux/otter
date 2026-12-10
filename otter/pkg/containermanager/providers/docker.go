@@ -42,7 +42,19 @@ func (d *Docker) execDetachKeys() bool {
 }
 
 func (d *Docker) ListContainers(ctx context.Context) ([]containermanager.Container, error) {
-	args := []string{"ps", "-a", "--no-trunc", "--format", "{{json .}}"}
+	return d.list(ctx, nil)
+}
+
+func (d *Docker) ListByID(ctx context.Context, ids []string) ([]containermanager.Container, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	return d.list(ctx, ids)
+}
+
+// list lists every box, or with ids those boxes.
+func (d *Docker) list(ctx context.Context, ids []string) ([]containermanager.Container, error) {
+	args := append([]string{"ps", "-a", "--no-trunc", formatFlag, jsonLines}, idFilters(ids)...)
 	out, err := d.run(ctx, args, runOptions{})
 	if err != nil {
 		return nil, err
@@ -77,7 +89,7 @@ func (d *Docker) NeedsHomeMapping(ctx context.Context) (bool, error) {
 	if d.root {
 		return false, nil
 	}
-	out, err := d.run(ctx, []string{"info", "--format", "{{range .SecurityOptions}}{{println .}}{{end}}"}, runOptions{})
+	out, err := d.run(ctx, []string{"info", formatFlag, "{{range .SecurityOptions}}{{println .}}{{end}}"}, runOptions{})
 	if err != nil {
 		return false, fmt.Errorf("could not tell whether the docker daemon is rootless: %w", err)
 	}

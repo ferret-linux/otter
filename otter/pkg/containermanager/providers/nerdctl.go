@@ -41,7 +41,19 @@ func (n *Nerdctl) execDetachKeys() bool {
 }
 
 func (n *Nerdctl) ListContainers(ctx context.Context) ([]containermanager.Container, error) {
-	args := []string{"ps", "-a", "--no-trunc", "--format", "json"}
+	return n.list(ctx, nil)
+}
+
+func (n *Nerdctl) ListByID(ctx context.Context, ids []string) ([]containermanager.Container, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	return n.list(ctx, ids)
+}
+
+// list lists every box, or with ids those boxes.
+func (n *Nerdctl) list(ctx context.Context, ids []string) ([]containermanager.Container, error) {
+	args := append([]string{"ps", "-a", "--no-trunc", formatFlag, jsonFormat}, idFilters(ids)...)
 	out, err := n.run(ctx, args, runOptions{})
 	if err != nil {
 		return nil, err

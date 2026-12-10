@@ -8,6 +8,15 @@ const (
 	podmanBinary  = "podman"
 )
 
+// Arguments of the engines' listing commands.
+const (
+	formatFlag = "--format"
+	// jsonFormat is the format of a JSON array, or podman's events a line.
+	jsonFormat = "json"
+	// jsonLines is docker's and nerdctl's template for one JSON object a line.
+	jsonLines = "{{json .}}"
+)
+
 // Sleep durations used while waiting for a container's setup to complete.
 const (
 	// logsRetryInterval is the first delay before retrying when fetching

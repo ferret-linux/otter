@@ -13680,3 +13680,266 @@ func TestDaemonStoreSubscriberProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'daemon store' pkg/daemon zz_daemon_store_probe_test.go 'TestDaemonStore(Replay|Subscriber)Probe'
+
+cat > "$tmp/zz_daemon_events_probe_test.go" <<'EOF'
+package providers
+
+import "testing"
+
+// Each engine's event names its box its own way; events about no box name
+// none.
+func TestEventBoxIDProbe(t *testing.T) {
+	for line, want := range map[string]string{
+		`{"ID":"1da1","Image":"alpine","Name":"b","Status":"remove","Type":"container"}`:                                 "1da1",
+		`{"Type":"container","Action":"destroy","Actor":{"ID":"acde","Attributes":{"name":"b"}},"scope":"local"}`:       "acde",
+		`{"ID":"","Namespace":"default","Topic":"/containers/create","Event":"{\"id\":\"ae15\",\"image\":\"alpine\"}"}`: "ae15",
+		`{"ID":"","Namespace":"default","Topic":"/tasks/start","Event":"{\"container_id\":\"ae15\",\"pid\":7}"}`:        "ae15",
+		`{"ID":"","Namespace":"default","Topic":"/snapshot/remove","Event":"{\"key\":\"/tmp/x\"}"}`:                     "",
+		`{"ID":"","Topic":"/containers/delete","Event":"not json"}`:                                                     "",
+		`not json`: "",
+	} {
+		if got := EventBoxID([]byte(line)); got != want {
+			t.Errorf("%s: %q, want %q", line, got, want)
+		}
+	}
+}
+EOF
+overlay_probe 'engine events' pkg/containermanager/providers zz_daemon_events_probe_test.go TestEventBoxIDProbe
+
+cat > "$tmp/zz_daemon_server_probe_test.go" <<'EOF'
+package commands
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/daemon"
+	"github.com/ferret-linux/otter/pkg/hoststate"
+)
+
+// daemonProbeManager is an engine whose boxes and events the probe sets.
+type daemonProbeManager struct {
+	containermanager.ContainerManager
+	name   string
+	mu     sync.Mutex
+	boxes  map[string]containermanager.Container
+	listErr error
+	lists  int
+	events chan string
+	// streamErr ends the event stream.
+	streamErr chan error
+}
+
+func newDaemonProbeManager(name string) *daemonProbeManager {
+	return &daemonProbeManager{name: name, boxes: map[string]containermanager.Container{},
+		events: make(chan string, 8), streamErr: make(chan error, 1)}
+}
+
+func (m *daemonProbeManager) Name() string                             { return m.name }
+func (m *daemonProbeManager) IsSetupDone(context.Context, string) bool { return true }
+
+func (m *daemonProbeManager) add(id, status string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.boxes[id] = containermanager.Container{ID: id, Name: "box-" + id, Status: status, Image: "alpine",
+		Labels: map[string]string{"otter.managed_container": "1"}}
+}
+
+func (m *daemonProbeManager) ListContainers(context.Context) ([]containermanager.Container, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.lists++
+	if m.listErr != nil {
+		return nil, m.listErr
+	}
+	var out []containermanager.Container
+	for _, c := range m.boxes {
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+func (m *daemonProbeManager) ListByID(_ context.Context, ids []string) ([]containermanager.Container, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []containermanager.Container
+	for _, id := range ids {
+		if c, ok := m.boxes[id]; ok {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+func (m *daemonProbeManager) Events(ctx context.Context, seen func(string)) error {
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case err := <-m.streamErr:
+			return err
+		case id := <-m.events:
+			seen(id)
+		}
+	}
+}
+
+func (m *daemonProbeManager) listCount() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.lists
+}
+
+// startProbeDaemon runs a user daemon over managers in a scratch home.
+func startProbeDaemon(t *testing.T, managers ...*daemonProbeManager) (context.CancelFunc, chan error) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	byName := map[string]*daemonProbeManager{}
+	var installed []string
+	for _, m := range managers {
+		byName[m.name] = m
+		installed = append(installed, m.name)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		done <- RunUserDaemon(ctx, UserDaemonOptions{
+			Installed: installed,
+			Build: func(name string, _ bool, _ string) (containermanager.ContainerManager, error) {
+				return byName[name], nil
+			},
+			Log: os.Stderr,
+		})
+	}()
+	return cancel, done
+}
+
+// until retries check for a few seconds.
+func until(t *testing.T, what string, check func() bool) {
+	t.Helper()
+	for range 100 {
+		if check() {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+// The user daemon serves a ready scope beside a failed one, streams a box
+// an event names, rereads a scope whose stream dropped, refuses a second
+// daemon, and clears its address when it stops.
+func TestUserDaemonProbe(t *testing.T) {
+	podman, docker := newDaemonProbeManager("podman"), newDaemonProbeManager("docker")
+	podman.add("aaa", "Up 2 minutes")
+	docker.listErr = errors.New("Cannot connect to the Docker daemon at unix:///run/user/1000/docker.sock")
+	cancel, done := startProbeDaemon(t, podman, docker)
+	defer cancel()
+
+	var status daemon.Status
+	until(t, "a degraded status", func() bool {
+		var err error
+		status, err = daemonStatus(t.Context())
+		return err == nil && status.State == daemon.StateDegraded
+	})
+	if len(status.Scopes) != 2 || len(status.Errors) != 1 || status.Errors[0].StatusCode != StatusCodeEngineNotRunning ||
+		status.Errors[0].Manager != "docker" {
+		t.Fatalf("status %+v", status)
+	}
+	if err := RunUserDaemon(t.Context(), UserDaemonOptions{Installed: []string{"podman"}}); err == nil ||
+		err.Error() != "the user daemon is already running (PID "+itoa(os.Getpid())+")" {
+		t.Fatalf("a second daemon: %v", err)
+	}
+
+	c, err := openUserDaemon(t.Context(), daemon.RequestSubscribe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	next := func() daemon.Update {
+		t.Helper()
+		// Only an event or a lost stream may bring it, not the periodic reread.
+		_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
+		line, err := c.Receive()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var u daemon.Update
+		if err := json.Unmarshal(line, &u); err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	if snap := next(); snap.Type != daemon.TypeSnapshot || len(snap.Results) != 1 || snap.Results[0].Name != "box-aaa" {
+		t.Fatalf("snapshot %+v", snap)
+	}
+	podman.add("bbb", "Created")
+	podman.events <- "bbb"
+	if u := next(); len(u.Results) != 1 || u.Results[0].ID != "bbb" || u.Results[0].State != containermanager.StateCreated {
+		t.Fatalf("after an event: %+v", u)
+	}
+	podman.mu.Lock()
+	delete(podman.boxes, "aaa")
+	podman.mu.Unlock()
+	lists := podman.listCount()
+	podman.streamErr <- errors.New("podman closed its event stream")
+	if u := next(); len(u.Removed) != 1 || u.Removed[0].ID != "aaa" || podman.listCount() <= lists {
+		t.Fatalf("after a lost stream: %+v", u)
+	}
+
+	dir, _ := hoststate.DirFor(os.Getenv("HOME"))
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("stopping: %v", err)
+	}
+	if _, err := daemon.Published(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the address outlived the daemon: %v", err)
+	}
+}
+
+func itoa(n int) string { return strconv.Itoa(n) }
+
+// A daemon none of whose engines can be read exits, saying why; a client
+// of another account is refused.
+func TestUserDaemonFailsProbe(t *testing.T) {
+	docker := newDaemonProbeManager("docker")
+	docker.listErr = errors.New("Cannot connect to the Docker daemon")
+	_, done := startProbeDaemon(t, docker)
+	select {
+	case err := <-done:
+		if err == nil || !errors.Is(err, err) || !contains(err.Error(), "no engine could be read: docker: Cannot connect") {
+			t.Fatalf("every scope failed: %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("a daemon with no readable engine kept running")
+	}
+
+	dir := t.TempDir()
+	endpoint, err := daemon.Listen(dir, "build")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer endpoint.Close()
+	d := &userDaemon{dir: dir, buildID: "build", uid: os.Getuid() + 1, store: daemon.NewStore(), log: os.Stderr}
+	go d.accept(t.Context(), endpoint)
+	var daemonErr *daemon.Error
+	if _, err := daemon.Open(t.Context(), dir, "build", daemon.KindUser); !errors.As(err, &daemonErr) ||
+		daemonErr.StatusCode != daemon.CodeRefused {
+		t.Fatalf("another account: %v", err)
+	}
+}
+
+func contains(s, sub string) bool { return strings.Contains(s, sub) }
+EOF
+overlay_probe 'user daemon' pkg/commands zz_daemon_server_probe_test.go 'TestUserDaemon(Fails)?Probe'

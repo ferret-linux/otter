@@ -53,7 +53,19 @@ type podmanContainer struct {
 }
 
 func (p *Podman) ListContainers(ctx context.Context) ([]containermanager.Container, error) {
-	args := []string{"ps", "-a", "--no-trunc", "--format", "json"}
+	return p.list(ctx, nil)
+}
+
+func (p *Podman) ListByID(ctx context.Context, ids []string) ([]containermanager.Container, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	return p.list(ctx, ids)
+}
+
+// list lists every box, or with ids those boxes.
+func (p *Podman) list(ctx context.Context, ids []string) ([]containermanager.Container, error) {
+	args := append([]string{"ps", "-a", "--no-trunc", formatFlag, jsonFormat}, idFilters(ids)...)
 	out, err := p.run(ctx, args, runOptions{})
 	if err != nil {
 		return nil, err
@@ -164,7 +176,7 @@ func (p *Podman) supportsKeepIDSize(ctx context.Context, image string) bool {
 // Read the configured runtime name directly; grepping free-form `podman info`
 // also matches unrelated fields such as runc checkpoint support on crun hosts.
 func (p *Podman) usesRunc(ctx context.Context) bool {
-	out, err := p.run(ctx, []string{"info", "--format", "{{.Host.OCIRuntime.Name}}"}, runOptions{})
+	out, err := p.run(ctx, []string{"info", formatFlag, "{{.Host.OCIRuntime.Name}}"}, runOptions{})
 	if err != nil {
 		return false
 	}
@@ -232,7 +244,7 @@ func isMountReadOnly(ctx context.Context, path string) bool {
 // SaveImage writes an OCI archive: docker's default format includes layer
 // symlinks that backup validation rejects.
 func (p *Podman) SaveImage(ctx context.Context, imageName string, archivePath string) error {
-	return p.saveImage(ctx, archivePath, []string{"save", "--format", "oci-archive", imageName})
+	return p.saveImage(ctx, archivePath, []string{"save", formatFlag, "oci-archive", imageName})
 }
 
 func (p *Podman) Start(ctx context.Context, containerName string) error {

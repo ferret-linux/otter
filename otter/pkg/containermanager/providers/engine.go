@@ -183,7 +183,7 @@ func (e *engine) IsSetupDone(ctx context.Context, containerName string) bool {
 }
 
 func (e *engine) ListImages(ctx context.Context) ([]containermanager.ImageSummary, error) {
-	out, err := e.run(ctx, []string{"image", "ls", "--no-trunc", "--format", "json"}, runOptions{})
+	out, err := e.run(ctx, []string{"image", "ls", "--no-trunc", formatFlag, jsonFormat}, runOptions{})
 	if err != nil {
 		return nil, err
 	}
@@ -1287,7 +1287,7 @@ type InspectImageOutput struct {
 
 // inspectArgs inspect one container as JSON; every engine takes them.
 func inspectArgs(format, containerName string) []string {
-	return []string{"container", "inspect", "--format", format, containerName}
+	return []string{"container", "inspect", formatFlag, format, containerName}
 }
 
 // InspectContainer reads a box's state and the create options its labels,
@@ -1349,7 +1349,7 @@ func (e *engine) InspectContainer(ctx context.Context, containerName string) (*c
 // inspectBox runs the engine's inspect for one box. podman and docker
 // print a list, nerdctl one object.
 func (e *engine) inspectBox(ctx context.Context, containerName string) (inspectOutput, error) {
-	output, err := e.run(ctx, inspectArgs("json", containerName), runOptions{})
+	output, err := e.run(ctx, inspectArgs(jsonFormat, containerName), runOptions{})
 	if err != nil {
 		return inspectOutput{}, inspectError(containerName, err)
 	}
@@ -1391,7 +1391,7 @@ func (e *engine) containerStatus(ctx context.Context, containerName string) (str
 }
 
 func (e *engine) inspectImage(ctx context.Context, imageName string) (*InspectImageOutput, error) {
-	out, err := e.run(ctx, []string{"image", "inspect", "--format", "json", imageName}, runOptions{})
+	out, err := e.run(ctx, []string{"image", "inspect", formatFlag, jsonFormat, imageName}, runOptions{})
 	if err != nil {
 		return nil, err
 	}

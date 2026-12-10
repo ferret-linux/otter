@@ -1,0 +1,289 @@
+package commands
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/ferret-linux/otter/internal/userenv"
+	"github.com/ferret-linux/otter/pkg/daemon"
+	"github.com/ferret-linux/otter/pkg/hoststate"
+	"github.com/ferret-linux/otter/pkg/ui"
+)
+
+// ErrDaemonRequestFailed is returned after a daemon request's failure was
+// written as JSON.
+var ErrDaemonRequestFailed = errors.New("the daemon request failed")
+
+// userDaemonDir is the account's user daemon folder.
+func userDaemonDir(ctx context.Context) (string, error) {
+	dir, err := hoststate.DirFor(userenv.LoadTargetUserEnvironment(ctx).Home)
+	if err != nil {
+		return "", err //nolint:wrapcheck // worded by hoststate
+	}
+	return dir, nil
+}
+
+// openUserDaemon connects to the account's user daemon and asks it for
+// request.
+func openUserDaemon(ctx context.Context, request string) (*daemon.Conn, error) {
+	dir, err := userDaemonDir(ctx)
+	if err != nil {
+		return nil, err
+	}
+	buildID, err := daemon.BuildID()
+	if err != nil {
+		return nil, err //nolint:wrapcheck // worded by daemon
+	}
+	c, err := daemon.Open(ctx, dir, buildID, daemon.KindUser)
+	if err != nil {
+		return nil, withDaemonHint(err)
+	}
+	if err := c.Send(daemon.Request{Type: request}); err != nil {
+		_ = c.Close()
+		return nil, &daemon.Error{StatusCode: daemon.CodeUnavailable, Detail: err.Error()}
+	}
+	return c, nil
+}
+
+// withDaemonHint adds what to do to a daemon error.
+func withDaemonHint(err error) error {
+	daemonErr, ok := errors.AsType[*daemon.Error](err)
+	if !ok {
+		return err
+	}
+	hinted := *daemonErr
+	switch daemonErr.StatusCode {
+	case daemon.CodeUnavailable:
+		hinted.Detail += "; start it with 'otter daemon run'"
+	case daemon.CodeOutdated:
+		hinted.Detail = "the user daemon runs another build of otter: stop it and run 'otter daemon run' again"
+	}
+	return &hinted
+}
+
+// RunDaemonStatus prints the daemons' status. A user daemon that is
+// confirmed stopped is a status, not an error.
+func RunDaemonStatus(ctx context.Context, w io.Writer, jsonOutput bool) error {
+	status, err := daemonStatus(ctx)
+	if err != nil {
+		return failRequest(w, jsonOutput, err)
+	}
+	if jsonOutput {
+		return writeJSONLine(w, status)
+	}
+	fmt.Fprintf(w, "user daemon: %s\n", status.State)
+	if len(status.Scopes) == 0 {
+		return nil
+	}
+	errs := map[string]string{}
+	for _, e := range status.Errors {
+		errs[e.Manager] = e.Detail
+	}
+	t := ui.NewTable(w, "MANAGER", "MODE", "STATE", "LAST READ")
+	for _, scope := range status.Scopes {
+		last := "-"
+		if scope.LastReconciledAt != nil {
+			last = scope.LastReconciledAt.Local().Format("15:04:05")
+		}
+		state := scope.State
+		if detail := errs[scope.Manager]; detail != "" {
+			state += ": " + detail
+		}
+		t.AddRow([]string{scope.Manager, scopeMode(scope.Rootful), state, last}, nil)
+	}
+	t.Render()
+	return nil
+}
+
+func scopeMode(rootful bool) string {
+	if rootful {
+		return "rootful"
+	}
+	return "rootless"
+}
+
+func daemonStatus(ctx context.Context) (daemon.Status, error) {
+	c, err := openUserDaemon(ctx, daemon.RequestStatus)
+	if err != nil {
+		if daemonErr, ok := errors.AsType[*daemon.Error](err); ok && daemonErr.StatusCode == daemon.CodeUnavailable {
+			if stopped, _ := userDaemonStopped(ctx); stopped {
+				return daemon.Status{
+					State:   daemon.StateStopped,
+					Daemons: []daemon.Instance{{Kind: daemon.KindUser, State: daemon.StateStopped}},
+					Scopes:  []daemon.Scope{},
+					Errors:  []daemon.Error{},
+				}, nil
+			}
+		}
+		return daemon.Status{}, err
+	}
+	defer c.Close()
+	line, err := c.Receive()
+	if err != nil {
+		return daemon.Status{}, &daemon.Error{StatusCode: daemon.CodeUnavailable, Detail: "the user daemon: " + err.Error()}
+	}
+	if err := daemon.ReplyError(line); err != nil {
+		return daemon.Status{}, err //nolint:wrapcheck // the daemon's own error
+	}
+	var status daemon.Status
+	if err := json.Unmarshal(line, &status); err != nil {
+		return daemon.Status{}, &daemon.Error{StatusCode: daemon.CodeUnavailable, Detail: "the user daemon sent an unreadable status"}
+	}
+	status.Type = ""
+	return status, nil
+}
+
+// userDaemonStopped reports whether no user daemon holds the account's
+// folder: it is stopped, not unreachable.
+func userDaemonStopped(ctx context.Context) (bool, error) {
+	dir, err := userDaemonDir(ctx)
+	if err != nil {
+		return false, err
+	}
+	running, err := daemon.Running(dir)
+	return !running && err == nil, err //nolint:wrapcheck // worded by daemon
+}
+
+// failRequest reports a request the daemon couldn't serve: in JSON, one
+// envelope with no results and the typed error.
+func failRequest(w io.Writer, jsonOutput bool, err error) error {
+	if !jsonOutput {
+		return err
+	}
+	daemonErr, ok := errors.AsType[*daemon.Error](err)
+	if !ok {
+		daemonErr = &daemon.Error{StatusCode: daemon.CodeUnavailable, Detail: err.Error()}
+	}
+	_ = writeJSONLine(w, struct {
+		Results []daemon.Row   `json:"results"`
+		Errors  []daemon.Error `json:"errors"`
+		Scopes  []daemon.Scope `json:"scopes"`
+	}{[]daemon.Row{}, []daemon.Error{*daemonErr}, []daemon.Scope{}})
+	return ErrDaemonRequestFailed
+}
+
+func writeJSONLine(w io.Writer, v any) error {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Errorf("encode the output: %w", err)
+	}
+	if _, err := w.Write(append(data, '\n')); err != nil {
+		return fmt.Errorf("write the output: %w", err)
+	}
+	return nil
+}
+
+// RunDaemonWatch streams the account's boxes until ctx ends or the daemon
+// goes: in JSON the daemon's lines as they come, otherwise the list, drawn
+// again after each change. redraw clears the terminal before each drawing.
+func RunDaemonWatch(ctx context.Context, w io.Writer, jsonOutput, redraw bool) error {
+	c, err := openUserDaemon(ctx, daemon.RequestSubscribe)
+	if err != nil {
+		return failRequest(w, jsonOutput, err)
+	}
+	defer c.Close()
+	go func() {
+		<-ctx.Done()
+		_ = c.Close()
+	}()
+	rows := map[daemon.Key]daemon.Row{}
+	failures := map[daemon.ScopeKey]string{}
+	for {
+		line, err := c.Receive()
+		if ctx.Err() != nil {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("lost the user daemon: %w", err)
+		}
+		if err := daemon.ReplyError(line); err != nil {
+			return failRequest(w, jsonOutput, err)
+		}
+		if jsonOutput {
+			if _, err := w.Write(append(line, '\n')); err != nil {
+				return fmt.Errorf("write the output: %w", err)
+			}
+			continue
+		}
+		var update daemon.Update
+		if err := json.Unmarshal(line, &update); err != nil {
+			return fmt.Errorf("read the user daemon's update: %w", err)
+		}
+		rows = applyUpdate(rows, update)
+		failures = applyFailures(failures, update)
+		if redraw {
+			fmt.Fprint(w, "\033[H\033[2J")
+		} else {
+			fmt.Fprintln(w)
+		}
+		printWatchRows(w, rows, failures)
+	}
+}
+
+// applyUpdate applies an update to a client's rows.
+func applyUpdate(rows map[daemon.Key]daemon.Row, update daemon.Update) map[daemon.Key]daemon.Row {
+	if update.Type == daemon.TypeSnapshot {
+		rows = map[daemon.Key]daemon.Row{}
+	}
+	for _, row := range update.Results {
+		rows[row.Key()] = row
+	}
+	for _, key := range update.Removed {
+		delete(rows, key)
+	}
+	return rows
+}
+
+// applyFailures applies an update to the failures of a client's scopes.
+func applyFailures(failures map[daemon.ScopeKey]string, update daemon.Update) map[daemon.ScopeKey]string {
+	if update.Type == daemon.TypeSnapshot {
+		failures = map[daemon.ScopeKey]string{}
+	}
+	for _, scope := range update.Scopes {
+		delete(failures, scope.Key())
+	}
+	for _, e := range update.Errors {
+		if e.Rootful != nil {
+			failures[daemon.ScopeKey{Manager: e.Manager, Rootful: *e.Rootful}] = e.Detail
+		}
+	}
+	return failures
+}
+
+// printWatchRows draws rows as otter list does, then each failed scope.
+func printWatchRows(w io.Writer, rows map[daemon.Key]daemon.Row, failures map[daemon.ScopeKey]string) {
+	sorted := slices.SortedFunc(maps.Values(rows), func(a, b daemon.Row) int {
+		return strings.Compare(a.Manager+"\x00"+a.Name, b.Manager+"\x00"+b.Name)
+	})
+	t := ui.NewTable(w, "ID", "NAME", "STATE", "IMAGE", "MANAGER")
+	for _, row := range sorted {
+		id := row.ID
+		if len(id) > containerIDDisplayLength {
+			id = id[:containerIDDisplayLength]
+		}
+		name := row.Name
+		var info EphemeralInfo
+		if json.Unmarshal(row.Ephemeral, &info) == nil && info.Policy != "" {
+			name += ephemeralSuffix + info.Policy
+		}
+		state, stateColor := formatState(row.State)
+		manager := row.Manager
+		if row.Rootful {
+			manager += " (rootful)"
+		}
+		t.AddRow([]string{id, name, state, ui.TrimImageRef(row.Image), manager},
+			[]func(string) string{ui.Dim, ui.Teal, stateColor, ui.Dim, ui.Dim})
+	}
+	t.Render()
+	for _, key := range slices.SortedFunc(maps.Keys(failures), func(a, b daemon.ScopeKey) int {
+		return strings.Compare(a.Manager, b.Manager)
+	}) {
+		fmt.Fprintf(w, "%s (%s): %s\n", key.Manager, scopeMode(key.Rootful), failures[key])
+	}
+}

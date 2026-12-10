@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -63,7 +64,7 @@ func Listen(dir, buildID string) (*Endpoint, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open the daemon lock: %w", err)
 	}
-	if err := unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+	if err := takeLock(lock); err != nil {
 		_ = lock.Close()
 		if errors.Is(err, unix.EWOULDBLOCK) {
 			running := &RunningError{}
@@ -80,6 +81,19 @@ func Listen(dir, buildID string) (*Endpoint, error) {
 		return nil, err
 	}
 	return e, nil
+}
+
+// takeLock takes the daemon lock, trying a few times: a status check holds
+// it shared for an instant.
+func takeLock(lock *os.File) error {
+	var err error
+	for range 5 {
+		if err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); !errors.Is(err, unix.EWOULDBLOCK) {
+			return err //nolint:wrapcheck // the caller words it
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return err //nolint:wrapcheck // the caller words it
 }
 
 // listen binds the socket, left behind by a daemon that died if need be,

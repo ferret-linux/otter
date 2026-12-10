@@ -296,6 +296,7 @@ func subcommands(cfg *config.Values) []*cli.Command {
 		{newCleanupCommand, cleanupOpts},
 		{newCloneCommand, rootPrivilegesOpts},
 		{newCreateCommand, rootPrivilegesOpts},
+		{newDaemonCommand, nil},
 		{newDocsCommand, docsOpts},
 		{newEnterCommand, rootPrivilegesContainerNameOpts},
 		{newEphemeralCommand, rootPrivilegesOpts},

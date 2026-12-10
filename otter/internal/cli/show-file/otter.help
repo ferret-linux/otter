@@ -16,6 +16,7 @@
 {2}│{R} {0}create{R}     {2}┆{R} {0}bld{R} {2}┆{R} {0}mk{R}  {5}Create new containers{R}          {2}│{R}
 {2}│{R} {0}modify{R}     {2}┆{R} {0}mod{R} {2}┆{R} {0}md{R}  {5}Change containers in place{R}     {2}│{R}
 {2}│{R} {0}remove{R}     {2}┆{R} {0}del{R} {2}┆{R} {0}rm{R}  {5}Remove containers{R}              {2}│{R}
+{2}│{R} {0}daemon{R}     {2}┆{R} {0}dmn{R} {2}┆{R} {0}dn{R}  {5}Run the otter daemons{R}          {2}│{R}
 {2}│{R} {0}upgrade{R}    {2}┆{R} {0}upd{R} {2}┆{R} {0}ug{R}  {5}Upgrade packages in containers{R} {2}│{R}
 {2}│{R} {0}assemble{R}   {2}┆{R} {0}dmk{R} {2}┆{R} {0}am{R}  {5}Manage containers by manifest{R}  {2}│{R}
 {2}│{R} {0}ephemeral{R}  {2}╵{R} {0}dip{R} {2}╵{R} {0}dp{R}  {5}Create throwaway containers{R}    {2}│{R}
