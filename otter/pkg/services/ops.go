@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -112,14 +113,8 @@ func (o ops) start(ctx context.Context, service string) error {
 	case OpenRC:
 		_, err = o.run(ctx, "rc-service", service, "start")
 	case Runit:
-		// runsvdir picks a new link up within five seconds; runsv then
-		// keeps its state in the service's own folder.
-		for range 20 {
-			if exists(o.h.path(path.Join(o.t.ServiceDir, service, "supervise", "ok"))) {
-				break
-			}
-			time.Sleep(500 * time.Millisecond)
-		}
+		// sv up needs the runsv that runsvdir starts for a new link.
+		o.awaitRunsv(service, true)
 		_, err = o.run(ctx, "sv", "up", path.Join(o.t.RunsvDir, service))
 	case Dinit:
 		_, err = o.run(ctx, "dinitctl", "start", service)
@@ -174,8 +169,12 @@ func (o ops) disable(ctx context.Context, service string) error {
 	case OpenRC:
 		_, err = o.run(ctx, "rc-update", "del", service, "default")
 	case Runit:
-		// runsvdir stops a service whose link is gone.
+		// runsvdir stops a service whose link is gone. Its runsv writes
+		// the service's state until it exits, so uninstall waits for that.
 		err = os.Remove(o.h.path(path.Join(o.t.RunsvDir, service)))
+		if err == nil && !o.awaitRunsv(service, false) {
+			err = fmt.Errorf("runsv still supervises %s after its link was removed", service)
+		}
 	case Dinit:
 		_, err = o.run(ctx, "dinitctl", "disable", service)
 	}
@@ -216,6 +215,31 @@ func (o ops) dinitBootDir() string {
 		return ""
 	}
 	return ""
+}
+
+// awaitRunsv waits up to 15 seconds, runsvdir rescanning every five, until
+// a runsv supervises the service or none does, and reports whether that
+// happened.
+func (o ops) awaitRunsv(service string, supervised bool) bool {
+	for range 30 {
+		if o.supervised(service) == supervised {
+			return true
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	return false
+}
+
+// supervised reports whether a runsv supervises the service: one holds the
+// read end of its supervise/ok pipe, which is what sv checks too.
+func (o ops) supervised(service string) bool {
+	ok, err := os.OpenFile(o.h.path(path.Join(o.t.ServiceDir, service, "supervise", "ok")),
+		os.O_WRONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return false
+	}
+	_ = ok.Close()
+	return true
 }
 
 func exists(p string) bool {

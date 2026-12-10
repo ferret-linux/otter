@@ -14953,7 +14953,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // fakeInit stands in for an init's tools: it keeps which services are
@@ -15307,8 +15309,44 @@ func TestServicesPartialProbe(t *testing.T) {
 	}
 }
 
+// fakeRunsv stands in for the runsv that runsvdir runs for a linked
+// service: it holds the read end of supervise/ok from the start. Once the
+// returned function is called, it lets it go 300 ms after the service's
+// link is gone, and closes the channel that function returns.
+func fakeRunsv(t *testing.T, h Host, service string) func() chan struct{} {
+	t.Helper()
+	dir := filepath.Join(h.Root, "/etc/sv", service, "supervise")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(filepath.Join(dir, "ok"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ok, err := os.OpenFile(filepath.Join(dir, "ok"), os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ok.Close() })
+	link := filepath.Join(h.Root, "/etc/runit/runsvdir/default", service)
+	return func() chan struct{} {
+		exited := make(chan struct{})
+		go func() {
+			defer close(exited)
+			for t.Context().Err() == nil {
+				if _, err := os.Lstat(link); err != nil {
+					time.Sleep(300 * time.Millisecond)
+					_ = ok.Close()
+					return
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+		}()
+		return exited
+	}
+}
+
 // A runit service is enabled by linking it into runsvdir's folder, and
-// uninstalled with runsv's state.
+// uninstalled with runsv's state once its runsv exits.
 func TestServicesRunitProbe(t *testing.T) {
 	root := t.TempDir()
 	fake := newFakeInit(root)
@@ -15319,11 +15357,12 @@ func TestServicesRunitProbe(t *testing.T) {
 	system, dev := probeUnits("dev")
 	o := InstallOptions{Target: Target{Init: Runit, ServiceDir: "/etc/sv", RunsvDir: "/etc/runit/runsvdir/default"},
 		System: system, User: dev, EnableNow: true}
-	for _, s := range []string{"otter-daemon", "otter-daemon.dev"} {
-		_ = os.MkdirAll(filepath.Join(h.Root, "/etc/sv", s, "supervise"), 0o755)
-		_ = os.WriteFile(filepath.Join(h.Root, "/etc/sv", s, "supervise", "ok"), nil, 0o600)
-	}
+	runsvs := []func() chan struct{}{fakeRunsv(t, h, "otter-daemon"), fakeRunsv(t, h, "otter-daemon.dev")}
 	install(t, h, o)
+	var exited []chan struct{}
+	for _, runsv := range runsvs {
+		exited = append(exited, runsv())
+	}
 	link, err := os.Readlink(filepath.Join(h.Root, "/etc/runit/runsvdir/default/otter-daemon.dev"))
 	if err != nil || link != "/etc/sv/otter-daemon.dev" {
 		t.Fatalf("the link: %q %v", link, err)
@@ -15343,6 +15382,13 @@ func TestServicesRunitProbe(t *testing.T) {
 	}
 	if _, err := Apply(t.Context(), steps); err != nil {
 		t.Fatal(err)
+	}
+	for _, e := range exited {
+		select {
+		case <-e:
+		default:
+			t.Error("uninstall removed runsv's state while runsv still ran")
+		}
 	}
 	left := snapshot(t, h.Root)
 	if len(left) != 1 || left[edited] != "#!/bin/sh\nexec mine\n" {
