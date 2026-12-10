@@ -39,20 +39,14 @@ map_home_mounted()
 # recursive pass over existing content runs once per home path.
 map_home_acl()
 {
-	_mha_path="${_mh_custom}"
 	_mha_recursive=""
-	if [ "$(cat "${_mh_dir}/home-acl" 2> /dev/null || :)" != "${_mha_path}" ]; then
+	if [ "$(cat "${_mh_dir}/home-acl" 2> /dev/null || :)" != "${_mh_custom}" ]; then
 		_mha_recursive=1
 	fi
-	if [ -n "${_mha_recursive}" ]; then
-		_mha_out="$("${_mh_otter}" home-map acl --uid "${_mh_uid}" --gid "${_mh_gid}" --recursive "${_mh_home}" 2>&1)" &&
-			_mha_status=0 || _mha_status=$?
-	else
-		_mha_out="$("${_mh_otter}" home-map acl --uid "${_mh_uid}" --gid "${_mh_gid}" "${_mh_home}" 2>&1)" &&
-			_mha_status=0 || _mha_status=$?
-	fi
+	_mha_out="$("${_mh_otter}" home-map acl --uid "${_mh_uid}" --gid "${_mh_gid}" ${_mha_recursive:+"--recursive"} "${_mh_home}" 2>&1)" &&
+		_mha_status=0 || _mha_status=$?
 	if [ "${_mha_status}" -eq 0 ]; then
-		printf '%s\n' "${_mha_path}" > "${_mh_dir}/home-acl"
+		printf '%s\n' "${_mh_custom}" > "${_mh_dir}/home-acl"
 		if [ -n "${_mha_out}" ]; then
 			printf 'otter: home ACLs: %s\n' "${_mha_out}"
 		fi
@@ -78,13 +72,12 @@ map_home_fuse()
 		_mh_reason="fuse: $(printf '%s\n' "${_mhf_out}" | head -n 1)"
 		return 1
 	fi
+	_mhf_setsid=""
 	if command -v setsid > /dev/null 2>&1; then
-		NO_COLOR=1 setsid "${_mh_otter}" home-map serve --uid "${_mh_uid}" --gid "${_mh_gid}" \
-			"${_mhf_raw}" "${_mh_home}" < /dev/null > "${_mhf_log}" 2>&1 &
-	else
-		NO_COLOR=1 "${_mh_otter}" home-map serve --uid "${_mh_uid}" --gid "${_mh_gid}" \
-			"${_mhf_raw}" "${_mh_home}" < /dev/null > "${_mhf_log}" 2>&1 &
+		_mhf_setsid=1
 	fi
+	NO_COLOR=1 ${_mhf_setsid:+"setsid"} "${_mh_otter}" home-map serve --uid "${_mh_uid}" --gid "${_mh_gid}" \
+		"${_mhf_raw}" "${_mh_home}" < /dev/null > "${_mhf_log}" 2>&1 &
 	_mhf_pid=$!
 	# Wait up to about 10 seconds for the layer.
 	_mhf_waited=0
