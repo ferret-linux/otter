@@ -20,6 +20,11 @@ import (
 // written as JSON.
 var ErrDaemonRequestFailed = errors.New("the daemon request failed")
 
+// systemDaemonDir is where commands look for the system daemon.
+//
+//nolint:gochecknoglobals // probes point it at a scratch folder: the real one is root's
+var systemDaemonDir = daemon.SystemDir
+
 // userDaemonDir is the account's user daemon folder.
 func userDaemonDir(ctx context.Context) (string, error) {
 	dir, err := hoststate.DirFor(userenv.LoadTargetUserEnvironment(ctx).Home)
@@ -77,13 +82,15 @@ func RunDaemonStatus(ctx context.Context, w io.Writer, jsonOutput bool) error {
 	if jsonOutput {
 		return writeJSONLine(w, status)
 	}
-	fmt.Fprintf(w, "user daemon: %s\n", status.State)
+	for _, instance := range status.Daemons {
+		fmt.Fprintf(w, "%s daemon: %s\n", instance.Kind, instance.State)
+	}
 	if len(status.Scopes) == 0 {
 		return nil
 	}
-	errs := map[string]string{}
+	errs := map[daemon.ScopeKey]string{}
 	for _, e := range status.Errors {
-		errs[e.Manager] = e.Detail
+		errs[daemon.ScopeKey{Manager: e.Manager, Rootful: e.Rootful != nil && *e.Rootful}] = e.Detail
 	}
 	t := ui.NewTable(w, "MANAGER", "MODE", "STATE", "LAST READ")
 	for _, scope := range status.Scopes {
@@ -92,7 +99,7 @@ func RunDaemonStatus(ctx context.Context, w io.Writer, jsonOutput bool) error {
 			last = scope.LastReconciledAt.Local().Format("15:04:05")
 		}
 		state := scope.State
-		if detail := errs[scope.Manager]; detail != "" {
+		if detail := errs[scope.Key()]; detail != "" {
 			state += ": " + detail
 		}
 		t.AddRow([]string{scope.Manager, scopeMode(scope.Rootful), state, last}, nil)
@@ -114,10 +121,13 @@ func daemonStatus(ctx context.Context) (daemon.Status, error) {
 		if daemonErr, ok := errors.AsType[*daemon.Error](err); ok && daemonErr.StatusCode == daemon.CodeUnavailable {
 			if stopped, _ := userDaemonStopped(ctx); stopped {
 				return daemon.Status{
-					State:   daemon.StateStopped,
-					Daemons: []daemon.Instance{{Kind: daemon.KindUser, State: daemon.StateStopped}},
-					Scopes:  []daemon.Scope{},
-					Errors:  []daemon.Error{},
+					State: daemon.StateStopped,
+					Daemons: []daemon.Instance{
+						{Kind: daemon.KindUser, State: daemon.StateStopped},
+						{Kind: daemon.KindSystem, State: systemDaemonState(ctx)},
+					},
+					Scopes: []daemon.Scope{},
+					Errors: []daemon.Error{},
 				}, nil
 			}
 		}
@@ -137,6 +147,24 @@ func daemonStatus(ctx context.Context) (daemon.Status, error) {
 	}
 	status.Type = ""
 	return status, nil
+}
+
+// systemDaemonState is the system daemon's state as a client of it sees it:
+// stopped, ready when it answers, unreachable when it doesn't.
+func systemDaemonState(ctx context.Context) string {
+	if running, err := daemon.Running(systemDaemonDir); err == nil && !running {
+		return daemon.StateStopped
+	}
+	buildID, err := daemon.BuildID()
+	if err != nil {
+		return daemon.StateUnreachable
+	}
+	c, err := daemon.Open(ctx, systemDaemonDir, buildID, daemon.KindSystem)
+	if err != nil {
+		return daemon.StateUnreachable
+	}
+	_ = c.Close()
+	return daemon.StateReady
 }
 
 // userDaemonStopped reports whether no user daemon holds the account's
@@ -288,15 +316,27 @@ func printWatchRows(w io.Writer, rows map[daemon.Key]daemon.Row, failures map[da
 	}
 }
 
-// requireUserDaemon fails unless the account's user daemon is running:
-// only it removes ephemeral boxes once they are made.
-func requireUserDaemon(ctx context.Context) error {
+// requireDaemons fails unless the daemons that remove an ephemeral box once
+// it is made are running: the account's user daemon, and for a rootful box
+// the system daemon too.
+func requireDaemons(ctx context.Context, rootful bool) error {
 	stopped, err := userDaemonStopped(ctx)
 	if err != nil {
 		return fmt.Errorf("find the user daemon: %w", err)
 	}
 	if stopped {
 		return errors.New("ephemeral boxes need the user daemon, which removes them: start it with 'otter daemon run'")
+	}
+	if !rootful {
+		return nil
+	}
+	running, err := daemon.Running(systemDaemonDir)
+	if err != nil {
+		return fmt.Errorf("find the system daemon: %w", err)
+	}
+	if !running {
+		return errors.New("rootful ephemeral boxes also need the system daemon, which removes them for the user daemon: " +
+			"start it with 'sudo otter daemon run --system'")
 	}
 	return nil
 }

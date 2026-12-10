@@ -37,7 +37,7 @@
 {2}│{R} {5}start; --restart restarts a running box now.{R}                  {2}│{R}
 {2}│{R} {5}The old home keeps its files; nothing is moved.{R}               {2}│{R}
 {2}│{R} {5}Policies: 'otter dip --help'; --ephemeral needs{R}               {2}│{R}
-{2}│{R} {5}the user daemon: 'otter daemon run'.{R}                          {2}│{R}
+{2}│{R} {5}the user daemon, and the system daemon if rootful.{R}            {2}│{R}
 {2}│{R} {5}For anything else, clone: 'otter clone --help'.{R}               {2}│{R}
 {2}├───────────────────────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ See also:{R}                                                   {2}│{R}

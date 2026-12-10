@@ -10790,6 +10790,30 @@ func TestDipInvalidCreateProbe(t *testing.T) {
 	}
 }
 
+// A rootful dip also needs the system daemon, which removes the box for
+// the user daemon.
+func TestDipRootfulDaemonsProbe(t *testing.T) {
+	m, _ := cloneProbeSetup(t, "exited")
+	systemDaemonDir = t.TempDir()
+	t.Cleanup(func() { systemDaemonDir = daemon.SystemDir })
+	holdUserDaemon(t)
+	before := len(m.boxes)
+	_, err := NewDipCommand(&config.Values{}, m, ui.NewDevNullProgress()).Execute(context.Background(), DipOptions{
+		Create: CreateOptions{ContainerImage: "docker.io/x:1", Rootful: true},
+	})
+	if err == nil || !strings.Contains(err.Error(), "start it with 'sudo otter daemon run --system'") || len(m.boxes) != before {
+		t.Fatalf("a rootful dip without the system daemon: %v, boxes %v", err, m.boxes)
+	}
+	endpoint, err := daemon.Listen(systemDaemonDir, "probe", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer endpoint.Close()
+	if err := requireDaemons(context.Background(), true); err != nil {
+		t.Fatalf("with both daemons: %v", err)
+	}
+}
+
 func TestDipProbe(t *testing.T) {
 	m, home := cloneProbeSetup(t, "exited")
 	// Only the user daemon removes the box once its session is over.
@@ -10889,7 +10913,7 @@ func TestDipProbe(t *testing.T) {
 }
 EOF
 overlay_probe 'clone command' pkg/commands zz_clone_command_probe_test.go \
-    'TestClone(Box|ImageOfClone|RunningSource|Rollback|FailedStop|PausedSource|LeftoverImage|Refusals|RootfulValidation|Plan|RestartFailureKeepsClone|CreateLeftovers|ValidatesFirst|HomeCopyRollback|ExportPaths)Probe|TestCreateEphemeralStateProbe|TestReceiptDirLifecycleProbe|TestDip(LeftoverHome|Interrupted|InvalidCreate)?Probe'
+    'TestClone(Box|ImageOfClone|RunningSource|Rollback|FailedStop|PausedSource|LeftoverImage|Refusals|RootfulValidation|Plan|RestartFailureKeepsClone|CreateLeftovers|ValidatesFirst|HomeCopyRollback|ExportPaths)Probe|TestCreateEphemeralStateProbe|TestReceiptDirLifecycleProbe|TestDip(LeftoverHome|Interrupted|InvalidCreate|RootfulDaemons)?Probe'
 
 cat > "$tmp/zz_manifest_clone_probe_test.go" <<'EOF'
 package manifest
@@ -11003,9 +11027,54 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/daemon"
 	"github.com/ferret-linux/otter/pkg/manifest"
 )
+
+// A manifest's ephemeral items need the user daemon, and the rootful ones
+// the system daemon too; a rootful item that isn't ephemeral needs neither.
+func TestAssembleDaemonsProbe(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	systemDaemonDir = t.TempDir()
+	t.Cleanup(func() { systemDaemonDir = daemon.SystemDir })
+	dir, err := boxRecordDir(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	endpoint, err := daemon.Listen(dir, "probe", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer endpoint.Close()
+	on := true
+	items := []manifest.Item{
+		{Name: "root", Settings: manifest.Settings{Rootful: &on}},
+		{Name: "rootless", Ephemeral: "exit"},
+		{Name: "rootful", Ephemeral: "exit", Settings: manifest.Settings{Rootful: &on}},
+	}
+	byName := map[string]manifest.Item{}
+	for _, item := range items {
+		byName[item.Name] = item
+	}
+	const needsSystem = "sudo otter daemon run --system"
+	for _, tc := range []struct {
+		names          []string
+		defaultRootful bool
+		system         bool
+	}{
+		{[]string{"root", "rootless"}, false, false},
+		{[]string{"rootful"}, false, true},
+		{[]string{"root", "rootless"}, true, true},
+	} {
+		ac := &AssembleCommand{cfg: &config.Values{DefaultRootful: tc.defaultRootful}}
+		err := ac.requireDaemons(t.Context(), items, tc.names, byName)
+		if tc.system != (err != nil && strings.Contains(err.Error(), needsSystem)) || !tc.system && err != nil {
+			t.Errorf("%v with default rootful %v: %v", tc.names, tc.defaultRootful, err)
+		}
+	}
+}
 
 func TestAssembleCloneOverridesProbe(t *testing.T) {
 	item := manifest.Item{Name: "copy", Clone: "dev", Hardware: manifest.Hardware{Memory: "8g"}}
@@ -11092,7 +11161,7 @@ func TestAssembleEphemeralProbe(t *testing.T) {
 	}
 }
 EOF
-overlay_probe 'assemble clone overrides probe' pkg/commands zz_assemble_clone_probe_test.go 'TestAssemble(CloneOverrides|Ephemeral)Probe'
+overlay_probe 'assemble clone overrides probe' pkg/commands zz_assemble_clone_probe_test.go 'TestAssemble(CloneOverrides|Ephemeral|Daemons)Probe'
 
 cat > "$tmp/zz_export_path_probe_test.go" <<'EOF'
 package commands
@@ -11685,6 +11754,12 @@ func TestModifyEphemeralProbe(t *testing.T) {
 		t.Fatalf("a preview without the user daemon: %v", err)
 	}
 	holdUserDaemon(t)
+	systemDaemonDir = t.TempDir()
+	t.Cleanup(func() { systemDaemonDir = daemon.SystemDir })
+	if _, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", Ephemeral: "idle:2d", Rootful: true}); err == nil ||
+		!strings.Contains(err.Error(), "sudo otter daemon run --system") {
+		t.Fatalf("a rootful --ephemeral without the system daemon: %v", err)
+	}
 	res, err := cmd.Execute(ctx, ModifyOptions{Name: "dev", Ephemeral: "idle:2d"})
 	if err != nil || len(res.Changes) != 1 ||
 		res.Changes[0] != (ModifyChange{Option: "ephemeral", From: "none", To: "idle:2d", Applies: "now"}) {
@@ -14245,6 +14320,8 @@ func until(t *testing.T, what string, check func() bool) {
 // an event names, rereads a scope whose stream dropped, refuses a second
 // daemon, and clears its address when it stops.
 func TestUserDaemonProbe(t *testing.T) {
+	systemDaemonDir = t.TempDir()
+	t.Cleanup(func() { systemDaemonDir = daemon.SystemDir })
 	podman, docker := newDaemonProbeManager("podman"), newDaemonProbeManager("docker")
 	podman.add("aaa", "Up 2 minutes")
 	docker.listErr = errors.New("Cannot connect to the Docker daemon at unix:///run/user/1000/docker.sock")
@@ -14327,6 +14404,11 @@ func TestUserDaemonProbe(t *testing.T) {
 	}
 	if _, err := daemon.Published(dir); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the address outlived the daemon: %v", err)
+	}
+	stopped, err := daemonStatus(t.Context())
+	if err != nil || stopped.State != daemon.StateStopped || len(stopped.Daemons) != 2 ||
+		stopped.Daemons[1] != (daemon.Instance{Kind: daemon.KindSystem, State: daemon.StateStopped}) {
+		t.Fatalf("status with both daemons stopped: %+v %v", stopped, err)
 	}
 }
 

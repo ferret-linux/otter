@@ -152,9 +152,13 @@ box. `daemon status` reports both daemons, including a stopped system
 daemon when the user daemon is stopped. Docs and help describe the system
 daemon, its requests and `sudo otter daemon run --system`.
 
-- [ ] Probes: a rootful dip without the system daemon is refused naming
+- [x] Probes: a rootful dip without the system daemon is refused naming
   it; status lists both daemons.
-- [ ] Update docs and help; commit.
+- [x] Update docs and help; commit.
+
+  Commands check that the system daemon is running (holds `/run/otter`),
+  not that the user daemon's rootful scope is ready: a scope that is
+  catching up still removes the box once it is.
 
 ### Task 6: real engines
 

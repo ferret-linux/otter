@@ -96,7 +96,7 @@ func (c *DipCommand) Execute(ctx context.Context, opts DipOptions) (int, error) 
 	if err != nil {
 		return 0, err
 	}
-	if err := requireUserDaemon(ctx); err != nil {
+	if err := requireDaemons(ctx, opts.Create.Rootful); err != nil {
 		return 0, err
 	}
 	state := ephemeral.NewState(policy, time.Now(), hoststate.BootID())

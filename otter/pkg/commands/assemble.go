@@ -170,6 +170,24 @@ func printAssemblePlan(w io.Writer, envelope ActionEnvelope) {
 	}
 }
 
+// requireDaemons fails unless the daemons that remove the selected
+// ephemeral items are running.
+func (ac *AssembleCommand) requireDaemons(ctx context.Context, items []manifest.Item, boxNames []string,
+	itemsByName map[string]manifest.Item) error {
+	var ephemeralItems []string
+	for _, name := range boxNames {
+		if itemsByName[name].Ephemeral != "" {
+			ephemeralItems = append(ephemeralItems, name)
+		}
+	}
+	if len(ephemeralItems) == 0 {
+		return nil
+	}
+	// The selection was already checked, so this can't fail.
+	rootful, _ := manifest.RequiresRoot(items, ephemeralItems, ac.cfg.DefaultRootful)
+	return requireDaemons(ctx, rootful)
+}
+
 //nolint:gocognit,funlen // manifest apply flow: explicit per-box branches are clearer than helpers
 func (ac *AssembleCommand) Execute(ctx context.Context, opts AssembleOptions) (*AssembleResult, error) {
 	if opts.ManifestPath == "" {
@@ -207,8 +225,8 @@ func (ac *AssembleCommand) Execute(ctx context.Context, opts AssembleOptions) (*
 			return nil, fmt.Errorf("cannot run in root mode: %w", err)
 		}
 	}
-	if !opts.DryRun && slices.ContainsFunc(boxNames, func(name string) bool { return itemsByName[name].Ephemeral != "" }) {
-		if err := requireUserDaemon(ctx); err != nil {
+	if !opts.DryRun {
+		if err := ac.requireDaemons(ctx, items, boxNames, itemsByName); err != nil {
 			return nil, err
 		}
 	}

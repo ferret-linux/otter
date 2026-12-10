@@ -419,7 +419,7 @@ func (c *ModifyCommand) Execute(ctx context.Context, opts ModifyOptions) (*Modif
 		return nil, err
 	}
 	if opts.Ephemeral != "" && !opts.NoApply {
-		if err := requireUserDaemon(ctx); err != nil {
+		if err := requireDaemons(ctx, opts.Rootful); err != nil {
 			return nil, err
 		}
 	}
