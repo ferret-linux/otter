@@ -101,7 +101,7 @@ func PlanInstall(ctx context.Context, h Host, o InstallOptions) ([]Step, error) 
 			}
 		}
 		steps = append(steps, Step{Service: service, Kind: StepEnable, Change: !op.enabled(ctx, service),
-			do: func(ctx context.Context) error { return op.enable(ctx, service) }})
+			Detail: op.enablesWhere(), do: func(ctx context.Context) error { return op.enable(ctx, service) }})
 		start := Step{Service: service, Kind: StepStart, Change: !active,
 			do: func(ctx context.Context) error { return op.start(ctx, service) }}
 		if active && changed[service] {
@@ -130,9 +130,12 @@ func planFiles(h Host, o InstallOptions, u Unit, records map[string]*Record) ([]
 		Arguments: daemonArgs(u), ServiceDir: t.ServiceDir, RunsvDir: t.RunsvDir}
 	var steps []Step
 	changed := false
-	for _, f := range files {
+	for i, f := range files {
 		record.Files = append(record.Files, RecordFile{Path: f.Path, SHA256: hash(f.Data)})
 		step := Step{Service: service, Kind: StepWrite, Path: f.Path}
+		if i == 0 {
+			step.Detail = runs(u)
+		}
 		cur, err := os.ReadFile(h.path(f.Path))
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
@@ -188,7 +191,7 @@ func PlanUninstall(ctx context.Context, h Host, account string) ([]Step, error) 
 	}
 	user := records[account]
 	if user == nil {
-		return []Step{{Service: SystemService + "." + account, Kind: StepRemove,
+		return []Step{{Kind: StepRemove, Path: recordPath(account),
 			Detail: "no user daemon service is installed for " + account}}, nil
 	}
 	going := []*Record{user}

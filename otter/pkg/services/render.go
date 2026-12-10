@@ -25,6 +25,9 @@ const (
 	Dinit   Init = "dinit"
 )
 
+// Auto asks for the host's active init in place of an Init.
+const Auto = "auto"
+
 // Inits are the supported inits, in the order otter documents them.
 func Inits() []Init { return []Init{Systemd, OpenRC, Runit, Dinit} }
 
@@ -145,6 +148,19 @@ func renderFiles(data renderData, files ...file) ([]File, error) {
 		out = append(out, File{Path: f.path, Mode: f.mode, Data: buf.Bytes()})
 	}
 	return out, nil
+}
+
+// runs says what the unit's service runs, and as whom.
+func runs(u Unit) string {
+	words := []string{env}
+	for _, arg := range daemonArgs(u) {
+		words = append(words, shellQuote(arg))
+	}
+	line := "runs " + strings.Join(words, " ")
+	if u.Account != "" {
+		line += " as " + u.Account
+	}
+	return line
 }
 
 // daemonArgs are env's arguments outside systemd: what a login would

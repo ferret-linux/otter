@@ -1,0 +1,37 @@
+{2}╭─────────────────────────────────────────────────────────────────────╮{R}
+{2}│{R} {1}⦿  Install the daemons as system services ⦿{R}                         {2}│{R}
+{2}├─────────────────────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Usage:{R}                                                            {2}│{R}
+{2}│{R} {5}otter dn     in      ⟮options...⟯{R}                                   {2}│{R}
+{2}│{R} {5}otter dmn    ins     ⟮options...⟯{R}                                   {2}│{R}
+{2}│{R} {5}otter daemon install ⟮options...⟯{R}                                   {2}│{R}
+{2}├─────────────────────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Examples:{R}                                                         {2}│{R}
+{2}│{R} {5}otter daemon install --enable-now{R}                                   {2}│{R}
+{2}│{R} {5}otter daemon install --account dev --no-apply{R}                       {2}│{R}
+{2}├─────────────────────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Options:{R}                                                          {2}│{R}
+{2}│{R} {4}--init{R}       {2}╷{R} {4}-i{R}   {5}The init: auto, systemd, openrc, runit or dinit{R} {2}│{R}
+{2}│{R} {4}--json{R}       {2}┆{R} {4}-j{R}   {5}Output as JSON{R}                                  {2}│{R}
+{2}│{R} {4}--account{R}    {2}┆{R} {4}-a{R}   {5}The account whose user daemon to install{R}        {2}│{R}
+{2}│{R} {4}--replace{R}    {2}┆{R} {4}-e{R}   {5}Update services an earlier install wrote{R}        {2}│{R}
+{2}│{R} {4}--no-apply{R}   {2}┆{R} {4}-na{R}  {5}Plan only; make no changes{R}                      {2}│{R}
+{2}│{R} {4}--runit-dir{R}  {2}┆{R} {4}-rd{R}  {5}The folder runit's runsvdir supervises{R}          {2}│{R}
+{2}│{R} {4}--enable-now{R} {2}┆{R} {4}-en{R}  {5}Register and start the services{R}                 {2}│{R}
+{2}├──────────────┴──────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Extras:{R}                                                           {2}│{R}
+{2}│{R} {4}--help{R}       {2}╷{R} {4}-h{R}   {5}Show this help message{R}                          {2}│{R}
+{2}├──────────────┴──────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Notes:{R}                                                            {2}│{R}
+{2}│{R} {5}Writes the system daemon's service and your{R}                         {2}│{R}
+{2}│{R} {5}user daemon's for systemd, OpenRC, runit or{R}                         {2}│{R}
+{2}│{R} {5}dinit: both start at boot, with no login, and{R}                       {2}│{R}
+{2}│{R} {5}restart whenever they exit. It asks for root{R}                        {2}│{R}
+{2}│{R} {5}once, for all its writes. Another account's{R}                         {2}│{R}
+{2}│{R} {5}install shares the system daemon. A service{R}                         {2}│{R}
+{2}│{R} {5}edited by hand is never overwritten.{R}                                {2}│{R}
+{2}├─────────────────────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ See also:{R}                                                         {2}│{R}
+{2}│{R} {5}See "Commands › {R}{3}daemon{R}{5}" in documentation.{R}                           {2}│{R}
+{2}│{R} {5}Run 'otter docs' to browse the docs offline.{R}                        {2}│{R}
+{2}╰─────────────────────────────────────────────────────────────────────╯{R}

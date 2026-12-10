@@ -2330,6 +2330,34 @@ fi
 pass 'commands leave policies to the user daemon'
 cp "$SCRATCH/smoke-record.json" "$SMOKE_RECORD"
 
+# Daemon services: plans read the host and change nothing; applying runs
+# otter again through the escalator, which must make it root.
+me="$(id -un)"
+if [[ "$(id -u)" != 0 && ! -e /etc/init.d/otter-daemon && ! -e /var/lib/otter/services ]]; then
+    expect_ok 'daemon install --no-apply' "write /etc/init.d/otter-daemon.$me: would change" \
+        "$OTTER" daemon install --init openrc --account "$me" --no-apply
+    expect_ok 'the plan shows what the service runs' "daemon run as $me" \
+        "$OTTER" dn in -i openrc -a "$me" -na
+    expect_action_json 'daemon install --no-apply --json' \
+        "$OTTER" daemon install --init openrc --account "$me" --no-apply --json
+    expect_ok 'daemon uninstall --no-apply' "no user daemon service is installed for $me" \
+        "$OTTER" daemon uninstall --account "$me" --no-apply
+    expect_fail 'daemon install stops when the escalator gives no root' "didn't run otter as root" \
+        timeout 20 "$OTTER" --sudo-command="$FAKE_ESCALATOR" daemon install --init openrc --account "$me"
+    if [[ -e /etc/init.d/otter-daemon || -e /var/lib/otter/services ]]; then
+        fail 'a daemon service plan wrote to the host'
+    fi
+    pass 'daemon service plans change nothing'
+else
+    printf 'skip daemon service plans: run as a non-root account on a host without otter services\n'
+fi
+expect_fail 'daemon install refuses an unknown init' 'unknown init "upstart"' \
+    "$OTTER" daemon install --init upstart --no-apply
+expect_fail "daemon install refuses root's user daemon" "root's boxes are the system daemon's" \
+    "$OTTER" daemon install --account root --no-apply
+expect_fail 'daemon install refuses --container-manager' 'drop --container-manager' \
+    "$OTTER" --container-manager=podman daemon install --no-apply
+
 python3 - "$OTTER" "$SCRATCH" "$ENTER_BIN" "$FAKE_ESCALATOR" <<'PY'
 import json
 import os

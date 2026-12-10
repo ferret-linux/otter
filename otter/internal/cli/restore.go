@@ -14,7 +14,9 @@ import (
 )
 
 const flagRestoreInspect = "inspect"
-const flagRestoreReplace = "replace"
+
+// flagReplace replaces what an earlier run made.
+const flagReplace = "replace"
 
 func newRestoreCommand(cfg *config.Values) *cli.Command {
 	return &cli.Command{
@@ -29,7 +31,7 @@ func newRestoreCommand(cfg *config.Values) *cli.Command {
 				Usage:   "Restore under a different name",
 			},
 			&cli.BoolFlag{
-				Name:    flagRestoreReplace,
+				Name:    flagReplace,
 				Aliases: []string{"e"},
 				Usage:   "Replace an existing container",
 			},
@@ -83,7 +85,7 @@ func restoreAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) er
 		Archive:     args[0],
 		Name:        cmd.String(flagName),
 		Manager:     cmd.Root().String("container-manager"),
-		Replace:     cmd.Bool(flagRestoreReplace),
+		Replace:     cmd.Bool(flagReplace),
 		ReplaceHome: cmd.Bool("replace-home"),
 		NoApply:     cmd.Bool(flagNoApply),
 		JSON:        jsonOutput,
@@ -101,7 +103,7 @@ func restoreAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) er
 }
 
 func restoreInspect(cmd *cli.Command, path string) error {
-	for _, flag := range []string{flagName, flagRestoreReplace, "replace-home", flagNoApply, flagRoot} {
+	for _, flag := range []string{flagName, flagReplace, "replace-home", flagNoApply, flagRoot} {
 		if cmd.IsSet(flag) {
 			return fmt.Errorf("--inspect cannot be combined with --%s", flag)
 		}

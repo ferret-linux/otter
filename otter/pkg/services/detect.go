@@ -33,10 +33,11 @@ type Target struct {
 var ErrUnsupportedInit = errors.New("otter installs services for systemd, OpenRC, runit and dinit only: " +
 	"supervise 'otter daemon run --system' as root and 'otter daemon run' as each account yourself")
 
-// Detect resolves the host's active init, init when it is named, and its
-// folders. runsvDir names runit's supervised folder when it can't be told.
+// Detect resolves the host's active init, or init when it is named, and
+// its folders. runsvDir names runit's supervised folder when it can't be
+// told.
 func Detect(h Host, init Init, runsvDir string) (Target, error) {
-	if init == "" {
+	if init == "" || string(init) == Auto {
 		var err error
 		if init, err = activeInit(h); err != nil {
 			return Target{}, err

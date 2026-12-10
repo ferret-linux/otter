@@ -137,9 +137,14 @@ when rootless docker or nerdctl would wait for the account's login
 (systemd without lingering). The daemons pick up the account's runtime
 folder when it appears after they start.
 
-- [ ] CLI suite: `--no-apply` output in text and JSON, an unsupported
+- [x] CLI suite: `--no-apply` output in text and JSON, an unsupported
   init, `--container-manager` refused.
-- [ ] Implement, help and docs; commit.
+- [x] Implement, help and docs; commit.
+
+  The re-run carries a hidden `--escalated`, so an escalator that doesn't
+  make otter root fails instead of running otter again and again. The
+  login warning goes to stderr in text mode only: a JSON plan's stderr
+  stays empty. The runtime folder fix is its own commit (3a22ddaad).
 
 ### Task 5: real inits
 

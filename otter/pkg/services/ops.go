@@ -52,6 +52,21 @@ func (o ops) enabled(ctx context.Context, service string) bool {
 	return false
 }
 
+// enablesWhere says where enable registers a service to start at boot.
+func (o ops) enablesWhere() string {
+	switch o.t.Init {
+	case Systemd:
+		return "wanted by multi-user.target"
+	case OpenRC:
+		return "in the default runlevel"
+	case Runit:
+		return "linked into " + o.t.RunsvDir
+	case Dinit:
+		return "waited for by boot"
+	}
+	return ""
+}
+
 // active reports whether the init runs the service now.
 func (o ops) active(ctx context.Context, service string) bool {
 	switch o.t.Init {

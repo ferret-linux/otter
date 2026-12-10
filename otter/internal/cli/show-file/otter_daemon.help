@@ -1,30 +1,32 @@
-{2}╭──────────────────────────────────────────────────────╮{R}
-{2}│{R} {1}⦿  Run and query the otter daemons ⦿{R}                 {2}│{R}
-{2}├──────────────────────────────────────────────────────┤{R}
-{2}│{R} {3}▸ Usage:{R}                                             {2}│{R}
-{2}│{R} {5}otter dn     ⟮command⟯ ⟮options...⟯{R}                  {2}│{R}
-{2}│{R} {5}otter dmn    ⟮command⟯ ⟮options...⟯{R}                  {2}│{R}
-{2}│{R} {5}otter daemon ⟮command⟯ ⟮options...⟯{R}                  {2}│{R}
-{2}├──────────────────────────────────────────────────────┤{R}
-{2}│{R} {3}▸ Examples:{R}                                          {2}│{R}
-{2}│{R} {5}otter daemon run{R}                                     {2}│{R}
-{2}│{R} {5}otter dn st --json{R}                                   {2}│{R}
-{2}│{R} {5}otter dmn watch{R}                                      {2}│{R}
-{2}├──────────────────────────────────────────────────────┤{R}
-{2}│{R} {3}▸ Commands:{R}                                          {2}│{R}
-{2}│{R} {0}run{R}    {2}╷{R} {0}srv{R} {2}╷{R} {0}sv{R}  {5}Run a daemon in the foreground{R}    {2}│{R}
-{2}│{R} {0}watch{R}  {2}┆{R} {0}wch{R} {2}┆{R} {0}wt{R}  {5}Stream your boxes and each change{R} {2}│{R}
-{2}│{R} {0}status{R} {2}╵{R} {0}sts{R} {2}╵{R} {0}st{R}  {5}Show the daemons' health{R}          {2}│{R}
-{2}├────────┴─────┴───────────────────────────────────────┤{R}
-{2}│{R} {3}▸ Extras:{R}                                            {2}│{R}
-{2}│{R} {4}--help{R} {2}╷{R} {4}-h{R}   {5}Show this help message{R}                 {2}│{R}
-{2}├────────┴─────────────────────────────────────────────┤{R}
-{2}│{R} {3}▸ Notes:{R}                                             {2}│{R}
-{2}│{R} {5}The user daemon follows your boxes on every{R}          {2}│{R}
-{2}│{R} {5}installed engine, the rootful ones through{R}           {2}│{R}
-{2}│{R} {5}the system daemon; no option picks one engine.{R}       {2}│{R}
-{2}├──────────────────────────────────────────────────────┤{R}
-{2}│{R} {3}▸ See also:{R}                                          {2}│{R}
-{2}│{R} {5}See "Commands › {R}{3}daemon{R}{5}" in documentation.{R}            {2}│{R}
-{2}│{R} {5}Run 'otter docs' to browse the docs offline.{R}         {2}│{R}
-{2}╰──────────────────────────────────────────────────────╯{R}
+{2}╭───────────────────────────────────────────────────────────────╮{R}
+{2}│{R} {1}⦿  Run and query the otter daemons ⦿{R}                          {2}│{R}
+{2}├───────────────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Usage:{R}                                                      {2}│{R}
+{2}│{R} {5}otter dn     ⟮command⟯ ⟮options...⟯{R}                           {2}│{R}
+{2}│{R} {5}otter dmn    ⟮command⟯ ⟮options...⟯{R}                           {2}│{R}
+{2}│{R} {5}otter daemon ⟮command⟯ ⟮options...⟯{R}                           {2}│{R}
+{2}├───────────────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Examples:{R}                                                   {2}│{R}
+{2}│{R} {5}otter daemon run{R}                                              {2}│{R}
+{2}│{R} {5}otter dn st --json{R}                                            {2}│{R}
+{2}│{R} {5}otter dmn watch{R}                                               {2}│{R}
+{2}├───────────────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Commands:{R}                                                   {2}│{R}
+{2}│{R} {0}run{R}       {2}╷{R} {0}srv{R} {2}╷{R} {0}sv{R}  {5}Run a daemon in the foreground{R}          {2}│{R}
+{2}│{R} {0}watch{R}     {2}┆{R} {0}wch{R} {2}┆{R} {0}wt{R}  {5}Stream your boxes and each change{R}       {2}│{R}
+{2}│{R} {0}status{R}    {2}┆{R} {0}sts{R} {2}┆{R} {0}st{R}  {5}Show the daemons' health{R}                {2}│{R}
+{2}│{R} {0}install{R}   {2}┆{R} {0}ins{R} {2}┆{R} {0}in{R}  {5}Install the daemons as system services{R}  {2}│{R}
+{2}│{R} {0}uninstall{R} {2}╵{R} {0}uns{R} {2}╵{R} {0}un{R}  {5}Remove an account's user daemon service{R} {2}│{R}
+{2}├───────────┴─────┴─────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Extras:{R}                                                     {2}│{R}
+{2}│{R} {4}--help{R} {2}╷{R} {4}-h{R}   {5}Show this help message{R}                          {2}│{R}
+{2}├────────┴──────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ Notes:{R}                                                      {2}│{R}
+{2}│{R} {5}The user daemon follows your boxes on every{R}                   {2}│{R}
+{2}│{R} {5}installed engine, the rootful ones through{R}                    {2}│{R}
+{2}│{R} {5}the system daemon; no option picks one engine.{R}                {2}│{R}
+{2}├───────────────────────────────────────────────────────────────┤{R}
+{2}│{R} {3}▸ See also:{R}                                                   {2}│{R}
+{2}│{R} {5}See "Commands › {R}{3}daemon{R}{5}" in documentation.{R}                     {2}│{R}
+{2}│{R} {5}Run 'otter docs' to browse the docs offline.{R}                  {2}│{R}
+{2}╰───────────────────────────────────────────────────────────────╯{R}
