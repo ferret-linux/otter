@@ -6312,6 +6312,54 @@ func TestOplockGuardProbe(t *testing.T) {
 EOF
 overlay_probe 'operation lock guard probe' pkg/oplock zz_oplock_guard_probe_test.go TestOplockGuardProbe
 
+cat > "$tmp/zz_machine_id_probe_test.go" <<'EOF'
+package hoststate
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestMachineIDProbe(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	const id = "0123456789abcdef0123456789abcdef"
+	missing := filepath.Join(dir, "missing")
+	empty := write("empty", "")
+	invalid := write("invalid", "not-an-id\n")
+	upper := write("upper", strings.ToUpper(id)+"\n")
+	valid := write("valid", id+"\n")
+	other := write("other", "fedcba9876543210fedcba9876543210\n")
+
+	got, err := machineIDFrom([]string{missing, empty, invalid, upper, valid, other})
+	if err != nil || got != id {
+		t.Fatalf("got %q %v, want the first valid ID %q", got, err, id)
+	}
+	if _, err := machineIDFrom([]string{missing, empty, invalid}); err == nil ||
+		!strings.Contains(err.Error(), missing) || !strings.Contains(err.Error(), invalid) {
+		t.Fatalf("no valid ID: err = %v, want one naming every file tried", err)
+	}
+
+	home := t.TempDir()
+	a, b := Dir(home, id), Dir(home, "fedcba9876543210fedcba9876543210")
+	if a == b {
+		t.Fatal("two machines share a folder")
+	}
+	if want := filepath.Join(home, ".local", "share", "otter", "hosts", id); a != want {
+		t.Fatalf("Dir = %q, want %q", a, want)
+	}
+}
+EOF
+overlay_probe 'machine id probe' pkg/hoststate zz_machine_id_probe_test.go TestMachineIDProbe
+
 cat > "$tmp/zz_create_home_anchor_probe_test.go" <<'EOF'
 package providers
 
