@@ -18,7 +18,7 @@
 {2}│{R} {4}--no-tty{R}           {2}┆{R} {4}--{R}   {5}Run without a pseudo-TTY{R}        {2}│{R}
 {2}│{R} {4}--add-env{R}          {2}┆{R} {4}-e{R}   {5}Copy NAME or set NAME=value{R}     {2}│{R}
 {2}│{R} {4}--empty-env{R}        {2}┆{R} {4}-s{R}   {5}Do not copy host environment{R}    {2}│{R}
-{2}│{R} {4}--clean-path{R}       {2}┆{R} {4}-c{R}   {5}Reset PATH to FHS standard{R}      {2}│{R}
+{2}│{R} {4}--clean-path{R}       {2}┆{R} {4}-c{R}   {5}Keep the container's PATH{R}       {2}│{R}
 {2}│{R} {4}--no-workdir{R}       {2}┆{R} {4}-n{R}   {5}Start from container home{R}       {2}│{R}
 {2}│{R} {4}--background{R}       {2}┆{R} {4}-b{R}   {5}Run in background without tty{R}   {2}│{R}
 {2}│{R} {4}--additional-flags{R} {2}┆{R} {4}-a{R}   {5}Extra flags for manager{R}         {2}│{R}
@@ -30,6 +30,9 @@
 {2}│{R} {4}--root{R}{5}  Prefer '--root' over 'sudo otter'.{R}                {2}│{R}
 {2}│{R} {5}        Use 'preferences.sudo-program' for a{R}              {2}│{R}
 {2}│{R} {5}        different escalator.{R}                              {2}│{R}
+{2}│{R} {4}--clean-path{R}{5}  Defaults to 'settings.clean-path'.{R}          {2}│{R}
+{2}│{R} {4}--no-workdir{R}{5}  Defaults to 'settings.no-workdir'.{R}          {2}│{R}
+{2}│{R} {5}Pass either flag with =false to override its default.{R}     {2}│{R}
 {2}├───────────────────────────────────────────────────────────┤{R}
 {2}│{R} {3}▸ See also:{R}                                               {2}│{R}
 {2}│{R} {5}See "Commands › {R}{3}enter{R}{5}" in documentation.{R}                  {2}│{R}

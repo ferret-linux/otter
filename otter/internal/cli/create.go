@@ -39,6 +39,12 @@ func createAction(ctx context.Context, cmd *cli.Command, cfg *config.Values) err
 	}
 	opts := createOptionsFromCLI(cmd)
 	opts.ContainerName = firstName(args)
+	if !cmd.IsSet("home") {
+		opts.ContainerHomePrefix = cfg.DefaultHomePrefix
+	}
+	if !cmd.IsSet("always-pull") {
+		opts.ContainerAlwaysPull = cfg.DefaultAlwaysPull
+	}
 
 	var progress *ui.Progress
 	if opts.JSON {

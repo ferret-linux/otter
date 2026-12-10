@@ -124,6 +124,13 @@ func buildSettingsEntries() []settingsEntry {
 			setText:     func(c *config.FileConfig, v string) { c.Container.Name = v },
 			check:       checkContainerName,
 		},
+		{
+			section: containerValue, field: "home-prefix", kind: settingsKindText,
+			description: "Parent directory for a per-container home when otter create is run without --home.",
+			getText:     func(c *config.FileConfig) string { return c.Container.HomePrefix },
+			setText:     func(c *config.FileConfig, v string) { c.Container.HomePrefix = v },
+			check:       checkAbsolutePath,
+		},
 
 		{isSection: true, section: imagesValue},
 		{
@@ -131,6 +138,12 @@ func buildSettingsEntries() []settingsEntry {
 			description: "Image used by otter create when --image isn't passed. Accepts a short registry name (see otter registry list) or a full image reference.",
 			getText:     func(c *config.FileConfig) string { return c.Images.Default },
 			setText:     func(c *config.FileConfig, v string) { c.Images.Default = v },
+		},
+		{
+			section: imagesValue, field: flagAlwaysPull, kind: settingsKindToggle,
+			description: "Pull the selected image on each otter create, even if it is already present.",
+			getBool:     func(c *config.FileConfig) bool { return c.Images.AlwaysPull },
+			setBool:     func(c *config.FileConfig, v bool) { c.Images.AlwaysPull = v },
 		},
 		{
 			section: imagesValue, field: "staleness-warn-threshold", kind: settingsKindText, numeric: true,
@@ -184,6 +197,18 @@ func buildSettingsEntries() []settingsEntry {
 			getText:     func(c *config.FileConfig) string { return c.Settings.ScriptsDir },
 			setText:     func(c *config.FileConfig, v string) { c.Settings.ScriptsDir = v },
 		},
+		{
+			section: settingsValue, field: "clean-path", kind: settingsKindToggle,
+			description: "Keep the container's native PATH when entering without adding the host PATH.",
+			getBool:     func(c *config.FileConfig) bool { return c.Settings.CleanPath },
+			setBool:     func(c *config.FileConfig, v bool) { c.Settings.CleanPath = v },
+		},
+		{
+			section: settingsValue, field: "no-workdir", kind: settingsKindToggle,
+			description: "Start otter enter from the container's home directory by default.",
+			getBool:     func(c *config.FileConfig) bool { return c.Settings.NoWorkDir },
+			setBool:     func(c *config.FileConfig, v bool) { c.Settings.NoWorkDir = v },
+		},
 
 		{isSection: true, section: ephemeralValue},
 		{
@@ -213,6 +238,12 @@ func buildSettingsEntries() []settingsEntry {
 			description: "Skip desktop entry generation by default, as if --no-entry were always passed to otter create.",
 			getBool:     func(c *config.FileConfig) bool { return c.Preferences.NoEntry },
 			setBool:     func(c *config.FileConfig, v bool) { c.Preferences.NoEntry = v },
+		},
+		{
+			section: preferencesValue, field: "rm-home", kind: settingsKindToggle,
+			description: "Remove an eligible custom home when running otter remove.",
+			getBool:     func(c *config.FileConfig) bool { return c.Preferences.RemoveHome },
+			setBool:     func(c *config.FileConfig, v bool) { c.Preferences.RemoveHome = v },
 		},
 	}
 }

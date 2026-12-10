@@ -54,7 +54,7 @@ are out of scope, as is `otter completion`.
 
 ### Already covered
 
-Registry, Settings (all 13 keys), backup formats (picked by the file extension),
+Registry, Settings, backup formats (picked by the file extension),
 `otter doctor` (the Health tab) and clone.
 
 ## 2. distrobox features otter lacks
@@ -64,10 +64,9 @@ These need otter first; Holt follows.
 - [x] **Ephemeral containers**: distrobox `ephemeral` creates a container that is
   removed when you exit it. Done: `otter ephemeral` with idle and stop policies,
   `ephemeral list` and `ephemeral sweep`. Holt doesn't expose it yet (section 1).
-- [ ] **More `otter.conf` defaults**: distrobox has config keys for
-  `container_home_prefix` (a home directory per container under one prefix),
-  `container_clean_path`, `container_skip_workdir`, `container_always_pull` and
-  removing the custom home on `rm`. otter has these only as per-command flags.
+- [x] **More `otter.conf` defaults**: `container.home-prefix` for a home directory
+  per container, `images.always-pull` for create, `settings.clean-path` and
+  `settings.no-workdir` for enter, and `preferences.rm-home` for remove.
 - [x] **Foreground without a TTY**: `otter enter --no-tty`.
 
 Not applicable:

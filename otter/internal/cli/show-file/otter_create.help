@@ -64,6 +64,12 @@
 {2}│{R} {5}        Set 'preferences.sudo-program' to choose the escalator that{R}                  {2}│{R}
 {2}│{R} {5}        '--root' uses to run rootful container managers.{R}                             {2}│{R}
 {2}│{R} {5}{R}                                                                                     {2}│{R}
+{2}│{R} {4}--home{R}{5}  With 'container.home-prefix' set, create defaults to <prefix>/<name>.{R}        {2}│{R}
+{2}│{R} {5}        Pass --home= to share your host home.{R}                                        {2}│{R}
+{2}│{R} {5}{R}                                                                                     {2}│{R}
+{2}│{R} {4}--always-pull{R}{5}  Set 'images.always-pull' for all creates.{R}                             {2}│{R}
+{2}│{R} {5}               Pass --always-pull=false to use the usual pull policy.{R}                {2}│{R}
+{2}│{R} {5}{R}                                                                                     {2}│{R}
 {2}│{R} {4}--home-mapping{R}{5}  auto (default), acl, fuse or chown. Podman and rootful{R}               {2}│{R}
 {2}│{R} {5}                engines map the user themselves, so it has no effect there.{R}          {2}│{R}
 {2}│{R} {5}{R}                                                                                     {2}│{R}

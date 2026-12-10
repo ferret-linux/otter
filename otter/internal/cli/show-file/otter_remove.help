@@ -31,6 +31,8 @@
 {2}│{R} {5}Locked containers are skipped with a warning; remove{R}   {2}│{R}
 {2}│{R} {5}fails only if every requested container is locked.{R}     {2}│{R}
 {2}│{R} {5}Use 'otter unlock' first, or pass --bypass-lock.{R}       {2}│{R}
+{2}│{R} {4}--rm-home{R}{5}  Defaults to 'preferences.rm-home'.{R}          {2}│{R}
+{2}│{R} {5}           Use --rm-home=false to keep the home.{R}       {2}│{R}
 {2}│{R} {5}--prune also removes exports, backups, and temp files.{R} {2}│{R}
 {2}│{R} {5}--no-apply is read-only; bounded rootful reads may use{R} {2}│{R}
 {2}│{R} {5}the configured escalator and can prompt if it is not{R}   {2}│{R}

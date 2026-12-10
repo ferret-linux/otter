@@ -1,12 +1,14 @@
 package config
 
 type ContainerConfig struct {
-	Hostname string `toml:"hostname"`
-	Name     string `toml:"name"`
+	Hostname   string `toml:"hostname"`
+	Name       string `toml:"name"`
+	HomePrefix string `toml:"home-prefix"`
 }
 
 type ImagesConfig struct {
 	Default                    string `toml:"default"`
+	AlwaysPull                 bool   `toml:"always-pull"`
 	StalenessWarnThreshold     int    `toml:"staleness-warn-threshold"`
 	StalenessAutopullThreshold int    `toml:"staleness-autopull-threshold"`
 }
@@ -18,6 +20,8 @@ type SettingsConfig struct {
 	UsernsNoLimit bool   `toml:"userns-nolimit"`
 	ScriptsDir    string `toml:"scripts-dir"`
 	HomeMapping   string `toml:"home-mapping"`
+	CleanPath     bool   `toml:"clean-path"`
+	NoWorkDir     bool   `toml:"no-workdir"`
 }
 
 type EphemeralConfig struct {
@@ -28,6 +32,7 @@ type PreferencesConfig struct {
 	ContainerManager string `toml:"container-manager"`
 	SudoProgram      string `toml:"sudo-program"`
 	NoEntry          bool   `toml:"no-entry"`
+	RemoveHome       bool   `toml:"rm-home"`
 }
 
 // FileConfig is the raw, on-disk shape of otter.conf, exported so
@@ -49,14 +54,19 @@ type Values struct {
 	ContainerManagerType       string
 	SudoProgram                string
 	DefaultContainerImage      string
+	DefaultAlwaysPull          bool
 	DefaultContainerName       string
 	DefaultHostname            string
+	DefaultHomePrefix          string
 	DefaultShell               string
 	DefaultInitSystem          bool
 	DefaultRootful             bool
 	DefaultNoEntry             bool
+	DefaultRemoveHome          bool
 	DefaultUsernsNoLimit       bool
 	DefaultHomeMapping         string
+	DefaultCleanPath           bool
+	DefaultNoWorkDir           bool
 	DefaultEphemeralPolicy     string
 	ScriptsDir                 string
 	StalenessWarnThreshold     int

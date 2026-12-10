@@ -44,7 +44,7 @@ export default function RemoveDialog({ info, manager, open, onClose, onRemoved }
     if (!apply) args.push('--no-apply');
     if (force) args.push('--force');
     if (prune) args.push('--prune');
-    if (removeHome && info.custom_home) args.push('--rm-home');
+    args.push(`--rm-home=${removeHome && Boolean(info.custom_home)}`);
     if (info.locked) args.push('--bypass-lock');
     args.push(info.name);
     try {

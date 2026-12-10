@@ -670,6 +670,9 @@ func (e *undelegatedError) Error() string {
 // validate checks the option values before anything is made. clone runs it
 // on the options it will create with, before it stops or copies anything.
 func (c *CreateCommand) validate(opts CreateOptions) error {
+	if opts.ContainerHomePrefix != "" && !filepath.IsAbs(opts.ContainerHomePrefix) {
+		return errors.New("container.home-prefix must be an absolute path")
+	}
 	if err := validateShell(c.makeContainerShell(&opts)); err != nil {
 		return fmt.Errorf("shell validation failed: %w", err)
 	}

@@ -642,7 +642,7 @@ func cloneOverridesFromItem(item manifest.Item) CloneOverrides {
 		entry = new(bool)
 	}
 	flag(flagNoEntry, entry, &opts.GenerateEntry)
-	flag("always-pull", item.ForcePull, &opts.ContainerAlwaysPull)
+	flag(flagAlwaysPull, item.ForcePull, &opts.ContainerAlwaysPull)
 	flag("initsystem", item.Settings.InitSystem, &opts.Init)
 	iso := item.Isolation
 	flag("unshare-netns", iso.Netns, &opts.UnshareNetNs)

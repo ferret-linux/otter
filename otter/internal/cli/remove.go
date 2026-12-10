@@ -13,7 +13,7 @@ import (
 	"github.com/ferret-linux/otter/pkg/containermanager"
 )
 
-func newRemoveCommand(_ *config.Values) *cli.Command {
+func newRemoveCommand(cfg *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:    "remove",
 		Aliases: []string{"del", "rm"},
@@ -33,6 +33,7 @@ func newRemoveCommand(_ *config.Values) *cli.Command {
 				Name:    "rm-home",
 				Aliases: []string{"m"},
 				Usage:   "Remove custom home directory",
+				Value:   cfg.DefaultRemoveHome,
 			},
 			&cli.BoolFlag{
 				Name:    "bypass-lock",

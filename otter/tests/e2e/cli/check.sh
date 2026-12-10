@@ -79,8 +79,10 @@ fake_inspect() {
         printf '%s\n' '[{"Id":"cid","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"running"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{"otter.unshare_host_fs":"1"},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{}}]'
         exit 0
     fi
+    anchor="$HOME/.local/share/otter/containers/${OTTER_FAKE_ANCHOR_PREFIX:-podman-}$name"
     if [[ "$name" == "planned-box" || "$name" == phase5-* ]]; then
-        exit 1
+        # The defaults checks use the new box's anchor to simulate create.
+        [[ "$name" == phase5-defaults-* && -L "$anchor" ]] || exit 1
     fi
     if [[ -n "${OTTER_FAKE_PRIVATE_IMAGE:-}" ]]; then
         printf '%s\n' '[{"Id":"0123456789abcdef0123456789abcdef01234567","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"running"},"Config":{"Image":"localhost/otter/podman-otter-smoke:latest","Hostname":"otter-smoke","Labels":{"otter.private_image":"localhost/otter/podman-otter-smoke:latest"},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{}}]'
@@ -90,8 +92,10 @@ fake_inspect() {
     if [[ -n "${OTTER_FAKE_ANCHOR:-}" ]]; then
         status=running
         [[ -n "${OTTER_FAKE_STOPPED:-}" ]] && status=exited
-        printf '[{"Id":"0123456789abcdef0123456789abcdef01234567","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"%s"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{},"Mounts":[{"Source":"%s","Destination":"/home/otter-smoke"}]}]\n' \
-            "$status" "$HOME/.local/share/otter/containers/podman-$name"
+        rootful=0
+        [[ "${OTTER_FAKE_ANCHOR_PREFIX:-}" == rootful-* ]] && rootful=1
+        printf '[{"Id":"0123456789abcdef0123456789abcdef01234567","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"%s"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{"otter.rootful":"%s"},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{},"Mounts":[{"Source":"%s","Destination":"/home/otter-smoke"}]}]\n' \
+            "$status" "$rootful" "$anchor"
         exit 0
     fi
     if [[ -n "${OTTER_FAKE_STOPPED:-}" ]]; then
@@ -102,7 +106,15 @@ fake_inspect() {
 }
 case "${1:-}" in
     ps)
-        printf '%s\n' '[{"ID":"0123456789abcdef0123456789abcdef01234567","Image":"docker.io/library/alpine:latest","Names":["otter-smoke"],"Status":"Up 5 minutes","Labels":{"otter.managed_container":"1"}}]'
+        if [[ "${0##*/}" == podman ]]; then
+            printf '%s\n' '[{"ID":"0123456789abcdef0123456789abcdef01234567","Image":"docker.io/library/alpine:latest","Names":["otter-smoke"],"Status":"Up 5 minutes","Labels":{"otter.managed_container":"1"}}]'
+        else
+            printf '%s\n' '{"ID":"0123456789abcdef0123456789abcdef01234567","Image":"docker.io/library/alpine:latest","Names":"otter-smoke","Status":"Up 5 minutes","Labels":"otter.managed_container=1"}'
+        fi
+        ;;
+    info)
+        [[ "${0##*/}" == docker ]] || exit 1
+        printf 'name=rootless\n'
         ;;
     image)
         case "${2:-}" in
@@ -1328,11 +1340,25 @@ cat > "$SCRATCH/settings-list-expected.json" <<'JSON'
     "description": "Default container name used when neither a name nor --image is given to otter create."
   },
   {
+    "section": "container",
+    "field": "home-prefix",
+    "kind": "text",
+    "value": "",
+    "description": "Parent directory for a per-container home when otter create is run without --home."
+  },
+  {
     "section": "images",
     "field": "default",
     "kind": "text",
     "value": "ghcr.io/ferret-linux/ubuntu-otr:lts",
     "description": "Image used by otter create when --image isn't passed. Accepts a short registry name (see otter registry list) or a full image reference."
+  },
+  {
+    "section": "images",
+    "field": "always-pull",
+    "kind": "toggle",
+    "value": false,
+    "description": "Pull the selected image on each otter create, even if it is already present."
   },
   {
     "section": "images",
@@ -1405,6 +1431,20 @@ cat > "$SCRATCH/settings-list-expected.json" <<'JSON'
     "description": "Host directory where otter's provisioned helper scripts (otter-init, otter-export, otter-host-exec) are stored."
   },
   {
+    "section": "settings",
+    "field": "clean-path",
+    "kind": "toggle",
+    "value": false,
+    "description": "Keep the container's native PATH when entering without adding the host PATH."
+  },
+  {
+    "section": "settings",
+    "field": "no-workdir",
+    "kind": "toggle",
+    "value": false,
+    "description": "Start otter enter from the container's home directory by default."
+  },
+  {
     "section": "ephemeral",
     "field": "default-policy",
     "kind": "text",
@@ -1437,6 +1477,13 @@ cat > "$SCRATCH/settings-list-expected.json" <<'JSON'
     "kind": "toggle",
     "value": false,
     "description": "Skip desktop entry generation by default, as if --no-entry were always passed to otter create."
+  },
+  {
+    "section": "preferences",
+    "field": "rm-home",
+    "kind": "toggle",
+    "value": false,
+    "description": "Remove an eligible custom home when running otter remove."
   }
 ]
 JSON
@@ -2228,5 +2275,91 @@ expect_ok 'dip sweep --no-apply --json' '[]' \
     "$OTTER" --container-manager=podman dp sw --no-apply --json
 expect_fail 'dip list takes no arguments' 'list takes no arguments' \
     "$OTTER" --container-manager=podman dip ls extra
+
+python3 - "$OTTER" "$SCRATCH" "$ENTER_BIN" "$FAKE_ESCALATOR" <<'PY'
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+otter, scratch, engines, escalator = sys.argv[1:]
+
+
+def check_defaults(manager, root):
+    mode = "rootful" if root else "rootless"
+    base = Path(scratch) / f"defaults-{manager}-{mode}"
+    home = base / "home"
+    homes = home / "boxes"
+    log = base / "engine.log"
+    prefix = ("rootful-" if root else "") + manager + "-"
+    anchors = home / ".local/share/otter/containers"
+    anchors.mkdir(parents=True)
+    env = {**os.environ, "HOME": str(home), "XDG_CONFIG_HOME": str(base / "config"),
+           "OTTER_FAKE_MANAGER_LOG": str(log), "OTTER_FAKE_ANCHOR": "1",
+           "OTTER_FAKE_ANCHOR_PREFIX": prefix, "OTTER_FAKE_ENTER_EXIT": "0",
+           "PATH": engines + os.pathsep + os.environ["PATH"]}
+    root_flag = f"--root={str(root).lower()}"
+
+    def run(*args, cwd=None, error=None):
+        log.write_text("", encoding="utf-8")
+        result = subprocess.run([otter, f"--container-manager={manager}", f"--sudo-command={escalator}", *args],
+                                env=env, cwd=cwd, text=True, capture_output=True, timeout=15, check=False)
+        if error is not None:
+            assert result.returncode and error in result.stderr, (args, result.stderr)
+        elif result.returncode:
+            sys.exit(f"{manager} {mode} {args}: {result.stdout}{result.stderr}")
+        return result.stdout, log.read_text(encoding="utf-8")
+
+    run("settings", "set", "home-prefix", str(homes), "always-pull", "true",
+        "clean-path", "true", "no-workdir", "true", "rm-home", "true", "scripts-dir", str(base / "scripts"))
+    name = "phase5-defaults-create"
+    _, calls = run("create", root_flag, "--image", "alpine:latest", "--no-entry", name)
+    assert any(line.startswith("pull ") for line in calls.splitlines()), (manager, mode, calls)
+    assert (anchors / (prefix + name)).resolve(strict=True) == homes / name, (manager, mode)
+
+    for label, choice, expected in (("explicit", str(home / "custom"), home / "custom"), ("shared", "", home)):
+        name = "phase5-defaults-" + label
+        _, calls = run("create", root_flag, "--image", "alpine:latest", "--no-entry",
+                       "--always-pull=false", f"--home={choice}", name)
+        assert not any(line.startswith("pull ") for line in calls.splitlines()), (manager, mode, calls)
+        assert (anchors / (prefix + name)).resolve(strict=True) == expected, (manager, mode, name)
+
+    custom_home = homes / "otter-smoke"
+    workdir = custom_home / "nested"
+    workdir.mkdir(parents=True)
+    (custom_home / ".otter-custom-home").write_text("otter-smoke\n", encoding="utf-8")
+    anchor = anchors / (prefix + "otter-smoke")
+    anchor.symlink_to(custom_home)
+    for override in (False, True):
+        flags = ["--clean-path=false", "--no-workdir=false"] if override else []
+        _, calls = run("enter", root_flag, *flags, "otter-smoke", "--", "otter-fake-enter-command", cwd=workdir)
+        session = next(line for line in calls.splitlines() if line.startswith("exec --interactive"))
+        expected = "/home/otter-smoke/nested" if override else "/home/otter-smoke"
+        assert f"--workdir={expected} " in session, (manager, mode, session)
+        assert (" --env=HOST_PATH=" in session) == override, (manager, mode, session)
+
+    for override in (True, False):
+        flags = ["--rm-home=false"] if override else []
+        remove = ["remove", root_flag, "--force", "--json", *flags, "otter-smoke"]
+        output, calls = run(*remove, "--no-apply")
+        result = json.loads(output)["results"][0]
+        assert result.get("remove_home", False) == (not override), (manager, mode, result)
+        assert custom_home.is_dir() and anchor.is_symlink(), (manager, mode)
+        assert not any(line.startswith(("rm ", "stop ", "run ", "start ")) for line in calls.splitlines()), calls
+        run(*remove)
+        assert custom_home.exists() == override, (manager, mode, override)
+        assert not anchor.is_symlink(), (manager, mode)
+        if override:
+            anchor.symlink_to(custom_home)
+
+    run("settings", "set", "home-prefix", "relative", error="must be an absolute path")
+
+
+for runtime in ("podman", "docker", "nerdctl"):
+    for rootful in (False, True):
+        check_defaults(runtime, rootful)
+PY
+pass 'configured defaults and explicit overrides work across all six fake manager modes'
 
 printf 'all local CLI checks passed\n'

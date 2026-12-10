@@ -13,7 +13,7 @@ import (
 	"github.com/ferret-linux/otter/pkg/containermanager"
 )
 
-func newEnterCommand(_ *config.Values) *cli.Command {
+func newEnterCommand(cfg *config.Values) *cli.Command {
 	return &cli.Command{
 		Name:                      "enter",
 		Aliases:                   []string{"tty", "sh"},
@@ -27,7 +27,8 @@ func newEnterCommand(_ *config.Values) *cli.Command {
 			&cli.BoolFlag{
 				Name:    "clean-path",
 				Aliases: []string{"c"},
-				Usage:   "Reset PATH to FHS standard",
+				Usage:   "Keep the container's native PATH",
+				Value:   cfg.DefaultCleanPath,
 			},
 			&cli.StringSliceFlag{
 				Name:    "additional-flags",
@@ -43,6 +44,7 @@ func newEnterCommand(_ *config.Values) *cli.Command {
 				Name:    "no-workdir",
 				Aliases: []string{"n"},
 				Usage:   "Start from container home",
+				Value:   cfg.DefaultNoWorkDir,
 			},
 			&cli.StringSliceFlag{
 				Name:    "add-env",
