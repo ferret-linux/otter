@@ -761,11 +761,9 @@ if ! grep -q tty /etc/group; then
 	printf "%s" 'tty:x:5:' >> /etc/group
 fi
 
-# Instantiate a new /dev/pts mount, this will ensure pseudoterminals are container-scoped
-# and make easier in case of initful containers to have a separate /dev/console
-#
-# Podman supports a mount option to do this at creation time, but we're doing it
-# here to support also other container rmanagers which does not support that flag
+# A new /dev/pts instance keeps the box's pseudoterminals its own, and lets a
+# box with an init have its own /dev/console. podman can mount one when it
+# creates the box; the other engines can't, so it is mounted here for all.
 mount -t devpts devpts -o noexec,nosuid,newinstance,ptmxmode=0666,mode=0620,gid=tty /dev/pts/
 mount --bind /dev/pts/ptmx /dev/ptmx
 
