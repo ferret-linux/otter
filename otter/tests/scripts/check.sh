@@ -46,27 +46,36 @@ fi
 pass 'version rejects multiline shell input'
 
 init="$ROOT_DIR/internal/insidecontainer/assets/otter-init"
-printf 'LC_ALL=C\n' > "$tmp/locale.conf"
 
-# Run each extracted real code fragment in its own bash process: errexit is
-# suppressed inside a subshell that is the left operand of `||`, which would
-# make a strict-mode regression look like a passing test.
-for source in /run/host/etc/locale.conf /run/host/etc/default/locale; do
-    expr="$(grep -F "$source" "$init" | grep -F 'HOST_LOCALE=$(' | head -1 || :)"
-    [ -n "$expr" ] || fail "missing HOST_LOCALE fallback for $source"
-    expr="${expr//$source/$tmp/locale.conf}"
-    probe="$tmp/locale-probe.sh"
-    {
-        printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail'
-        printf '%s\n' 'HOST_LOCALE=unset'
-        printf '%s\n' "$expr"
-        printf '%s\n' "[ -z \"\$HOST_LOCALE\" ]"
-    } > "$probe"
-    if ! bash "$probe" >/dev/null 2>&1; then
-        fail "HOST_LOCALE fallback aborts under pipefail ($source)"
-    fi
+# Run the real locale block in its own process, under strict mode, against
+# a host root holding one locale file: errexit is suppressed inside a
+# subshell that is the left operand of `||`, which would make a strict-mode
+# regression look like a passing test.
+host_locale_expr="$(sed -n '/^# Get host \$LANG/,/^esac$/p' "$init")"
+[ -n "$host_locale_expr" ] || fail 'missing host locale fragment'
+host_locale_expr="${host_locale_expr//\/run\/host/$tmp/localeroot}"
+probe="$tmp/locale-probe.sh"
+{
+    printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' 'no_host_fs=0'
+    printf '%s\n' "$host_locale_expr"
+    printf '%s\n' 'printf "%s|%s|%s\n" "$HOST_LOCALE" "$HOST_LOCALE_LANG" "$HOST_LOCALE_ENCODING"'
+} > "$probe"
+for case in \
+    'etc/locale.conf|LC_ALL=C|en_US.UTF-8|en_US|UTF-8' \
+    'etc/default/locale|LC_ALL=C|en_US.UTF-8|en_US|UTF-8' \
+    'etc/locale.conf|LANG="de_DE.UTF-8"|de_DE.UTF-8|de_DE|UTF-8' \
+    "etc/default/locale|LANG='fr_FR.UTF-8@euro'|fr_FR.UTF-8@euro|fr_FR|UTF-8@euro" \
+    'etc/default/locale|LANG=C|C||' \
+    'etc/locale.conf|LANG=xx_XX.UTF-8\nLANG=pt_BR.ISO-8859-1|pt_BR.ISO-8859-1|pt_BR|ISO-8859-1'; do
+    IFS='|' read -r file content want_locale want_lang want_encoding <<<"$case"
+    rm -rf "$tmp/localeroot"
+    mkdir -p "$tmp/localeroot/etc/default"
+    printf '%b\n' "$content" >"$tmp/localeroot/$file"
+    got="$(bash "$probe")" || fail "the host locale block aborts under strict mode ($file: $content)"
+    [ "$got" = "$want_locale|$want_lang|$want_encoding" ] ||
+        fail "host locale from $file ($content): got $got"
 done
-pass 'HOST_LOCALE fallback survives pipefail'
+pass 'the host locale is read unquoted from either file, with its language and encoding'
 
 # A noisy `su --version` must not make grep -q die of SIGPIPE: under pipefail
 # that false positive would install the wrapper on modern util-linux releases.
@@ -293,7 +302,7 @@ awk '
 	/^[ \t]*set -o pipefail$/ { pipefail = NR }
 	/OTTER_UNSHARE_HOST_FS:-0/ { marker = NR }
 	/host filesystem bridge disabled; skipping host integrations/ { quiet = NR; n++ }
-	/HOST_LOCALE=\$\(grep/ { locale = NR }
+	/HOST_LOCALE="\$\(sed/ { locale = NR }
 	END {
 		exit !(errexit && pipefail && marker && quiet && locale &&
 			errexit < pipefail && pipefail < marker && marker < quiet && quiet < locale && n == 1)
@@ -334,7 +343,7 @@ output="$(bash "$marker_probe")"
 	fail 'marker must survive a boot without the bootstrap env'
 pass 'marker is sticky and its quiet line is emitted once'
 
-locale_expr="$(sed -n '/^# Get host \$LANG$/,/^# get_locked_mount_flags/p' "$init" | sed '$d')"
+locale_expr="$(sed -n '/^# Get host \$LANG/,/^esac$/p' "$init")"
 [ -n "$locale_expr" ] || fail 'missing locale fallback fragment'
 mkdir -p "$tmp/hostroot/etc"
 printf 'LANG=zz_ZZ.UTF-8\n' > "$tmp/hostroot/etc/locale.conf"

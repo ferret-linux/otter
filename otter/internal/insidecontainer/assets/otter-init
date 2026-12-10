@@ -253,28 +253,28 @@ export HOME
 
 # rootful is set explicitly via --rootful flag passed by otter-create at container creation time.
 
-# Get host $LANG
+# Get host $LANG: the last LANG of the host's locale file, unquoted, as the
+# shell that sources the file reads it.
+HOST_LOCALE=""
 if [ "${no_host_fs}" -eq 0 ]; then
-	if [ -f "/run/host/etc/locale.conf" ]; then
-		HOST_LOCALE=$(grep -e '^LANG=' /run/host/etc/locale.conf | sed 's/LANG=//' | sed 's/"//g' | sed "s/'//g" || :)
-		# shellcheck disable=SC2034 # consumed downstream (locale setup)
-		HOST_LOCALE_ENCODING=$(echo "${HOST_LOCALE}" | sed -n 's/^[^.]*\.\(.*\)$/\1/p')
-		# shellcheck disable=SC2034 # consumed downstream (locale setup)
-		HOST_LOCALE_LANG=$(echo "${HOST_LOCALE}" | sed -n 's/^\([^.]*\)\..*$/\1/p')
-	elif [ -f "/run/host/etc/default/locale" ]; then
-		HOST_LOCALE=$(grep -e '^LANG=' /run/host/etc/default/locale | sed 's/LANG=//' | sed 's/"//g' || :)
-		HOST_LOCALE_ENCODING=$(echo "${HOST_LOCALE}" | sed -n 's/^[^.]*\.\(.*\)$/\1/p')
-		HOST_LOCALE_LANG=$(echo "${HOST_LOCALE}" | sed -n 's/^\([^.]*\)\..*$/\1/p')
-	fi
+	for locale_file in /run/host/etc/locale.conf /run/host/etc/default/locale; do
+		if [ -f "${locale_file}" ]; then
+			HOST_LOCALE="$(sed -n 's/^LANG=//p' "${locale_file}" | tail -n 1 | tr -d "\"'" || :)"
+			break
+		fi
+	done
 fi
-# Add fallback values in case host's locale is not set correctly
-if [ -z "${HOST_LOCALE:-}" ] || [ "${HOST_LOCALE:-}" = "C.UTF-8" ]; then
+# A host without a usable locale gets en_US.UTF-8.
+if [ -z "${HOST_LOCALE}" ] || [ "${HOST_LOCALE}" = "C.UTF-8" ]; then
 	HOST_LOCALE="en_US.UTF-8"
-	# shellcheck disable=SC2034 # consumed downstream (locale setup)
-	HOST_LOCALE_ENCODING="UTF-8"
-	# shellcheck disable=SC2034 # consumed downstream (locale setup)
-	HOST_LOCALE_LANG="en_US"
 fi
+# Its language and encoding, en_US and UTF-8 of en_US.UTF-8, for the
+# locale setup of the package manager scripts.
+# shellcheck disable=SC2034 # consumed downstream (locale setup)
+case "${HOST_LOCALE}" in
+	*.*) HOST_LOCALE_LANG="${HOST_LOCALE%%.*}" HOST_LOCALE_ENCODING="${HOST_LOCALE#*.}" ;;
+	*) HOST_LOCALE_LANG="" HOST_LOCALE_ENCODING="" ;;
+esac
 
 # get_locked_mount_flags will print mount flags considered "locked".
 # Arguments:
