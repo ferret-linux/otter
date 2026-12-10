@@ -521,6 +521,47 @@ for case in '0|absent|CHECKED' '0|present|' '1|present|CHECKED'; do
 done
 pass 'the network is checked only on a boot that installs packages'
 
+# setup_user adds the box's user to the admin group that exists, prints only
+# its steps into the box's log, and refuses a name sed and grep can't take.
+uroot="$tmp/userroot"
+mkdir -p "$uroot/etc" "$uroot/var/tmp"
+user_expr="$(sed -e "s|/etc/|$uroot/etc/|g" -e "s|/var/tmp|$uroot/var/tmp|g" -e "s|/run/host/|$uroot/nohost/|g" \
+	"$ROOT_DIR/internal/insidecontainer/assets/initialization-scripts/helpers/setup_user.sh")"
+user_probe="$tmp/setup-user-probe.sh"
+{
+	printf '%s\n' 'set -eu'
+	printf 'ETC=%s\n' "$uroot/etc"
+	cat <<'STUBS'
+getent() { awk -F: -v k="$2" '$1 == k || $3 == k { print; found = 1 } END { exit !found }' "$ETC/passwd"; }
+groupadd() { printf '%s:x:%s:\n' "$4" "$3" >>"$ETC/group"; }
+useradd() { echo "USERADD $*" >&2; printf '%s:x:1000:1000::/home/u:/bin/sh\n' "$(eval "echo \${$#}")" >>"$ETC/passwd"; }
+usermod() { :; }
+id() { echo "$2"; }
+chpasswd() { cat >/dev/null; }
+passwd() { :; }
+chown() { :; }
+STUBS
+	printf '%s\n' "$user_expr"
+	printf '%s\n' 'container_user_name="$1" container_user_uid=1000 container_user_gid=1000'
+	printf '%s\n' 'container_user_home=/home/u rootful=0 SHELL=/bin/sh setup_user'
+} >"$user_probe"
+printf 'root:x:0:0::/root:/bin/sh\n' >"$uroot/etc/passwd"
+printf 'root:x:0:\nsudoers:x:5:\nwheel:x:10:\n' >"$uroot/etc/group"
+: >"$uroot/etc/shadow"
+got="$(sh "$user_probe" u 2>"$tmp/setup-user.err")" || fail "setup_user failed: $(cat "$tmp/setup-user.err")"
+stray="$(printf '%s\n' "$got" | grep -v '^otter: ' || :)"
+[ -z "$stray" ] || fail "setup_user printed into the box's log: $stray"
+grep -q -- '--groups wheel ' "$tmp/setup-user.err" || fail "setup_user groups: $(cat "$tmp/setup-user.err")"
+printf 'root:x:0:0::/root:/bin/sh\nold:x:1000:1000::/home/old:/bin/sh\n' >"$uroot/etc/passwd"
+rm -f "$uroot/etc/passwd.done"
+got="$(sh "$user_probe" u 2>"$tmp/setup-user.err")" || fail "setup_user on an existing UID failed: $(cat "$tmp/setup-user.err")"
+stray="$(printf '%s\n' "$got" | grep -v '^otter: ' || :)"
+[ -z "$stray" ] || fail "setup_user printed into the box's log for an existing UID: $stray"
+if sh "$user_probe" 'a\b' >/dev/null 2>&1; then
+	fail 'setup_user took a user name with a backslash'
+fi
+pass "setup_user picks the admin group, logs only its steps and refuses odd names"
+
 initsystem="$ROOT_DIR/internal/insidecontainer/assets/initialization-scripts/setup_initsystem.sh"
 localtime_expr="$(sed -n "/^[[:space:]]*# Restore the symlink to host's timezone$/,/^[[:space:]]*fi$/p" "$initsystem")"
 [ -n "$localtime_expr" ] || fail 'missing localtime symlink fragment'

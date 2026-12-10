@@ -33,7 +33,7 @@ setup_user()
 	# by documented AD/LDAP names such as DOMAIN\user.
 	# shellcheck disable=SC2154 # assigned by parse_args.sh (sourced+called by otter-init) before sourcing this file
 	case "${container_user_name}" in
-		*[!A-Za-z0-9._\\-]*)
+		*[!A-Za-z0-9._-]*)
 			printf "Error: unsupported container username: %s\n" "${container_user_name}" >&2
 			exit 1
 			;;
@@ -71,11 +71,11 @@ printf "otter: Setting up user's group list...\n"
 # If we have sudo/wheel groups, let's add the user to them.
 # and ensure that user's in those groups can effectively sudo
 additional_groups=""
-if grep -q "^sudo" /etc/group; then
+if grep -q "^sudo:" /etc/group; then
 	additional_groups="sudo"
-elif grep -q "^wheel" /etc/group; then
+elif grep -q "^wheel:" /etc/group; then
 	additional_groups="wheel"
-elif grep -q "^root" /etc/group; then
+elif grep -q "^root:" /etc/group; then
 	additional_groups="root"
 fi
 
@@ -84,8 +84,8 @@ fi
 # In case of AD or LDAP usernames, it is possible we will have a backslash in the name.
 # In that case grep would fail, so we replace the backslash with a point to make the regex work.
 # shellcheck disable=SC1003,SC2154 # SC2154: container_user_uid assigned by parse_args.sh (sourced+called by otter-init) before sourcing this file
-if ! grep -q "^$(_otter_grep_escape "${container_user_name}" | sed 's/\\\\/./g'):" /etc/passwd &&
-	! getent passwd "${container_user_uid}"; then
+if ! grep -q "^$(_otter_grep_escape "${container_user_name}"):" /etc/passwd &&
+	! getent passwd "${container_user_uid}" > /dev/null; then
 	printf "otter: Adding user...\n"
 	# shellcheck disable=SC2154 # assigned by parse_args.sh (sourced+called by otter-init) before sourcing this file
 	if ! useradd \
@@ -216,7 +216,7 @@ elif [ ! -e /etc/passwd.done ]; then
 	# Modify UID if needed
 	current_uid=$(getent passwd "${current_user_name}" | cut -d: -f3)
 	if [ "${current_uid}" != "${container_user_uid}" ]; then
-		printf "otter: UID...\n"
+		printf "otter: Setting up existing user - UID...\n"
 		if ! usermod --uid "${container_user_uid}" "${current_user_name}"; then
 			printf "Warning: usermod --uid failed, trying manual modification\n"
 			escaped_current_name="$(_otter_grep_escape "${current_user_name}")"
