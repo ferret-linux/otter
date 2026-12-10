@@ -150,7 +150,8 @@ folder when it appears after they start.
 
 ### Task 5: real inits
 
-**Files:** `tests/e2e/ci/services.sh` and the shellcheck list.
+**Files:** `tests/e2e/ci/services.sh` (the shellcheck list globs
+`tests/e2e/ci/*.sh`).
 
 A privileged rootful podman box per init (systemd, OpenRC, runit, dinit)
 with the built otter and a fake engine: install with `--enable-now`, both
@@ -158,4 +159,22 @@ daemons running, a killed daemon restarted, a second account sharing the
 system daemon, uninstall of one account then the last, `--replace` of a
 live service. One init at a time.
 
-- [ ] Run each init; record results here; commit.
+- [x] Run each init; record results here; commit.
+
+  Images: `arch-otr` (systemd), `artix-otr:openrc`, `void-otr:glibc`
+  (runit), `chimera-otr` (dinit). The fake engine answers `ps` with no
+  boxes and `events` with nothing, all a daemon asks. The suite also
+  checks the plan writes nothing, a daemon started by hand is named, the
+  daemon's log is kept (except OpenRC's, which goes to whatever syslog the
+  host runs), nothing is left after the last uninstall, and `--replace`
+  moves otter into a folder named with a space and a quote. Real inits
+  found four bugs, each fixed with a probe or golden that fails without
+  it: the shared systemd template (now one unit per account), runit's log
+  through `logger`, which Void lacks (now `svlogd`), runit uninstall
+  racing the exiting runsv (now waits for it), and systemd refusing a
+  quote in the executable of `ExecStart=` (now started through `env`).
+  The Void box has no machine ID; the suite writes `/etc/machine-id`, and
+  the daemon names the files it reads when none holds one.
+
+  Results: systemd 34/34, OpenRC 33/33, runit 34/34, dinit 34/34, run
+  one at a time with nothing left behind.
