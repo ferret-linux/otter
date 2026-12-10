@@ -18,7 +18,7 @@ const admissionTimeout = 5 * time.Minute
 
 // receiptDirOf is the inspected box's receipt folder.
 func receiptDirOf(ctx context.Context, inspect *containermanager.InspectResult) (string, error) {
-	dir, err := boxRecordDir(ctx)
+	dir, err := machineDir(ctx)
 	if err != nil {
 		return "", err
 	}

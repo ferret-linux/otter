@@ -16,14 +16,10 @@ import (
 // the box's: it was made for an earlier box with the same ID.
 var errRecordOfAnotherBox = errors.New("its host record was made for another box")
 
-// boxRecordDir is this machine's folder in the home of the user otter acts
-// for.
-func boxRecordDir(ctx context.Context) (string, error) {
-	dir, err := hoststate.DirFor(userenv.LoadTargetUserEnvironment(ctx).Home)
-	if err != nil {
-		return "", fmt.Errorf("find the box records: %w", err)
-	}
-	return dir, nil
+// machineDir is this machine's folder in the home of the user otter acts
+// for: its box records, receipts and user daemon.
+func machineDir(ctx context.Context) (string, error) {
+	return hoststate.DirFor(userenv.LoadTargetUserEnvironment(ctx).Home) //nolint:wrapcheck // worded by hoststate
 }
 
 // readBoxRecord returns the inspected box's host record; a box without one
@@ -31,7 +27,7 @@ func boxRecordDir(ctx context.Context) (string, error) {
 func readBoxRecord(
 	ctx context.Context, cm boxEngine, inspect *containermanager.InspectResult,
 ) (hoststate.Record, error) {
-	dir, err := boxRecordDir(ctx)
+	dir, err := machineDir(ctx)
 	if err != nil {
 		return hoststate.Record{}, err
 	}
@@ -58,7 +54,7 @@ func updateBoxRecord(
 	ctx context.Context, cm boxEngine, inspect *containermanager.InspectResult,
 	change func(*hoststate.Record) bool,
 ) error {
-	dir, err := boxRecordDir(ctx)
+	dir, err := machineDir(ctx)
 	if err != nil {
 		return err
 	}
@@ -92,7 +88,7 @@ func updateBoxRecord(
 // engine has removed; token is its creation token. A zero key deletes only
 // the receipt folder, for a box whose ID otter never read.
 func deleteBoxRecord(ctx context.Context, key containermanager.BoxKey, token string) error {
-	dir, err := boxRecordDir(ctx)
+	dir, err := machineDir(ctx)
 	if err != nil {
 		return err
 	}
@@ -110,7 +106,7 @@ func deleteBoxRecord(ctx context.Context, key containermanager.BoxKey, token str
 // makeReceiptDir creates the receipt folder of a box about to be made with
 // this creation token.
 func makeReceiptDir(ctx context.Context, token string) (string, error) {
-	dir, err := boxRecordDir(ctx)
+	dir, err := machineDir(ctx)
 	if err != nil {
 		return "", err
 	}

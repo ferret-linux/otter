@@ -47,7 +47,7 @@ func (c *ListCommand) Run(ctx context.Context, jsonOutput bool) error {
 	// Ephemeral boxes are marked from their host records, without looking
 	// into them.
 	infos := map[string]*EphemeralInfo{}
-	if dir, err := boxRecordDir(ctx); err == nil {
+	if dir, err := machineDir(ctx); err == nil {
 		for _, box := range result.Containers {
 			if info := listedEphemeral(dir, box.Key(c.containerManager.Name()), box.Labels[containermanager.LabelCreationToken]); info != nil {
 				infos[box.Name] = info

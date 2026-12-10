@@ -10,9 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ferret-linux/otter/internal/userenv"
 	"github.com/ferret-linux/otter/pkg/daemon"
-	"github.com/ferret-linux/otter/pkg/hoststate"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
@@ -25,19 +23,10 @@ var ErrDaemonRequestFailed = errors.New("the daemon request failed")
 //nolint:gochecknoglobals // probes point it at a scratch folder: the real one is root's
 var systemDaemonDir = daemon.SystemDir
 
-// userDaemonDir is the account's user daemon folder.
-func userDaemonDir(ctx context.Context) (string, error) {
-	dir, err := hoststate.DirFor(userenv.LoadTargetUserEnvironment(ctx).Home)
-	if err != nil {
-		return "", err //nolint:wrapcheck // worded by hoststate
-	}
-	return dir, nil
-}
-
 // openUserDaemon connects to the account's user daemon and asks it for
 // request.
 func openUserDaemon(ctx context.Context, request string) (*daemon.Conn, error) {
-	dir, err := userDaemonDir(ctx)
+	dir, err := machineDir(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +159,7 @@ func systemDaemonState(ctx context.Context) string {
 // userDaemonStopped reports whether no user daemon holds the account's
 // folder: it is stopped, not unreachable.
 func userDaemonStopped(ctx context.Context) (bool, error) {
-	dir, err := userDaemonDir(ctx)
+	dir, err := machineDir(ctx)
 	if err != nil {
 		return false, err
 	}

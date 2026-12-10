@@ -4287,7 +4287,7 @@ func TestRestoreLockProbe(t *testing.T) {
 	}
 
 	mgr = &restoreProbeManager{name: "podman", exists: map[string]bool{"dev": true}, inspect: restoreProbeStoppedInspect()}
-	dir, err := boxRecordDir(context.Background())
+	dir, err := machineDir(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -9045,7 +9045,7 @@ func TestLockCommandWritesRecordProbe(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	ctx := context.Background()
 	m := &lockRecordProbeManager{}
-	dir, err := boxRecordDir(ctx)
+	dir, err := machineDir(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -9373,7 +9373,7 @@ func TestRemoveFailureFreesPrivateImageProbe(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	box := containermanager.Container{ID: "dev-id", Name: "dev"}
-	dir, err := boxRecordDir(context.Background())
+	dir, err := machineDir(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -10611,7 +10611,7 @@ func TestCreateEphemeralStateProbe(t *testing.T) {
 func TestReceiptDirLifecycleProbe(t *testing.T) {
 	m, home := cloneProbeSetup(t, "exited")
 	ctx := context.Background()
-	machine, err := boxRecordDir(ctx)
+	machine, err := machineDir(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -10659,7 +10659,7 @@ func TestReceiptDirLifecycleProbe(t *testing.T) {
 // a running daemon does.
 func holdUserDaemon(t *testing.T) {
 	t.Helper()
-	dir, err := boxRecordDir(context.Background())
+	dir, err := machineDir(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -11039,7 +11039,7 @@ func TestAssembleDaemonsProbe(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	systemDaemonDir = t.TempDir()
 	t.Cleanup(func() { systemDaemonDir = daemon.SystemDir })
-	dir, err := boxRecordDir(t.Context())
+	dir, err := machineDir(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -11276,7 +11276,7 @@ import (
 // a running daemon does.
 func holdUserDaemon(t *testing.T) {
 	t.Helper()
-	dir, err := boxRecordDir(context.Background())
+	dir, err := machineDir(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -11731,7 +11731,7 @@ func TestModifyEphemeralProbe(t *testing.T) {
 	cmd, cm, _ := modifyProbeSetup(t)
 	cm.inspect.ContainerStatus = containermanager.StateRunning
 	ctx := t.Context()
-	dir, err := boxRecordDir(ctx)
+	dir, err := machineDir(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -12466,7 +12466,7 @@ func sweepProbeSetup(t *testing.T) *sweepProbeEnv {
 // record is the folder of the box records and a box's key in it.
 func (e *sweepProbeEnv) record(t *testing.T, name string) (string, containermanager.BoxKey) {
 	t.Helper()
-	dir, err := boxRecordDir(t.Context())
+	dir, err := machineDir(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -13506,7 +13506,7 @@ func TestEnterEphemeralSignalProbe(t *testing.T) {
 		home := t.TempDir()
 		t.Setenv("HOME", home)
 		t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
-		dir, err := boxRecordDir(t.Context())
+		dir, err := machineDir(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -13536,7 +13536,7 @@ func TestEnterEphemeralSignalProbe(t *testing.T) {
 	}
 	record := func() hoststate.Record {
 		t.Helper()
-		dir, _ := boxRecordDir(t.Context())
+		dir, _ := machineDir(t.Context())
 		r, _, err := hoststate.Load(dir, containermanager.BoxKey{Manager: "podman", ID: "term-id"})
 		if err != nil {
 			t.Fatal(err)
@@ -13620,7 +13620,7 @@ func TestEnterEphemeralSignalProbe(t *testing.T) {
 	// and runs a normal box's uncounted; once they are gone, it admits.
 	for _, policy := range []string{"exit", ""} {
 		mgr, sw = setup(policy, func(context.Context, *enterSignalProbeManager) error { return nil })
-		dir, _ := boxRecordDir(t.Context())
+		dir, _ := machineDir(t.Context())
 		key := containermanager.BoxKey{Manager: "podman", ID: "term-id"}
 		full := record()
 		for pid := 1000; pid < 1256; pid++ {
