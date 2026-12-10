@@ -505,6 +505,22 @@ if grep -rnE 'otter-(create|enter)\b' "$ROOT_DIR/internal/insidecontainer/assets
 fi
 pass 'otter-init outside a box says what sets it up, and no script names old commands'
 
+# The network is checked only when the boot installs packages: a box that
+# is set up starts offline.
+net_expr="$(sed -n '/^# Check the network/,/^fi$/p' "$init")"
+[ -n "$net_expr" ] || fail 'missing network check fragment'
+printf '%s\n' 'network_check() { echo CHECKED; }' >"$tmp/network-check.sh"
+net_expr="${net_expr//\/usr\/lib\/otter\/scripts\/initialization-scripts\/helpers\/network_check.sh/$tmp/network-check.sh}"
+net_expr="${net_expr//\/.containersetupdone/$tmp/setupdone}"
+for case in '0|absent|CHECKED' '0|present|' '1|present|CHECKED'; do
+	IFS='|' read -r upgrade setupdone want <<<"$case"
+	rm -f "$tmp/setupdone"
+	[ "$setupdone" = absent ] || : >"$tmp/setupdone"
+	got="$(upgrade="$upgrade" sh -c "set -eu; $net_expr")" || fail "network check fragment failed ($case)"
+	[ "$got" = "$want" ] || fail "network check with upgrade=$upgrade, setup $setupdone: got '$got'"
+done
+pass 'the network is checked only on a boot that installs packages'
+
 initsystem="$ROOT_DIR/internal/insidecontainer/assets/initialization-scripts/setup_initsystem.sh"
 localtime_expr="$(sed -n "/^[[:space:]]*# Restore the symlink to host's timezone$/,/^[[:space:]]*fi$/p" "$initsystem")"
 [ -n "$localtime_expr" ] || fail 'missing localtime symlink fragment'
