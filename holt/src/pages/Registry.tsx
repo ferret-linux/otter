@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
@@ -120,11 +120,15 @@ export default function Registry({ search }: RegistryProps) {
   const [entries, setEntries] = useState<RegistryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState<{ name: string; action: BusyAction } | null>(null);
+  // One entry per image with a command running; several can run at once.
+  const [busy, setBusy] = useState<Record<string, BusyAction>>({});
+  const latestLoad = useRef(0);
   const [inUseImages, setInUseImages] = useState<string[]>([]);
   const [filter, setFilter] = useState<Filter>('all');
 
   const load = useCallback(async () => {
+    // Commands ending close together overlap their reloads; only the newest counts.
+    const id = ++latestLoad.current;
     setLoading(true);
     setFailed(false);
     try {
@@ -132,6 +136,7 @@ export default function Registry({ search }: RegistryProps) {
         window.otter.run('otter', ['registry', 'list', '--json']),
         window.otter.run('otter', ['list', '--json']),
       ]);
+      if (id !== latestLoad.current) return;
       const nonEmpty = (s: string) => s.trim().length > 0;
       const warnings = [reg.stderr, containers.stderr].filter(nonEmpty).join('\n');
       if (warnings) notify('warning', 'otter reported', warnings.trim());
@@ -139,11 +144,12 @@ export default function Registry({ search }: RegistryProps) {
       const list = JSON.parse(containers.stdout) as DataContainer[];
       setInUseImages(list.map((c) => imageBase(c.image)));
     } catch (err) {
+      if (id !== latestLoad.current) return;
       const e = err as { message?: string; stderr?: string };
       setFailed(true);
       notify('error', 'Failed to load registry', e.stderr || e.message || 'Unknown error');
     } finally {
-      setLoading(false);
+      if (id === latestLoad.current) setLoading(false);
     }
   }, [notify]);
 
@@ -163,7 +169,7 @@ export default function Registry({ search }: RegistryProps) {
   };
 
   const run = async (name: string, action: BusyAction, args: string[]) => {
-    setBusy({ name, action });
+    setBusy((current) => ({ ...current, [name]: action }));
     try {
       const { stderr } = await window.otter.run('otter', args);
       if (stderr.trim()) notify('warning', `otter reported on ${action} ${name}`, stderr.trim());
@@ -171,7 +177,7 @@ export default function Registry({ search }: RegistryProps) {
       const e = err as { message?: string; stderr?: string };
       notify('error', `Failed to ${action} ${name}`, e.stderr || e.message || 'Unknown error');
     } finally {
-      setBusy(null);
+      setBusy(({ [name]: _done, ...others }) => others);
     }
   };
 
@@ -248,13 +254,14 @@ export default function Registry({ search }: RegistryProps) {
           const pretty = prettyName(entry.name);
           const chip = stalenessChip(entry);
           const inUse = inUseImages.includes(imageBase(entry.image));
-          const isBusy = busy?.name === entry.name;
+          const running = busy[entry.name];
+          const isBusy = running !== undefined;
           const sync = syncAction(entry);
 
           let statusLabel = chip.label;
           let statusColor = chip.color;
           if (isBusy) {
-            if (busy?.action === 'pull') {
+            if (running === 'pull') {
               statusLabel = entry.staleness === 'behind' && entry.pulled ? 'Refreshing' : 'Pulling';
               statusColor = 'info';
             } else {
@@ -323,7 +330,7 @@ export default function Registry({ search }: RegistryProps) {
                   <span>
                     <Button
                       size="small"
-                      startIcon={isBusy && busy?.action === 'pull' ? <CircularProgress size={14} /> : sync.icon}
+                      startIcon={running === 'pull' ? <CircularProgress size={14} /> : sync.icon}
                       disabled={sync.disabled || isBusy}
                       onClick={() => void run(entry.name, 'pull', ['registry', 'pull', entry.name])}
                     >
@@ -342,7 +349,7 @@ export default function Registry({ search }: RegistryProps) {
                       disabled={removeDisabled}
                       onClick={() => void run(entry.name, 'remove', ['registry', 'remove', entry.name])}
                     >
-                      {isBusy && busy?.action === 'remove' ? <CircularProgress size={16} /> : <DeleteOutlinedIcon fontSize="small" />}
+                      {running === 'remove' ? <CircularProgress size={16} /> : <DeleteOutlinedIcon fontSize="small" />}
                     </IconButton>
                   </span>
                 </Tooltip>

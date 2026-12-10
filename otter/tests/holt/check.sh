@@ -4,8 +4,9 @@
 # Holt's live box list (holt/electron/liveList.ts) against a fake otter
 # whose `daemon watch --json` splits JSON lines and a UTF-8 character
 # across chunks, writes diagnostics to stderr, loses the daemon, reports it
-# unavailable, and comes back. Needs Node and Holt's npm dependencies
-# (make -C holt deps); without them it is skipped.
+# unavailable, and comes back. Then the Registry page in a
+# headless Electron against a fake window.otter. Needs Node and Holt's npm
+# dependencies (make -C holt deps); without them it is skipped.
 
 set -euo pipefail
 
@@ -13,7 +14,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 holt="$root/holt"
 pass() { printf 'ok   %s\n' "$1"; }
 if ! command -v node >/dev/null 2>&1 || [[ ! -x "$holt/node_modules/.bin/tsc" ]]; then
-    printf 'SKIP holt live list: needs node and holt/node_modules (make -C holt deps)\n'
+    printf 'SKIP holt: needs node and holt/node_modules (make -C holt deps)\n'
     exit 0
 fi
 
@@ -203,3 +204,121 @@ const byName = (state, name) => state.rows.find((row) => row.name === name);
 });
 JS
 FAKE_STATE="$tmp/state" node "$tmp/driver.js" "$tmp/out/liveList.js" "$tmp/otter" "$tmp/state"
+
+# The page, built from the real sources and clicked in a headless Electron.
+ui="$tmp/ui"
+mkdir "$ui"
+ln -s "$holt/node_modules" "$ui/node_modules"
+cat >"$ui/index.html" <<'HTML'
+<!doctype html>
+<div id="root"></div>
+<script type="module" src="./entry.tsx"></script>
+HTML
+cat >"$ui/vite.config.mjs" <<'JS'
+export default { base: './', logLevel: 'error', oxc: { jsx: { runtime: 'automatic' } },
+  build: { chunkSizeWarningLimit: 5000 } };
+JS
+cat >"$ui/entry.tsx" <<TSX
+import { createRoot } from 'react-dom/client';
+import { NotificationProvider } from '$holt/src/notifications';
+import Registry from '$holt/src/pages/Registry';
+TSX
+cat >>"$ui/entry.tsx" <<'TSX'
+
+const check = (ok: unknown, what: string) => { if (!ok) throw new Error(what); };
+const tick = () => new Promise((resolve) => setTimeout(resolve, 50));
+const listeners = new Set<(entry: unknown) => void>();
+const emit = (args: string[]) => listeners.forEach((listener) => listener({ args, status: 'ok' }));
+const done = (value: unknown) => ({ stdout: JSON.stringify(value), stderr: '', exitCode: 0 });
+
+// Registry: each removal and each list read ends when the test says so.
+const pulled = new Set(['alpha', 'bravo']);
+const removals = new Map<string, () => void>();
+const heldReads: (() => void)[] = [];
+let holdReads = false;
+const images = () => ['alpha', 'bravo'].map((name) => ({
+  name, image: `example/${name}`, family: 'test', architecture: ['amd64'], size: 1,
+  built_at: '2026-01-01T00:00:00Z', pulled: pulled.has(name),
+  staleness: pulled.has(name) ? 'current' : 'not_pulled',
+}));
+
+(window as unknown as { otter: unknown }).otter = {
+  run: (_command: string, args: string[]) => {
+    if (args[0] === 'list') return Promise.resolve(done([]));
+    if (args[1] === 'list') {
+      const result = done(images());
+      if (!holdReads) return Promise.resolve(result);
+      return new Promise((resolve) => heldReads.push(() => resolve(result)));
+    }
+    return new Promise((resolve) => removals.set(args[2], () => {
+      pulled.delete(args[2]);
+      emit(args);
+      resolve({ stdout: '', stderr: '', exitCode: 0 });
+    }));
+  },
+  onLog: (listener: (entry: unknown) => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  },
+  copyText: () => Promise.resolve(),
+};
+
+const mount = async (page: JSX.Element) => {
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  root.render(<NotificationProvider>{page}</NotificationProvider>);
+  await tick();
+  return { host, close: () => { root.unmount(); host.remove(); } };
+};
+
+const results: string[] = [];
+const ok = (what: string) => results.push(`ok   ${what}`);
+
+async function run() {
+  const registry = await mount(<Registry />);
+  const remove = (name: string) =>
+    registry.host.querySelector<HTMLButtonElement>(`button[aria-label="Remove ${name}"]`)!;
+  const busy = (name: string) => remove(name).disabled && !!remove(name).querySelector('[role="progressbar"]');
+  remove('Alpha').click();
+  await tick();
+  remove('Bravo').click();
+  await tick();
+  check(busy('Alpha') && busy('Bravo'), 'starting a second removal lost the first one\'s progress');
+  holdReads = true;
+  removals.get('alpha')!();
+  await tick();
+  check(busy('Bravo'), 'the first removal ending cleared the second one\'s progress');
+  ok('registry: images being removed together each keep their own progress');
+  removals.get('bravo')!();
+  await tick();
+  // The newer read answers first.
+  for (const release of heldReads.reverse()) release();
+  await tick();
+  check(remove('Alpha').disabled && remove('Bravo').disabled, 'an older list read replaced a newer one');
+  ok('registry: a list read that answers late is ignored');
+  registry.close();
+}
+
+(window as unknown as { result: Promise<unknown> }).result = run().then(
+  () => ({ results, failure: '' }),
+  (err: Error) => ({ results, failure: err.message }),
+);
+TSX
+cat >"$ui/main.js" <<'JS'
+const { app, BrowserWindow } = require('electron');
+const path = require('path');
+app.whenReady().then(async () => {
+  const win = new BrowserWindow({ show: false });
+  await win.loadFile(path.join(__dirname, 'dist', 'index.html'));
+  const { results, failure } = await win.webContents.executeJavaScript('window.result');
+  for (const line of results) console.log(line);
+  if (failure) console.error(`FAIL ${failure}`);
+  app.exit(failure ? 1 : 0);
+}).catch((err) => {
+  console.error(`FAIL ${err.stack}`);
+  app.exit(1);
+});
+JS
+(cd "$ui" && node_modules/.bin/vite build >/dev/null)
+timeout 60 "$holt/node_modules/electron/dist/electron" --ozone-platform=headless --no-sandbox --disable-gpu \
+    --user-data-dir="$ui/user-data" "$ui/main.js"
