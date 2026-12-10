@@ -15414,5 +15414,25 @@ func TestServicesRunitProbe(t *testing.T) {
 		}
 	}
 }
+
+// A runsv that never lets its service go holds uninstall only until the
+// command is stopped.
+func TestServicesRunitCancelProbe(t *testing.T) {
+	root := t.TempDir()
+	h := Host{Root: root, Run: newFakeInit(root).run}
+	_ = os.MkdirAll(filepath.Join(root, "/etc/runit/runsvdir/default"), 0o755)
+	fakeRunsv(t, h, "otter-daemon")
+	if err := os.Symlink("/etc/sv/otter-daemon", filepath.Join(root, "/etc/runit/runsvdir/default/otter-daemon")); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+	began := time.Now()
+	o := ops{h: h, t: Target{Init: Runit, ServiceDir: "/etc/sv", RunsvDir: "/etc/runit/runsvdir/default"}}
+	err := o.disable(ctx, "otter-daemon")
+	if !errors.Is(err, context.DeadlineExceeded) || time.Since(began) > 2*time.Second {
+		t.Fatalf("disable returned %v after %s", err, time.Since(began))
+	}
+}
 EOF
-overlay_probe 'service plans' pkg/services zz_services_plan_probe_test.go 'TestServices(Detect|Install|Partial|Runit)Probe'
+overlay_probe 'service plans' pkg/services zz_services_plan_probe_test.go 'TestServices(Detect|Install|Partial|Runit|RunitCancel)Probe'

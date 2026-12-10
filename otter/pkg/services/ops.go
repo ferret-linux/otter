@@ -1,6 +1,7 @@
 package services
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -114,7 +115,7 @@ func (o ops) start(ctx context.Context, service string) error {
 		_, err = o.run(ctx, "rc-service", service, "start")
 	case Runit:
 		// sv up needs the runsv that runsvdir starts for a new link.
-		o.awaitRunsv(service, true)
+		o.awaitRunsv(ctx, service, true)
 		_, err = o.run(ctx, "sv", "up", path.Join(o.t.RunsvDir, service))
 	case Dinit:
 		_, err = o.run(ctx, "dinitctl", "start", service)
@@ -172,8 +173,8 @@ func (o ops) disable(ctx context.Context, service string) error {
 		// runsvdir stops a service whose link is gone. Its runsv writes
 		// the service's state until it exits, so uninstall waits for that.
 		err = os.Remove(o.h.path(path.Join(o.t.RunsvDir, service)))
-		if err == nil && !o.awaitRunsv(service, false) {
-			err = fmt.Errorf("runsv still supervises %s after its link was removed", service)
+		if err == nil && !o.awaitRunsv(ctx, service, false) {
+			err = cmp.Or(ctx.Err(), fmt.Errorf("runsv still supervises %s after its link was removed", service))
 		}
 	case Dinit:
 		_, err = o.run(ctx, "dinitctl", "disable", service)
@@ -219,13 +220,19 @@ func (o ops) dinitBootDir() string {
 
 // awaitRunsv waits up to 15 seconds, runsvdir rescanning every five, until
 // a runsv supervises the service or none does, and reports whether that
-// happened.
-func (o ops) awaitRunsv(service string, supervised bool) bool {
+// happened before then or ctx ended.
+func (o ops) awaitRunsv(ctx context.Context, service string, supervised bool) bool {
+	tick := time.NewTicker(500 * time.Millisecond)
+	defer tick.Stop()
 	for range 30 {
 		if o.supervised(service) == supervised {
 			return true
 		}
-		time.Sleep(500 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return false
+		case <-tick.C:
+		}
 	}
 	return false
 }
