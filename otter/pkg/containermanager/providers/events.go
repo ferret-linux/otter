@@ -38,7 +38,7 @@ func (n *Nerdctl) Events(ctx context.Context, seen func(string)) error {
 func (e *engine) events(ctx context.Context, options []string, seen func(string)) error {
 	args := append([]string{"events"}, options...)
 	command := e.binary
-	if e.root {
+	if e.escalates() {
 		args = append([]string{command}, args...)
 		command = e.sudoCommand
 	}

@@ -20,13 +20,13 @@ func runImageStream(
 	ctx context.Context,
 	binary string,
 	sudoCommand string,
-	root bool,
+	escalate bool,
 	args []string,
 	stdin io.Reader,
 	stdout io.Writer,
 ) error {
 	command := binary
-	if root {
+	if escalate {
 		args = append([]string{binary}, args...)
 		command = sudoCommand
 	}

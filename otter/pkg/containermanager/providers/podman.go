@@ -24,7 +24,7 @@ func NewPodman(root bool, sudoCommand string) *Podman {
 		binary = podmanBinary
 	}
 	return &Podman{
-		engine: engine{binary: binary, root: root, sudoCommand: sudoCommand},
+		engine: newEngine(binary, root, sudoCommand),
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 
 	"github.com/urfave/cli/v3"
 	"golang.org/x/term"
@@ -13,11 +14,17 @@ import (
 	"github.com/ferret-linux/otter/pkg/containermanager/providers"
 )
 
+// daemonNames are otter daemon's name and aliases.
+func daemonNames() []string { return []string{"daemon", "dmn", "dn"} }
+
+// IsDaemonCommand reports whether name is otter daemon or an alias.
+func IsDaemonCommand(name string) bool { return slices.Contains(daemonNames(), name) }
+
 func newDaemonCommand(cfg *config.Values) *cli.Command {
 	cc := &CommandComposer[config.Values]{cfg: cfg}
 	return &cli.Command{
-		Name:    "daemon",
-		Aliases: []string{"dmn", "dn"},
+		Name:    daemonNames()[0],
+		Aliases: daemonNames()[1:],
 		Usage:   "Run and query the otter daemons",
 		Commands: []*cli.Command{
 			cc.apply(newDaemonRunCommand, withUsageErrorHandler, withEveryEngine),

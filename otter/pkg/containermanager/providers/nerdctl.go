@@ -20,7 +20,7 @@ func NewNerdctl(root bool, sudoCommand string) *Nerdctl {
 		binary = nerdctlBinary
 	}
 	return &Nerdctl{
-		engine: engine{binary: binary, root: root, sudoCommand: sudoCommand},
+		engine: newEngine(binary, root, sudoCommand),
 	}
 }
 

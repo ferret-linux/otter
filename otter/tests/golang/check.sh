@@ -8495,6 +8495,56 @@ func TestRemoveHomeThroughEngineProbe(t *testing.T) {
 EOF
 overlay_probe 'remove home through engine probe' pkg/containermanager/providers zz_remove_home_engine_probe_test.go TestRemoveHomeThroughEngineProbe
 
+cat > "$tmp/zz_root_engine_probe_test.go" <<'EOF'
+package providers
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// A rootful engine in a process that is already root runs the engine
+// itself: the system daemon must not need sudo. Otherwise it escalates.
+func TestRootEngineProbe(t *testing.T) {
+	base := t.TempDir()
+	log := filepath.Join(base, "calls")
+	for _, name := range []string{"podman", "sudo"} {
+		script := "#!/bin/sh\nprintf '%s %s\\n' " + name + " \"$*\" >> " + log + "\nexit 0\n"
+		if err := os.WriteFile(filepath.Join(base, name), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	podman, sudo := filepath.Join(base, "podman"), filepath.Join(base, "sudo")
+	for _, tc := range []struct {
+		asRoot bool
+		want   string
+	}{
+		{true, "podman stop box"},
+		{false, "sudo " + podman + " stop box"},
+	} {
+		_ = os.Remove(log)
+		e := &Podman{engine: engine{binary: podman, root: true, sudoCommand: sudo, asRoot: tc.asRoot}}
+		if _, err := e.run(context.Background(), []string{"stop", "box"}, runOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		_ = e.events(context.Background(), nil, func(string) {})
+		data, _ := os.ReadFile(log)
+		calls := strings.Split(strings.TrimSpace(string(data)), "\n")
+		if calls[0] != tc.want {
+			t.Errorf("as root %v: ran %q, want %q", tc.asRoot, calls[0], tc.want)
+		}
+		wantEvents := strings.Replace(tc.want, "stop box", "events", 1)
+		if len(calls) < 2 || calls[1] != wantEvents {
+			t.Errorf("as root %v: events ran %q, want %q", tc.asRoot, calls, wantEvents)
+		}
+	}
+}
+EOF
+overlay_probe 'root engine probe' pkg/containermanager/providers zz_root_engine_probe_test.go TestRootEngineProbe
+
 cat > "$tmp/zz_home_cleanup_image_probe_test.go" <<'EOF'
 package commands
 

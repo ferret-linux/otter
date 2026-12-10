@@ -22,7 +22,7 @@ func NewDocker(root bool, sudoCommand string) *Docker {
 		binary = dockerBinary
 	}
 	return &Docker{
-		engine: engine{binary: binary, root: root, sudoCommand: sudoCommand},
+		engine: newEngine(binary, root, sudoCommand),
 	}
 }
 

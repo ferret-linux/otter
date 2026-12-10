@@ -30,8 +30,9 @@ func run() error {
 	if len(os.Args) > 1 && os.Args[1] == containermanager.SessionCommand {
 		return &cli.ExitStatusError{Code: insidecontainer.RunSession(os.Args[2:])}
 	}
-	// home-map is run by otter-init as container root; that is its job.
-	if os.Getuid() == 0 && (len(os.Args) < 2 || os.Args[1] != cli.HomeMapCommand) {
+	// home-map is run by otter-init as container root, and the system
+	// daemon runs as root: that is their job.
+	if os.Getuid() == 0 && (len(os.Args) < 2 || (os.Args[1] != cli.HomeMapCommand && !cli.IsDaemonCommand(os.Args[1]))) {
 		ui.DefaultLogger.Error("running as root is highly unsupported; use the per-command --root flag on supported commands")
 	}
 

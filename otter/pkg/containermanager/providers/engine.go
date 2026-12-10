@@ -33,10 +33,23 @@ type engine struct {
 	binary      string
 	root        bool
 	sudoCommand string
+	// asRoot is true in a process that is already root, which runs even a
+	// rootful engine itself.
+	asRoot bool
 	// homeLayerTimeout bounds CheckHomeLayer; zero means
 	// defaultHomeLayerTimeout.
 	homeLayerTimeout time.Duration
 }
+
+// newEngine is an engine running binary, rootful through sudoCommand
+// unless the process is already root.
+func newEngine(binary string, root bool, sudoCommand string) engine {
+	return engine{binary: binary, root: root, sudoCommand: sudoCommand, asRoot: os.Geteuid() == 0}
+}
+
+// escalates reports whether the engine runs through the escalator: a
+// rootful engine in a process that is not root.
+func (e *engine) escalates() bool { return e.root && !e.asRoot }
 
 // defaultHomeLayerTimeout is how long CheckHomeLayer waits for the home
 // layer to answer before it calls the layer stuck.
@@ -54,7 +67,7 @@ type provider interface {
 
 func (e *engine) run(ctx context.Context, args []string, opts runOptions) (string, error) {
 	command := e.binary
-	if e.root {
+	if e.escalates() {
 		args = append([]string{command}, args...)
 		command = e.sudoCommand
 	}
@@ -105,7 +118,7 @@ func (e *engine) DeleteFromContainer(ctx context.Context, containerName string, 
 }
 
 func (e *engine) FileExistsInContainer(ctx context.Context, containerName string, path string) (bool, error) {
-	exists, err := containermanager.ProbeFileExistsInContainer(ctx, e.binary, e.root, e.sudoCommand, containerName, path)
+	exists, err := containermanager.ProbeFileExistsInContainer(ctx, e.binary, e.escalates(), e.sudoCommand, containerName, path)
 	if err != nil {
 		return false, fmt.Errorf("docker file probe: %w", err)
 	}
@@ -220,7 +233,7 @@ func (e *engine) PullImage(ctx context.Context, imageName string, platform strin
 	}
 
 	command := e.binary
-	if e.root {
+	if e.escalates() {
 		args = append([]string{command}, args...)
 		command = e.sudoCommand
 	}
@@ -299,7 +312,7 @@ func (e *engine) CopyHome(ctx context.Context, opts containermanager.CopyHomeOpt
 		return nil
 	}
 	args := []string{"sh", "-c", copyHomeScript, "sh", opts.From, opts.To}
-	if e.root {
+	if e.escalates() {
 		args = append([]string{e.sudoCommand}, args...)
 	}
 	//nolint:gosec // the script is a constant; the paths are its arguments
@@ -354,7 +367,7 @@ func (e *engine) RemoveHomeCopy(ctx context.Context, opts containermanager.Remov
 		}
 	} else {
 		args := []string{"sh", "-c", emptyHomeScript, "sh", opts.Path}
-		if e.root {
+		if e.escalates() {
 			args = append([]string{e.sudoCommand}, args...)
 		}
 		//nolint:gosec // the script is a constant; the path is its argument
@@ -1474,7 +1487,7 @@ func (e *engine) saveImage(ctx context.Context, archivePath string, args []strin
 		return fmt.Errorf("open image archive: %w", err)
 	}
 	defer out.Close()
-	if err := runImageStream(ctx, e.binary, e.sudoCommand, e.root, args, nil, out); err != nil {
+	if err := runImageStream(ctx, e.binary, e.sudoCommand, e.escalates(), args, nil, out); err != nil {
 		return fmt.Errorf("save image: %w", err)
 	}
 	if err := out.Sync(); err != nil {
@@ -1507,7 +1520,7 @@ func (e *engine) loadImage(
 	}
 	defer in.Close()
 	var output bytes.Buffer
-	if err := runImageStream(ctx, e.binary, e.sudoCommand, e.root, []string{"load"}, in, &output); err != nil {
+	if err := runImageStream(ctx, e.binary, e.sudoCommand, e.escalates(), []string{"load"}, in, &output); err != nil {
 		return fmt.Errorf("load image: %w", err)
 	}
 	after, err := e.ListImages(ctx)
