@@ -14128,6 +14128,7 @@ cat > "$tmp/zz_daemon_server_probe_test.go" <<'EOF'
 package commands
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14159,6 +14160,8 @@ type daemonProbeManager struct {
 	streamErr chan error
 	// stopped and removed are the boxes Stop and Remove were given.
 	stopped, removed []string
+	// afterRemove runs once Remove has removed a box, as its event would.
+	afterRemove func(id string)
 }
 
 func newDaemonProbeManager(name string) *daemonProbeManager {
@@ -14221,6 +14224,9 @@ func (m *daemonProbeManager) Remove(_ context.Context, id string, _ containerman
 	defer m.mu.Unlock()
 	m.removed = append(m.removed, id)
 	delete(m.boxes, id)
+	if m.afterRemove != nil {
+		m.afterRemove(id)
+	}
 	return nil
 }
 
@@ -14675,9 +14681,16 @@ func TestSystemDaemonRequestsProbe(t *testing.T) {
 	}
 	ok("remove", askSystem(t, dir, daemon.Request{Type: daemon.RequestRemove, Manager: "podman", ID: replacement,
 		CreationToken: "token-c"}))
+	// The removal's event takes the box's row before the log names it.
+	podman.afterRemove = func(id string) { d.store.DeleteRow(daemon.Key{Manager: "podman", Rootful: true, ID: id}) }
+	var log bytes.Buffer
+	d.log = &log
 	if r := d.boxRequest(t.Context(), daemon.Request{Type: daemon.RequestRemove, Manager: "podman", ID: theirs,
 		CreationToken: "token-b"}, 0); r.Type != daemon.TypeOK {
 		t.Fatalf("root's remove: %+v", r)
+	}
+	if log.String() != "removed box-"+theirs+" (podman) for UID 0\n" {
+		t.Errorf("the log: %q", log.String())
 	}
 	if !slices.Equal(podman.removed, []string{replacement, theirs}) {
 		t.Fatalf("removed %v", podman.removed)

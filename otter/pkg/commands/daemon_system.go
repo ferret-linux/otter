@@ -126,6 +126,11 @@ func (d *systemDaemon) boxRequest(ctx context.Context, req daemon.Request, uid i
 	if req.CreationToken == "" || req.CreationToken != inspect.CreationToken {
 		return boxReply(refused("the box's creation token differs: it is not the box you read"))
 	}
+	// The box's row goes with its removal's event, so its name is read first.
+	name := req.ID
+	if row, ok := d.store.Row(daemon.Key{Manager: req.Manager, Rootful: true, ID: req.ID}); ok {
+		name = row.Name
+	}
 	verb := verbRemoved
 	var err error
 	if req.Type == daemon.RequestStop {
@@ -136,10 +141,6 @@ func (d *systemDaemon) boxRequest(ctx context.Context, req daemon.Request, uid i
 	}
 	if err != nil {
 		return boxReply(managerError(err))
-	}
-	name := req.ID
-	if row, ok := d.store.Row(daemon.Key{Manager: req.Manager, Rootful: true, ID: req.ID}); ok {
-		name = row.Name
 	}
 	fmt.Fprintf(d.log, "%s %s (%s) for UID %d\n", verb, name, req.Manager, uid)
 	return boxReply(nil)
