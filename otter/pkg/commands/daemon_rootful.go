@@ -280,16 +280,13 @@ func (e *systemEngine) ask(ctx context.Context, req daemon.Request) (daemon.BoxR
 
 // InspectContainer reads the box the feed's rows name name.
 func (e *systemEngine) InspectContainer(ctx context.Context, name string) (*containermanager.InspectResult, error) {
-	id := ""
-	for _, row := range e.feed.store.Snapshot().Results {
-		if row.Manager == e.manager && row.Rootful && row.Name == name {
-			id = row.ID
-		}
-	}
-	if id == "" {
+	rows := e.feed.store.Rows(func(row daemon.Row) bool {
+		return row.Manager == e.manager && row.Rootful && row.Name == name
+	})
+	if len(rows) == 0 {
 		return nil, containermanager.ErrContainerNotFound
 	}
-	reply, err := e.ask(ctx, daemon.Request{Type: daemon.RequestInspect, ID: id})
+	reply, err := e.ask(ctx, daemon.Request{Type: daemon.RequestInspect, ID: rows[0].ID})
 	if err != nil {
 		return nil, err
 	}

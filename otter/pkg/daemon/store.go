@@ -242,39 +242,54 @@ func (s *Store) Row(key Key) (Row, bool) {
 	return row, ok
 }
 
-// Snapshot is every box and scope now.
-func (s *Store) Snapshot() Update {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.snapshot(nil)
+func (s *Store) snapshot(keep func(Row) bool) Update {
+	snap := Update{Type: TypeSnapshot, Results: s.rowsLocked(keep)}
+	snap.Scopes, snap.Errors = s.scopesLocked()
+	return snap
 }
 
-func (s *Store) snapshot(keep func(Row) bool) Update {
-	snap := Update{Type: TypeSnapshot}
+// Rows are the rows keep keeps, in snapshot order; nil keeps every row.
+func (s *Store) Rows(keep func(Row) bool) []Row {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.rowsLocked(keep)
+}
+
+// rowsLocked is Rows with the store's lock held.
+func (s *Store) rowsLocked(keep func(Row) bool) []Row {
+	var rows []Row
 	for _, row := range s.rows {
 		if keep == nil || keep(row) {
-			snap.Results = append(snap.Results, row)
+			rows = append(rows, row)
 		}
 	}
-	slices.SortFunc(snap.Results, compareRows)
-	for _, state := range s.scopes {
-		snap.Scopes = append(snap.Scopes, state.scope)
-	}
-	slices.SortFunc(snap.Scopes, func(a, b Scope) int {
-		return cmp.Or(strings.Compare(a.Manager, b.Manager), compareBool(a.Rootful, b.Rootful))
-	})
-	for _, scope := range snap.Scopes {
-		if err := s.scopes[scope.Key()].err; err != nil {
-			snap.Errors = append(snap.Errors, *err)
-		}
-	}
-	return snap
+	slices.SortFunc(rows, compareRows)
+	return rows
 }
 
 // Scopes are the scopes and their errors now.
 func (s *Store) Scopes() ([]Scope, []Error) {
-	snap := s.Snapshot()
-	return snap.Scopes, snap.Errors
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.scopesLocked()
+}
+
+// scopesLocked is Scopes with the store's lock held.
+func (s *Store) scopesLocked() ([]Scope, []Error) {
+	scopes := make([]Scope, 0, len(s.scopes))
+	for _, state := range s.scopes {
+		scopes = append(scopes, state.scope)
+	}
+	slices.SortFunc(scopes, func(a, b Scope) int {
+		return cmp.Or(strings.Compare(a.Manager, b.Manager), compareBool(a.Rootful, b.Rootful))
+	})
+	var errs []Error
+	for _, scope := range scopes {
+		if err := s.scopes[scope.Key()].err; err != nil {
+			errs = append(errs, *err)
+		}
+	}
+	return scopes, errs
 }
 
 func compareRows(a, b Row) int {

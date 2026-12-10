@@ -94,10 +94,8 @@ func (s *daemonScope) schedule(ctx context.Context) {
 // none will.
 func (s *daemonScope) pass(ctx context.Context) ([]SweepRow, time.Time) {
 	var names []string
-	for _, row := range s.store.Snapshot().Results {
-		if row.Manager != s.key.Manager || row.Rootful != s.key.Rootful {
-			continue
-		}
+	inScope := func(row daemon.Row) bool { return row.Manager == s.key.Manager && row.Rootful == s.key.Rootful }
+	for _, row := range s.store.Rows(inScope) {
 		// A record may have changed since the row was read, with no engine
 		// event to say so: a policy set, changed or cleared, a lock taken.
 		key := containermanager.BoxKey{Manager: row.Manager, Rootful: row.Rootful, ID: row.ID}

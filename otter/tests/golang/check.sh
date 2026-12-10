@@ -13944,9 +13944,8 @@ func TestDaemonStoreReplayProbe(t *testing.T) {
 		default:
 			// A reread of a scope with a few boxes gone.
 			scope := scopes[random.IntN(2)]
-			snap := store.Snapshot()
 			var rows []Row
-			for _, row := range snap.Results {
+			for _, row := range store.Rows(nil) {
 				if row.Manager == scope.Manager && random.IntN(200) != 0 {
 					rows = append(rows, row)
 				}
@@ -13958,7 +13957,7 @@ func TestDaemonStoreReplayProbe(t *testing.T) {
 		}
 	}
 	drain()
-	want := apply(nil, roundTrip(t, store.Snapshot()))
+	want := apply(nil, roundTrip(t, Update{Type: TypeSnapshot, Results: store.Rows(nil)}))
 	if !reflect.DeepEqual(state, want) {
 		t.Fatalf("replayed %d rows, a fresh snapshot has %d", len(state), len(want))
 	}
@@ -14005,8 +14004,8 @@ func TestDaemonStoreSubscriberProbe(t *testing.T) {
 	// A reread without a box removes it, and only that scope's boxes.
 	other := Row{ID: "b", Manager: "docker"}
 	store.SetRow(other)
-	if u := store.SetScope(scope, nil, []Row{}); len(u.Removed) != queueSize+6 || len(store.Snapshot().Results) != 1 {
-		t.Fatalf("a reread without its boxes: removed %d, left %d", len(u.Removed), len(store.Snapshot().Results))
+	if u := store.SetScope(scope, nil, []Row{}); len(u.Removed) != queueSize+6 || len(store.Rows(nil)) != 1 {
+		t.Fatalf("a reread without its boxes: removed %d, left %d", len(u.Removed), len(store.Rows(nil)))
 	}
 	data, _ := json.Marshal(Update{Type: TypeChange})
 	if string(data) != `{"type":"change","results":[],"removed":[],"errors":[],"scopes":[]}` {
@@ -14067,7 +14066,7 @@ func TestDaemonStoreFilterProbe(t *testing.T) {
 			store.SetRow(rowOf(i, "running"))
 		default:
 			var rows []Row
-			for _, row := range store.Snapshot().Results {
+			for _, row := range store.Rows(nil) {
 				if random.IntN(10) != 0 {
 					rows = append(rows, row)
 				}
@@ -14087,7 +14086,7 @@ func TestDaemonStoreFilterProbe(t *testing.T) {
 		t.Fatalf("the subscriber heard %d scope changes", scopes)
 	}
 	want := map[Key]Row{}
-	for _, row := range store.Snapshot().Results {
+	for _, row := range store.Rows(nil) {
 		if mine(row) {
 			want[row.Key()] = row
 		}
