@@ -814,26 +814,6 @@
       "build_number": 41
     },
     {
-      "name": "devuan",
-      "official_image": "ghcr.io/ferret-linux/devuan-otr:stable",
-      "family": "devuan",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-10T08:06:38Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 600784264,
-          "disk_size": 1574181299
-        }
-      },
-      "fallback_vendor_image": "docker.io/devuan/devuan:stable",
-      "build_number": 618
-    },
-    {
       "name": "rhel",
       "official_image": "ghcr.io/ferret-linux/rhel-otr:stable",
       "family": "rhel",
@@ -1426,6 +1406,26 @@
         }
       },
       "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
+      "build_number": 619
+    },
+    {
+      "name": "devuan",
+      "official_image": "ghcr.io/ferret-linux/devuan-otr:stable",
+      "family": "devuan",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-10T10:30:41Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 600780133,
+          "disk_size": 1574181302
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:stable",
       "build_number": 619
     }
   ]
