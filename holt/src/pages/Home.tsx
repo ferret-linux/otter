@@ -27,6 +27,7 @@ import { Link } from 'react-router-dom';
 import type { AllManagersList, DataContainer, InspectInfo, Manager } from '../types';
 import type { StartupResult } from '../startup';
 import PageHeader from '../components/PageHeader';
+import BulkActions from '../components/container/BulkActions';
 import RemoveDialog from '../components/container/RemoveDialog';
 import ForceActions from '../components/container/ForceActions';
 import { useNotifications } from '../notifications';
@@ -144,6 +145,7 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
   };
 
   const q = search.trim().toLowerCase();
+  const bulkManagers = scope === 'all' ? [...new Set(all.flatMap((c) => c.manager ? [c.manager] : []))] : undefined;
   const filtered = all.filter(
     (c) =>
       !q ||
@@ -272,24 +274,38 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
         subtitle="Manage otter containers"
         loading={loading}
         onRefresh={() => void load()}
+        wrap
         actions={(
-          <ToggleButtonGroup
-            aria-label="Container engine scope"
-            exclusive
-            size="small"
-            value={scope}
-            onChange={(_event, next: ListScope | null) => {
-              if (!next) return;
-              requestId.current++;
-              setExpanded(null);
-              setScopeErrors([]);
-              setAll([]);
-              setScope(next);
-            }}
-          >
-            <ToggleButton value="configured">Configured engine</ToggleButton>
-            <ToggleButton value="all">All engines</ToggleButton>
-          </ToggleButtonGroup>
+          <>
+            <ToggleButtonGroup
+              aria-label="Container engine scope"
+              exclusive
+              size="small"
+              value={scope}
+              sx={{ whiteSpace: 'nowrap' }}
+              onChange={(_event, next: ListScope | null) => {
+                if (!next) return;
+                requestId.current++;
+                setExpanded(null);
+                setScopeErrors([]);
+                setAll([]);
+                setScope(next);
+              }}
+            >
+              <ToggleButton value="configured">Configured engine</ToggleButton>
+              <ToggleButton value="all">All engines</ToggleButton>
+            </ToggleButtonGroup>
+            <BulkActions
+              disabled={loading || failed || all.length === 0 || busyAction !== null}
+              managers={bulkManagers}
+              onRemoved={(name, manager) => {
+                dropPage(containerPage(name, manager));
+                void window.otter.term.killFor(name, manager).catch((err) => {
+                  notify('warning', `Could not close terminals for ${name}`, errorMessage(err));
+                });
+              }}
+            />
+          </>
         )}
       />
 

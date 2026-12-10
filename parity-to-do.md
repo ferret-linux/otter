@@ -21,9 +21,9 @@ are out of scope, as is `otter completion`.
   `--add-env`, `--empty-env`, `--clean-path`, `--no-workdir` and
   `--additional-flags`, plus running a one-off command (`-- cmd`) and
   `--background`.
-- [ ] **Bulk actions**: `--all` on `start`, `stop`, `pause`, `restart`, `upgrade`,
-  `lock`, `unlock`, `entry` and `remove`, and `upgrade --running`. Holt acts on one
-  container at a time.
+- [x] **Bulk actions**: Holt's Containers header exposes `--all` on `start`,
+  `stop`, `pause`, `restart`, `upgrade`, `lock`, `unlock`, `entry` and `remove`,
+  and `upgrade --running`.
 - [x] **Create**: `--additional-packages` and `--unshare-host-fs`.
 - [x] **Remove preview**: `remove --no-apply` in the Remove dialog.
 - [x] **Force stop and restart**: `stop --force`, `restart --force`.
@@ -96,7 +96,7 @@ manifest `include`, nerdctl and the config file layering.
 - [ ] **Sort by last used**.
 - [x] **First-run check**: Holt checks for Otter and queries the configured
   rootless engine. Settings shows the Otter version.
-- [ ] **Stop all and upgrade all**: the same as the bulk actions in section 1.
+- [x] **Stop all and upgrade all**: available in the Bulk actions menu (section 1).
 - [x] **Copy image URL**.
 
 Not counted:
@@ -109,4 +109,3 @@ Not counted:
 ## Suggested first picks
 
 1. Live updates (section 3): no otter changes needed, and the most visible gap.
-2. Bulk actions (section 1): otter already supports `--all`.

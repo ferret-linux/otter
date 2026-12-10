@@ -12,6 +12,7 @@ interface PageHeaderProps {
   subtitle: string;
   loading?: boolean;
   onRefresh?: () => void;
+  wrap?: boolean;
   /** Page-level actions shown on the right, before Refresh. */
   actions?: ReactNode;
 }
@@ -21,12 +22,14 @@ export default function PageHeader({
   subtitle,
   loading = false,
   onRefresh,
+  wrap = false,
   actions,
 }: PageHeaderProps) {
   return (
     <Stack
       sx={{
         flexDirection: 'row',
+        flexWrap: wrap ? 'wrap' : 'nowrap',
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: 2,
