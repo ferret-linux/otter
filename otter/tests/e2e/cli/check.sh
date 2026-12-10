@@ -48,6 +48,28 @@ export XDG_CONFIG_HOME="$XDG_DIR"
 export NO_COLOR=1
 export TERM=dumb
 
+# The fake otter-smoke is locked in its host record, which lives in this
+# machine's folder, found as otter finds it.
+for file in /etc/machine-id /var/lib/dbus/machine-id /var/lib/otter/machine-id; do
+    MACHINE_ID="$(cat "$file" 2>/dev/null || true)"
+    [[ "$MACHINE_ID" =~ ^[0-9a-f]{32}$ ]] && break
+done
+[[ "$MACHINE_ID" =~ ^[0-9a-f]{32}$ ]] || fail 'no machine ID for the host records'
+SMOKE_RECORD="$HOME/.local/share/otter/hosts/$MACHINE_ID/boxes/podman-0123456789abcdef0123456789abcdef01234567.json"
+mkdir -p "${SMOKE_RECORD%/*}"
+printf '{"creation_token":"","locked":true}\n' > "$SMOKE_RECORD"
+cp "$SMOKE_RECORD" "$SCRATCH/smoke-record.json"
+
+# with_unreadable_record runs a command while otter-smoke's host record is
+# damaged.
+with_unreadable_record() {
+    local status=0
+    printf '{' > "$SMOKE_RECORD"
+    "$@" || status=$?
+    cp "$SCRATCH/smoke-record.json" "$SMOKE_RECORD"
+    return "$status"
+}
+
 # Fake, strictly read-only container manager used for list/registry checks.
 FAKE_BIN="$SCRATCH/bin"
 mkdir -p "$FAKE_BIN"
@@ -85,13 +107,14 @@ fake_inspect() {
         printf '%s\n' '[{"Id":"0123456789abcdef0123456789abcdef01234567","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"running"},"Config":{"Image":"localhost/otter/podman-otter-smoke:latest","Hostname":"otter-smoke","Labels":{"otter.private_image":"localhost/otter/podman-otter-smoke:latest"},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{}}]'
         exit 0
     fi
-    # With OTTER_FAKE_ANCHOR, the container mounts its home anchor.
+    # With OTTER_FAKE_ANCHOR, the container mounts its home anchor; it is
+    # another box, with no host record and so unlocked.
     if [[ -n "${OTTER_FAKE_ANCHOR:-}" ]]; then
         status=running
         [[ -n "${OTTER_FAKE_STOPPED:-}" ]] && status=exited
         rootful=0
         [[ "${OTTER_FAKE_ANCHOR_PREFIX:-}" == rootful-* ]] && rootful=1
-        printf '[{"Id":"0123456789abcdef0123456789abcdef01234567","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"%s"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{"otter.rootful":"%s"},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{},"Mounts":[{"Source":"%s","Destination":"/home/otter-smoke"}]}]\n' \
+        printf '[{"Id":"89abcdef0123456789abcdef0123456789abcdef","Created":"2026-01-01T00:00:00Z","Image":"imgid","State":{"Status":"%s"},"Config":{"Image":"alpine","Hostname":"otter-smoke","Labels":{"otter.rootful":"%s"},"Env":["HOME=/home/otter-smoke"]},"HostConfig":{},"Mounts":[{"Source":"%s","Destination":"/home/otter-smoke"}]}]\n' \
             "$status" "$rootful" "$anchor"
         exit 0
     fi
@@ -168,16 +191,13 @@ case "${1:-}" in
             fi
             cat > "${OTTER_FAKE_CP_TAR:-/dev/null}"
         fi
-        # "cp -- name:/usr/lib/otter/markers -" reads them back; otter-smoke
-        # is locked unless OTTER_FAKE_ANCHOR is set.
+        # "cp -- name:/usr/lib/otter/markers -" reads them back.
         if [[ "${3:-}" == *:/usr/lib/otter/markers && "${4:-}" == - ]]; then
-            if [[ -n "${OTTER_FAKE_LOCK_PROBE_FAIL:-}" && "${3%%:*}" == @(otter-smoke|phase5-inspect) ]]; then
+            if [[ -n "${OTTER_FAKE_MARKERS_FAIL:-}" && "${3%%:*}" == otter-smoke ]]; then
                 printf 'engine failed to read markers\n' >&2
                 exit 1
             fi
-            if [[ "${3%%:*}" == otter-smoke && -z "${OTTER_FAKE_ANCHOR:-}" ]]; then
-                cat "${OTTER_FAKE_MARKER_SOURCE%.tar}-locked.tar"
-            elif [[ "${3%%:*}" == phase5-inspect ]]; then
+            if [[ "${3%%:*}" == phase5-inspect ]]; then
                 cat "${OTTER_FAKE_MARKER_SOURCE%.tar}-clone.tar"
             else
                 cat "$OTTER_FAKE_MARKER_SOURCE"
@@ -252,13 +272,11 @@ markers = {
     "post-init-hooks": "",
     "additional-flags": "",
     "bootstrapped": "",
-    "lock": "",
     "cloned-from": "",
 }
 base = sys.argv[1].removesuffix(".tar")
-for path, lock, origin in ((sys.argv[1], "", ""), (base + "-locked.tar", "locked\n", ""),
-                           (base + "-clone.tar", "", "dev\nimage\n")):
-    markers["lock"], markers["cloned-from"] = lock, origin
+for path, origin in ((sys.argv[1], ""), (base + "-clone.tar", "dev\nimage\n")):
+    markers["cloned-from"] = origin
     with tarfile.open(path, "w") as archive:
         for name, content in markers.items():
             data = content.encode()
@@ -868,7 +886,7 @@ pass 'remove --json apply emits the envelope'
 expect_failed_apply_json 'remove --json all locked' "$OTTER" --container-manager=podman remove --json otter-smoke
 
 : > "$OTTER_FAKE_MANAGER_LOG"
-OTTER_FAKE_LOCK_PROBE_FAIL=1 expect_failed_apply_json 'remove with unreadable lock state' \
+with_unreadable_record expect_failed_apply_json 'remove with unreadable lock state' \
     "$OTTER" --container-manager=podman remove --json otter-smoke
 if grep -Eq '^(stop|rm) ' "$OTTER_FAKE_MANAGER_LOG"; then
     fail 'remove changed a container with unreadable lock state'
@@ -877,15 +895,14 @@ grep -Fq '"status_code": "lock_state_unknown"' "$OUT" ||
     fail 'remove did not report the unreadable lock state'
 
 for command in lock unlock upgrade; do
-    OTTER_FAKE_LOCK_PROBE_FAIL=1 expect_failed_apply_json "$command with unreadable lock state" \
+    with_unreadable_record expect_failed_apply_json "$command with unreadable lock state" \
         "$OTTER" --container-manager=podman "$command" --json otter-smoke
     grep -Fq 'could not verify lock state' "$OUT" ||
         fail "$command did not report the unreadable lock state"
 done
-OTTER_FAKE_LOCK_PROBE_FAIL=1 expect_fail 'inspect with unreadable lock state' \
+with_unreadable_record expect_fail 'inspect with unreadable lock state' \
     'could not verify lock state' "$OTTER" --container-manager=podman inspect --json otter-smoke
-# The lock is one of the markers backup reads for its record, in one copy.
-OTTER_FAKE_LOCK_PROBE_FAIL=1 OTTER_FAKE_STOPPED=1 expect_failed_apply_json 'backup with unreadable markers' \
+OTTER_FAKE_MARKERS_FAIL=1 OTTER_FAKE_STOPPED=1 expect_failed_apply_json 'backup with unreadable markers' \
     "$OTTER" --container-manager=podman backup --json --no-home --output "$SCRATCH/locked.ocb" otter-smoke
 if ! grep -Fq '"status_code": "manager_error"' "$OUT" || ! grep -Fq 'read markers' "$OUT"; then
     fail 'backup did not report the unreadable markers'
@@ -1168,7 +1185,8 @@ if row["manager"] != "podman" or row["rootful"] is not False:
 PY
 pass 'assemble remove --json apply emits the envelope'
 
-for batch_cmd in start stop restart pause lock unlock upgrade; do
+# otter-smoke ends locked, so upgrade skips it.
+for batch_cmd in start stop restart pause unlock lock upgrade; do
     if [[ "$batch_cmd" == "upgrade" ]]; then
         expect_failed_apply_json "$batch_cmd --json apply" "$OTTER" --container-manager=podman "$batch_cmd" --json otter-smoke
     else
@@ -2008,7 +2026,6 @@ expected = {
     "otter/markers/post-init-hooks": "",
     "otter/markers/platform": "",
     "otter/markers/additional-flags": "",
-    "otter/markers/lock": "",
     "otter/markers/cloned-from": "",
 }
 for name, content in expected.items():

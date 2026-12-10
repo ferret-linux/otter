@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -796,9 +795,8 @@ func (c *CreateCommand) recordCreateOptions(
 	if err != nil {
 		return fmt.Errorf("encode markers: %w", err)
 	}
-	// Every container starts unlocked and not ephemeral, unless made so: a
-	// copied image may carry either marker.
-	maps.Copy(files, containermanager.LockMarker(false))
+	// Every container starts not ephemeral, unless made so: a copied image
+	// may carry the marker.
 	files[containermanager.MarkerEphemeral] = opts.Ephemeral
 	if err := c.containerManager.WriteMarkers(ctx, name, files); err != nil {
 		return fmt.Errorf("write markers: %w", err)

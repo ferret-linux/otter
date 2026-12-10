@@ -312,6 +312,8 @@ func (c *RmCommand) removeContainer(
 		Rootful:   inspectOutput.Rootful,
 	}
 
+	key := inspectOutput.Key(owner.Manager)
+
 	// Only a custom home can be removed; a shared home is the user's own.
 	homeToRemove := inspectOutput.ContainerCustomHomeSource
 
@@ -321,8 +323,8 @@ func (c *RmCommand) removeContainer(
 		ui.DefaultLogger.Warn("refusing to remove home, path is not an otter-managed custom home", "path", homeToRemove)
 	}
 	if removeHome {
-		key := containermanager.ContainerKey(owner.Manager, owner.Rootful, container.Name)
-		removeHome = homeUnshared(userHome, homeToRemove, key, options.JSON)
+		removeHome = homeUnshared(userHome, homeToRemove,
+			containermanager.ContainerKey(owner.Manager, owner.Rootful, container.Name), options.JSON)
 	}
 
 	cmOptions := containermanager.RmOptions{
@@ -342,7 +344,7 @@ func (c *RmCommand) removeContainer(
 		// running container without --force); in that case keep the exports
 		// so a retry can still use them.
 		if _, inspectErr := c.containerManager.InspectContainer(ctx, container.Name); errors.Is(inspectErr, containermanager.ErrContainerNotFound) {
-			if cleanupErr := c.cleanup(ctx, owner, options.Prune, options.JSON); cleanupErr != nil && !options.JSON {
+			if cleanupErr := c.cleanup(ctx, owner, key, options.Prune, options.JSON); cleanupErr != nil && !options.JSON {
 				ui.DefaultLogger.Warn("failed to clean up after failed removal", "name", container.Name, "err", cleanupErr)
 			}
 			removePrivateImage(ctx, c.containerManager, inspectOutput.PrivateImage, options.JSON)
@@ -351,7 +353,7 @@ func (c *RmCommand) removeContainer(
 	}
 
 	// The box is gone: its image goes even if cleaning up its exports fails.
-	cleanupErr := c.cleanup(ctx, owner, options.Prune, options.JSON)
+	cleanupErr := c.cleanup(ctx, owner, key, options.Prune, options.JSON)
 	removePrivateImage(ctx, c.containerManager, inspectOutput.PrivateImage, options.JSON)
 	if cleanupErr != nil {
 		return fmt.Errorf("failed to clean up removed container '%s': %w", container.Name, cleanupErr)
@@ -377,10 +379,17 @@ func homeUnshared(userHome, home, key string, quiet bool) bool {
 	return true
 }
 
-func (c *RmCommand) cleanup(ctx context.Context, owner ExportOwner, prune, jsonOutput bool) error {
+// cleanup removes what a removed box leaves on the host: its exports, home
+// anchor, host record and desktop entry.
+func (c *RmCommand) cleanup(
+	ctx context.Context, owner ExportOwner, key containermanager.BoxKey, prune, jsonOutput bool,
+) error {
 	err := CleanupContainerExports(ctx, owner.Manager, owner.Container, owner.Rootful, prune)
 	if err != nil {
 		err = fmt.Errorf("failed to clean exports: %w", err)
+	}
+	if recordErr := deleteBoxRecord(ctx, key); recordErr != nil {
+		err = errors.Join(err, recordErr)
 	}
 	// The anchor path comes from the container's key, not from the engine's
 	// mount list, and only the link itself is removed.

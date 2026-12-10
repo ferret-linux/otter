@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/hoststate"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
@@ -55,11 +56,12 @@ func (c *UnlockCommand) Execute(ctx context.Context, opts UnlockOptions) (*Batch
 }
 
 func (c *UnlockCommand) unlockOne(ctx context.Context, name string, jsonOutput bool) error {
-	if !sweptExists(ctx, c.containerManager, name) {
-		return fmt.Errorf("container '%s' not found", name)
+	inspect, err := lockTarget(ctx, c.containerManager, name)
+	if err != nil {
+		return err
 	}
 
-	locked, err := sweptLockState(ctx, c.containerManager, name)
+	locked, err := sweptLockState(ctx, c.containerManager, inspect, name)
 	if err != nil {
 		return err
 	}
@@ -67,7 +69,7 @@ func (c *UnlockCommand) unlockOne(ctx context.Context, name string, jsonOutput b
 		return fmt.Errorf("'%s' %w", name, ErrNotLocked)
 	}
 
-	if err := c.containerManager.WriteMarkers(ctx, name, containermanager.LockMarker(false)); err != nil {
+	if err := updateBoxRecord(ctx, c.containerManager, inspect, func(r *hoststate.Record) { r.Locked = false }); err != nil {
 		return fmt.Errorf("failed to unlock '%s': %w", name, err)
 	}
 

@@ -87,7 +87,11 @@ func (c *UpgradeCommand) Execute(ctx context.Context, opts *UpgradeOptions) (*Ba
 
 	run := batchRun{cm: c.containerManager, action: "upgrade", rootful: opts.Rootful, json: opts.JSON, all: opts.All || opts.Running}
 	outcome := run.run(ctx, containerNames, func(ctx context.Context, name string, result ActionResult) (bool, ActionResult, error) {
-		locked, lockErr := sweptLockState(ctx, c.containerManager, name)
+		inspect, lockErr := sweptInspect(ctx, c.containerManager, name)
+		locked := false
+		if lockErr == nil {
+			locked, lockErr = sweptLockState(ctx, c.containerManager, inspect, name)
+		}
 		if lockErr != nil {
 			result.Status = ActionFailed
 			result.StatusCode = StatusCodeLockStateUnknown

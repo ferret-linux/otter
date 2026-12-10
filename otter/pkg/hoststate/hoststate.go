@@ -5,6 +5,7 @@ package hoststate
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -45,4 +46,13 @@ func machineIDFrom(paths []string) (string, error) {
 // machine's boxes.
 func Dir(home, machineID string) string {
 	return filepath.Join(containermanager.OtterDataDir(home), "hosts", machineID)
+}
+
+// DirFor is Dir for this machine.
+func DirFor(home string) (string, error) {
+	id, err := MachineID()
+	if err != nil {
+		return "", fmt.Errorf("find the folder for this machine's boxes: %w", err)
+	}
+	return Dir(home, id), nil
 }

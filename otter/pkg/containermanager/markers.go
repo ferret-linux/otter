@@ -86,29 +86,9 @@ func ValidHomeMapping(v string) error {
 // has finished. A container without it has never been set up.
 const MarkerBootstrapped = "bootstrapped"
 
-// MarkerLock holds "locked" while the container is locked, and is empty
-// otherwise. otter can write a file into a stopped container but never
-// delete one, so the lock is a marker's content, never its presence.
-const MarkerLock = "lock"
-
 // MarkerEphemeral makes a box ephemeral (see pkg/ephemeral); empty means it
 // is not.
 const MarkerEphemeral = "ephemeral"
-
-// LockMarker returns the lock marker for the given state, ready for
-// WriteMarkers.
-func LockMarker(locked bool) map[string][]byte {
-	if locked {
-		return map[string][]byte{MarkerLock: []byte("locked\n")}
-	}
-	return map[string][]byte{MarkerLock: {}}
-}
-
-// Locked reports whether marker files read back from a container hold the
-// lock.
-func Locked(files map[string][]byte) bool {
-	return strings.TrimSpace(string(files[MarkerLock])) == "locked"
-}
 
 // NopasswdMountPath is mounted (from /dev/null) to tell otter-init that the
 // user needs no password for sudo.

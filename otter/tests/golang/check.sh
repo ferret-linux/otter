@@ -3770,6 +3770,7 @@ import (
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/backupfmt"
+	"github.com/ferret-linux/otter/pkg/hoststate"
 )
 
 func unsetRegistryPropertiesFile(t *testing.T) {
@@ -3939,7 +3940,6 @@ type restoreProbeManager struct {
 	exists     map[string]bool
 	inspect    *containermanager.InspectResult
 	inspectErr error
-	lock          bool
 	failEnter     bool
 	writeBytes    bool
 	failRemoveImage bool
@@ -3993,9 +3993,6 @@ func (m *restoreProbeManager) ReadMarkers(_ context.Context, name string) (map[s
 		return nil, err
 	}
 	files["bootstrapped"] = nil
-	for file, data := range containermanager.LockMarker(m.lock) {
-		files[file] = data
-	}
 	return files, nil
 }
 
@@ -4005,15 +4002,18 @@ func (m *restoreProbeManager) Exists(_ context.Context, name string) bool {
 	return m.exists[name]
 }
 
-func (m *restoreProbeManager) InspectContainer(_ context.Context, _ string) (*containermanager.InspectResult, error) {
+func (m *restoreProbeManager) InspectContainer(_ context.Context, name string) (*containermanager.InspectResult, error) {
 	if m.inspectErr != nil {
 		return nil, m.inspectErr
+	}
+	if m.inspect == nil {
+		return &containermanager.InspectResult{ContainerID: name + "-id", ContainerStatus: "exited"}, nil
 	}
 	return m.inspect, nil
 }
 
 func (m *restoreProbeManager) FileExistsInContainer(_ context.Context, _, _ string) (bool, error) {
-	return m.lock, nil
+	return false, nil
 }
 
 func (m *restoreProbeManager) LoadImage(_ context.Context, archivePath, targetTag string) error {
@@ -4267,9 +4267,52 @@ func TestRestoreReplaceRollbackProbe(t *testing.T) {
 	}
 }
 
-func TestRestoreCancelledApplyRollbackProbe(t *testing.T) {
+// A restored box takes the archive's lock in its host record without being
+// started, and a locked box is never replaced.
+func TestRestoreLockProbe(t *testing.T) {
 	base, _ := restoreProbeEnv(t)
-	archive := restoreProbeArchive(t, base, nil, "", nil)
+	archive := restoreProbeArchive(t, base, func(m *backupfmt.Manifest) { m.Locked = true }, "", nil)
+	mgr := &restoreProbeManager{name: "podman", exists: map[string]bool{}}
+	cfg := &config.Values{ScriptsDir: filepath.Join(base, "scripts")}
+	result, err := NewRestoreCommand(cfg, mgr).Execute(context.Background(),
+		RestoreOptions{Archive: archive, Name: "dev", JSON: true})
+	if err != nil || result.Results[0].Status != ActionChanged {
+		t.Fatalf("locked restore: %+v, %v", result, err)
+	}
+	if locked, err := readLockState(context.Background(), mgr, "dev"); err != nil || !locked {
+		t.Errorf("restored box locked=%v (%v), want locked", locked, err)
+	}
+	if len(mgr.started) != 0 {
+		t.Errorf("a restore without exports started the box: %v", mgr.started)
+	}
+
+	mgr = &restoreProbeManager{name: "podman", exists: map[string]bool{"dev": true}, inspect: restoreProbeStoppedInspect()}
+	dir, err := boxRecordDir(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := hoststate.Save(dir, mgr.inspect.Key("podman"), hoststate.Record{Locked: true}); err != nil {
+		t.Fatal(err)
+	}
+	result, _ = NewRestoreCommand(cfg, mgr).Execute(context.Background(),
+		RestoreOptions{Archive: archive, Name: "dev", Replace: true, JSON: true})
+	if result == nil || result.Results[0].StatusCode != StatusCodeLocked || len(mgr.removed) != 0 {
+		t.Errorf("replacing a locked box: %+v, removed %v", result, mgr.removed)
+	}
+}
+
+// A restore with exports starts the box to regenerate them; Ctrl-C there
+// rolls the whole restore back.
+func TestRestoreCancelledApplyRollbackProbe(t *testing.T) {
+	base, home := restoreProbeEnv(t)
+	exportPath := filepath.Join(home, ".local/bin/probe")
+	sourcePath := filepath.Join(base, "archived-source")
+	if err := os.WriteFile(sourcePath, []byte(restoreProbeArchivedBytes), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	archive := restoreProbeArchive(t, base, nil, "", []backupfmt.ExportRecord{
+		restoreProbeBinaryExport(exportPath, sourcePath),
+	})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	mgr := &restoreProbeManager{name: "podman", exists: map[string]bool{}, cancelOnStart: cancel}
@@ -4451,8 +4494,8 @@ func TestRestoreReplaceHomeSuccessProbe(t *testing.T) {
 	if len(mgr.created) != 1 || mgr.created[0].ContainerUserCustomHome != finalHome {
 		t.Errorf("create did not use the final home path: %+v", mgr.created)
 	}
-	if lock, ok := mgr.markers["dev"][containermanager.MarkerLock]; !ok || len(lock) != 0 {
-		t.Errorf("restored lock marker = %q (written %v), want empty", lock, ok)
+	if locked, err := readLockState(context.Background(), mgr, "dev"); err != nil || locked {
+		t.Errorf("restored box locked=%v (%v), want unlocked", locked, err)
 	}
 }
 
@@ -4907,7 +4950,7 @@ import sys
 print(json.dumps({"Replace": {sys.argv[1]: sys.argv[2]}}))
 EOF
 run 'restore behavior probes' go test -overlay="$tmp/restore-behavior-overlay.json" ./pkg/commands \
-    -run 'TestRestoreReplaceRollbackProbe|TestRestoreReplaceHomeSuccessProbe|TestRestoreReplaceHomeScratchCleanupRollbackProbe|TestRestoreGenerateEntryAndHookProbe|TestRestoreHomeValidationProbe|TestRestoreMultiOwnerExportCollisionProbe|TestRestoreBinaryExportRegenerationProbe|TestRestoreRejectsExportPathMismatchProbe|TestRestoreRejectsOutsideHomeExportProbe|TestExportOwnerValidationProbe|TestBackupMissingDirsProbe|TestBackupFormatAndOutputProbe|TestBackupTagProbe|TestRestoreCancelledApplyRollbackProbe|TestBackupCancelledRemovesTemporaryTagProbe|TestBackupRefusesNeverStartedContainerProbe|TestBackupRefusesOutputInsideIncludedHomeProbe|TestRestorePrivateImageProbe' -count=1
+    -run 'TestRestoreReplaceRollbackProbe|TestRestoreReplaceHomeSuccessProbe|TestRestoreReplaceHomeScratchCleanupRollbackProbe|TestRestoreGenerateEntryAndHookProbe|TestRestoreHomeValidationProbe|TestRestoreMultiOwnerExportCollisionProbe|TestRestoreBinaryExportRegenerationProbe|TestRestoreRejectsExportPathMismatchProbe|TestRestoreRejectsOutsideHomeExportProbe|TestExportOwnerValidationProbe|TestBackupMissingDirsProbe|TestBackupFormatAndOutputProbe|TestBackupTagProbe|TestRestoreCancelledApplyRollbackProbe|TestBackupCancelledRemovesTemporaryTagProbe|TestBackupRefusesNeverStartedContainerProbe|TestBackupRefusesOutputInsideIncludedHomeProbe|TestRestorePrivateImageProbe|TestRestoreLockProbe' -count=1
 
 cat > "$tmp/zz_command_args_probe_test.go" <<'EOF'
 package containermanager
@@ -8590,32 +8633,7 @@ func TestUpgradeProvisionProbe(t *testing.T) {
 EOF
 overlay_probe 'upgrade provisions what the engine mounts' pkg/commands zz_upgrade_provision_probe_test.go TestUpgradeProvisionProbe
 
-cat > "$tmp/zz_lock_marker_probe_test.go" <<'EOF'
-package containermanager
-
-import "testing"
-
-func TestLockMarkerProbe(t *testing.T) {
-	if !Locked(LockMarker(true)) {
-		t.Fatal("LockMarker(true) does not read back as locked")
-	}
-	if string(LockMarker(true)[MarkerLock]) != "locked\n" {
-		t.Fatalf("locked marker = %q, want %q", LockMarker(true)[MarkerLock], "locked\n")
-	}
-	if Locked(LockMarker(false)) || string(LockMarker(false)[MarkerLock]) != "" {
-		t.Fatal("LockMarker(false) must be an empty marker that reads as unlocked")
-	}
-	if Locked(map[string][]byte{}) {
-		t.Fatal("a missing lock marker reads as locked")
-	}
-	if !Locked(map[string][]byte{MarkerLock: []byte("locked")}) {
-		t.Fatal("a lock marker without a newline must still read as locked")
-	}
-}
-EOF
-overlay_probe 'lock marker probe' pkg/containermanager zz_lock_marker_probe_test.go TestLockMarkerProbe
-
-cat > "$tmp/zz_lock_command_marker_probe_test.go" <<'EOF'
+cat > "$tmp/zz_lock_command_record_probe_test.go" <<'EOF'
 package commands
 
 import (
@@ -8624,55 +8642,67 @@ import (
 	"testing"
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/hoststate"
 )
 
-type lockMarkerProbeManager struct {
+type lockRecordProbeManager struct {
 	containermanager.ContainerManager
-	markers map[string][]byte
-	writes  []map[string][]byte
 }
 
-func (m *lockMarkerProbeManager) Exists(context.Context, string) bool { return true }
+func (m *lockRecordProbeManager) Name() string { return "nerdctl" }
 
-func (m *lockMarkerProbeManager) ReadMarkers(context.Context, string) (map[string][]byte, error) {
-	return m.markers, nil
+func (m *lockRecordProbeManager) InspectContainer(context.Context, string) (*containermanager.InspectResult, error) {
+	return &containermanager.InspectResult{ContainerID: "dev-id", CreationToken: "tok", ContainerStatus: "exited"}, nil
 }
 
-func (m *lockMarkerProbeManager) WriteMarkers(_ context.Context, _ string, files map[string][]byte) error {
-	m.writes = append(m.writes, files)
-	for name, data := range files {
-		m.markers[name] = data
+// Lock and unlock change the host record and never touch the box, so they
+// work on a stopped rootless nerdctl box without starting it.
+func TestLockCommandWritesRecordProbe(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	ctx := context.Background()
+	m := &lockRecordProbeManager{}
+	dir, err := boxRecordDir(ctx)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return nil
-}
-
-func (m *lockMarkerProbeManager) DeleteFromContainer(context.Context, string, string) error {
-	return errors.New("lock and unlock must not delete files")
-}
-
-func TestLockCommandWritesMarkerProbe(t *testing.T) {
-	m := &lockMarkerProbeManager{markers: map[string][]byte{containermanager.MarkerLock: nil}}
-	if err := (&LockCommand{containerManager: m}).lockOne(context.Background(), "dev", true); err != nil {
+	key := containermanager.BoxKey{Manager: "nerdctl", ID: "dev-id"}
+	locked := func() bool {
+		t.Helper()
+		record, ok, err := hoststate.Load(dir, key)
+		if err != nil || !ok || record.CreationToken != "tok" {
+			t.Fatalf("record = %+v, %v, %v", record, ok, err)
+		}
+		return record.Locked
+	}
+	if err := (&LockCommand{containerManager: m}).lockOne(ctx, "dev", true); err != nil {
 		t.Fatalf("lock: %v", err)
 	}
-	if len(m.writes) != 1 || len(m.writes[0]) != 1 || string(m.writes[0][containermanager.MarkerLock]) != "locked\n" {
-		t.Fatalf("lock wrote %v, want only lock=locked", m.writes)
+	if !locked() {
+		t.Fatal("lock did not lock the record")
 	}
-	if err := (&LockCommand{containerManager: m}).lockOne(context.Background(), "dev", true); !errors.Is(err, ErrAlreadyLocked) {
+	if err := (&LockCommand{containerManager: m}).lockOne(ctx, "dev", true); !errors.Is(err, ErrAlreadyLocked) {
 		t.Fatalf("locking a locked box: %v, want ErrAlreadyLocked", err)
 	}
-	if err := (&UnlockCommand{containerManager: m}).unlockOne(context.Background(), "dev", true); err != nil {
+	if err := (&UnlockCommand{containerManager: m}).unlockOne(ctx, "dev", true); err != nil {
 		t.Fatalf("unlock: %v", err)
 	}
-	if len(m.writes) != 2 || string(m.writes[1][containermanager.MarkerLock]) != "" {
-		t.Fatalf("unlock wrote %v, want lock emptied", m.writes)
+	if locked() {
+		t.Fatal("unlock left the record locked")
 	}
-	if locked, err := readLockState(context.Background(), m, "dev"); err != nil || locked {
-		t.Fatalf("after unlock: locked=%v err=%v", locked, err)
+
+	// A record made for an earlier box with this ID is never trusted.
+	if err := hoststate.Save(dir, key, hoststate.Record{CreationToken: "old"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readLockState(ctx, m, "dev"); !errors.Is(err, errRecordOfAnotherBox) {
+		t.Fatalf("lock state with another box's record: %v", err)
+	}
+	if err := (&LockCommand{containerManager: m}).lockOne(ctx, "dev", true); err == nil {
+		t.Fatal("lock wrote over another box's record")
 	}
 }
 EOF
-overlay_probe 'lock and unlock write the lock marker' pkg/commands zz_lock_command_marker_probe_test.go TestLockCommandWritesMarkerProbe
+overlay_probe 'lock and unlock write the host record' pkg/commands zz_lock_command_record_probe_test.go TestLockCommandWritesRecordProbe
 
 cat > "$tmp/zz_private_image_ref_probe_test.go" <<'EOF'
 package containermanager
@@ -8807,6 +8837,7 @@ import (
 	"testing"
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/hoststate"
 )
 
 type privateImageProbeManager struct {
@@ -8951,12 +8982,17 @@ func (m *rmFailureProbeManager) RemoveImage(_ context.Context, ref string, _ boo
 	return nil
 }
 
-// A box that is gone has its private image freed, even when cleaning up
-// after it failed; one still there keeps it.
+// A box that is gone has its private image and host record freed, even
+// when cleaning up after it failed; one still there keeps them.
 func TestRemoveFailureFreesPrivateImageProbe(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	box := containermanager.Container{ID: "dev-id", Name: "dev"}
+	dir, err := boxRecordDir(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := containermanager.BoxKey{Manager: "probe-engine", ID: "dev-id"}
 	for name, tc := range map[string]struct {
 		m       *rmFailureProbeManager
 		wantRmi bool
@@ -8965,12 +9001,18 @@ func TestRemoveFailureFreesPrivateImageProbe(t *testing.T) {
 		"gone, then removal failed":    {&rmFailureProbeManager{removeErr: errors.New("home busy"), goneOnError: true}, true},
 		"still there, removal failed":  {&rmFailureProbeManager{removeErr: errors.New("running")}, false},
 	} {
+		if err := hoststate.Save(dir, key, hoststate.Record{Locked: true}); err != nil {
+			t.Fatal(err)
+		}
 		err := NewRmCommand(tc.m).removeContainer(context.Background(), box, RmOptions{Force: true, JSON: true}, t.TempDir())
 		if err == nil {
 			t.Errorf("%s: no error", name)
 		}
 		if got := slices.Contains(tc.m.calls, "rmi localhost/otter/podman-dev:latest"); got != tc.wantRmi {
 			t.Errorf("%s: freed the image = %v, want %v (%v)", name, got, tc.wantRmi, err)
+		}
+		if _, kept, loadErr := hoststate.Load(dir, key); loadErr != nil || kept == tc.wantRmi {
+			t.Errorf("%s: host record kept = %v (%v), want %v", name, kept, loadErr, !tc.wantRmi)
 		}
 	}
 }
@@ -10136,6 +10178,13 @@ func TestCreateEphemeralMarkerProbe(t *testing.T) {
 	}
 	if m.boxes["eph"].creationToken == "" {
 		t.Error("create made a box without a creation token")
+	}
+	inspect, err := m.InspectContainer(context.Background(), "eph")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record, err := readBoxRecord(context.Background(), m, inspect); err != nil || record.Locked {
+		t.Errorf("a new box's record = %+v (%v), want unlocked", record, err)
 	}
 }
 
@@ -11638,6 +11687,7 @@ import (
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/ephemeral"
+	"github.com/ferret-linux/otter/pkg/hoststate"
 	"github.com/ferret-linux/otter/pkg/manifest"
 )
 
@@ -11779,6 +11829,19 @@ func sweepProbeSetup(t *testing.T) *sweepProbeEnv {
 	return e
 }
 
+// lock locks a box in its host record.
+func (e *sweepProbeEnv) lock(t *testing.T, name string) {
+	t.Helper()
+	dir, err := boxRecordDir(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := containermanager.BoxKey{Manager: e.m.Name(), ID: name + "-id"}
+	if err := hoststate.Save(dir, key, hoststate.Record{Locked: true}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // box adds an ephemeral box with its own home under ephemeral/.
 func (e *sweepProbeEnv) box(t *testing.T, name, status, policy string, runs int) *sweepProbeBox {
 	t.Helper()
@@ -11797,8 +11860,7 @@ func (e *sweepProbeEnv) box(t *testing.T, name, status, policy string, runs int)
 		marker = m.Bytes()
 	}
 	b := &sweepProbeBox{status: status, home: home, markers: map[string][]byte{
-		containermanager.MarkerEphemeral: marker, containermanager.MarkerLock: {},
-		containermanager.MarkerBootstrapped: {},
+		containermanager.MarkerEphemeral: marker, containermanager.MarkerBootstrapped: {},
 	}}
 	e.m.boxes[name] = b
 	return b
@@ -11874,7 +11936,8 @@ func TestSweepOneProbe(t *testing.T) {
 	// Kept: a session open, locked, a normal box, a box never entered.
 	e = sweepProbeSetup(t)
 	e.box(t, "open", "running", "exit", 1).sessions = 1
-	e.box(t, "locked", "exited", "exit", 1).markers[containermanager.MarkerLock] = []byte("locked\n")
+	e.box(t, "locked", "exited", "exit", 1)
+	e.lock(t, "locked")
 	e.box(t, "normal", "exited", "", 0)
 	e.box(t, "fresh", "running", "exit", 0)
 	e.box(t, "unknown", "running", "exit", 1).sessionsErr = errors.New("exec failed")
@@ -12072,7 +12135,8 @@ func TestListEphemeralProbe(t *testing.T) {
 	e := sweepProbeSetup(t)
 	e.box(t, "scratch", "running", "idle:2d", 2)
 	e.box(t, "plain", "running", "", 0)
-	e.box(t, "frozen", "exited", "stop", 0).markers[containermanager.MarkerLock] = []byte("locked\n")
+	e.box(t, "frozen", "exited", "stop", 0)
+	e.lock(t, "frozen")
 	e.box(t, "gone", "running", "exit", 1)
 	var out bytes.Buffer
 	l := NewListCommand(e.m)
@@ -12436,7 +12500,6 @@ func TestEnterEphemeralSignalProbe(t *testing.T) {
 			sessions: sessions,
 			markers: map[string][]byte{
 				containermanager.MarkerEphemeral:    m.Bytes(),
-				containermanager.MarkerLock:         {},
 				containermanager.MarkerBootstrapped: {},
 			},
 			enterFn: enterFn,

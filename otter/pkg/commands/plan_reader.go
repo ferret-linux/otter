@@ -98,7 +98,7 @@ func (r *PlanReadManager) InspectContainer(ctx context.Context, rootful bool, na
 	return inspect, nil
 }
 
-// Locked reads the container's lock marker with the read-only marker copy.
+// Locked reads whether the box is locked from its host record.
 func (r *PlanReadManager) Locked(ctx context.Context, rootful bool, name string) (bool, error) {
 	return readLockState(ctx, r.manager(rootful), name)
 }

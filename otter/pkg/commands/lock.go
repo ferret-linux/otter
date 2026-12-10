@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/hoststate"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
@@ -55,11 +56,12 @@ func (c *LockCommand) Execute(ctx context.Context, opts LockOptions) (*BatchResu
 }
 
 func (c *LockCommand) lockOne(ctx context.Context, name string, jsonOutput bool) error {
-	if !sweptExists(ctx, c.containerManager, name) {
-		return fmt.Errorf("container '%s' not found", name)
+	inspect, err := lockTarget(ctx, c.containerManager, name)
+	if err != nil {
+		return err
 	}
 
-	locked, err := sweptLockState(ctx, c.containerManager, name)
+	locked, err := sweptLockState(ctx, c.containerManager, inspect, name)
 	if err != nil {
 		return err
 	}
@@ -67,7 +69,7 @@ func (c *LockCommand) lockOne(ctx context.Context, name string, jsonOutput bool)
 		return fmt.Errorf("'%s' %w", name, ErrAlreadyLocked)
 	}
 
-	if err := c.containerManager.WriteMarkers(ctx, name, containermanager.LockMarker(true)); err != nil {
+	if err := updateBoxRecord(ctx, c.containerManager, inspect, func(r *hoststate.Record) { r.Locked = true }); err != nil {
 		return fmt.Errorf("failed to lock '%s': %w", name, err)
 	}
 
@@ -77,19 +79,49 @@ func (c *LockCommand) lockOne(ctx context.Context, name string, jsonOutput bool)
 	return nil
 }
 
-// sweptLockState is readLockState from the sweep's markers when this
-// command's sweep read them. The same rule as sweptRead applies.
-func sweptLockState(ctx context.Context, cm containermanager.ContainerManager, name string) (bool, error) {
-	if _, files := sweptRead(ctx, name); files != nil {
-		return containermanager.Locked(files), nil
+// lockTarget inspects the box lock or unlock changes, from this command's
+// sweep when it read the box.
+func lockTarget(
+	ctx context.Context, cm containermanager.ContainerManager, name string,
+) (*containermanager.InspectResult, error) {
+	inspect, err := sweptInspect(ctx, cm, name)
+	if errors.Is(err, containermanager.ErrContainerNotFound) {
+		return nil, fmt.Errorf("container '%s' not found", name)
 	}
-	return readLockState(ctx, cm, name)
+	if err != nil {
+		return nil, fmt.Errorf("inspect '%s': %w", name, err)
+	}
+	return inspect, nil
 }
 
-func readLockState(ctx context.Context, cm containermanager.ContainerManager, containerName string) (bool, error) {
-	files, err := cm.ReadMarkers(ctx, containerName)
-	if err != nil {
-		return false, fmt.Errorf("could not verify lock state for %q: %w", containerName, err)
+// sweptLockState is whether the inspected box is locked, from the sweep's
+// host record when this command's sweep read it. The same rule as
+// sweptRead applies.
+func sweptLockState(
+	ctx context.Context, cm containermanager.ContainerManager, inspect *containermanager.InspectResult, name string,
+) (bool, error) {
+	if result, ok := swept(ctx, name); ok && result.record != nil {
+		return result.record.Locked, nil
 	}
-	return containermanager.Locked(files), nil
+	return boxLocked(ctx, cm, inspect, name)
+}
+
+// readLockState inspects the box and reads whether it is locked.
+func readLockState(ctx context.Context, cm containermanager.ContainerManager, name string) (bool, error) {
+	inspect, err := cm.InspectContainer(ctx, name)
+	if err != nil {
+		return false, fmt.Errorf("could not verify lock state for %q: %w", name, err)
+	}
+	return boxLocked(ctx, cm, inspect, name)
+}
+
+// boxLocked reads whether the inspected box is locked from its host record.
+func boxLocked(
+	ctx context.Context, cm containermanager.ContainerManager, inspect *containermanager.InspectResult, name string,
+) (bool, error) {
+	record, err := readBoxRecord(ctx, cm, inspect)
+	if err != nil {
+		return false, fmt.Errorf("could not verify lock state for %q: %w", name, err)
+	}
+	return record.Locked, nil
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/ferret-linux/otter/internal/userenv"
 	"github.com/ferret-linux/otter/pkg/containermanager"
 	"github.com/ferret-linux/otter/pkg/ephemeral"
+	"github.com/ferret-linux/otter/pkg/hoststate"
 	"github.com/ferret-linux/otter/pkg/oplock"
 )
 
@@ -50,10 +51,12 @@ type SweepResult struct {
 	// box ran when the sweep read it.
 	Policy  string
 	Running bool
-	// inspect and files are what the sweep read of a box it kept, for the
-	// command that runs next; files is nil when the markers were unreadable.
+	// inspect, files and record are what the sweep read of a box it kept,
+	// for the command that runs next; files is nil when the markers were
+	// unreadable, record when the host record was.
 	inspect *containermanager.InspectResult
 	files   map[string][]byte
+	record  *hoststate.Record
 }
 
 // Sweeper applies ephemeral boxes' removal policies. There is no daemon:
@@ -92,11 +95,12 @@ func (s *Sweeper) home(ctx context.Context) string {
 type sweptBox struct {
 	inspect   *containermanager.InspectResult
 	files     map[string][]byte
+	record    *hoststate.Record
 	marker    ephemeral.State
 	ephemeral bool
 	facts     ephemeral.Facts
-	// unreadable says why the marker could not be read or parsed; such a
-	// box is never removed.
+	// unreadable says why the host record or the marker could not be read
+	// or parsed; such a box is never removed.
 	unreadable error
 }
 
@@ -109,6 +113,12 @@ func (s *Sweeper) read(ctx context.Context, name string, ownLock bool) (sweptBox
 		return box, fmt.Errorf("inspect '%s': %w", name, err)
 	}
 	box.inspect = inspect
+	record, err := readBoxRecord(ctx, s.cm, inspect)
+	if err != nil {
+		box.unreadable = err
+		return box, nil //nolint:nilerr // reported in the box, which is then never removed
+	}
+	box.record = &record
 	files, err := s.cm.ReadMarkers(ctx, name)
 	if err != nil {
 		box.unreadable = fmt.Errorf("read its markers: %w", err)
@@ -144,7 +154,7 @@ func (s *Sweeper) read(ctx context.Context, name string, ownLock bool) (sweptBox
 	box.facts = ephemeral.Facts{
 		State:  state,
 		SetUp:  setUp,
-		Locked: containermanager.Locked(files),
+		Locked: record.Locked,
 		BootID: s.bootID(),
 		Now:    s.now(),
 	}
@@ -205,7 +215,7 @@ func (s *Sweeper) Each(ctx context.Context, names []string) (map[string]SweepRes
 // apply applies the policy of a box just read. A normal or unreadable box
 // is left alone.
 func (s *Sweeper) apply(ctx context.Context, name string, box sweptBox) (SweepResult, error) {
-	result := SweepResult{inspect: box.inspect, files: box.files}
+	result := SweepResult{inspect: box.inspect, files: box.files, record: box.record}
 	if box.unreadable != nil || !box.ephemeral {
 		return result, nil //nolint:nilerr // unreadable markers veto removal
 	}

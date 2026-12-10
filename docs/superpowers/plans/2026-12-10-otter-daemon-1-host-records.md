@@ -161,8 +161,8 @@ the box's operation lock around a load and save.
 ### Task 5: labels, and the lock in the record
 
 **Files:** `providers/engine.go` (labels, inspect), `containermanager/types.go`
-(`InspectResult.OwnerUID`), `commands/create.go` (token on every create,
-record written after create), and in `commands`: `lock`, `unlock`, `remove`,
+(`InspectResult.OwnerUID`), `commands/create.go` (token on every create;
+no record until there is state to keep), and in `commands`: `lock`, `unlock`, `remove`,
 `upgrade`, `assemble`, `restore`, `backup`, `inspect`, `plan_reader`,
 `ephemeral_view`;
 `containermanager/markers.go` (delete `MarkerLock`, `LockMarker`,
@@ -172,12 +172,17 @@ record written after create), and in `commands`: `lock`, `unlock`, `remove`,
 
 ```go
 // commands
-func boxKey(cm containermanager.ContainerManager, inspect *containermanager.InspectResult) containermanager.BoxKey
-func readRecord(ctx context.Context, key containermanager.BoxKey, token string) (hoststate.Record, error)
+func readBoxRecord(ctx context.Context, cm containermanager.ContainerManager,
+    inspect *containermanager.InspectResult) (hoststate.Record, error)
+func updateBoxRecord(ctx context.Context, cm containermanager.ContainerManager,
+    inspect *containermanager.InspectResult, change func(*hoststate.Record)) error
+func deleteBoxRecord(ctx context.Context, key containermanager.BoxKey) error
 ```
 
-`readRecord` returns the zero record for a missing file and an error for an
-unreadable one or a token mismatch. `remove` deletes the record after the
+`readBoxRecord` returns the zero record for a missing file and an error for
+an unreadable one or a token mismatch (`errRecordOfAnotherBox`).
+`updateBoxRecord` holds the box's operation lock with an empty operation, so
+`list` keeps showing the engine state. `remove` deletes the record after the
 engine removes the box; clone and restore write a fresh one (restore with
 the archive's lock).
 

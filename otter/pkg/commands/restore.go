@@ -17,6 +17,7 @@ import (
 	"github.com/ferret-linux/otter/pkg/backupfmt"
 	"github.com/ferret-linux/otter/pkg/config"
 	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/ferret-linux/otter/pkg/hoststate"
 	"github.com/ferret-linux/otter/pkg/ui"
 )
 
@@ -428,6 +429,10 @@ type restoreRun struct {
 	containerCreated bool
 	startedForExport bool
 
+	// targetKey is the box restore replaces; created is the box it restored,
+	// once its host record is written.
+	targetKey   containermanager.BoxKey
+	created     *containermanager.InspectResult
 	lockWritten bool
 
 	expandedPaths   []string
@@ -648,11 +653,12 @@ func (c *RestoreCommand) restorePreflight(
 			return restoreErr(StatusCodeInvalidState,
 				fmt.Errorf("target container '%s' must be stopped before restore", s.target))
 		}
-		locked, err := readLockState(ctx, c.cm, s.target)
+		s.targetKey = inspect.Key(c.cm.Name())
+		record, err := readBoxRecord(ctx, c.cm, inspect)
 		if err != nil {
 			return restoreErr(StatusCodeManagerError, "failed to read target lock state: %v", err)
 		}
-		if locked {
+		if record.Locked {
 			return restoreErr(StatusCodeLocked, fmt.Errorf("container '%s' is locked", s.target))
 		}
 		originalHome := backupCustomHome(inspect)
@@ -796,6 +802,9 @@ func (c *RestoreCommand) restoreApplyLocked(
 			return restoreErr(StatusCodeManagerError, "failed to remove existing target container: %v", err)
 		}
 		s.targetRemoved = true
+		if err := deleteBoxRecord(ctx, s.targetKey); err != nil {
+			return restoreErr(StatusCodeManagerError, "failed to remove the existing target's host record: %v", err)
+		}
 	}
 
 	// The container runs on its own name for the image, so removing it can
@@ -882,26 +891,33 @@ func (c *RestoreCommand) restoreApplyLocked(
 	}
 	s.containerCreated = true
 
-	// The lock marker is a file inside the container, so the container must
-	// be running for the manager's read/write primitives to reach it. Keep it
-	// running for export regeneration and leave it stopped on success.
-	if err := c.cm.Start(ctx, s.target); err != nil {
-		return restoreErr(StatusCodeManagerError, "failed to start restored container: %v", err)
-	}
-	s.startedForExport = true
-
-	if err := s.restoreLockMarker(ctx, manifest.Locked); err != nil {
-		return err
+	// A new box has no host record, which reads as unlocked.
+	if manifest.Locked {
+		s.created, err = c.cm.InspectContainer(ctx, s.target)
+		if err != nil {
+			return restoreErr(StatusCodeManagerError, "failed to inspect restored container: %v", err)
+		}
+		if err := s.restoreLock(ctx, true); err != nil {
+			return err
+		}
 	}
 	if len(records) > 0 {
+		// Exports are regenerated inside the box, so it runs until they are
+		// and is left stopped on success.
+		if err := c.cm.Start(ctx, s.target); err != nil {
+			return restoreErr(StatusCodeManagerError, "failed to start restored container: %v", err)
+		}
+		s.startedForExport = true
 		if err := s.regenerateExports(ctx, records, archiveExports, expandedPaths); err != nil {
 			return err
 		}
 	}
-	if err := c.cm.Stop(ctx, []string{s.target}, false); err != nil {
-		return restoreErr(StatusCodeManagerError, "failed to stop restored container: %v", err)
+	if s.startedForExport {
+		if err := c.cm.Stop(ctx, []string{s.target}, false); err != nil {
+			return restoreErr(StatusCodeManagerError, "failed to stop restored container: %v", err)
+		}
+		s.startedForExport = false
 	}
-	s.startedForExport = false
 
 	if s.target != manifest.Source.Name {
 		oldOwner := ExportOwner{
@@ -1000,9 +1016,10 @@ func (s *restoreRun) stageHomeAtFinalPath() error {
 	return nil
 }
 
-func (s *restoreRun) restoreLockMarker(ctx context.Context, locked bool) error {
-	if err := s.cm.WriteMarkers(ctx, s.target, containermanager.LockMarker(locked)); err != nil {
-		return restoreErr(StatusCodeManagerError, "failed to restore lock marker: %v", err)
+// restoreLock sets the restored box's lock in its host record.
+func (s *restoreRun) restoreLock(ctx context.Context, locked bool) error {
+	if err := updateBoxRecord(ctx, s.cm, s.created, func(r *hoststate.Record) { r.Locked = locked }); err != nil {
+		return restoreErr(StatusCodeManagerError, "failed to restore the lock: %v", err)
 	}
 	s.lockWritten = locked
 	return nil
@@ -1113,10 +1130,9 @@ func (s *restoreRun) rollback(ctx context.Context, paths *exportPaths) error {
 	// Clear a restored lock before the container is removed, so a failed
 	// rollback never leaves a locked half-restored container.
 	if s.lockWritten {
-		if err := s.cm.WriteMarkers(ctx, s.target, containermanager.LockMarker(false)); err != nil {
-			problems = append(problems, fmt.Errorf("clear lock marker: %w", err))
+		if err := s.restoreLock(ctx, false); err != nil {
+			problems = append(problems, fmt.Errorf("clear the lock: %w", err))
 		}
-		s.lockWritten = false
 	}
 	if s.startedForExport {
 		if err := s.cm.Stop(ctx, []string{s.target}, false); err != nil {
@@ -1130,6 +1146,10 @@ func (s *restoreRun) rollback(ctx context.Context, paths *exportPaths) error {
 		if err := s.cm.Remove(ctx, s.target, containermanager.RmOptions{Force: true}); err != nil {
 			problems = append(problems, fmt.Errorf("remove restored container: %w", err))
 			needOriginal = false
+		} else if s.created != nil {
+			if err := deleteBoxRecord(ctx, s.created.Key(s.manager)); err != nil {
+				problems = append(problems, err)
+			}
 		}
 		s.containerCreated = false
 	}

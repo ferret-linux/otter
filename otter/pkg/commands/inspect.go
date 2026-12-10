@@ -198,10 +198,13 @@ func (c *InspectCommand) Execute(ctx context.Context, opts InspectOptions) error
 	if markerFiles == nil {
 		markerFiles, err = c.containerManager.ReadMarkers(ctx, opts.ContainerName)
 		if err != nil {
-			return fmt.Errorf("could not verify lock state for %q: %w", opts.ContainerName, err)
+			return fmt.Errorf("could not read the markers of %q: %w", opts.ContainerName, err)
 		}
 	}
-	locked := containermanager.Locked(markerFiles)
+	locked, err := sweptLockState(ctx, c.containerManager, result, opts.ContainerName)
+	if err != nil {
+		return err
+	}
 
 	record, err := createRecord(result, markerFiles,
 		opts.Manager, opts.ContainerName, result.Rootful, inspectDesktopBaseDir(ctx, opts))
