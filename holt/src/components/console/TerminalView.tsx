@@ -38,6 +38,28 @@ const terminalTheme = (theme: Theme): ITheme => ({
   selectionBackground: alpha(theme.palette.primary.main, 0.3),
 });
 
+/**
+ * Sets the terminal's font. xterm measures its cells when the font changes,
+ * so a web font still loading leaves them sized for the fallback: once it
+ * loads, measure again and call `measured`, unless the terminal is gone.
+ */
+export function setTerminalFont(
+  term: { options: { fontFamily?: string } },
+  family: string,
+  live: () => boolean,
+  measured: () => void,
+): void {
+  term.options.fontFamily = family;
+  const font = `13px ${family}`;
+  if (document.fonts.check(font)) return;
+  void document.fonts.load(font).then(() => {
+    if (!live()) return;
+    term.options.fontFamily = 'monospace';
+    term.options.fontFamily = family;
+    measured();
+  });
+}
+
 /** One xterm view bound to a pty session that lives in the main process. */
 export default function TerminalView({ id }: { id: number }) {
   const host = useRef<HTMLDivElement>(null);
@@ -79,18 +101,7 @@ export default function TerminalView({ id }: { id: number }) {
       resize();
       term.focus();
     });
-    // xterm measures its cells when it opens; a web font still loading then
-    // leaves them sized for the fallback. Measure again once it has loaded.
-    const font = `13px ${startTheme.current.mono}`;
-    if (!document.fonts.check(font)) {
-      void document.fonts.load(font).then(() => {
-        if (disposed) return;
-        const family = term.options.fontFamily!;
-        term.options.fontFamily = 'monospace';
-        term.options.fontFamily = family;
-        resize();
-      });
-    }
+    setTerminalFont(term, startTheme.current.mono, () => !disposed, resize);
     const offData = window.otter.term.onData((sessionId, data) => {
       if (sessionId === id) term.write(data);
     });
@@ -113,12 +124,14 @@ export default function TerminalView({ id }: { id: number }) {
     if (!term) return;
     term.options.theme = terminalTheme(theme);
     if (term.options.fontFamily !== theme.mono) {
-      term.options.fontFamily = theme.mono;
       // A new font has new cell sizes; refit unless the page is hidden.
-      if (host.current?.clientWidth) {
+      const refit = () => {
+        if (!host.current?.clientWidth) return;
         fitter.current?.fit();
         void window.otter.term.resize(id, term.cols, term.rows);
-      }
+      };
+      setTerminalFont(term, theme.mono, () => terminal.current === term, refit);
+      refit();
     }
   }, [theme, id]);
 

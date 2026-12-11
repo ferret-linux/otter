@@ -260,6 +260,8 @@ import type { Preferences } from '$holt/electron/preferences';
 import { PreferencesProvider, usePreferences } from '$holt/src/preferences';
 import { fontStack } from '$holt/src/fonts';
 import '$holt/src/global.css';
+import '@fontsource/cascadia-code/400.css';
+import { setTerminalFont } from '$holt/src/components/console/TerminalView';
 TSX
 cat >>"$ui/entry.tsx" <<'TSX'
 
@@ -434,6 +436,21 @@ async function run() {
   check(tooltip.color === schemeColors(DEFAULT_PREFERENCES.accent, DEFAULT_PREFERENCES.scheme, 'light').onSurface,
     `light tooltips have text ${tooltip.color}`);
   ok('theme: tooltip text follows the scheme, readable in light mode');
+  const fontSets: string[] = [];
+  const fakeTerm = { options: new Proxy({} as { fontFamily?: string }, {
+    set: (target, key, value) => {
+      if (key === 'fontFamily') fontSets.push(value);
+      (target as Record<string | symbol, unknown>)[key] = value;
+      return true;
+    },
+  }) };
+  let measured = 0;
+  const cascadia = fontStack('Cascadia Code', 'mono');
+  setTerminalFont(fakeTerm, cascadia, () => true, () => { measured += 1; });
+  for (let wait = 0; wait < 40 && measured === 0; wait += 1) await tick();
+  check(measured === 1 && fontSets.length >= 3 && fontSets[fontSets.length - 1] === cascadia,
+    `a terminal's new web font was not measured once loaded: ${measured} ${JSON.stringify(fontSets)}`);
+  ok('terminal: a newly chosen web font is measured again once it loads');
   check(fontStack('My "Odd" Font', 'mono') === '"My Odd Font", "Fira Code", monospace',
     `a font name is not quoted safely: ${fontStack('My "Odd" Font', 'mono')}`);
   const gone = buildTheme({ ...DEFAULT_PREFERENCES, uiFont: 'Gone Font', monoFont: 'Gone Mono' }, 'dark');
