@@ -1,26 +1,6 @@
 {
   "images": [
     {
-      "name": "slackware",
-      "official_image": "ghcr.io/ferret-linux/slackware-otr:stable",
-      "family": "slackware",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-10T11:34:33Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1345597294,
-          "disk_size": 4348740958
-        }
-      },
-      "fallback_vendor_image": "docker.io/aclemons/slackware:latest",
-      "build_number": 500
-    },
-    {
       "name": "gentoo",
       "official_image": "ghcr.io/ferret-linux/gentoo-otr:stage3",
       "family": "gentoo",
@@ -1426,6 +1406,26 @@
         }
       },
       "fallback_vendor_image": "docker.io/aclemons/slackware:current",
+      "build_number": 501
+    },
+    {
+      "name": "slackware",
+      "official_image": "ghcr.io/ferret-linux/slackware-otr:stable",
+      "family": "slackware",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-11T05:39:11Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1345600774,
+          "disk_size": 4348740952
+        }
+      },
+      "fallback_vendor_image": "docker.io/aclemons/slackware:latest",
       "build_number": 501
     }
   ]
