@@ -556,31 +556,6 @@
       "build_number": 618
     },
     {
-      "name": "alpine-edge",
-      "official_image": "ghcr.io/ferret-linux/alpine-otr:edge",
-      "family": "alpine",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-10T20:29:14Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 343683185,
-          "disk_size": 965096359
-        },
-        "arm64": {
-          "compressed_size": 340518274,
-          "disk_size": 999964613
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/alpine:edge",
-      "build_number": 640
-    },
-    {
       "name": "centos-negativo17",
       "official_image": "ghcr.io/ferret-linux/centos-otr:negativo17",
       "family": "centos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
       "build_number": 48
+    },
+    {
+      "name": "alpine-edge",
+      "official_image": "ghcr.io/ferret-linux/alpine-otr:edge",
+      "family": "alpine",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-11T04:43:25Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 343683013,
+          "disk_size": 965096361
+        },
+        "arm64": {
+          "compressed_size": 340519066,
+          "disk_size": 999964610
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/alpine:edge",
+      "build_number": 641
     }
   ]
 }
