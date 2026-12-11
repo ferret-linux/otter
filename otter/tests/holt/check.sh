@@ -264,7 +264,7 @@ import { fontStack } from '$holt/src/fonts';
 import '$holt/src/global.css';
 import '@fontsource/cascadia-code/400.css';
 import LinearProgress from '@mui/material/LinearProgress';
-import { setTerminalFont } from '$holt/src/components/console/TerminalView';
+import TerminalView, { setTerminalFont } from '$holt/src/components/console/TerminalView';
 TSX
 cat >>"$ui/entry.tsx" <<'TSX'
 
@@ -342,6 +342,12 @@ const flipDesktop = (dark: boolean) => {
     return () => listeners.delete(listener);
   },
   copyText: () => Promise.resolve(),
+  term: {
+    attach: () => Promise.resolve(''),
+    onData: () => () => {},
+    write: () => Promise.resolve(),
+    resize: () => Promise.resolve(),
+  },
   fonts: () => Promise.resolve([{ family: 'Noto Sans', mono: false }, { family: 'Iosevka', mono: true }]),
   preferences: {
     initial: DEFAULT_PREFERENCES,
@@ -549,6 +555,13 @@ async function run() {
   check(remove('Alpha').disabled && remove('Bravo').disabled, 'an older list read replaced a newer one');
   ok('registry: a list read that answers late is ignored');
   registry.close();
+
+  const terminalPage = await mount(<div style={{ width: 400, height: 200 }}><TerminalView id={1} /></div>);
+  for (let wait = 0; wait < 20 && !terminalPage.host.querySelector('.xterm-rows'); wait += 1) await tick();
+  const rows = terminalPage.host.querySelector<HTMLElement>('.xterm-rows');
+  check(rows && getComputedStyle(rows).fontFamily.includes('Fira Code'), `a new terminal does not use the mono font: ${rows && getComputedStyle(rows).fontFamily}`);
+  ok("terminal: a new terminal starts in the theme's mono font");
+  terminalPage.close();
 
   const settings = await mount(<Settings version="" />);
   await tick();

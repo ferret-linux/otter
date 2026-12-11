@@ -66,18 +66,15 @@ export default function TerminalView({ id }: { id: number }) {
   const theme = useTheme();
   const terminal = useRef<Terminal | null>(null);
   const fitter = useRef<FitAddon | null>(null);
-  // The theme a new terminal starts with; later changes apply below.
-  const startTheme = useRef(theme);
-  startTheme.current = theme;
 
   useEffect(() => {
     const element = host.current;
     if (!element) return undefined;
     const term = new Terminal({
       cursorBlink: true,
-      fontFamily: startTheme.current.mono,
+      // Colours and font come from the theme effect below, which runs right
+      // after this one and again whenever the theme changes.
       fontSize: 13,
-      theme: terminalTheme(startTheme.current),
       scrollback: 5000,
     });
     const fit = new FitAddon();
@@ -101,7 +98,6 @@ export default function TerminalView({ id }: { id: number }) {
       resize();
       term.focus();
     });
-    setTerminalFont(term, startTheme.current.mono, () => !disposed, resize);
     const offData = window.otter.term.onData((sessionId, data) => {
       if (sessionId === id) term.write(data);
     });
