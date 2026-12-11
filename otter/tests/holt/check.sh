@@ -255,7 +255,7 @@ import Registry from '$holt/src/pages/Registry';
 import Cleanup from '$holt/src/pages/Cleanup';
 import Settings from '$holt/src/pages/Settings';
 import { errorMessage } from '$holt/src/otterJson';
-import { getLuminance } from '@mui/material/styles';
+import { getLuminance, useTheme } from '@mui/material/styles';
 import { buildTheme, schemeColors } from '$holt/src/theme';
 import { DEFAULT_PREFERENCES, SCHEME_STYLES } from '$holt/electron/preferences';
 import type { Preferences } from '$holt/electron/preferences';
@@ -381,8 +381,10 @@ function NotifyWatcher() {
   }, [current]);
   return null;
 }
+let themeSeen: unknown = null;
 function PrefsProbe() {
   prefsProbe = usePreferences();
+  themeSeen = useTheme();
   return null;
 }
 
@@ -411,6 +413,11 @@ async function run() {
   check(saved.length === 3 && saved[1].accent === '#111111' && saved[2].accent === '#333333',
     `quick changes were not coalesced: ${saved.map((item) => item.accent).join(' ')}`);
   ok('preferences: quick changes save the first and the latest, not each one');
+  const themeBefore = themeSeen;
+  prefsProbe!.update({ toasts: false });
+  await tick();
+  check(themeSeen === themeBefore, 'switching toasts rebuilt the theme');
+  ok('preferences: a change the theme does not use keeps the theme');
   prefsRoot.unmount();
   prefsHost.remove();
   flipDesktop(true);

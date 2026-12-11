@@ -62,7 +62,12 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   }, [save]);
 
   const mode: Mode = prefs.theme === 'auto' ? (desktopDark ? 'dark' : 'light') : prefs.theme;
-  const theme = useMemo(() => buildTheme(prefs, mode), [prefs, mode]);
+  // Rebuilt only when the look changes: a new theme re-renders all of Holt.
+  const { accent, scheme, uiFont, monoFont, animations } = prefs;
+  const theme = useMemo(
+    () => buildTheme({ accent, scheme, uiFont, monoFont, animations }, mode),
+    [accent, scheme, uiFont, monoFont, animations, mode],
+  );
   const value = useMemo(() => ({ prefs, mode, update }), [prefs, mode, update]);
 
   return (

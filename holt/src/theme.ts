@@ -177,8 +177,11 @@ const tonal = (main: string) => ({
   '&:hover': { backgroundColor: alpha(main, 0.24) },
 });
 
+/** The preferences that shape the theme. */
+export type Look = Pick<Preferences, 'accent' | 'scheme' | 'uiFont' | 'monoFont' | 'animations'>;
+
 /** Holt's MUI theme for `prefs` in `mode`. */
-export function buildTheme(prefs: Preferences, mode: Mode): Theme {
+export function buildTheme(prefs: Look, mode: Mode): Theme {
   const colors = schemeColors(prefs.accent, prefs.scheme, mode);
   const { surface: surfaces, primary, onPrimary, outline, outlineVariant } = colors;
   const base = createTheme({

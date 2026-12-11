@@ -142,8 +142,14 @@ export default function HoltSettings() {
   }, [systemFonts]);
 
   /** A style's name after a strip of the tones it gives the current accent. */
+  // Every style's tones for the current accent, worked out once per accent.
+  const styleColors = useMemo(
+    () => Object.fromEntries(SCHEME_STYLES.map((style) => [style, schemeColors(prefs.accent, style, mode)])),
+    [prefs.accent, mode],
+  );
+
   const styleLabel = (style: SchemeStyle) => {
-    const colors = schemeColors(prefs.accent, style, mode);
+    const colors = styleColors[style];
     return (
       <Stack sx={{ flexDirection: 'row', alignItems: 'center', gap: 1.5 }}>
         <Stack sx={{ flexDirection: 'row', gap: 0.5 }} aria-hidden>
