@@ -220,6 +220,8 @@ assert.deepStrictEqual(
   { theme: 'light', accent: '#00BCD4', scheme: 'vibrant', uiFont: 'Roboto', monoFont: 'Iosevka',
     animations: true, toasts: false });
 assert.strictEqual(parsePreferences({ scheme: 'tonal_spot' }).scheme, 'neutral');
+assert.strictEqual(parsePreferences({ uiFont: 'Bad\nName', monoFont: 'Tab\tbed' }).uiFont, 'Roboto');
+assert.strictEqual(parsePreferences({ monoFont: 'Tab\tbed' }).monoFont, 'Fira Code');
 console.log('ok   preferences: bad fields fall back to defaults, good ones kept');
 
 const { parseFcList } = require(`${dir}/fonts.js`);

@@ -54,8 +54,10 @@ const MAX_FONT_NAME = 200;
 
 export const isHexColor = (value: string): boolean => /^#[0-9a-f]{6}$/i.test(value);
 
+// A control character would end the quoted name in the CSS font stack,
+// and the browser would then drop the whole stack.
 const isFontName = (value: unknown): value is string =>
-  typeof value === 'string' && value.trim() !== '' && value.length <= MAX_FONT_NAME;
+  typeof value === 'string' && value.trim() !== '' && value.length <= MAX_FONT_NAME && !/[\x00-\x1f\x7f]/.test(value);
 
 /** The preferences in `value`, each missing or invalid field replaced by its default. */
 export function parsePreferences(value: unknown): Preferences {
