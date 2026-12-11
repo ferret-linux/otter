@@ -430,6 +430,10 @@ async function run() {
   check(schemeColors('#00BCD4', 'neutral', 'dark').primary !== schemeColors('#00BCD4', 'vibrant', 'dark').primary,
     'the scheme style does not change the primary colour');
   ok('theme: every scheme style builds light and dark from the accent');
+  const tooltip = light.components!.MuiTooltip!.styleOverrides!.tooltip as { color?: string };
+  check(tooltip.color === schemeColors(DEFAULT_PREFERENCES.accent, DEFAULT_PREFERENCES.scheme, 'light').onSurface,
+    `light tooltips have text ${tooltip.color}`);
+  ok('theme: tooltip text follows the scheme, readable in light mode');
   check(fontStack('My "Odd" Font', 'mono') === '"My Odd Font", "Fira Code", monospace',
     `a font name is not quoted safely: ${fontStack('My "Odd" Font', 'mono')}`);
   const gone = buildTheme({ ...DEFAULT_PREFERENCES, uiFont: 'Gone Font', monoFont: 'Gone Mono' }, 'dark');

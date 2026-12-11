@@ -363,7 +363,7 @@ export function buildTheme(prefs: Preferences, mode: Mode): Theme {
       },
       // Icon buttons share the one corner radius instead of MUI's circle.
       MuiIconButton: { styleOverrides: { root: { borderRadius: RADIUS } } },
-      MuiTooltip: { styleOverrides: { tooltip: { borderRadius: RADIUS, backgroundColor: surfaces.highest, fontSize: 12 } } },
+      MuiTooltip: { styleOverrides: { tooltip: { borderRadius: RADIUS, backgroundColor: surfaces.highest, color: colors.onSurface, fontSize: 12 } } },
       // An expander is a flat row that tints under the pointer.
       MuiAccordion: {
         defaultProps: { elevation: 0, disableGutters: true },
