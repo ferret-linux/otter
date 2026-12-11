@@ -37,13 +37,29 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     return () => query.removeEventListener('change', follow);
   }, []);
 
+  // One save at a time, and only the latest waiting one: dragging the colour
+  // picker changes the accent many times a second.
+  const saving = useRef(false);
+  const waiting = useRef<Preferences | null>(null);
+  const save = useCallback(async (next: Preferences) => {
+    waiting.current = next;
+    if (saving.current) return;
+    saving.current = true;
+    while (waiting.current) {
+      const value = waiting.current;
+      waiting.current = null;
+      await window.otter.preferences.set(value).catch((err: unknown) => console.error('could not save preferences', err));
+    }
+    saving.current = false;
+  }, []);
+
   // Saved outside the state updater, which StrictMode runs twice.
   const update = useCallback((patch: Partial<Preferences>) => {
     const next = { ...latest.current, ...patch };
     latest.current = next;
     setPrefs(next);
-    window.otter.preferences.set(next).catch((err: unknown) => console.error('could not save preferences', err));
-  }, []);
+    void save(next);
+  }, [save]);
 
   const mode: Mode = prefs.theme === 'auto' ? (desktopDark ? 'dark' : 'light') : prefs.theme;
   const theme = useMemo(() => buildTheme(prefs, mode), [prefs, mode]);

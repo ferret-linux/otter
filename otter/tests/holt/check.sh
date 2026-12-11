@@ -390,6 +390,13 @@ async function run() {
   check(saved.length === 1 && saved[0].theme === 'dark' && saved[0].accent === DEFAULT_PREFERENCES.accent,
     `choosing dark saved ${JSON.stringify(saved)}`);
   ok('preferences: automatic follows the desktop live; a change applies and saves');
+  prefsProbe!.update({ accent: '#111111' });
+  prefsProbe!.update({ accent: '#222222' });
+  prefsProbe!.update({ accent: '#333333' });
+  await tick();
+  check(saved.length === 3 && saved[1].accent === '#111111' && saved[2].accent === '#333333',
+    `quick changes were not coalesced: ${saved.map((item) => item.accent).join(' ')}`);
+  ok('preferences: quick changes save the first and the latest, not each one');
   prefsRoot.unmount();
   prefsHost.remove();
   flipDesktop(true);
@@ -516,6 +523,11 @@ async function run() {
   typeInto(hex, '#123456');
   await tick();
   check(lastSaved().accent === '#123456', `a typed colour saved ${lastSaved().accent}`);
+  const picker = inside('[aria-label="Custom colour"] input[type="color"]') as HTMLInputElement | null;
+  check(picker, 'with a custom colour chosen the colour picker is gone');
+  typeInto(picker!, '#abcdef');
+  await tick();
+  check(lastSaved().accent === '#ABCDEF', `the colour picker saved ${lastSaved().accent}`);
   const mono = inside('input[name="mono-font"]') as HTMLInputElement;
   mono.focus();
   mono.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));

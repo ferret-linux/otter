@@ -80,12 +80,14 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** A round colour swatch; the chosen one carries a check. */
-function Swatch({ label, color, selected, onClick, children }: {
+/** A round colour swatch; the chosen one carries a check in place of its icon. */
+function Swatch({ label, color, selected, onClick, icon, children }: {
   label: string;
   color: string;
   selected: boolean;
   onClick?: () => void;
+  icon?: ReactNode;
+  /** Always rendered: the custom swatch's colour input must outlive a choice. */
   children?: ReactNode;
 }) {
   const theme = useTheme();
@@ -105,7 +107,8 @@ function Swatch({ label, color, selected, onClick, children }: {
         '&:hover': { transform: 'scale(1.08)' },
       }}
     >
-      {selected ? <CheckIcon fontSize="small" /> : children}
+      {selected ? <CheckIcon fontSize="small" /> : icon}
+      {children}
     </ButtonBase>
   );
 }
@@ -222,8 +225,12 @@ export default function HoltSettings() {
                 onClick={() => update({ accent: preset.hex })}
               />
             ))}
-            <Swatch label="Custom colour" color={custom ? prefs.accent : theme.palette.surface.highest} selected={custom}>
-              <ColorizeOutlinedIcon fontSize="small" sx={{ color: 'text.secondary' }} />
+            <Swatch
+              label="Custom colour"
+              color={custom ? prefs.accent : theme.palette.surface.highest}
+              selected={custom}
+              icon={<ColorizeOutlinedIcon fontSize="small" sx={{ color: 'text.secondary' }} />}
+            >
               <input
                 type="color"
                 value={prefs.accent.toLowerCase()}
