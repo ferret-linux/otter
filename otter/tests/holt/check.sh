@@ -250,8 +250,9 @@ import { NotificationProvider, NotificationToggle, useNotifications } from '$hol
 import Button from '@mui/material/Button';
 import Registry from '$holt/src/pages/Registry';
 import Cleanup from '$holt/src/pages/Cleanup';
+import Settings from '$holt/src/pages/Settings';
 import { errorMessage } from '$holt/src/otterJson';
-import { getLuminance, ThemeProvider } from '@mui/material/styles';
+import { getLuminance } from '@mui/material/styles';
 import { buildTheme, schemeColors } from '$holt/src/theme';
 import { DEFAULT_PREFERENCES, SCHEME_STYLES } from '$holt/electron/preferences';
 import type { Preferences } from '$holt/electron/preferences';
@@ -307,6 +308,10 @@ const flipDesktop = (dark: boolean) => {
 (window as unknown as { otter: unknown }).otter = {
   run: (_command: string, args: string[]) => {
     if (args[0] === 'list') return Promise.resolve(done([]));
+    if (args[0] === 'settings') {
+      return Promise.resolve(done([{ section: 'container', field: 'hostname', kind: 'text', value: '',
+        description: 'Default hostname.' }]));
+    }
     if (args[1] === 'list') {
       const result = done(images());
       if (!holdReads) return Promise.resolve(result);
@@ -330,6 +335,7 @@ const flipDesktop = (dark: boolean) => {
     return () => listeners.delete(listener);
   },
   copyText: () => Promise.resolve(),
+  fonts: () => Promise.resolve([{ family: 'Noto Sans', mono: false }, { family: 'Iosevka', mono: true }]),
   preferences: {
     initial: DEFAULT_PREFERENCES,
     set: (value: Preferences) => {
@@ -343,9 +349,9 @@ const mount = async (page: JSX.Element) => {
   const host = document.body.appendChild(document.createElement('div'));
   const root = createRoot(host);
   root.render(
-    <ThemeProvider theme={buildTheme(DEFAULT_PREFERENCES, 'dark')}>
+    <PreferencesProvider>
       <NotificationProvider>{page}</NotificationProvider>
-    </ThemeProvider>,
+    </PreferencesProvider>,
   );
   await tick();
   return { host, close: () => { root.unmount(); host.remove(); } };
@@ -483,6 +489,54 @@ async function run() {
   check(remove('Alpha').disabled && remove('Bravo').disabled, 'an older list read replaced a newer one');
   ok('registry: a list read that answers late is ignored');
   registry.close();
+
+  const settings = await mount(<Settings version="" />);
+  await tick();
+  const inside = (selector: string) => settings.host.querySelector<HTMLElement>(selector)!;
+  const pressNamed = (label: string) =>
+    [...settings.host.querySelectorAll<HTMLButtonElement>('button')].find((item) => item.textContent === label)!;
+  const typeInto = (input: HTMLInputElement, value: string) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const lastSaved = () => saved[saved.length - 1];
+  check(inside('[aria-label="Settings for"]') && pressNamed('Holt').getAttribute('aria-pressed') === 'true',
+    'Settings does not open on the Holt view');
+  pressNamed('Light').click();
+  await tick();
+  check(lastSaved()?.theme === 'light', 'choosing Light did not save it');
+  inside('[aria-label="Rose"]').click();
+  await tick();
+  check(lastSaved().accent === '#E8638B', `choosing Rose saved ${lastSaved().accent}`);
+  const hex = inside('input[name="accent-hex"]') as HTMLInputElement;
+  const count = saved.length;
+  typeInto(hex, '#12');
+  await tick();
+  check(saved.length === count && hex.getAttribute('aria-invalid') === 'true', 'a half-typed colour was saved or not flagged');
+  typeInto(hex, '#123456');
+  await tick();
+  check(lastSaved().accent === '#123456', `a typed colour saved ${lastSaved().accent}`);
+  const mono = inside('input[name="mono-font"]') as HTMLInputElement;
+  mono.focus();
+  mono.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+  await tick();
+  const options = [...document.querySelectorAll('[role="option"]')].map((item) => item.textContent);
+  check(options.includes('Fira CodeBuilt-in') && options.includes('Iosevka') && !options.some((item) => item!.startsWith('Noto')),
+    `the mono font list reads ${JSON.stringify(options)}`);
+  mono.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  pressNamed('Otter').click();
+  await tick();
+  const hostname = inside('input[name="hostname"]') as HTMLInputElement;
+  typeInto(hostname, 'edited');
+  await tick();
+  pressNamed('Holt').click();
+  await tick();
+  pressNamed('Otter').click();
+  await tick();
+  check((inside('input[name="hostname"]') as HTMLInputElement).value === 'edited', 'switching views lost an unsaved otter edit');
+  ok('settings: holt view saves each choice; otter edits survive the switch');
+  settings.close();
+  saved.length = 0;
 
   const cleanup = await mount(<Cleanup />);
   const button = (start: string) => [...cleanup.host.querySelectorAll('button')]
