@@ -141,26 +141,6 @@
       "build_number": 499
     },
     {
-      "name": "devuan",
-      "official_image": "ghcr.io/ferret-linux/devuan-otr:stable",
-      "family": "devuan",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-11T12:15:21Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 600780015,
-          "disk_size": 1574181298
-        }
-      },
-      "fallback_vendor_image": "docker.io/devuan/devuan:stable",
-      "build_number": 623
-    },
-    {
       "name": "steamos",
       "official_image": "ghcr.io/ferret-linux/steamos-otr:latest",
       "family": "steamos",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
       "build_number": 641
+    },
+    {
+      "name": "devuan",
+      "official_image": "ghcr.io/ferret-linux/devuan-otr:stable",
+      "family": "devuan",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-11T23:56:01Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 600814842,
+          "disk_size": 1574228918
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:stable",
+      "build_number": 624
     }
   ]
 }
