@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { Preferences } from './preferences';
 
 const subscribe = <T extends unknown[]>(channel: string, callback: (...args: T) => void) => {
   const listener = (_event: unknown, ...args: unknown[]) => callback(...(args as T));
@@ -39,6 +40,10 @@ const api = {
     defaultPath?: string;
     filters?: { name: string; extensions: string[] }[];
   }) => ipcRenderer.invoke('holt:pick-file', options),
+  preferences: {
+    initial: ipcRenderer.sendSync('holt:preferences:get-sync') as Preferences,
+    set: (value: Preferences) => ipcRenderer.invoke('holt:preferences:set', value),
+  },
   layout: {
     get: (manager?: string) => ipcRenderer.invoke('holt:layout:get', manager),
     set: (layout: unknown, manager?: string) => ipcRenderer.invoke('holt:layout:set', layout, manager),

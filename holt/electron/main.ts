@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme } from 'electron';
 import type { WebContents } from 'electron';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -7,6 +7,8 @@ import { spawn } from 'child_process';
 import type { ChildProcessWithoutNullStreams } from 'child_process';
 import * as pty from 'node-pty';
 import { readLines } from './lines';
+import { parsePreferences } from './preferences';
+import type { Preferences } from './preferences';
 import { LiveList } from './liveList';
 import { keepTail, LOG_MAX_BYTES, LOG_MAX_COMMANDS, OUTPUT_MAX_BYTES, overflow } from './logCap';
 
@@ -17,9 +19,9 @@ function createWindow(): void {
     height: 800,
     minWidth: 800,
     minHeight: 600,
-    // Dark from the first frame, before the page paints: Electron's default
-    // is white, which flashed on launch. Holt's background (surfaces.base).
-    backgroundColor: '#191C1C',
+    // Holt's background from the first frame, before the page paints:
+    // Electron's default is white, which flashed on a dark launch.
+    backgroundColor: darkWindow() ? '#111414' : '#F5FAFA',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -572,23 +574,53 @@ ipcMain.handle('holt:layout:get', async (_event, manager?: string): Promise<Cons
 });
 
 // Writes go one at a time, each to a temp file renamed over the old one, so
-// the file is always a complete layout.
-let layoutWrites: Promise<void> = Promise.resolve();
+// a file is always complete.
+let jsonWrites: Promise<void> = Promise.resolve();
+
+function writeJsonAtomic(target: string, value: unknown): Promise<void> {
+  const write = async () => {
+    const temp = `${target}.tmp`;
+    await fs.promises.mkdir(path.dirname(target), { recursive: true });
+    await fs.promises.writeFile(temp, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
+    await fs.promises.rename(temp, target);
+  };
+  const done = jsonWrites.then(write);
+  jsonWrites = done.catch(() => undefined);
+  return done;
+}
 
 ipcMain.handle('holt:layout:set', (_event, value: unknown, manager?: string): Promise<void> => {
   const layout = parseLayout(value);
   if (!layout) return Promise.reject(new Error('invalid console layout'));
-  const write = async () => {
-    const target = layoutPath(manager);
-    const temp = `${target}.tmp`;
-    await fs.promises.mkdir(path.dirname(target), { recursive: true });
-    await fs.promises.writeFile(temp, `${JSON.stringify(layout, null, 2)}\n`, { mode: 0o600 });
-    await fs.promises.rename(temp, target);
-  };
-  const done = layoutWrites.then(write);
-  layoutWrites = done.catch(() => undefined);
-  return done;
+  return writeJsonAtomic(layoutPath(manager), layout);
 });
+
+// ---- Holt's own preferences ----
+
+const preferencesPath = (): string => path.join(app.getPath('userData'), 'preferences.json');
+
+/** The saved preferences; the defaults for a missing or unreadable file. */
+function readPreferences(): Preferences {
+  try {
+    return parsePreferences(JSON.parse(fs.readFileSync(preferencesPath(), 'utf8')));
+  } catch {
+    return parsePreferences(undefined);
+  }
+}
+
+/** Whether Holt opens dark: its theme, or the desktop's for automatic. */
+function darkWindow(): boolean {
+  const { theme } = readPreferences();
+  return theme === 'auto' ? nativeTheme.shouldUseDarkColors : theme === 'dark';
+}
+
+// Read synchronously so the page's first render already uses them.
+ipcMain.on('holt:preferences:get-sync', (event) => {
+  event.returnValue = readPreferences();
+});
+
+ipcMain.handle('holt:preferences:set', (_event, value: unknown): Promise<void> =>
+  writeJsonAtomic(preferencesPath(), parsePreferences(value)));
 
 // ---- Native file dialogs for backup, restore and manifests ----
 

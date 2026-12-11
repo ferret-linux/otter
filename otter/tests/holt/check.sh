@@ -205,6 +205,25 @@ const byName = (state, name) => state.rows.find((row) => row.name === name);
 JS
 FAKE_STATE="$tmp/state" node "$tmp/driver.js" "$tmp/out/liveList.js" "$tmp/otter" "$tmp/state"
 
+# Holt's pure main-process modules, compiled on their own.
+(cd "$holt" && node_modules/.bin/tsc --ignoreConfig electron/preferences.ts --outDir "$tmp/pure" --module nodenext \
+    --moduleResolution nodenext --target es2022 --strict --types node --skipLibCheck)
+cat >"$tmp/pure.js" <<'JS'
+const assert = require('assert');
+const dir = process.argv[2];
+const { parsePreferences, DEFAULT_PREFERENCES } = require(`${dir}/preferences.js`);
+
+assert.deepStrictEqual(parsePreferences(undefined), DEFAULT_PREFERENCES);
+assert.deepStrictEqual(
+  parsePreferences({ theme: 'light', accent: 'teal', scheme: 'vibrant', uiFont: '', monoFont: 'Iosevka',
+    animations: 'no', toasts: false }),
+  { theme: 'light', accent: '#00BCD4', scheme: 'vibrant', uiFont: 'Roboto', monoFont: 'Iosevka',
+    animations: true, toasts: false });
+assert.strictEqual(parsePreferences({ scheme: 'tonal_spot' }).scheme, 'neutral');
+console.log('ok   preferences: bad fields fall back to defaults, good ones kept');
+JS
+node "$tmp/pure.js" "$tmp/pure"
+
 # The pages, built from the real sources and clicked in a headless Electron.
 ui="$tmp/ui"
 mkdir "$ui"

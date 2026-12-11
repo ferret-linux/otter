@@ -1,3 +1,5 @@
+import type { Preferences } from '../electron/preferences';
+
 export interface RunResult {
   stdout: string;
   stderr: string;
@@ -328,6 +330,11 @@ export interface OtterApi {
     onExit: (callback: (id: number, code: number) => void) => () => void;
   };
   pickFile: (options: PickFileOptions) => Promise<string | null>;
+  preferences: {
+    /** Holt's preferences as saved when the window opened. */
+    initial: Preferences;
+    set: (value: Preferences) => Promise<void>;
+  };
   layout: {
     /** The saved Console layout; an empty one if none is saved or the file is unreadable. */
     get: (manager?: Manager) => Promise<ConsoleLayout>;
