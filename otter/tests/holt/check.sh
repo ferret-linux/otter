@@ -223,6 +223,7 @@ import { createRoot } from 'react-dom/client';
 import { NotificationProvider, useNotifications } from '$holt/src/notifications';
 import Registry from '$holt/src/pages/Registry';
 import Cleanup from '$holt/src/pages/Cleanup';
+import { errorMessage } from '$holt/src/otterJson';
 TSX
 cat >>"$ui/entry.tsx" <<'TSX'
 
@@ -298,6 +299,10 @@ function Notifier() {
 }
 
 async function run() {
+  const wrapped = errorMessage(new Error("Error invoking remote method 'otter:run': Error: ERROR failed to stop 'x'"));
+  check(wrapped === "ERROR failed to stop 'x'", `a failed otter run reads: ${wrapped}`);
+  ok("errors: a failed call shows otter's message, not Electron's IPC wrapper");
+
   const notifier = await mount(<Notifier />);
   notify('success', 'First');
   await tick();

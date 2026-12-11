@@ -14,6 +14,7 @@ import TextField from '@mui/material/TextField';
 import CircularProgress from '@mui/material/CircularProgress';
 import type { SettingsEntry } from '../types';
 import { useNotifications } from '../notifications';
+import { errorMessage } from '../otterJson';
 import PageHeader from '../components/PageHeader';
 import { FORM_WIDTH } from '../theme';
 
@@ -41,8 +42,7 @@ export default function Settings({ version }: { version: string }) {
       setValues(vals);
       setInitial(vals);
     } catch (err) {
-      const e = err as { message?: string; stderr?: string };
-      notify('error', 'Failed to load settings', e.stderr || e.message || 'Unknown error');
+      notify('error', 'Failed to load settings', errorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -81,8 +81,7 @@ export default function Settings({ version }: { version: string }) {
         setInitial({ ...values });
       }
     } catch (err) {
-      const e = err as { message?: string; stderr?: string };
-      notify('error', 'Failed to save settings', e.stderr || e.message || 'Unknown error');
+      notify('error', 'Failed to save settings', errorMessage(err));
     } finally {
       setBusy(false);
     }

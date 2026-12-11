@@ -23,6 +23,7 @@ import type { DataContainer, RegistryEntry } from '../types';
 import { imageBase, prettyName } from '../distros';
 import PageHeader from '../components/PageHeader';
 import { useNotifications } from '../notifications';
+import { errorMessage } from '../otterJson';
 import useOtterEvents from '../useOtterEvents';
 
 const FAMILY_LABELS: Record<string, string> = {
@@ -145,9 +146,8 @@ export default function Registry({ search }: RegistryProps) {
       setInUseImages(list.map((c) => imageBase(c.image)));
     } catch (err) {
       if (id !== latestLoad.current) return;
-      const e = err as { message?: string; stderr?: string };
       setFailed(true);
-      notify('error', 'Failed to load registry', e.stderr || e.message || 'Unknown error');
+      notify('error', 'Failed to load registry', errorMessage(err));
     } finally {
       if (id === latestLoad.current) setLoading(false);
     }
@@ -174,8 +174,7 @@ export default function Registry({ search }: RegistryProps) {
       const { stderr } = await window.otter.run('otter', args);
       if (stderr.trim()) notify('warning', `otter reported on ${action} ${name}`, stderr.trim());
     } catch (err) {
-      const e = err as { message?: string; stderr?: string };
-      notify('error', `Failed to ${action} ${name}`, e.stderr || e.message || 'Unknown error');
+      notify('error', `Failed to ${action} ${name}`, errorMessage(err));
     } finally {
       setBusy(({ [name]: _done, ...others }) => others);
     }

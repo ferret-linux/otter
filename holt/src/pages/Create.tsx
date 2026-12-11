@@ -25,6 +25,7 @@ import { normalizeRegistryEntries } from '../types';
 import type { RegistryEntry } from '../types';
 import { imageBase, prettyName } from '../distros';
 import { useNotifications } from '../notifications';
+import { errorMessage } from '../otterJson';
 import PageHeader from '../components/PageHeader';
 import { FORM_WIDTH } from '../theme';
 
@@ -78,8 +79,7 @@ export default function Create() {
       if (stderr) notify('warning', 'otter reported', stderr.trim());
       setImages(normalizeRegistryEntries(JSON.parse(stdout)));
     } catch (err) {
-      const e = err as { message?: string; stderr?: string };
-      notify('error', 'Failed to load images', e.stderr || e.message || 'Unknown error');
+      notify('error', 'Failed to load images', errorMessage(err));
     }
   }, [notify]);
 
@@ -155,8 +155,7 @@ export default function Create() {
       if (stderr.trim()) notify('warning', 'otter reported', stderr.trim());
       notify('info', 'Create finished', lastMessage);
     } catch (err) {
-      const e = err as { message?: string; stderr?: string };
-      notify('error', 'Failed to create container', e.stderr || e.message || 'Unknown error');
+      notify('error', 'Failed to create container', errorMessage(err));
     } finally {
       unsubscribe();
       setBusy(false);

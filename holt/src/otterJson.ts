@@ -54,7 +54,11 @@ export function envelopeError(envelope: ActionEnvelope): string | null {
   return envelope.ok ? null : `otter ${envelope.command} failed`;
 }
 
+// Electron rejects a failed IPC call with the main process's error wrapped
+// as "Error invoking remote method '<channel>': Error: <message>".
+const IPC_WRAPPER = /^Error invoking remote method '[^']*': (?:\w*Error: )?/;
+
 export function errorMessage(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  return String(err);
+  const message = err instanceof Error ? err.message : String(err);
+  return message.replace(IPC_WRAPPER, '');
 }

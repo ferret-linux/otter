@@ -85,8 +85,7 @@ export default function Home({ search = '', takeStartup }: HomeProps) {
         notify('warning', `otter reported on ${action} ${container.name}`, res.stderr.trim());
       }
     } catch (err) {
-      const e = err as { message?: string; stderr?: string };
-      notify('error', `Failed to ${action} ${container.name}`, e.stderr || e.message || 'Unknown error');
+      notify('error', `Failed to ${action} ${container.name}`, errorMessage(err));
     } finally {
       setBusyAction(null);
     }
