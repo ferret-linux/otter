@@ -22,9 +22,11 @@ import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined';
 import CheckIcon from '@mui/icons-material/Check';
 import ColorizeOutlinedIcon from '@mui/icons-material/ColorizeOutlined';
 import { isHexColor, SCHEME_STYLES } from '../../../electron/preferences';
-import type { SchemeStyle, ThemeMode } from '../../../electron/preferences';
+import type { Preferences, SchemeStyle, ThemeMode } from '../../../electron/preferences';
 import type { SystemFont } from '../../../electron/fonts';
 import { usePreferences } from '../../preferences';
+import { useNotifications } from '../../notifications';
+import { errorMessage } from '../../otterJson';
 import { schemeColors } from '../../theme';
 import { BUILTIN_FONTS, fontStack } from '../../fonts';
 import SwitchRow from './SwitchRow';
@@ -116,6 +118,11 @@ function Swatch({ label, color, selected, onClick, icon, children }: {
 /** Holt's own preferences; each change applies and saves at once. */
 export default function HoltSettings() {
   const { prefs, mode, update } = usePreferences();
+  const { notify } = useNotifications();
+  // Each change applies at once; one that cannot be saved is reported.
+  const change = (patch: Partial<Preferences>) => {
+    update(patch).catch((err: unknown) => notify('error', 'Could not save Holt settings', errorMessage(err)));
+  };
   const theme = useTheme();
   const [systemFonts, setSystemFonts] = useState<SystemFont[]>([]);
   const [hex, setHex] = useState(prefs.accent);
@@ -166,7 +173,7 @@ export default function HoltSettings() {
 
   const typeHex = (value: string) => {
     setHex(value);
-    if (isHexColor(value)) update({ accent: value.toUpperCase() });
+    if (isHexColor(value)) change({ accent: value.toUpperCase() });
   };
 
   const fontPicker = (kind: 'ui' | 'mono', label: string) => {
@@ -178,7 +185,7 @@ export default function HoltSettings() {
         disableClearable
         options={options}
         value={value}
-        onChange={(_event, option) => update({ [key]: option.family })}
+        onChange={(_event, option) => change({ [key]: option.family })}
         getOptionLabel={(option) => option.family}
         isOptionEqualToValue={(option, chosen) => option.family === chosen.family}
         renderOption={({ key: optionKey, ...props }, option) => (
@@ -211,7 +218,7 @@ export default function HoltSettings() {
             exclusive
             size="small"
             value={prefs.theme}
-            onChange={(_event, next: ThemeMode | null) => next && update({ theme: next })}
+            onChange={(_event, next: ThemeMode | null) => next && change({ theme: next })}
             sx={{ '& .MuiToggleButton-root': { gap: 1, px: 2 } }}
           >
             <ToggleButton value="auto"><BrightnessAutoOutlinedIcon fontSize="small" />Automatic</ToggleButton>
@@ -228,7 +235,7 @@ export default function HoltSettings() {
                 label={preset.name}
                 color={preset.hex}
                 selected={preset.hex.toLowerCase() === prefs.accent.toLowerCase()}
-                onClick={() => update({ accent: preset.hex })}
+                onClick={() => change({ accent: preset.hex })}
               />
             ))}
             <Swatch
@@ -240,7 +247,7 @@ export default function HoltSettings() {
               <input
                 type="color"
                 value={prefs.accent.toLowerCase()}
-                onChange={(event) => update({ accent: event.target.value.toUpperCase() })}
+                onChange={(event) => change({ accent: event.target.value.toUpperCase() })}
                 style={{ position: 'absolute', opacity: 0, width: 0, height: 0, pointerEvents: 'none' }}
               />
             </Swatch>
@@ -263,7 +270,7 @@ export default function HoltSettings() {
             <Select
               labelId="scheme-style-label"
               value={prefs.scheme}
-              onChange={(event) => update({ scheme: event.target.value as SchemeStyle })}
+              onChange={(event) => change({ scheme: event.target.value as SchemeStyle })}
               renderValue={styleLabel}
             >
               {SCHEME_STYLES.map((style) => (
@@ -287,13 +294,13 @@ export default function HoltSettings() {
             label="Animations"
             description="Pages, menus, toasts and buttons move and fade."
             checked={prefs.animations}
-            onChange={(animations) => update({ animations })}
+            onChange={(animations) => change({ animations })}
           />
           <SwitchRow
             label="Show notification toasts"
             description="Off: notifications only collect in the panel."
             checked={prefs.toasts}
-            onChange={(toasts) => update({ toasts })}
+            onChange={(toasts) => change({ toasts })}
           />
         </Box>
       </Section>

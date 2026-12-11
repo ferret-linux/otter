@@ -11,15 +11,18 @@ interface PreferencesValue {
   prefs: Preferences;
   /** The mode in effect: the chosen theme, or the desktop's for automatic. */
   mode: Mode;
-  /** Applies `patch` at once and saves the result. */
-  update: (patch: Partial<Preferences>) => void;
+  /**
+   * Applies `patch` at once and saves the result. Settles once it is saved
+   * or a later change replaces it; rejects if saving it failed.
+   */
+  update: (patch: Partial<Preferences>) => Promise<void>;
 }
 
 // The defaults let a component render outside the provider.
 const PreferencesContext = createContext<PreferencesValue>({
   prefs: DEFAULT_PREFERENCES,
   mode: 'dark',
-  update: () => {},
+  update: () => Promise.resolve(),
 });
 
 const DARK_DESKTOP = '(prefers-color-scheme: dark)';
@@ -40,25 +43,35 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   // One save at a time, and only the latest waiting one: dragging the colour
   // picker changes the accent many times a second.
   const saving = useRef(false);
-  const waiting = useRef<Preferences | null>(null);
-  const save = useCallback(async (next: Preferences) => {
-    waiting.current = next;
+  const waiting = useRef<{ value: Preferences; resolve: () => void; reject: (err: unknown) => void } | null>(null);
+  const save = useCallback((value: Preferences) => new Promise<void>((resolve, reject) => {
+    // A change replaced before it was written settles with the newer one's
+    // write, which carries it.
+    waiting.current?.resolve();
+    waiting.current = { value, resolve, reject };
     if (saving.current) return;
     saving.current = true;
-    while (waiting.current) {
-      const value = waiting.current;
-      waiting.current = null;
-      await window.otter.preferences.set(value).catch((err: unknown) => console.error('could not save preferences', err));
-    }
-    saving.current = false;
-  }, []);
+    void (async () => {
+      while (waiting.current) {
+        const next = waiting.current;
+        waiting.current = null;
+        try {
+          await window.otter.preferences.set(next.value);
+          next.resolve();
+        } catch (err) {
+          next.reject(err);
+        }
+      }
+      saving.current = false;
+    })();
+  }), []);
 
   // Saved outside the state updater, which StrictMode runs twice.
   const update = useCallback((patch: Partial<Preferences>) => {
     const next = { ...latest.current, ...patch };
     latest.current = next;
     setPrefs(next);
-    void save(next);
+    return save(next);
   }, [save]);
 
   const mode: Mode = prefs.theme === 'auto' ? (desktopDark ? 'dark' : 'light') : prefs.theme;

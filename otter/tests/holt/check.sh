@@ -296,6 +296,7 @@ const report = (mode: string, paths: string[], removed: number, failed: string[]
 
 // Preferences saved by Holt, and a desktop whose light/dark the test flips.
 const saved: Preferences[] = [];
+let failSaves = false;
 let desktopDark = true;
 const desktopListeners = new Set<() => void>();
 window.matchMedia = ((media: string) => ({
@@ -345,6 +346,7 @@ const flipDesktop = (dark: boolean) => {
   preferences: {
     initial: DEFAULT_PREFERENCES,
     set: (value: Preferences) => {
+      if (failSaves) return Promise.reject(new Error('disk full'));
       saved.push(value);
       return Promise.resolve();
     },
@@ -598,6 +600,15 @@ async function run() {
   await tick();
   check((inside('input[name="hostname"]') as HTMLInputElement).value === 'edited', 'switching views lost an unsaved otter edit');
   ok('settings: holt view saves each choice; otter edits survive the switch');
+  failSaves = true;
+  pressNamed('Holt').click();
+  await tick();
+  pressNamed('Dark').click();
+  await tick();
+  failSaves = false;
+  check([...document.querySelectorAll('[role="status"]')].some((toast) => toast.textContent!.includes('disk full')),
+    'a failed save of the Holt settings went unreported');
+  ok('settings: a Holt setting that cannot be saved is reported');
   settings.close();
   saved.length = 0;
 
