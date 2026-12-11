@@ -246,6 +246,8 @@ import { errorMessage } from '$holt/src/otterJson';
 import { getLuminance, ThemeProvider } from '@mui/material/styles';
 import { buildTheme, schemeColors } from '$holt/src/theme';
 import { DEFAULT_PREFERENCES, SCHEME_STYLES } from '$holt/electron/preferences';
+import type { Preferences } from '$holt/electron/preferences';
+import { PreferencesProvider, usePreferences } from '$holt/src/preferences';
 TSX
 cat >>"$ui/entry.tsx" <<'TSX'
 
@@ -275,6 +277,23 @@ const report = (mode: string, paths: string[], removed: number, failed: string[]
     message: 'permission denied', hard: true })),
 });
 
+// Preferences saved by Holt, and a desktop whose light/dark the test flips.
+const saved: Preferences[] = [];
+let desktopDark = true;
+const desktopListeners = new Set<() => void>();
+window.matchMedia = ((media: string) => ({
+  media,
+  get matches() { return media.includes('dark') ? desktopDark : false; },
+  addEventListener: (_type: string, listener: () => void) => desktopListeners.add(listener),
+  removeEventListener: (_type: string, listener: () => void) => desktopListeners.delete(listener),
+  addListener: () => {},
+  removeListener: () => {},
+})) as unknown as typeof window.matchMedia;
+const flipDesktop = (dark: boolean) => {
+  desktopDark = dark;
+  desktopListeners.forEach((listener) => listener());
+};
+
 (window as unknown as { otter: unknown }).otter = {
   run: (_command: string, args: string[]) => {
     if (args[0] === 'list') return Promise.resolve(done([]));
@@ -301,6 +320,13 @@ const report = (mode: string, paths: string[], removed: number, failed: string[]
     return () => listeners.delete(listener);
   },
   copyText: () => Promise.resolve(),
+  preferences: {
+    initial: DEFAULT_PREFERENCES,
+    set: (value: Preferences) => {
+      saved.push(value);
+      return Promise.resolve();
+    },
+  },
 };
 
 const mount = async (page: JSX.Element) => {
@@ -324,7 +350,36 @@ function Notifier() {
   return null;
 }
 
+let prefsProbe: ReturnType<typeof usePreferences> | null = null;
+function PrefsProbe() {
+  prefsProbe = usePreferences();
+  return null;
+}
+
 async function run() {
+  window.otter.preferences.initial = { ...DEFAULT_PREFERENCES, theme: 'auto' };
+  const prefsHost = document.body.appendChild(document.createElement('div'));
+  const prefsRoot = createRoot(prefsHost);
+  prefsRoot.render(<PreferencesProvider><PrefsProbe /></PreferencesProvider>);
+  await tick();
+  const bodyColour = () => getComputedStyle(document.body).backgroundColor;
+  const darkBody = bodyColour();
+  check(prefsProbe!.mode === 'dark', `automatic started ${prefsProbe!.mode} on a dark desktop`);
+  flipDesktop(false);
+  await tick();
+  check(prefsProbe!.mode === 'light' && bodyColour() !== darkBody, 'automatic did not follow the desktop to light');
+  prefsProbe!.update({ theme: 'dark' });
+  await tick();
+  check(prefsProbe!.mode === 'dark', 'choosing dark did not apply');
+  check(saved.length === 1 && saved[0].theme === 'dark' && saved[0].accent === DEFAULT_PREFERENCES.accent,
+    `choosing dark saved ${JSON.stringify(saved)}`);
+  ok('preferences: automatic follows the desktop live; a change applies and saves');
+  prefsRoot.unmount();
+  prefsHost.remove();
+  flipDesktop(true);
+  saved.length = 0;
+  window.otter.preferences.initial = DEFAULT_PREFERENCES;
+
   const dark = buildTheme(DEFAULT_PREFERENCES, 'dark');
   const light = buildTheme(DEFAULT_PREFERENCES, 'light');
   check(dark.palette.mode === 'dark' && light.palette.mode === 'light', 'the theme ignores its mode');

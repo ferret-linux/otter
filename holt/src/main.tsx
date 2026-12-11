@@ -6,20 +6,16 @@ import '@fontsource/roboto/400.css';
 import '@fontsource/roboto/500.css';
 import '@fontsource/roboto/700.css';
 import './global.css';
-import { ThemeProvider } from '@mui/material/styles';
-import CssBaseline from '@mui/material/CssBaseline';
 import { HashRouter } from 'react-router-dom';
-import { buildTheme } from './theme';
-import { DEFAULT_PREFERENCES } from '../electron/preferences';
+import { PreferencesProvider } from './preferences';
 import App from './App';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <ThemeProvider theme={buildTheme(DEFAULT_PREFERENCES, 'dark')}>
-      <CssBaseline />
+    <PreferencesProvider>
       <HashRouter>
         <App />
       </HashRouter>
-    </ThemeProvider>
+    </PreferencesProvider>
   </React.StrictMode>,
 );

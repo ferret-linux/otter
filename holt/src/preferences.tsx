@@ -1,0 +1,62 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { ThemeProvider } from '@mui/material/styles';
+import CssBaseline from '@mui/material/CssBaseline';
+import { DEFAULT_PREFERENCES } from '../electron/preferences';
+import type { Preferences } from '../electron/preferences';
+import { buildTheme } from './theme';
+import type { Mode } from './theme';
+
+interface PreferencesValue {
+  prefs: Preferences;
+  /** The mode in effect: the chosen theme, or the desktop's for automatic. */
+  mode: Mode;
+  /** Applies `patch` at once and saves the result. */
+  update: (patch: Partial<Preferences>) => void;
+}
+
+// The defaults let a component render outside the provider.
+const PreferencesContext = createContext<PreferencesValue>({
+  prefs: DEFAULT_PREFERENCES,
+  mode: 'dark',
+  update: () => {},
+});
+
+const DARK_DESKTOP = '(prefers-color-scheme: dark)';
+
+/** Holt's preferences, and the theme built from them, for everything inside. */
+export function PreferencesProvider({ children }: { children: ReactNode }) {
+  const [prefs, setPrefs] = useState(() => window.otter.preferences.initial);
+  const latest = useRef(prefs);
+  const [desktopDark, setDesktopDark] = useState(() => window.matchMedia(DARK_DESKTOP).matches);
+
+  useEffect(() => {
+    const query = window.matchMedia(DARK_DESKTOP);
+    const follow = () => setDesktopDark(query.matches);
+    query.addEventListener('change', follow);
+    return () => query.removeEventListener('change', follow);
+  }, []);
+
+  // Saved outside the state updater, which StrictMode runs twice.
+  const update = useCallback((patch: Partial<Preferences>) => {
+    const next = { ...latest.current, ...patch };
+    latest.current = next;
+    setPrefs(next);
+    window.otter.preferences.set(next).catch((err: unknown) => console.error('could not save preferences', err));
+  }, []);
+
+  const mode: Mode = prefs.theme === 'auto' ? (desktopDark ? 'dark' : 'light') : prefs.theme;
+  const theme = useMemo(() => buildTheme(prefs, mode), [prefs, mode]);
+  const value = useMemo(() => ({ prefs, mode, update }), [prefs, mode, update]);
+
+  return (
+    <PreferencesContext.Provider value={value}>
+      <ThemeProvider theme={theme}>
+        <CssBaseline />
+        {children}
+      </ThemeProvider>
+    </PreferencesContext.Provider>
+  );
+}
+
+export const usePreferences = (): PreferencesValue => useContext(PreferencesContext);

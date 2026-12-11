@@ -1,14 +1,51 @@
 import { useEffect, useRef } from 'react';
+import type { ITheme } from '@xterm/xterm';
 import Box from '@mui/material/Box';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { useTheme } from '@mui/material/styles';
+import { alpha, useTheme } from '@mui/material/styles';
+import type { Theme } from '@mui/material/styles';
+
+// xterm's default colours are for a dark background; on a light one its
+// white and yellow are unreadable, so light mode gets its own.
+const LIGHT_ANSI: ITheme = {
+  black: '#1F2328',
+  red: '#C62828',
+  green: '#2E7D32',
+  yellow: '#8D6E00',
+  blue: '#1565C0',
+  magenta: '#8E24AA',
+  cyan: '#00838F',
+  white: '#6E7781',
+  brightBlack: '#57606A',
+  brightRed: '#B71C1C',
+  brightGreen: '#1B5E20',
+  brightYellow: '#6D5500',
+  brightBlue: '#0D47A1',
+  brightMagenta: '#6A1B9A',
+  brightCyan: '#006064',
+  brightWhite: '#424A53',
+};
+
+/** The terminal's colours for Holt's theme. */
+const terminalTheme = (theme: Theme): ITheme => ({
+  ...(theme.palette.mode === 'light' ? LIGHT_ANSI : {}),
+  background: theme.palette.surface.console,
+  foreground: theme.palette.text.primary,
+  cursor: theme.palette.primary.main,
+  cursorAccent: theme.palette.surface.console,
+  selectionBackground: alpha(theme.palette.primary.main, 0.3),
+});
 
 /** One xterm view bound to a pty session that lives in the main process. */
 export default function TerminalView({ id }: { id: number }) {
   const host = useRef<HTMLDivElement>(null);
-  const background = useTheme().palette.surface.console;
+  const theme = useTheme();
+  const terminal = useRef<Terminal | null>(null);
+  // The theme a new terminal starts with; later changes apply below.
+  const startTheme = useRef(theme);
+  startTheme.current = theme;
 
   useEffect(() => {
     const element = host.current;
@@ -17,12 +54,13 @@ export default function TerminalView({ id }: { id: number }) {
       cursorBlink: true,
       fontFamily: 'ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", monospace',
       fontSize: 13,
-      theme: { background },
+      theme: terminalTheme(startTheme.current),
       scrollback: 5000,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(element);
+    terminal.current = term;
 
     let disposed = false;
     // A hidden page (kept alive) has no size; fit again once it is shown.
@@ -51,9 +89,14 @@ export default function TerminalView({ id }: { id: number }) {
       observer.disconnect();
       input.dispose();
       offData();
+      terminal.current = null;
       term.dispose();
     };
   }, [id]);
+
+  useEffect(() => {
+    if (terminal.current) terminal.current.options.theme = terminalTheme(theme);
+  }, [theme]);
 
   // The padding goes on a wrapper: xterm's fit addon sizes the terminal from
   // its container's height, which under border-box would include padding
