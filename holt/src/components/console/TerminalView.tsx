@@ -43,6 +43,7 @@ export default function TerminalView({ id }: { id: number }) {
   const host = useRef<HTMLDivElement>(null);
   const theme = useTheme();
   const terminal = useRef<Terminal | null>(null);
+  const fitter = useRef<FitAddon | null>(null);
   // The theme a new terminal starts with; later changes apply below.
   const startTheme = useRef(theme);
   startTheme.current = theme;
@@ -52,7 +53,7 @@ export default function TerminalView({ id }: { id: number }) {
     if (!element) return undefined;
     const term = new Terminal({
       cursorBlink: true,
-      fontFamily: 'ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", monospace',
+      fontFamily: startTheme.current.mono,
       fontSize: 13,
       theme: terminalTheme(startTheme.current),
       scrollback: 5000,
@@ -61,6 +62,7 @@ export default function TerminalView({ id }: { id: number }) {
     term.loadAddon(fit);
     term.open(element);
     terminal.current = term;
+    fitter.current = fit;
 
     let disposed = false;
     // A hidden page (kept alive) has no size; fit again once it is shown.
@@ -77,6 +79,18 @@ export default function TerminalView({ id }: { id: number }) {
       resize();
       term.focus();
     });
+    // xterm measures its cells when it opens; a web font still loading then
+    // leaves them sized for the fallback. Measure again once it has loaded.
+    const font = `13px ${startTheme.current.mono}`;
+    if (!document.fonts.check(font)) {
+      void document.fonts.load(font).then(() => {
+        if (disposed) return;
+        const family = term.options.fontFamily!;
+        term.options.fontFamily = 'monospace';
+        term.options.fontFamily = family;
+        resize();
+      });
+    }
     const offData = window.otter.term.onData((sessionId, data) => {
       if (sessionId === id) term.write(data);
     });
@@ -95,8 +109,18 @@ export default function TerminalView({ id }: { id: number }) {
   }, [id]);
 
   useEffect(() => {
-    if (terminal.current) terminal.current.options.theme = terminalTheme(theme);
-  }, [theme]);
+    const term = terminal.current;
+    if (!term) return;
+    term.options.theme = terminalTheme(theme);
+    if (term.options.fontFamily !== theme.mono) {
+      term.options.fontFamily = theme.mono;
+      // A new font has new cell sizes; refit unless the page is hidden.
+      if (host.current?.clientWidth) {
+        fitter.current?.fit();
+        void window.otter.term.resize(id, term.cols, term.rows);
+      }
+    }
+  }, [theme, id]);
 
   // The padding goes on a wrapper: xterm's fit addon sizes the terminal from
   // its container's height, which under border-box would include padding

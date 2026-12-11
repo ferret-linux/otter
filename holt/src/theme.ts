@@ -19,6 +19,7 @@ import {
   SchemeVibrant,
 } from '@material/material-color-utilities';
 import type { Preferences, SchemeStyle } from '../electron/preferences';
+import { fontStack } from './fonts';
 
 // Holt's buttons are filled (the main action) or tonal (everything else):
 // never outlined or bare text. Chips are tinted fills, never outlined.
@@ -36,6 +37,13 @@ declare module '@mui/material/Chip' {
 }
 
 declare module '@mui/material/styles' {
+  interface Theme {
+    /** The CSS font stack for code, terminals and logs. */
+    mono: string;
+  }
+  interface ThemeOptions {
+    mono?: string;
+  }
   interface Palette {
     surface: HoltColors;
   }
@@ -190,8 +198,10 @@ export function buildTheme(prefs: Preferences, mode: Mode): Theme {
     },
     shape: { borderRadius: RADIUS },
     typography: {
+      fontFamily: fontStack(prefs.uiFont, 'ui'),
       button: { textTransform: 'none', fontWeight: 500 },
     },
+    mono: fontStack(prefs.monoFont, 'mono'),
   });
   const neutral = {
     backgroundColor: surfaces.highest,

@@ -295,7 +295,7 @@ export default function Registry({ search }: RegistryProps) {
                     variant="body2"
                     noWrap
                     title={entry.image}
-                    sx={{ fontFamily: 'monospace', color: 'text.secondary', minWidth: 0 }}
+                    sx={{ fontFamily: (theme) => theme.mono, color: 'text.secondary', minWidth: 0 }}
                   >
                     {entry.image}
                   </Typography>

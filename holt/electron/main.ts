@@ -3,12 +3,14 @@ import type { WebContents } from 'electron';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { spawn } from 'child_process';
+import { execFile, spawn } from 'child_process';
 import type { ChildProcessWithoutNullStreams } from 'child_process';
 import * as pty from 'node-pty';
 import { readLines } from './lines';
 import { parsePreferences } from './preferences';
 import type { Preferences } from './preferences';
+import { parseFcList } from './fonts';
+import type { SystemFont } from './fonts';
 import { LiveList } from './liveList';
 import { keepTail, LOG_MAX_BYTES, LOG_MAX_COMMANDS, OUTPUT_MAX_BYTES, overflow } from './logCap';
 
@@ -618,6 +620,14 @@ function darkWindow(): boolean {
 ipcMain.on('holt:preferences:get-sync', (event) => {
   event.returnValue = readPreferences();
 });
+
+// The installed fonts; none when fontconfig is missing or fails, so Holt
+// offers only its built-in ones.
+ipcMain.handle('holt:fonts', (): Promise<SystemFont[]> =>
+  new Promise((resolve) => {
+    execFile('fc-list', ['--format', '%{family[0]}|%{spacing}\n'], { maxBuffer: 16 * 1024 * 1024 }, (err, stdout) =>
+      resolve(err ? [] : parseFcList(stdout)));
+  }));
 
 ipcMain.handle('holt:preferences:set', (_event, value: unknown): Promise<void> =>
   writeJsonAtomic(preferencesPath(), parsePreferences(value)));

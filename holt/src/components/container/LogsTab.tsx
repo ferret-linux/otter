@@ -138,7 +138,7 @@ export default function LogsTab({ name, manager }: LogsTabProps) {
           bgcolor: 'surface.console',
           borderRadius: 1,
           p: 1.5,
-          fontFamily: 'ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", monospace',
+          fontFamily: (theme) => theme.mono,
           fontSize: 12.5,
           whiteSpace: 'pre-wrap',
           wordBreak: 'break-all',

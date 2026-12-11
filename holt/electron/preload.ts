@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { Preferences } from './preferences';
+import type { SystemFont } from './fonts';
 
 const subscribe = <T extends unknown[]>(channel: string, callback: (...args: T) => void) => {
   const listener = (_event: unknown, ...args: unknown[]) => callback(...(args as T));
@@ -40,6 +41,7 @@ const api = {
     defaultPath?: string;
     filters?: { name: string; extensions: string[] }[];
   }) => ipcRenderer.invoke('holt:pick-file', options),
+  fonts: (): Promise<SystemFont[]> => ipcRenderer.invoke('holt:fonts'),
   preferences: {
     initial: ipcRenderer.sendSync('holt:preferences:get-sync') as Preferences,
     set: (value: Preferences) => ipcRenderer.invoke('holt:preferences:set', value),

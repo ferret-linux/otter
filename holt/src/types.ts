@@ -1,4 +1,5 @@
 import type { Preferences } from '../electron/preferences';
+import type { SystemFont } from '../electron/fonts';
 
 export interface RunResult {
   stdout: string;
@@ -330,6 +331,8 @@ export interface OtterApi {
     onExit: (callback: (id: number, code: number) => void) => () => void;
   };
   pickFile: (options: PickFileOptions) => Promise<string | null>;
+  /** The fonts installed on the machine; none if fontconfig is missing. */
+  fonts: () => Promise<SystemFont[]>;
   preferences: {
     /** Holt's preferences as saved when the window opened. */
     initial: Preferences;

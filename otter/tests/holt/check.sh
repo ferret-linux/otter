@@ -206,7 +206,7 @@ JS
 FAKE_STATE="$tmp/state" node "$tmp/driver.js" "$tmp/out/liveList.js" "$tmp/otter" "$tmp/state"
 
 # Holt's pure main-process modules, compiled on their own.
-(cd "$holt" && node_modules/.bin/tsc --ignoreConfig electron/preferences.ts --outDir "$tmp/pure" --module nodenext \
+(cd "$holt" && node_modules/.bin/tsc --ignoreConfig electron/preferences.ts electron/fonts.ts --outDir "$tmp/pure" --module nodenext \
     --moduleResolution nodenext --target es2022 --strict --types node --skipLibCheck)
 cat >"$tmp/pure.js" <<'JS'
 const assert = require('assert');
@@ -221,6 +221,13 @@ assert.deepStrictEqual(
     animations: true, toasts: false });
 assert.strictEqual(parsePreferences({ scheme: 'tonal_spot' }).scheme, 'neutral');
 console.log('ok   preferences: bad fields fall back to defaults, good ones kept');
+
+const { parseFcList } = require(`${dir}/fonts.js`);
+assert.deepStrictEqual(
+  parseFcList('Fira Code|100\nNoto Sans|\nFira Code|100\n|0\nDejaVu Sans Mono|100\nnoto sans|0\n'),
+  [{ family: 'DejaVu Sans Mono', mono: true }, { family: 'Fira Code', mono: true }, { family: 'Noto Sans', mono: false }]);
+assert.deepStrictEqual(parseFcList(''), []);
+console.log('ok   fonts: fc-list families parse, mono marked, duplicates merged');
 JS
 node "$tmp/pure.js" "$tmp/pure"
 
@@ -248,6 +255,7 @@ import { buildTheme, schemeColors } from '$holt/src/theme';
 import { DEFAULT_PREFERENCES, SCHEME_STYLES } from '$holt/electron/preferences';
 import type { Preferences } from '$holt/electron/preferences';
 import { PreferencesProvider, usePreferences } from '$holt/src/preferences';
+import { fontStack } from '$holt/src/fonts';
 TSX
 cat >>"$ui/entry.tsx" <<'TSX'
 
@@ -398,6 +406,12 @@ async function run() {
   check(schemeColors('#00BCD4', 'neutral', 'dark').primary !== schemeColors('#00BCD4', 'vibrant', 'dark').primary,
     'the scheme style does not change the primary colour');
   ok('theme: every scheme style builds light and dark from the accent');
+  check(fontStack('My "Odd" Font', 'mono') === '"My Odd Font", "Fira Code", monospace',
+    `a font name is not quoted safely: ${fontStack('My "Odd" Font', 'mono')}`);
+  const gone = buildTheme({ ...DEFAULT_PREFERENCES, uiFont: 'Gone Font', monoFont: 'Gone Mono' }, 'dark');
+  check(gone.typography.fontFamily!.endsWith('Roboto, sans-serif') && gone.mono.endsWith('"Fira Code", monospace'),
+    'a missing font does not fall back to a built-in one');
+  ok('fonts: any font name is quoted safely and falls back to a built-in');
 
   const wrapped = errorMessage(new Error("Error invoking remote method 'otter:run': Error: ERROR failed to stop 'x'"));
   check(wrapped === "ERROR failed to stop 'x'", `a failed otter run reads: ${wrapped}`);

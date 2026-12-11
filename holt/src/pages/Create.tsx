@@ -182,7 +182,7 @@ export default function Create() {
             <Typography
               variant="body2"
               color="text.secondary"
-              sx={{ mt: 0.5, fontFamily: 'monospace', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+              sx={{ mt: 0.5, fontFamily: (theme) => theme.mono, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
             >
               {step}
             </Typography>
@@ -231,7 +231,7 @@ export default function Create() {
                           {prettyName(entry.name)}
                           <Box
                             component="span"
-                            sx={{ fontFamily: 'monospace', ml: 1, color: 'text.secondary' }}
+                            sx={{ fontFamily: (theme) => theme.mono, ml: 1, color: 'text.secondary' }}
                           >
                             {entry.image}
                           </Box>

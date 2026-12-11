@@ -8,7 +8,6 @@ import DeleteSweepOutlinedIcon from '@mui/icons-material/DeleteSweepOutlined';
 import type { LogEntry } from '../types';
 import PageHeader from '../components/PageHeader';
 
-const MONO = 'Menlo, Consolas, "Liberation Mono", monospace';
 
 const formatTime = (ts: number): string =>
   new Date(ts).toLocaleTimeString([], { hour12: false });
@@ -105,14 +104,14 @@ export default function Verbose() {
               minHeight: 280,
               overflow: 'auto',
               p: 2,
-              fontFamily: MONO,
+              fontFamily: (theme) => theme.mono,
               fontSize: 13,
               lineHeight: 1.6,
               bgcolor: 'surface.console',
             }}
           >
             {loaded && entries.length === 0 && (
-              <Typography variant="body2" sx={{ color: 'text.disabled', fontFamily: MONO }}>
+              <Typography variant="body2" sx={{ color: 'text.disabled', fontFamily: (theme) => theme.mono }}>
                 No otter commands logged yet.
               </Typography>
             )}
