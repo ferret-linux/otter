@@ -261,6 +261,7 @@ import { PreferencesProvider, usePreferences } from '$holt/src/preferences';
 import { fontStack } from '$holt/src/fonts';
 import '$holt/src/global.css';
 import '@fontsource/cascadia-code/400.css';
+import LinearProgress from '@mui/material/LinearProgress';
 import { setTerminalFont } from '$holt/src/components/console/TerminalView';
 TSX
 cat >>"$ui/entry.tsx" <<'TSX'
@@ -483,6 +484,7 @@ async function run() {
         <NotificationToggle />
         <div className="holt-page">page</div>
         <Button>Press</Button>
+        <LinearProgress />
         <NotifyWatcher />
         <PrefsProbe />
       </NotificationProvider>
@@ -502,6 +504,9 @@ async function run() {
   await tick();
   check(!press.querySelector('.MuiTouchRipple-root'), 'with animations off a button still ripples');
   ok("animations: off stops holt's and MUI's motion");
+  const bar = quietHost.querySelector('.MuiLinearProgress-bar')!;
+  check(getComputedStyle(bar).animationName !== 'none', 'with animations off a busy bar stands still and empty');
+  ok('animations: off still moves busy indicators');
   const watched = notifyChanges;
   prefsProbe!.update({ toasts: true });
   await tick();

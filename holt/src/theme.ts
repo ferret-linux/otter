@@ -230,10 +230,17 @@ export function buildTheme(prefs: Preferences, mode: Mode): Theme {
           },
           '::-webkit-scrollbar-thumb:hover': { backgroundColor: outline },
           '.MuiFormLabel-asterisk': { color: colors.error },
-          // Animations off also stops Holt's own keyframes (page, toast, panel).
+          // Animations off also stops Holt's own keyframes (page, toast, panel),
+          // but not busy indicators: they show state, and stand empty without
+          // their animation.
           ...(prefs.animations
             ? {}
-            : { '*, *::before, *::after': { animation: 'none !important', transition: 'none !important' } }),
+            : {
+                '*:not(.MuiLinearProgress-bar, [class*="MuiCircularProgress"]), *::before, *::after': {
+                  animation: 'none !important',
+                  transition: 'none !important',
+                },
+              }),
         },
       },
       MuiButtonBase: { defaultProps: { disableRipple: !prefs.animations } },
