@@ -7,8 +7,8 @@ import { execFile, spawn } from 'child_process';
 import type { ChildProcessWithoutNullStreams } from 'child_process';
 import * as pty from 'node-pty';
 import { readLines } from './lines';
-import { parsePreferences } from './preferences';
-import type { Preferences } from './preferences';
+import { parsePreferences, parseWindowColors } from './preferences';
+import type { Preferences, WindowColors } from './preferences';
 import { parseFcList } from './fonts';
 import type { SystemFont } from './fonts';
 import { LiveList } from './liveList';
@@ -23,7 +23,7 @@ function createWindow(): void {
     minHeight: 600,
     // Holt's background from the first frame, before the page paints:
     // Electron's default is white, which flashed on a dark launch.
-    backgroundColor: darkWindow() ? '#111414' : '#F5FAFA',
+    backgroundColor: windowBackground(),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -600,25 +600,38 @@ ipcMain.handle('holt:layout:set', (_event, value: unknown, manager?: string): Pr
 // ---- Holt's own preferences ----
 
 const preferencesPath = (): string => path.join(app.getPath('userData'), 'preferences.json');
+const windowColorsPath = (): string => path.join(app.getPath('userData'), 'window-colors.json');
 
-/** The saved preferences; the defaults for a missing or unreadable file. */
-function readPreferences(): Preferences {
+/** The parsed JSON file at `file`, or undefined when it is missing or unreadable. */
+function readJson(file: string): unknown {
   try {
-    return parsePreferences(JSON.parse(fs.readFileSync(preferencesPath(), 'utf8')));
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
-    return parsePreferences(undefined);
+    return undefined;
   }
 }
 
-/** Whether Holt opens dark: its theme, or the desktop's for automatic. */
-function darkWindow(): boolean {
-  const { theme } = readPreferences();
-  return theme === 'auto' ? nativeTheme.shouldUseDarkColors : theme === 'dark';
+// Each file is read once, on first use, and kept in step with every write.
+let preferences: Preferences | null = null;
+let windowColors: WindowColors | null = null;
+const currentPreferences = (): Preferences => (preferences ??= parsePreferences(readJson(preferencesPath())));
+const currentWindowColors = (): WindowColors => (windowColors ??= parseWindowColors(readJson(windowColorsPath())));
+
+/** The window's background: its scheme's, light or dark as Holt opens. */
+function windowBackground(): string {
+  const { theme } = currentPreferences();
+  const dark = theme === 'auto' ? nativeTheme.shouldUseDarkColors : theme === 'dark';
+  return currentWindowColors()[dark ? 'dark' : 'light'];
 }
 
 // Read synchronously so the page's first render already uses them.
 ipcMain.on('holt:preferences:get-sync', (event) => {
-  event.returnValue = readPreferences();
+  event.returnValue = currentPreferences();
+});
+
+ipcMain.handle('holt:window-colors:set', (_event, value: unknown): Promise<void> => {
+  windowColors = parseWindowColors(value);
+  return writeJsonAtomic(windowColorsPath(), windowColors);
 });
 
 // The installed fonts; none when fontconfig is missing or fails, so Holt
@@ -629,8 +642,10 @@ ipcMain.handle('holt:fonts', (): Promise<SystemFont[]> =>
       resolve(err ? [] : parseFcList(stdout)));
   }));
 
-ipcMain.handle('holt:preferences:set', (_event, value: unknown): Promise<void> =>
-  writeJsonAtomic(preferencesPath(), parsePreferences(value)));
+ipcMain.handle('holt:preferences:set', (_event, value: unknown): Promise<void> => {
+  preferences = parsePreferences(value);
+  return writeJsonAtomic(preferencesPath(), preferences);
+});
 
 // ---- Native file dialogs for backup, restore and manifests ----
 

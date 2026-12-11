@@ -1,4 +1,4 @@
-import type { Preferences } from '../electron/preferences';
+import type { Preferences, WindowColors } from '../electron/preferences';
 import type { SystemFont } from '../electron/fonts';
 
 export interface RunResult {
@@ -331,6 +331,8 @@ export interface OtterApi {
     onExit: (callback: (id: number, code: number) => void) => () => void;
   };
   pickFile: (options: PickFileOptions) => Promise<string | null>;
+  /** Saves the window's background per mode, for the next launch's first frame. */
+  windowColors: (colors: WindowColors) => Promise<void>;
   /** The fonts installed on the machine; none if fontconfig is missing. */
   fonts: () => Promise<SystemFont[]>;
   preferences: {

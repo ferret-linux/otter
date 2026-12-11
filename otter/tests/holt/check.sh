@@ -211,7 +211,7 @@ FAKE_STATE="$tmp/state" node "$tmp/driver.js" "$tmp/out/liveList.js" "$tmp/otter
 cat >"$tmp/pure.js" <<'JS'
 const assert = require('assert');
 const dir = process.argv[2];
-const { parsePreferences, DEFAULT_PREFERENCES } = require(`${dir}/preferences.js`);
+const { parsePreferences, parseWindowColors, DEFAULT_PREFERENCES } = require(`${dir}/preferences.js`);
 
 assert.deepStrictEqual(parsePreferences(undefined), DEFAULT_PREFERENCES);
 assert.deepStrictEqual(
@@ -223,6 +223,9 @@ assert.strictEqual(parsePreferences({ scheme: 'tonal_spot' }).scheme, 'neutral')
 assert.strictEqual(parsePreferences({ uiFont: 'Bad\nName', monoFont: 'Tab\tbed' }).uiFont, 'Roboto');
 assert.strictEqual(parsePreferences({ monoFont: 'Tab\tbed' }).monoFont, 'Fira Code');
 console.log('ok   preferences: bad fields fall back to defaults, good ones kept');
+assert.deepStrictEqual(parseWindowColors({ light: '#FAFAFA', dark: 'black' }), { light: '#FAFAFA', dark: '#111414' });
+assert.deepStrictEqual(parseWindowColors(null), { light: '#F5FAFA', dark: '#111414' });
+console.log('ok   window colours: bad ones fall back to the defaults');
 
 const { parseFcList } = require(`${dir}/fonts.js`);
 assert.deepStrictEqual(
@@ -296,6 +299,7 @@ const report = (mode: string, paths: string[], removed: number, failed: string[]
 
 // Preferences saved by Holt, and a desktop whose light/dark the test flips.
 const saved: Preferences[] = [];
+const windowColorCalls: unknown[] = [];
 let failSaves = false;
 let desktopDark = true;
 const desktopListeners = new Set<() => void>();
@@ -342,6 +346,10 @@ const flipDesktop = (dark: boolean) => {
     return () => listeners.delete(listener);
   },
   copyText: () => Promise.resolve(),
+  windowColors: (colors: unknown) => {
+    windowColorCalls.push(colors);
+    return Promise.resolve();
+  },
   term: {
     attach: () => Promise.resolve(''),
     onData: () => () => {},
@@ -426,6 +434,14 @@ async function run() {
   await tick();
   check(themeSeen === themeBefore, 'switching toasts rebuilt the theme');
   ok('preferences: a change the theme does not use keeps the theme');
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  const accent = '#333333';
+  check(JSON.stringify(windowColorCalls[windowColorCalls.length - 1]) === JSON.stringify({
+    light: schemeColors(accent, 'neutral', 'light').surface.base,
+    dark: schemeColors(accent, 'neutral', 'dark').surface.base,
+  }), `the window colours sent were ${JSON.stringify(windowColorCalls)}`);
+  check(windowColorCalls.length <= 2, `window colours were sent ${windowColorCalls.length} times for one burst`);
+  ok("preferences: the window opens in the scheme's own background next time");
   prefsRoot.unmount();
   prefsHost.remove();
   flipDesktop(true);

@@ -59,6 +59,27 @@ export const isHexColor = (value: string): boolean => /^#[0-9a-f]{6}$/i.test(val
 const isFontName = (value: unknown): value is string =>
   typeof value === 'string' && value.trim() !== '' && value.length <= MAX_FONT_NAME && !/[\x00-\x1f\x7f]/.test(value);
 
+/**
+ * The window's background in each mode: the scheme's base surface, saved
+ * by the renderer so the next launch's first frame already matches it.
+ */
+export interface WindowColors {
+  light: string;
+  dark: string;
+}
+
+const DEFAULT_WINDOW_COLORS: WindowColors = { light: '#F5FAFA', dark: '#111414' };
+
+/** The colours in `value`, each missing or invalid one replaced by its default. */
+export function parseWindowColors(value: unknown): WindowColors {
+  const raw = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+  const pick = (key: keyof WindowColors): string => {
+    const item = raw[key];
+    return typeof item === 'string' && isHexColor(item) ? item : DEFAULT_WINDOW_COLORS[key];
+  };
+  return { light: pick('light'), dark: pick('dark') };
+}
+
 /** The preferences in `value`, each missing or invalid field replaced by its default. */
 export function parsePreferences(value: unknown): Preferences {
   const raw = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};

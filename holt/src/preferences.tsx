@@ -4,7 +4,7 @@ import { ThemeProvider } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
 import { DEFAULT_PREFERENCES } from '../electron/preferences';
 import type { Preferences } from '../electron/preferences';
-import { buildTheme } from './theme';
+import { buildTheme, schemeColors } from './theme';
 import type { Mode } from './theme';
 
 interface PreferencesValue {
@@ -83,6 +83,16 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     [accent, scheme, uiFont, monoFont, animations, mode],
   );
   const value = useMemo(() => ({ prefs, mode, update }), [prefs, mode, update]);
+
+  // The window's background for the next launch, once the accent settles:
+  // dragging the colour picker changes it many times a second.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const colors = { light: schemeColors(accent, scheme, 'light').surface.base, dark: schemeColors(accent, scheme, 'dark').surface.base };
+      window.otter.windowColors(colors).catch((err: unknown) => console.error('could not save the window colours', err));
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [accent, scheme]);
 
   return (
     <PreferencesContext.Provider value={value}>
