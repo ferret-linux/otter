@@ -182,6 +182,8 @@ export function buildTheme(prefs: Preferences, mode: Mode): Theme {
   const colors = schemeColors(prefs.accent, prefs.scheme, mode);
   const { surface: surfaces, primary, onPrimary, outline, outlineVariant } = colors;
   const base = createTheme({
+    // Animations off: every MUI transition is instant.
+    ...(prefs.animations ? {} : { transitions: { create: () => 'none' } }),
     palette: {
       mode,
       primary: { main: primary, contrastText: onPrimary },
@@ -228,8 +230,13 @@ export function buildTheme(prefs: Preferences, mode: Mode): Theme {
           },
           '::-webkit-scrollbar-thumb:hover': { backgroundColor: outline },
           '.MuiFormLabel-asterisk': { color: colors.error },
+          // Animations off also stops Holt's own keyframes (page, toast, panel).
+          ...(prefs.animations
+            ? {}
+            : { '*, *::before, *::after': { animation: 'none !important', transition: 'none !important' } }),
         },
       },
+      MuiButtonBase: { defaultProps: { disableRipple: !prefs.animations } },
       // No grey overlay on elevated surfaces: tone does that job.
       MuiPaper: { styleOverrides: { root: { backgroundImage: 'none' } } },
       // Material 3 filled cards: a tone above the page, no outline, no shadow.

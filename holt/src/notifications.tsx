@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { keyframes } from '@emotion/react';
+import { usePreferences } from './preferences';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Paper from '@mui/material/Paper';
@@ -87,6 +88,8 @@ let notifId = 1;
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const [notifs, setNotifs] = useState<OtterNotif[]>([]);
+  // Toasts off: notifications only collect in the panel.
+  const { toasts } = usePreferences().prefs;
   // One toast at a time: a new notification replaces the one showing, and
   // the panel keeps every earlier one.
   const [toast, setToast] = useState<OtterNotif | null>(null);
@@ -95,8 +98,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const notify = useCallback((kind: NotifKind, title: string, message?: string) => {
     const n: OtterNotif = { id: notifId++, kind, title, message, ts: Date.now(), read: false };
     setNotifs((prev) => [n, ...prev]);
-    setToast(n);
-  }, []);
+    if (toasts) setToast(n);
+  }, [toasts]);
 
   const markRead = useCallback((id: number) => {
     setNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));

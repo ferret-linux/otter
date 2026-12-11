@@ -246,7 +246,8 @@ export default { base: './', logLevel: 'error', oxc: { jsx: { runtime: 'automati
 JS
 cat >"$ui/entry.tsx" <<TSX
 import { createRoot } from 'react-dom/client';
-import { NotificationProvider, useNotifications } from '$holt/src/notifications';
+import { NotificationProvider, NotificationToggle, useNotifications } from '$holt/src/notifications';
+import Button from '@mui/material/Button';
 import Registry from '$holt/src/pages/Registry';
 import Cleanup from '$holt/src/pages/Cleanup';
 import { errorMessage } from '$holt/src/otterJson';
@@ -256,6 +257,7 @@ import { DEFAULT_PREFERENCES, SCHEME_STYLES } from '$holt/electron/preferences';
 import type { Preferences } from '$holt/electron/preferences';
 import { PreferencesProvider, usePreferences } from '$holt/src/preferences';
 import { fontStack } from '$holt/src/fonts';
+import '$holt/src/global.css';
 TSX
 cat >>"$ui/entry.tsx" <<'TSX'
 
@@ -427,6 +429,37 @@ async function run() {
     `a new notification did not replace the toast showing: ${toasts.map((toast) => toast.textContent).join(' | ')}`);
   ok('notifications: one toast at a time, the newest replacing the last');
   notifier.close();
+
+  window.otter.preferences.initial = { ...DEFAULT_PREFERENCES, toasts: false, animations: false };
+  const quietHost = document.body.appendChild(document.createElement('div'));
+  const quietRoot = createRoot(quietHost);
+  quietRoot.render(
+    <PreferencesProvider>
+      <NotificationProvider>
+        <Notifier />
+        <NotificationToggle />
+        <div className="holt-page">page</div>
+        <Button>Press</Button>
+      </NotificationProvider>
+    </PreferencesProvider>,
+  );
+  await tick();
+  notify('error', 'Hidden');
+  await tick();
+  check(quietHost.querySelectorAll('[role="status"]').length === 0 && document.querySelectorAll('[role="status"]').length === 0,
+    'a toast showed with toasts off');
+  check(quietHost.querySelector('.MuiBadge-badge')?.textContent === '1', 'with toasts off the notification was not recorded');
+  ok('notifications: toasts off still records into the panel');
+  const page = quietHost.querySelector('.holt-page')!;
+  check(getComputedStyle(page).animationName === 'none', `with animations off a page still animates: ${getComputedStyle(page).animationName}`);
+  const press = [...quietHost.querySelectorAll('button')].find((item) => item.textContent === 'Press')!;
+  press.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  await tick();
+  check(!press.querySelector('.MuiTouchRipple-root'), 'with animations off a button still ripples');
+  ok("animations: off stops holt's and MUI's motion");
+  quietRoot.unmount();
+  quietHost.remove();
+  window.otter.preferences.initial = DEFAULT_PREFERENCES;
 
   const registry = await mount(<Registry />);
   const remove = (name: string) =>
