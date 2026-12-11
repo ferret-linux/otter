@@ -18,7 +18,8 @@ interface PreferencesValue {
   update: (patch: Partial<Preferences>) => Promise<void>;
 }
 
-// The defaults let a component render outside the provider.
+// Defaults for code that reads preferences outside the provider, such as
+// a test; rendering Holt still needs the provider's theme.
 const PreferencesContext = createContext<PreferencesValue>({
   prefs: DEFAULT_PREFERENCES,
   mode: 'dark',
