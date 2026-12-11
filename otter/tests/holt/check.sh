@@ -245,6 +245,7 @@ export default { base: './', logLevel: 'error', oxc: { jsx: { runtime: 'automati
   build: { chunkSizeWarningLimit: 5000 } };
 JS
 cat >"$ui/entry.tsx" <<TSX
+import { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { NotificationProvider, NotificationToggle, useNotifications } from '$holt/src/notifications';
 import Button from '@mui/material/Button';
@@ -367,6 +368,14 @@ function Notifier() {
 }
 
 let prefsProbe: ReturnType<typeof usePreferences> | null = null;
+let notifyChanges = 0;
+function NotifyWatcher() {
+  const { notify: current } = useNotifications();
+  useEffect(() => {
+    notifyChanges += 1;
+  }, [current]);
+  return null;
+}
 function PrefsProbe() {
   prefsProbe = usePreferences();
   return null;
@@ -453,6 +462,8 @@ async function run() {
         <NotificationToggle />
         <div className="holt-page">page</div>
         <Button>Press</Button>
+        <NotifyWatcher />
+        <PrefsProbe />
       </NotificationProvider>
     </PreferencesProvider>,
   );
@@ -470,6 +481,11 @@ async function run() {
   await tick();
   check(!press.querySelector('.MuiTouchRipple-root'), 'with animations off a button still ripples');
   ok("animations: off stops holt's and MUI's motion");
+  const watched = notifyChanges;
+  prefsProbe!.update({ toasts: true });
+  await tick();
+  check(notifyChanges === watched, 'switching toasts changed notify, re-running every page effect that uses it');
+  ok('notifications: switching toasts does not disturb the pages');
   quietRoot.unmount();
   quietHost.remove();
   window.otter.preferences.initial = DEFAULT_PREFERENCES;

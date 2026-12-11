@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -88,8 +89,14 @@ let notifId = 1;
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const [notifs, setNotifs] = useState<OtterNotif[]>([]);
-  // Toasts off: notifications only collect in the panel.
+  // Toasts off: notifications only collect in the panel. Read through a ref
+  // so notify keeps one identity: pages kept alive re-run effects that
+  // depend on it.
   const { toasts } = usePreferences().prefs;
+  const showToasts = useRef(toasts);
+  useEffect(() => {
+    showToasts.current = toasts;
+  }, [toasts]);
   // One toast at a time: a new notification replaces the one showing, and
   // the panel keeps every earlier one.
   const [toast, setToast] = useState<OtterNotif | null>(null);
@@ -98,8 +105,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const notify = useCallback((kind: NotifKind, title: string, message?: string) => {
     const n: OtterNotif = { id: notifId++, kind, title, message, ts: Date.now(), read: false };
     setNotifs((prev) => [n, ...prev]);
-    if (toasts) setToast(n);
-  }, [toasts]);
+    if (showToasts.current) setToast(n);
+  }, []);
 
   const markRead = useCallback((id: number) => {
     setNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
