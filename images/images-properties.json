@@ -66,31 +66,6 @@
       "build_number": 566
     },
     {
-      "name": "kali-edge",
-      "official_image": "ghcr.io/ferret-linux/kali-otr:edge",
-      "family": "kali",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-10T20:32:58Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 653986905,
-          "disk_size": 1777090989
-        },
-        "arm64": {
-          "compressed_size": 631422336,
-          "disk_size": 1793553834
-        }
-      },
-      "fallback_vendor_image": "docker.io/kalilinux/kali-bleeding-edge:latest",
-      "build_number": 622
-    },
-    {
       "name": "guix",
       "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
       "family": "guix",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
       "build_number": 63
+    },
+    {
+      "name": "kali-edge",
+      "official_image": "ghcr.io/ferret-linux/kali-otr:edge",
+      "family": "kali",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-11T05:30:00Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 653990968,
+          "disk_size": 1777090985
+        },
+        "arm64": {
+          "compressed_size": 631421903,
+          "disk_size": 1793553834
+        }
+      },
+      "fallback_vendor_image": "docker.io/kalilinux/kali-bleeding-edge:latest",
+      "build_number": 623
     }
   ]
 }
