@@ -243,6 +243,9 @@ import { NotificationProvider, useNotifications } from '$holt/src/notifications'
 import Registry from '$holt/src/pages/Registry';
 import Cleanup from '$holt/src/pages/Cleanup';
 import { errorMessage } from '$holt/src/otterJson';
+import { getLuminance, ThemeProvider } from '@mui/material/styles';
+import { buildTheme, schemeColors } from '$holt/src/theme';
+import { DEFAULT_PREFERENCES, SCHEME_STYLES } from '$holt/electron/preferences';
 TSX
 cat >>"$ui/entry.tsx" <<'TSX'
 
@@ -303,7 +306,11 @@ const report = (mode: string, paths: string[], removed: number, failed: string[]
 const mount = async (page: JSX.Element) => {
   const host = document.body.appendChild(document.createElement('div'));
   const root = createRoot(host);
-  root.render(<NotificationProvider>{page}</NotificationProvider>);
+  root.render(
+    <ThemeProvider theme={buildTheme(DEFAULT_PREFERENCES, 'dark')}>
+      <NotificationProvider>{page}</NotificationProvider>
+    </ThemeProvider>,
+  );
   await tick();
   return { host, close: () => { root.unmount(); host.remove(); } };
 };
@@ -318,6 +325,25 @@ function Notifier() {
 }
 
 async function run() {
+  const dark = buildTheme(DEFAULT_PREFERENCES, 'dark');
+  const light = buildTheme(DEFAULT_PREFERENCES, 'light');
+  check(dark.palette.mode === 'dark' && light.palette.mode === 'light', 'the theme ignores its mode');
+  check(getLuminance(dark.palette.surface.base) < getLuminance(light.palette.surface.base),
+    'the dark theme is not darker than the light one');
+  for (const style of SCHEME_STYLES) {
+    for (const mode of ['light', 'dark'] as const) {
+      const colors = schemeColors('#00BCD4', style, mode);
+      const all = [...Object.entries(colors).filter(([key]) => key !== 'surface').map(([, value]) => value),
+        ...Object.entries(colors.surface).filter(([key]) => !['selected', 'shadow'].includes(key)).map(([, value]) => value)];
+      check(all.every((value) => /^#[0-9a-f]{6}$/i.test(value as string)), `${style} ${mode} has a colour that is not #RRGGBB`);
+    }
+  }
+  check(schemeColors('#00BCD4', 'vibrant', 'dark').primary !== schemeColors('#E8638B', 'vibrant', 'dark').primary,
+    'the accent does not change the primary colour');
+  check(schemeColors('#00BCD4', 'neutral', 'dark').primary !== schemeColors('#00BCD4', 'vibrant', 'dark').primary,
+    'the scheme style does not change the primary colour');
+  ok('theme: every scheme style builds light and dark from the accent');
+
   const wrapped = errorMessage(new Error("Error invoking remote method 'otter:run': Error: ERROR failed to stop 'x'"));
   check(wrapped === "ERROR failed to stop 'x'", `a failed otter run reads: ${wrapped}`);
   ok("errors: a failed call shows otter's message, not Electron's IPC wrapper");

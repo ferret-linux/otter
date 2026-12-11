@@ -43,7 +43,6 @@ import ForceActions from '../components/container/ForceActions';
 import CloneDialog from '../components/container/CloneDialog';
 import BackupDialog from '../components/container/BackupDialog';
 import { containerPage, isManager, managerArgs } from '../boxScope';
-import { surfaces } from '../theme';
 
 type TabKey = 'overview' | 'logs' | 'health' | 'apps';
 
@@ -58,7 +57,7 @@ interface HeaderAction {
 /** A tonal pill holding a group of related toolbar buttons. */
 function ToolGroup({ children }: { children: ReactNode }) {
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', bgcolor: surfaces.high, borderRadius: 1, p: 0.25 }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', bgcolor: 'surface.high', borderRadius: 1, p: 0.25 }}>
       {children}
     </Box>
   );

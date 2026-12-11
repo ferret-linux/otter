@@ -19,7 +19,6 @@ import SettingsIcon from '@mui/icons-material/Settings';
 import TerminalOutlinedIcon from '@mui/icons-material/TerminalOutlined';
 import UnarchiveOutlinedIcon from '@mui/icons-material/UnarchiveOutlined';
 import { NotificationToggle } from '../notifications';
-import { selectedTint } from '../theme';
 
 export const SIDEBAR_WIDTH = 240;
 /** Collapsed to icons only; each icon stays where it sits in the full sidebar. */
@@ -51,7 +50,7 @@ const StyledNavLink = styled(NavLink)(({ theme }) => ({
   textDecoration: 'none',
   color: theme.palette.text.primary,
   '&.active .MuiListItemButton-root': {
-    backgroundColor: selectedTint,
+    backgroundColor: theme.palette.surface.selected,
     color: theme.palette.primary.main,
   },
   '&.active .MuiListItemIcon-root': { color: theme.palette.primary.main },

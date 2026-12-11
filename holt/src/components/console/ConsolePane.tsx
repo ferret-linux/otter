@@ -19,8 +19,7 @@ import { stateColor, stateLabel } from '../../containerState';
 import { useNotifications } from '../../notifications';
 import { errorMessage } from '../../otterJson';
 import { containerPage } from '../../boxScope';
-import TerminalView, { TERMINAL_BACKGROUND } from './TerminalView';
-import { surfaces } from '../../theme';
+import TerminalView from './TerminalView';
 
 interface ConsolePaneProps {
   container: DataContainer;
@@ -111,7 +110,7 @@ export default function ConsolePane({ container, manager, sessions, onSessionsCh
     </Stack>
   );
 
-  const frame = { flexGrow: 1, minHeight: 0, borderRadius: 1, overflow: 'hidden', bgcolor: TERMINAL_BACKGROUND };
+  const frame = { flexGrow: 1, minHeight: 0, borderRadius: 1, overflow: 'hidden', bgcolor: 'surface.console' };
 
   if (state === 'broken') {
     return (
@@ -196,7 +195,7 @@ export default function ConsolePane({ container, manager, sessions, onSessionsCh
         {current?.exited && (
           // The session is over; nothing falls back to a host shell.
           <Stack
-            sx={{ flexDirection: 'row', alignItems: 'center', gap: 1.5, px: 2, py: 1.25, bgcolor: surfaces.high }}
+            sx={{ flexDirection: 'row', alignItems: 'center', gap: 1.5, px: 2, py: 1.25, bgcolor: 'surface.high' }}
           >
             <Typography sx={{ flexGrow: 1 }}>
               Session ended{current.exitCode !== null ? ` (exit ${current.exitCode})` : ''}

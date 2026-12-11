@@ -9,7 +9,6 @@ import Typography from '@mui/material/Typography';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import { useNotifications } from '../../notifications';
 import { errorMessage, runText } from '../../otterJson';
-import { surfaces } from '../../theme';
 import type { Manager } from '../../types';
 import { managerArgs } from '../../boxScope';
 
@@ -136,7 +135,7 @@ export default function LogsTab({ name, manager }: LogsTabProps) {
           height: 'calc(100vh - 300px)',
           minHeight: 280,
           overflow: 'auto',
-          bgcolor: surfaces.console,
+          bgcolor: 'surface.console',
           borderRadius: 1,
           p: 1.5,
           fontFamily: 'ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", monospace',

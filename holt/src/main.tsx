@@ -9,12 +9,13 @@ import './global.css';
 import { ThemeProvider } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
 import { HashRouter } from 'react-router-dom';
-import { theme } from './theme';
+import { buildTheme } from './theme';
+import { DEFAULT_PREFERENCES } from '../electron/preferences';
 import App from './App';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <ThemeProvider theme={theme}>
+    <ThemeProvider theme={buildTheme(DEFAULT_PREFERENCES, 'dark')}>
       <CssBaseline />
       <HashRouter>
         <App />

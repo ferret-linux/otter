@@ -3,13 +3,12 @@ import Box from '@mui/material/Box';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { surfaces } from '../../theme';
-
-export const TERMINAL_BACKGROUND = surfaces.console;
+import { useTheme } from '@mui/material/styles';
 
 /** One xterm view bound to a pty session that lives in the main process. */
 export default function TerminalView({ id }: { id: number }) {
   const host = useRef<HTMLDivElement>(null);
+  const background = useTheme().palette.surface.console;
 
   useEffect(() => {
     const element = host.current;
@@ -18,7 +17,7 @@ export default function TerminalView({ id }: { id: number }) {
       cursorBlink: true,
       fontFamily: 'ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", monospace',
       fontSize: 13,
-      theme: { background: TERMINAL_BACKGROUND },
+      theme: { background },
       scrollback: 5000,
     });
     const fit = new FitAddon();
@@ -60,7 +59,7 @@ export default function TerminalView({ id }: { id: number }) {
   // its container's height, which under border-box would include padding
   // and push the last row out of view.
   return (
-    <Box sx={{ height: '100%', width: '100%', p: 1, bgcolor: TERMINAL_BACKGROUND }}>
+    <Box sx={{ height: '100%', width: '100%', p: 1, bgcolor: 'surface.console' }}>
       <Box ref={host} sx={{ height: '100%', width: '100%' }} />
     </Box>
   );

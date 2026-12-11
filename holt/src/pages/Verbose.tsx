@@ -7,7 +7,6 @@ import Button from '@mui/material/Button';
 import DeleteSweepOutlinedIcon from '@mui/icons-material/DeleteSweepOutlined';
 import type { LogEntry } from '../types';
 import PageHeader from '../components/PageHeader';
-import { surfaces } from '../theme';
 
 const MONO = 'Menlo, Consolas, "Liberation Mono", monospace';
 
@@ -109,7 +108,7 @@ export default function Verbose() {
               fontFamily: MONO,
               fontSize: 13,
               lineHeight: 1.6,
-              bgcolor: surfaces.console,
+              bgcolor: 'surface.console',
             }}
           >
             {loaded && entries.length === 0 && (

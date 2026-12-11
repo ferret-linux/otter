@@ -26,7 +26,6 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
 import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined';
 import ErrorOutlineOutlinedIcon from '@mui/icons-material/ErrorOutlineOutlined';
-import { floatingShadow, selectedTint, surfaces } from './theme';
 
 export type NotifKind = 'info' | 'success' | 'warning' | 'error';
 
@@ -186,8 +185,8 @@ function Toast({
         py: 1.5,
         pl: 2,
         pr: 1,
-        bgcolor: surfaces.highest,
-        boxShadow: floatingShadow,
+        bgcolor: 'surface.highest',
+        boxShadow: (theme) => theme.palette.surface.shadow,
         animation: `${riseIn} ${FADE_MS}ms ease-out`,
         opacity: closing ? 0 : 1,
         transform: closing ? 'translateY(12px)' : 'none',
@@ -235,7 +234,7 @@ export function NotificationToggle({ collapsed = false }: { collapsed?: boolean 
           selected={panelOpen}
           sx={{
             '&.Mui-selected, &.Mui-selected:hover': (theme) => ({
-              backgroundColor: selectedTint,
+              backgroundColor: theme.palette.surface.selected,
               color: theme.palette.primary.main,
             }),
             '&.Mui-selected .MuiListItemIcon-root': { color: 'primary.main' },
@@ -269,8 +268,8 @@ function NotificationPanel() {
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
-        bgcolor: surfaces.highest,
-        boxShadow: floatingShadow,
+        bgcolor: 'surface.highest',
+        boxShadow: (theme) => theme.palette.surface.shadow,
         transformOrigin: 'bottom left',
         animation: `${riseIn} ${FADE_MS}ms ease-out`,
       }}
