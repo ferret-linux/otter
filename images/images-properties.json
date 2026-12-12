@@ -191,30 +191,6 @@
       "build_number": 638
     },
     {
-      "name": "guix",
-      "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
-      "family": "guix",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-12T10:14:49Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1085759198,
-          "disk_size": 3419648191
-        },
-        "arm64": {
-          "compressed_size": 1046306390,
-          "disk_size": 3585259213
-        }
-      },
-      "build_number": 455
-    },
-    {
       "name": "devuan-testing-nonfree",
       "official_image": "ghcr.io/ferret-linux/devuan-otr:testing-nonfree",
       "family": "devuan",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest",
       "build_number": 648
+    },
+    {
+      "name": "guix",
+      "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
+      "family": "guix",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-12T13:20:22Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1085756217,
+          "disk_size": 3419648192
+        },
+        "arm64": {
+          "compressed_size": 1046310862,
+          "disk_size": 3585258703
+        }
+      },
+      "build_number": 456
     }
   ]
 }
