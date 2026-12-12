@@ -121,31 +121,6 @@
       "build_number": 529
     },
     {
-      "name": "oracle",
-      "official_image": "ghcr.io/ferret-linux/oracle-otr:stable",
-      "family": "oracle",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-12T05:01:19Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 521277372,
-          "disk_size": 1582411172
-        },
-        "arm64": {
-          "compressed_size": 507431859,
-          "disk_size": 1604773282
-        }
-      },
-      "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
-      "build_number": 632
-    },
-    {
       "name": "steamos",
       "official_image": "ghcr.io/ferret-linux/steamos-otr:latest",
       "family": "steamos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
       "build_number": 49
+    },
+    {
+      "name": "oracle",
+      "official_image": "ghcr.io/ferret-linux/oracle-otr:stable",
+      "family": "oracle",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-12T10:22:02Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 521277401,
+          "disk_size": 1582411171
+        },
+        "arm64": {
+          "compressed_size": 507431703,
+          "disk_size": 1604773279
+        }
+      },
+      "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
+      "build_number": 633
     }
   ]
 }
