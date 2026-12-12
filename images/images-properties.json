@@ -290,31 +290,6 @@
       "build_number": 69
     },
     {
-      "name": "void-musl-nonfree",
-      "official_image": "ghcr.io/ferret-linux/void-otr:musl-nonfree",
-      "family": "void",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-12T09:38:04Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 394590005,
-          "disk_size": 1131499780
-        },
-        "arm64": {
-          "compressed_size": 378255585,
-          "disk_size": 1103283463
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
-      "build_number": 68
-    },
-    {
       "name": "rocky-negativo17",
       "official_image": "ghcr.io/ferret-linux/rocky-otr:negativo17",
       "family": "rocky",
@@ -1426,6 +1401,31 @@
         }
       },
       "fallback_vendor_image": "quay.io/centos/centos:stream10",
+      "build_number": 69
+    },
+    {
+      "name": "void-musl-nonfree",
+      "official_image": "ghcr.io/ferret-linux/void-otr:musl-nonfree",
+      "family": "void",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-12T12:44:39Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 394588180,
+          "disk_size": 1131499786
+        },
+        "arm64": {
+          "compressed_size": 378256646,
+          "disk_size": 1103283465
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
       "build_number": 69
     }
   ]
