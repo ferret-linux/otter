@@ -41,26 +41,6 @@
       "build_number": 592
     },
     {
-      "name": "artix",
-      "official_image": "ghcr.io/ferret-linux/artix-otr:openrc",
-      "family": "artix",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-12T05:22:28Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 782852476,
-          "disk_size": 2295901894
-        }
-      },
-      "fallback_vendor_image": "docker.io/artixlinux/artixlinux:base-openrc",
-      "build_number": 501
-    },
-    {
       "name": "homebrew",
       "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
       "family": "homebrew",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
       "build_number": 571
+    },
+    {
+      "name": "artix",
+      "official_image": "ghcr.io/ferret-linux/artix-otr:openrc",
+      "family": "artix",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-12T10:42:18Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 782856229,
+          "disk_size": 2295902408
+        }
+      },
+      "fallback_vendor_image": "docker.io/artixlinux/artixlinux:base-openrc",
+      "build_number": 502
     }
   ]
 }
