@@ -116,26 +116,6 @@
       "build_number": 499
     },
     {
-      "name": "steamos",
-      "official_image": "ghcr.io/ferret-linux/steamos-otr:latest",
-      "family": "steamos",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-11T12:18:14Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 3597393522,
-          "disk_size": 9088638379
-        }
-      },
-      "fallback_vendor_image": "docker.io/cachyos/cachyos-v3:latest",
-      "build_number": 520
-    },
-    {
       "name": "void-glibc-nonfree",
       "official_image": "ghcr.io/ferret-linux/void-otr:glibc-nonfree",
       "family": "void",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/library/ubuntu:26.04",
       "build_number": 70
+    },
+    {
+      "name": "steamos",
+      "official_image": "ghcr.io/ferret-linux/steamos-otr:latest",
+      "family": "steamos",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-12T00:00:23Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 3597333922,
+          "disk_size": 9088570799
+        }
+      },
+      "fallback_vendor_image": "docker.io/cachyos/cachyos-v3:latest",
+      "build_number": 521
     }
   ]
 }
