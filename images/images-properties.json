@@ -286,31 +286,6 @@
       "build_number": 649
     },
     {
-      "name": "void-musl",
-      "official_image": "ghcr.io/ferret-linux/void-otr:musl",
-      "family": "void",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-12T23:27:54Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 394578667,
-          "disk_size": 1131487417
-        },
-        "arm64": {
-          "compressed_size": 378250984,
-          "disk_size": 1103271094
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
-      "build_number": 629
-    },
-    {
       "name": "devuan-testing-nonfree",
       "official_image": "ghcr.io/ferret-linux/devuan-otr:testing-nonfree",
       "family": "devuan",
@@ -1427,6 +1402,31 @@
         }
       },
       "build_number": 535
+    },
+    {
+      "name": "void-musl",
+      "official_image": "ghcr.io/ferret-linux/void-otr:musl",
+      "family": "void",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-13T05:56:53Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 394580324,
+          "disk_size": 1131487414
+        },
+        "arm64": {
+          "compressed_size": 378252324,
+          "disk_size": 1103270583
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
+      "build_number": 630
     }
   ]
 }
