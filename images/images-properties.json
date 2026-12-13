@@ -76,31 +76,6 @@
       "build_number": 75
     },
     {
-      "name": "debian-unstable",
-      "official_image": "ghcr.io/ferret-linux/debian-otr:unstable",
-      "family": "debian",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-13T13:52:47Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 660815609,
-          "disk_size": 1774938011
-        },
-        "arm64": {
-          "compressed_size": 636493377,
-          "disk_size": 1799877032
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:unstable",
-      "build_number": 651
-    },
-    {
       "name": "kali-edge",
       "official_image": "ghcr.io/ferret-linux/kali-otr:edge",
       "family": "kali",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/devuan/devuan:stable",
       "build_number": 62
+    },
+    {
+      "name": "debian-unstable",
+      "official_image": "ghcr.io/ferret-linux/debian-otr:unstable",
+      "family": "debian",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-13T22:20:04Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 660791390,
+          "disk_size": 1774905754
+        },
+        "arm64": {
+          "compressed_size": 636499905,
+          "disk_size": 1799811497
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:unstable",
+      "build_number": 652
     }
   ]
 }
