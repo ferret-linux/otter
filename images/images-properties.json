@@ -126,31 +126,6 @@
       "build_number": 75
     },
     {
-      "name": "opensuse-leap",
-      "official_image": "ghcr.io/ferret-linux/opensuse-otr:leap",
-      "family": "opensuse",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-14T05:06:07Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 444689183,
-          "disk_size": 1296064022
-        },
-        "arm64": {
-          "compressed_size": 423294989,
-          "disk_size": 1271902233
-        }
-      },
-      "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
-      "build_number": 604
-    },
-    {
       "name": "slackware",
       "official_image": "ghcr.io/ferret-linux/slackware-otr:stable",
       "family": "slackware",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/centos/centos:stream10",
       "build_number": 74
+    },
+    {
+      "name": "opensuse-leap",
+      "official_image": "ghcr.io/ferret-linux/opensuse-otr:leap",
+      "family": "opensuse",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-14T09:44:44Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 444755122,
+          "disk_size": 1296064534
+        },
+        "arm64": {
+          "compressed_size": 423297320,
+          "disk_size": 1271896598
+        }
+      },
+      "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
+      "build_number": 605
     }
   ]
 }
