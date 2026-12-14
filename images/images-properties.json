@@ -929,31 +929,6 @@
       "build_number": 77
     },
     {
-      "name": "centos-nonfree",
-      "official_image": "ghcr.io/ferret-linux/centos-otr:nonfree",
-      "family": "centos",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-14T09:41:59Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 615965080,
-          "disk_size": 1909318463
-        },
-        "arm64": {
-          "compressed_size": 558390410,
-          "disk_size": 1733652799
-        }
-      },
-      "fallback_vendor_image": "quay.io/centos/centos:stream10",
-      "build_number": 74
-    },
-    {
       "name": "opensuse-leap",
       "official_image": "ghcr.io/ferret-linux/opensuse-otr:leap",
       "family": "opensuse",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
       "build_number": 653
+    },
+    {
+      "name": "centos-nonfree",
+      "official_image": "ghcr.io/ferret-linux/centos-otr:nonfree",
+      "family": "centos",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-14T16:24:06Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 615967114,
+          "disk_size": 1909321534
+        },
+        "arm64": {
+          "compressed_size": 558386377,
+          "disk_size": 1733649723
+        }
+      },
+      "fallback_vendor_image": "quay.io/centos/centos:stream10",
+      "build_number": 75
     }
   ]
 }
