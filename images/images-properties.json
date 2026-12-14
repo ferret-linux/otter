@@ -890,26 +890,6 @@
       "build_number": 75
     },
     {
-      "name": "artix",
-      "official_image": "ghcr.io/ferret-linux/artix-otr:openrc",
-      "family": "artix",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-14T05:17:00Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 783751314,
-          "disk_size": 2297807046
-        }
-      },
-      "fallback_vendor_image": "docker.io/artixlinux/artixlinux:base-openrc",
-      "build_number": 510
-    },
-    {
       "name": "opensuse-tumbleweed-nonfree",
       "official_image": "ghcr.io/ferret-linux/opensuse-otr:tumbleweed-nonfree",
       "family": "opensuse",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
       "build_number": 82
+    },
+    {
+      "name": "artix",
+      "official_image": "ghcr.io/ferret-linux/artix-otr:openrc",
+      "family": "artix",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-14T08:51:06Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 783752606,
+          "disk_size": 2297807047
+        }
+      },
+      "fallback_vendor_image": "docker.io/artixlinux/artixlinux:base-openrc",
+      "build_number": 511
     }
   ]
 }
