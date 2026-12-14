@@ -345,31 +345,6 @@
       "build_number": 654
     },
     {
-      "name": "amazonlinux",
-      "official_image": "ghcr.io/ferret-linux/amazon-otr:latest",
-      "family": "amazonlinux",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-14T04:32:55Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 612603453,
-          "disk_size": 1865588588
-        },
-        "arm64": {
-          "compressed_size": 575690961,
-          "disk_size": 2054984064
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/amazonlinux:latest",
-      "build_number": 538
-    },
-    {
       "name": "kali-edge-nonfree",
       "official_image": "ghcr.io/ferret-linux/kali-otr:edge-nonfree",
       "family": "kali",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/alpine:edge",
       "build_number": 655
+    },
+    {
+      "name": "amazonlinux",
+      "official_image": "ghcr.io/ferret-linux/amazon-otr:latest",
+      "family": "amazonlinux",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-14T08:44:10Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 612595579,
+          "disk_size": 1865588591
+        },
+        "arm64": {
+          "compressed_size": 575687628,
+          "disk_size": 2054984065
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/amazonlinux:latest",
+      "build_number": 539
     }
   ]
 }
