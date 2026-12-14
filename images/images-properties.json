@@ -26,26 +26,6 @@
       "build_number": 645
     },
     {
-      "name": "blackarch",
-      "official_image": "ghcr.io/ferret-linux/blackarch-otr:latest",
-      "family": "blackarch",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-14T08:15:14Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1316721726,
-          "disk_size": 3865127138
-        }
-      },
-      "fallback_vendor_image": "docker.io/blackarchlinux/blackarch:latest",
-      "build_number": 602
-    },
-    {
       "name": "debian-unstable",
       "official_image": "ghcr.io/ferret-linux/debian-otr:unstable",
       "family": "debian",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "cgr.dev/chainguard/wolfi-base:latest",
       "build_number": 532
+    },
+    {
+      "name": "blackarch",
+      "official_image": "ghcr.io/ferret-linux/blackarch-otr:latest",
+      "family": "blackarch",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-14T16:51:41Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1316746374,
+          "disk_size": 3865179875
+        }
+      },
+      "fallback_vendor_image": "docker.io/blackarchlinux/blackarch:latest",
+      "build_number": 603
     }
   ]
 }
