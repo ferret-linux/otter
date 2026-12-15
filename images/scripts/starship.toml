@@ -1,210 +1,181 @@
 "$schema" = 'https://starship.rs/config-schema.json'
 
+# Style 2: dotted line
+# Dim dots between parts. Nothing is boxed. Prompt on its own line.
+#
+# Needs a Nerd Font for the distro logo and lock icon.
+# The logo is shown before the container name, only inside containers.
+# Container name comes from $CONTAINER_ID (distrobox / otter).
+# Rootful flag comes from /usr/lib/otter/container.rootful.
+
+add_newline = true
+command_timeout = 500
+palette = 'quiet'
+
 format = """
-[](color_orange)\
-$username\
-[](bg:color_yellow fg:color_orange)\
+(${custom.distro}${env_var.CONTAINER_ID}${custom.otter_rootful}[ · ](c_muted))\
 $directory\
-[](fg:color_yellow bg:color_aqua)\
-$git_branch\
-$git_status\
-[](fg:color_aqua bg:color_blue)\
-$c\
-$cpp\
-$rust\
-$golang\
-$nodejs\
-$bun\
-$php\
-$java\
-$kotlin\
-$haskell\
-$python\
-[](fg:color_blue bg:color_bg3)\
-$docker_context\
-$conda\
-$pixi\
-[ ](fg:color_bg3)\
-$fill\
-[](fg:color_blue)\
-${env_var.container}\
-[](bg:color_aqua fg:color_blue)\
-$os\
-${env_var.CONTAINER_ID}\
-[](bg:color_red fg:color_aqua)\
-${custom.otter_rootful}\
-[](bg:color_purple fg:color_red)\
-${custom.otter_initsystem}\
-[ ](fg:color_purple)\
+([ · ](c_muted)$git_branch$git_status)\
+([ ·](c_muted)$nodejs$bun$python$rust$golang$c$java$kotlin$php$haskell)\
 $line_break$character"""
 
-palette = 'otter_prompt'
+[palettes.quiet]
+c_container = 'purple'
+c_dir       = 'blue'
+c_git       = 'green'
+c_dirty     = 'yellow'
+c_ok        = 'green'
+c_err       = 'red'
+# muted text; if it is invisible on your theme, try 'white' or another hex
+c_muted     = '#6b6e6a'
 
-[palettes.otter_prompt]
-color_fg0    = 'black'
-color_bg1    = 'bright-black'
-color_bg3    = 'bright-black'
-color_blue   = 'bright-blue'
-color_aqua   = 'bright-cyan'
-color_green  = 'bright-green'
-color_orange = 'yellow'
-color_purple = 'bright-purple'
-color_red    = 'bright-red'
-color_yellow = 'bright-yellow'
 
-[os]
-disabled = false
-style = "bg:color_aqua fg:color_fg0"
-
-[os.symbols]
-Kali             = '  '
-Void             = '  '
-Arch             = ' 󰣇 '
-Artix            = '  '
-Linux            = ' 󰌽 '
-CentOS           = '  '
-Debian           = ' 󰣚 '
-Fedora           = ' 󰣛 '
-Alpine           = '  '
-Amazon           = '  '
-Ubuntu           = ' 󰕈 '
-Gentoo           = ' 󰣨 '
-CachyOS          = ' 󰓓 '
-openSUSE         = '  '
-AlmaLinux        = '  '
-RockyLinux       = '  '
-OracleLinux      = ' 󰺡 '
-RedHatEnterprise = ' 󱄛 '
-
-[username]
-show_always = true
-style_user = "bg:color_orange fg:color_fg0"
-style_root = "bg:color_orange fg:color_fg0"
-format = '[ $user]($style)'
 
 [directory]
-style = "fg:color_fg0 bg:color_yellow"
-format = "[ $path ]($style)"
+style = 'c_dir'
+format = '[$path$read_only]($style)'
 truncation_length = 3
-truncation_symbol = "…/"
-
-[directory.substitutions]
-"Documents" = "󰈙 "
-"Downloads" = " "
-"Music" = "󰝚 "
-"Pictures" = " "
-"Developer" = "󰲋 "
+truncation_symbol = '…/'
+truncate_to_repo = false
+read_only = ' ro'
+read_only_style = 'c_err'
 
 [git_branch]
-symbol = ""
-style = "bg:color_aqua"
-format = '[[ $symbol $branch ](fg:color_fg0 bg:color_aqua)]($style)'
+symbol = ''
+style = 'c_git'
+format = '[$branch]($style)'
+truncation_length = 20
+truncation_symbol = '…'
 
 [git_status]
-style = "bg:color_aqua"
-format = '[[($all_status$ahead_behind )](fg:color_fg0 bg:color_aqua)]($style)'
+style = 'c_dirty'
+format = '[$all_status$ahead_behind]($style)'
+conflicted = ' =$count'
+untracked = ' ?$count'
+stashed = ' ≡'
+modified = ' !$count'
+staged = ' +$count'
+renamed = ' »$count'
+deleted = ' ✘$count'
+ahead = ' ⇡$count'
+behind = ' ⇣$count'
+diverged = ' ⇕⇡${ahead_count}⇣${behind_count}'
+up_to_date = ''
 
 [nodejs]
-symbol = ""
-style = "bg:color_blue"
-format = '[[ $symbol( $version) ](fg:color_fg0 bg:color_blue)]($style)'
+symbol = 'node '
+style = 'c_muted'
+format = '[ $symbol$version]($style)'
+version_format = '${major}.${minor}'
 
 [bun]
-symbol = ""
-style = "bg:color_blue"
-format = '[[ $symbol( $version) ](fg:color_fg0 bg:color_blue)]($style)'
-
-[c]
-symbol = ""
-style = "bg:color_blue"
-format = '[[ $symbol( $version) ](fg:color_fg0 bg:color_blue)]($style)'
-
-[cpp]
-symbol = ""
-style = "bg:color_blue"
-format = '[[ $symbol( $version) ](fg:color_fg0 bg:color_blue)]($style)'
-
-[rust]
-symbol = ""
-style = "bg:color_blue"
-format = '[[ $symbol( $version) ](fg:color_fg0 bg:color_blue)]($style)'
-
-[golang]
-symbol = ""
-style = "bg:color_blue"
-format = '[[ $symbol( $version) ](fg:color_fg0 bg:color_blue)]($style)'
-
-[php]
-symbol = ""
-style = "bg:color_blue"
-format = '[[ $symbol( $version) ](fg:color_fg0 bg:color_blue)]($style)'
-
-[java]
-symbol = ""
-style = "bg:color_blue"
-format = '[[ $symbol( $version) ](fg:color_fg0 bg:color_blue)]($style)'
-
-[kotlin]
-symbol = ""
-style = "bg:color_blue"
-format = '[[ $symbol( $version) ](fg:color_fg0 bg:color_blue)]($style)'
-
-[haskell]
-symbol = ""
-style = "bg:color_blue"
-format = '[[ $symbol( $version) ](fg:color_fg0 bg:color_blue)]($style)'
+symbol = 'bun '
+style = 'c_muted'
+format = '[ $symbol$version]($style)'
+version_format = '${major}.${minor}'
 
 [python]
-symbol = ""
-style = "bg:color_blue"
-format = '[[ $symbol( $version) ](fg:color_fg0 bg:color_blue)]($style)'
+symbol = 'py '
+style = 'c_muted'
+format = '[ $symbol$version]($style)'
+version_format = '${major}.${minor}'
 
-[docker_context]
-symbol = ""
-style = "bg:color_bg3"
-format = '[[ $symbol( $context) ](fg:bright-cyan bg:color_bg3)]($style)'
+[rust]
+symbol = 'rs '
+style = 'c_muted'
+format = '[ $symbol$version]($style)'
+version_format = '${major}.${minor}'
 
-[conda]
-style = "bg:color_bg3"
-format = '[[ $symbol( $environment) ](fg:bright-cyan bg:color_bg3)]($style)'
+[golang]
+symbol = 'go '
+style = 'c_muted'
+format = '[ $symbol$version]($style)'
+version_format = '${major}.${minor}'
 
-[pixi]
-style = "bg:color_bg3"
-format = '[[ $symbol( $version)( $environment) ](fg:color_fg0 bg:color_bg3)]($style)'
+[c]
+symbol = 'c '
+style = 'c_muted'
+format = '[ $symbol$version]($style)'
+version_format = '${major}.${minor}'
+
+[java]
+symbol = 'java '
+style = 'c_muted'
+format = '[ $symbol$version]($style)'
+version_format = '${major}.${minor}'
+
+[kotlin]
+symbol = 'kt '
+style = 'c_muted'
+format = '[ $symbol$version]($style)'
+version_format = '${major}.${minor}'
+
+[php]
+symbol = 'php '
+style = 'c_muted'
+format = '[ $symbol$version]($style)'
+version_format = '${major}.${minor}'
+
+[haskell]
+symbol = 'hs '
+style = 'c_muted'
+format = '[ $symbol$version]($style)'
+version_format = '${major}.${minor}'
+
+[env_var.CONTAINER_ID]
+variable = 'CONTAINER_ID'
+style = 'c_container'
+format = '[$env_value]($style)'
+
+[custom.otter_rootful]
+description = 'Show a lock when the container is rootful'
+command = 'true'
+when = 'test -n "$CONTAINER_ID" && test -f /usr/lib/otter/container.rootful'
+style = 'c_container'
+format = '[ ]($style)'
 
 [line_break]
 disabled = false
 
 [character]
 disabled = false
-success_symbol = '[ 󱞪](bold fg:color_green)'
-error_symbol = '[ 󱞪🗴](bold fg:color_red)'
-vimcmd_symbol = '[ 󱞦](bold fg:color_green)'
-vimcmd_replace_one_symbol = '[ 󱞦](bold fg:color_purple)'
-vimcmd_replace_symbol = '[ 󱞦](bold fg:color_purple)'
-vimcmd_visual_symbol = '[ 󱞦](bold fg:color_yellow)'
+success_symbol = '[❯](c_ok)'
+error_symbol = '[❯](c_err)'
+vimcmd_symbol = '[❮](c_ok)'
+vimcmd_replace_one_symbol = '[❮](c_dirty)'
+vimcmd_replace_symbol = '[❮](c_dirty)'
+vimcmd_visual_symbol = '[❮](c_dirty)'
 
-[env_var.container]
-variable = "container"
-style = "bg:color_blue fg:color_fg0"
-format = '[ $env_value]($style)'
-
-[env_var.CONTAINER_ID]
-variable = "CONTAINER_ID"
-style = "bg:color_aqua fg:color_fg0"
-format = '[$env_value]($style)'
-
-[fill]
-symbol = " "
-
-[custom.otter_rootful]
-command = "true"
-when = "test -f /usr/lib/otter/container.rootful"
-style = "bg:color_red fg:color_fg0"
-format = '[ 󰌾 rootful]($style)'
-
-[custom.otter_initsystem]
-command = "cat /usr/lib/otter/container.initsystem"
-when = "test -f /usr/lib/otter/container.initsystem"
-style = "bg:color_purple fg:color_fg0"
-format = '[ 󰒓 $output]($style)'
+[custom.distro]
+description = 'Distro logo, only inside a container'
+when = 'test -n "$CONTAINER_ID"'
+shell = ['sh']
+command = '''
+. /etc/os-release 2>/dev/null
+case "$ID" in
+  arch) echo "";;
+  centos) echo "";;
+  debian) echo "";;
+  fedora) echo "";;
+  gentoo) echo "";;
+  opensuse*) echo "";;
+  rhel) echo "";;
+  ubuntu) echo "";;
+  alpine) echo "";;
+  almalinux) echo "";;
+  rocky) echo "";;
+  kali) echo "";;
+  void) echo "";;
+  amzn) echo "";;
+  *) case "$ID_LIKE" in
+  *arch*) echo "";;
+  *ubuntu*) echo "";;
+  *debian*) echo "";;
+  *fedora*) echo "";;
+  *suse*) echo "";;
+    *) echo "";;
+  esac;;
+esac
+'''
+style = 'c_container'
+format = '[$output ]($style)'
