@@ -101,31 +101,6 @@
       "build_number": 77
     },
     {
-      "name": "oracle-nonfree",
-      "official_image": "ghcr.io/ferret-linux/oracle-otr:nonfree",
-      "family": "oracle",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-15T04:15:36Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 622482251,
-          "disk_size": 1910093206
-        },
-        "arm64": {
-          "compressed_size": 568790860,
-          "disk_size": 1753155478
-        }
-      },
-      "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
-      "build_number": 85
-    },
-    {
       "name": "chimera",
       "official_image": "ghcr.io/ferret-linux/chimera-otr:latest",
       "family": "chimera",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/kalilinux/kali-bleeding-edge:latest",
       "build_number": 640
+    },
+    {
+      "name": "oracle-nonfree",
+      "official_image": "ghcr.io/ferret-linux/oracle-otr:nonfree",
+      "family": "oracle",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-15T12:22:19Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 622479385,
+          "disk_size": 1910090644
+        },
+        "arm64": {
+          "compressed_size": 568794043,
+          "disk_size": 1753154969
+        }
+      },
+      "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
+      "build_number": 86
     }
   ]
 }
