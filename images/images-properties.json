@@ -51,30 +51,6 @@
       "build_number": 655
     },
     {
-      "name": "guix",
-      "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
-      "family": "guix",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-15T15:09:50Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1085768435,
-          "disk_size": 3419655363
-        },
-        "arm64": {
-          "compressed_size": 1046318319,
-          "disk_size": 3585323220
-        }
-      },
-      "build_number": 468
-    },
-    {
       "name": "centos-negativo17",
       "official_image": "ghcr.io/ferret-linux/centos-otr:negativo17",
       "family": "centos",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:latest",
       "build_number": 91
+    },
+    {
+      "name": "guix",
+      "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
+      "family": "guix",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-15T23:34:03Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1085765792,
+          "disk_size": 3419657924
+        },
+        "arm64": {
+          "compressed_size": 1046305510,
+          "disk_size": 3585314515
+        }
+      },
+      "build_number": 469
     }
   ]
 }
