@@ -585,26 +585,6 @@
       "build_number": 81
     },
     {
-      "name": "arch",
-      "official_image": "ghcr.io/ferret-linux/arch-otr:latest",
-      "family": "arch",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-15T04:32:31Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 773345326,
-          "disk_size": 2268151950
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/archlinux:latest",
-      "build_number": 640
-    },
-    {
       "name": "ubuntu",
       "official_image": "ghcr.io/ferret-linux/ubuntu-otr:stable",
       "family": "ubuntu",
@@ -1426,6 +1406,26 @@
         }
       },
       "fallback_vendor_image": "docker.io/devuan/devuan:testing",
+      "build_number": 641
+    },
+    {
+      "name": "arch",
+      "official_image": "ghcr.io/ferret-linux/arch-otr:latest",
+      "family": "arch",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-15T11:19:56Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 773641833,
+          "disk_size": 2268701324
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/archlinux:latest",
       "build_number": 641
     }
   ]
