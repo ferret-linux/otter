@@ -545,30 +545,6 @@
       "build_number": 536
     },
     {
-      "name": "homebrew",
-      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
-      "family": "homebrew",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-15T17:24:15Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 841233571,
-          "disk_size": 2040390626
-        },
-        "arm64": {
-          "compressed_size": 801321034,
-          "disk_size": 1983288816
-        }
-      },
-      "build_number": 544
-    },
-    {
       "name": "void-glibc-nonfree",
       "official_image": "ghcr.io/ferret-linux/void-otr:glibc-nonfree",
       "family": "void",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "docker.io/kalilinux/kali-bleeding-edge:latest",
       "build_number": 83
+    },
+    {
+      "name": "homebrew",
+      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
+      "family": "homebrew",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-15T23:06:41Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 842016819,
+          "disk_size": 2041189344
+        },
+        "arm64": {
+          "compressed_size": 801090715,
+          "disk_size": 1983119848
+        }
+      },
+      "build_number": 545
     }
   ]
 }
