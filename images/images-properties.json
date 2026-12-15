@@ -191,26 +191,6 @@
       "build_number": 651
     },
     {
-      "name": "arch",
-      "official_image": "ghcr.io/ferret-linux/arch-otr:latest",
-      "family": "arch",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-15T11:19:56Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 773641833,
-          "disk_size": 2268701324
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/archlinux:latest",
-      "build_number": 641
-    },
-    {
       "name": "devuan-unstable",
       "official_image": "ghcr.io/ferret-linux/devuan-otr:unstable",
       "family": "devuan",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest",
       "build_number": 589
+    },
+    {
+      "name": "arch",
+      "official_image": "ghcr.io/ferret-linux/arch-otr:latest",
+      "family": "arch",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-15T17:08:55Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 776841169,
+          "disk_size": 2277693070
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/archlinux:latest",
+      "build_number": 642
     }
   ]
 }
