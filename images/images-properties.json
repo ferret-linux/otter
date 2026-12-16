@@ -391,31 +391,6 @@
       "build_number": 656
     },
     {
-      "name": "oracle-nonfree",
-      "official_image": "ghcr.io/ferret-linux/oracle-otr:nonfree",
-      "family": "oracle",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-16T04:58:11Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 622205517,
-          "disk_size": 1908999066
-        },
-        "arm64": {
-          "compressed_size": 568470297,
-          "disk_size": 1751971221
-        }
-      },
-      "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
-      "build_number": 89
-    },
-    {
       "name": "void-musl",
       "official_image": "ghcr.io/ferret-linux/void-otr:musl",
       "family": "void",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:latest",
       "build_number": 655
+    },
+    {
+      "name": "oracle-nonfree",
+      "official_image": "ghcr.io/ferret-linux/oracle-otr:nonfree",
+      "family": "oracle",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-16T08:24:37Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 622207223,
+          "disk_size": 1908999065
+        },
+        "arm64": {
+          "compressed_size": 568472668,
+          "disk_size": 1751969172
+        }
+      },
+      "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
+      "build_number": 90
     }
   ]
 }
