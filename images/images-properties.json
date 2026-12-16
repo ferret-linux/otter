@@ -170,30 +170,6 @@
       "build_number": 473
     },
     {
-      "name": "homebrew",
-      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
-      "family": "homebrew",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-16T16:02:00Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 839580310,
-          "disk_size": 2038806496
-        },
-        "arm64": {
-          "compressed_size": 799161990,
-          "disk_size": 1981233648
-        }
-      },
-      "build_number": 549
-    },
-    {
       "name": "alma-negativo17",
       "official_image": "ghcr.io/ferret-linux/alma-otr:negativo17",
       "family": "alma",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "docker.io/library/amazonlinux:latest",
       "build_number": 549
+    },
+    {
+      "name": "homebrew",
+      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
+      "family": "homebrew",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-16T23:13:44Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 839778788,
+          "disk_size": 2038993377
+        },
+        "arm64": {
+          "compressed_size": 799885714,
+          "disk_size": 1981930987
+        }
+      },
+      "build_number": 550
     }
   ]
 }
