@@ -26,31 +26,6 @@
       "build_number": 655
     },
     {
-      "name": "rocky",
-      "official_image": "ghcr.io/ferret-linux/rocky-otr:stable",
-      "family": "rocky",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-15T11:47:37Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 509186425,
-          "disk_size": 1540052105
-        },
-        "arm64": {
-          "compressed_size": 494677937,
-          "disk_size": 1584104569
-        }
-      },
-      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
-      "build_number": 655
-    },
-    {
       "name": "centos-negativo17",
       "official_image": "ghcr.io/ferret-linux/centos-otr:negativo17",
       "family": "centos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
       "build_number": 543
+    },
+    {
+      "name": "rocky",
+      "official_image": "ghcr.io/ferret-linux/rocky-otr:stable",
+      "family": "rocky",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-16T04:40:08Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 509716379,
+          "disk_size": 1540488328
+        },
+        "arm64": {
+          "compressed_size": 495216432,
+          "disk_size": 1584598138
+        }
+      },
+      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
+      "build_number": 656
     }
   ]
 }
