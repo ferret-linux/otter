@@ -541,30 +541,6 @@
       "build_number": 641
     },
     {
-      "name": "homebrew",
-      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
-      "family": "homebrew",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-16T05:05:26Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 842023974,
-          "disk_size": 2041207779
-        },
-        "arm64": {
-          "compressed_size": 801573925,
-          "disk_size": 1983619054
-        }
-      },
-      "build_number": 546
-    },
-    {
       "name": "debian-nonfree",
       "official_image": "ghcr.io/ferret-linux/debian-otr:stable-nonfree",
       "family": "debian",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:latest",
       "build_number": 85
+    },
+    {
+      "name": "homebrew",
+      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
+      "family": "homebrew",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-16T08:18:40Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 842010917,
+          "disk_size": 2041207269
+        },
+        "arm64": {
+          "compressed_size": 801610452,
+          "disk_size": 1983635950
+        }
+      },
+      "build_number": 547
     }
   ]
 }
