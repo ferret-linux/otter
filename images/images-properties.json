@@ -1309,31 +1309,6 @@
       "build_number": 84
     },
     {
-      "name": "void-glibc",
-      "official_image": "ghcr.io/ferret-linux/void-otr:glibc",
-      "family": "void",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-16T20:49:54Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 416482294,
-          "disk_size": 1193651429
-        },
-        "arm64": {
-          "compressed_size": 398621936,
-          "disk_size": 1171561697
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
-      "build_number": 643
-    },
-    {
       "name": "artix",
       "official_image": "ghcr.io/ferret-linux/artix-otr:openrc",
       "family": "artix",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:latest",
       "build_number": 89
+    },
+    {
+      "name": "void-glibc",
+      "official_image": "ghcr.io/ferret-linux/void-otr:glibc",
+      "family": "void",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-16T23:06:24Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 417307328,
+          "disk_size": 1195863268
+        },
+        "arm64": {
+          "compressed_size": 399444091,
+          "disk_size": 1174488804
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
+      "build_number": 644
     }
   ]
 }
