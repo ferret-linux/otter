@@ -71,26 +71,6 @@
       "build_number": 519
     },
     {
-      "name": "opensuse-leap-nonfree",
-      "official_image": "ghcr.io/ferret-linux/opensuse-otr:leap-nonfree",
-      "family": "opensuse",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-16T10:15:01Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 532498464,
-          "disk_size": 1541434033
-        }
-      },
-      "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
-      "build_number": 66
-    },
-    {
       "name": "slackware-current",
       "official_image": "ghcr.io/ferret-linux/slackware-otr:current",
       "family": "slackware",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/chimeralinux/chimera:latest",
       "build_number": 652
+    },
+    {
+      "name": "opensuse-leap-nonfree",
+      "official_image": "ghcr.io/ferret-linux/opensuse-otr:leap-nonfree",
+      "family": "opensuse",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-16T16:40:09Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 532436279,
+          "disk_size": 1540154547
+        }
+      },
+      "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
+      "build_number": 67
     }
   ]
 }
