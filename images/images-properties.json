@@ -161,31 +161,6 @@
       "build_number": 83
     },
     {
-      "name": "debian-unstable",
-      "official_image": "ghcr.io/ferret-linux/debian-otr:unstable",
-      "family": "debian",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-16T04:16:53Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 661062135,
-          "disk_size": 1775679897
-        },
-        "arm64": {
-          "compressed_size": 636792998,
-          "disk_size": 1800563115
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:unstable",
-      "build_number": 659
-    },
-    {
       "name": "steamos",
       "official_image": "ghcr.io/ferret-linux/steamos-otr:latest",
       "family": "steamos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest",
       "build_number": 662
+    },
+    {
+      "name": "debian-unstable",
+      "official_image": "ghcr.io/ferret-linux/debian-otr:unstable",
+      "family": "debian",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-16T07:36:27Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 661061771,
+          "disk_size": 1775679900
+        },
+        "arm64": {
+          "compressed_size": 636794674,
+          "disk_size": 1800563116
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:unstable",
+      "build_number": 660
     }
   ]
 }
