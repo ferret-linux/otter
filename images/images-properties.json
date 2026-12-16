@@ -296,31 +296,6 @@
       "build_number": 85
     },
     {
-      "name": "centos",
-      "official_image": "ghcr.io/ferret-linux/centos-otr:stable",
-      "family": "centos",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-16T04:44:48Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 504322249,
-          "disk_size": 1556553529
-        },
-        "arm64": {
-          "compressed_size": 490207677,
-          "disk_size": 1565037374
-        }
-      },
-      "fallback_vendor_image": "quay.io/centos/centos:stream10",
-      "build_number": 651
-    },
-    {
       "name": "devuan-unstable",
       "official_image": "ghcr.io/ferret-linux/devuan-otr:unstable",
       "family": "devuan",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/centos/centos:stream10",
       "build_number": 83
+    },
+    {
+      "name": "centos",
+      "official_image": "ghcr.io/ferret-linux/centos-otr:stable",
+      "family": "centos",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-16T08:27:01Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 504318893,
+          "disk_size": 1556555071
+        },
+        "arm64": {
+          "compressed_size": 490215492,
+          "disk_size": 1565035838
+        }
+      },
+      "fallback_vendor_image": "quay.io/centos/centos:stream10",
+      "build_number": 652
     }
   ]
 }
