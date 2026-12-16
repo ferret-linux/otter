@@ -565,31 +565,6 @@
       "build_number": 613
     },
     {
-      "name": "centos-negativo17",
-      "official_image": "ghcr.io/ferret-linux/centos-otr:negativo17",
-      "family": "centos",
-      "image_variant": "negativo17",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-16T10:34:17Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 617593200,
-          "disk_size": 1922574182
-        },
-        "arm64": {
-          "compressed_size": 577848184,
-          "disk_size": 1834533223
-        }
-      },
-      "fallback_vendor_image": "quay.io/centos/centos:stream10",
-      "build_number": 84
-    },
-    {
       "name": "slackware",
       "official_image": "ghcr.io/ferret-linux/slackware-otr:stable",
       "family": "slackware",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/alpine:edge",
       "build_number": 659
+    },
+    {
+      "name": "centos-negativo17",
+      "official_image": "ghcr.io/ferret-linux/centos-otr:negativo17",
+      "family": "centos",
+      "image_variant": "negativo17",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-16T15:56:05Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 617595214,
+          "disk_size": 1922572639
+        },
+        "arm64": {
+          "compressed_size": 577846066,
+          "disk_size": 1834531687
+        }
+      },
+      "fallback_vendor_image": "quay.io/centos/centos:stream10",
+      "build_number": 85
     }
   ]
 }
