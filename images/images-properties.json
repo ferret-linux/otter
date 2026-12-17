@@ -46,31 +46,6 @@
       "build_number": 520
     },
     {
-      "name": "fedora-rawhide",
-      "official_image": "ghcr.io/ferret-linux/fedora-otr:rawhide",
-      "family": "fedora",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-17T11:03:36Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 589274735,
-          "disk_size": 1745922768
-        },
-        "arm64": {
-          "compressed_size": 546071011,
-          "disk_size": 1684361447
-        }
-      },
-      "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
-      "build_number": 550
-    },
-    {
       "name": "opensuse-leap",
       "official_image": "ghcr.io/ferret-linux/opensuse-otr:leap",
       "family": "opensuse",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/almalinux:latest",
       "build_number": 662
+    },
+    {
+      "name": "fedora-rawhide",
+      "official_image": "ghcr.io/ferret-linux/fedora-otr:rawhide",
+      "family": "fedora",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-17T17:30:13Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 589274428,
+          "disk_size": 1745920727
+        },
+        "arm64": {
+          "compressed_size": 546069710,
+          "disk_size": 1684359399
+        }
+      },
+      "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
+      "build_number": 551
     }
   ]
 }
