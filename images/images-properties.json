@@ -96,31 +96,6 @@
       "build_number": 86
     },
     {
-      "name": "ubuntu",
-      "official_image": "ghcr.io/ferret-linux/ubuntu-otr:stable",
-      "family": "ubuntu",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-16T20:27:05Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 625004086,
-          "disk_size": 1727263547
-        },
-        "arm64": {
-          "compressed_size": 600635276,
-          "disk_size": 1735239501
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/ubuntu:latest",
-      "build_number": 656
-    },
-    {
       "name": "fedora-rawhide",
       "official_image": "ghcr.io/ferret-linux/fedora-otr:rawhide",
       "family": "fedora",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/almalinux:latest",
       "build_number": 659
+    },
+    {
+      "name": "ubuntu",
+      "official_image": "ghcr.io/ferret-linux/ubuntu-otr:stable",
+      "family": "ubuntu",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-17T00:12:09Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 625006744,
+          "disk_size": 1727269178
+        },
+        "arm64": {
+          "compressed_size": 600642354,
+          "disk_size": 1735245639
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/ubuntu:latest",
+      "build_number": 657
     }
   ]
 }
