@@ -464,31 +464,6 @@
       "build_number": 88
     },
     {
-      "name": "alpine",
-      "official_image": "ghcr.io/ferret-linux/alpine-otr:latest",
-      "family": "alpine",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-17T17:57:02Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 340387336,
-          "disk_size": 957559723
-        },
-        "arm64": {
-          "compressed_size": 336304108,
-          "disk_size": 991152063
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/alpine:latest",
-      "build_number": 662
-    },
-    {
       "name": "debian-unstable",
       "official_image": "ghcr.io/ferret-linux/debian-otr:unstable",
       "family": "debian",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
       "build_number": 620
+    },
+    {
+      "name": "alpine",
+      "official_image": "ghcr.io/ferret-linux/alpine-otr:latest",
+      "family": "alpine",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-17T22:46:59Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 340385466,
+          "disk_size": 957559725
+        },
+        "arm64": {
+          "compressed_size": 336305880,
+          "disk_size": 991152065
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/alpine:latest",
+      "build_number": 663
     }
   ]
 }
