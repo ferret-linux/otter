@@ -500,31 +500,6 @@
       "build_number": 648
     },
     {
-      "name": "kali",
-      "official_image": "ghcr.io/ferret-linux/kali-otr:rolling",
-      "family": "kali",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-17T00:00:57Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 639288107,
-          "disk_size": 1743175477
-        },
-        "arm64": {
-          "compressed_size": 617537905,
-          "disk_size": 1749129527
-        }
-      },
-      "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
-      "build_number": 650
-    },
-    {
       "name": "ubuntu-lts-nonfree",
       "official_image": "ghcr.io/ferret-linux/ubuntu-otr:lts-nonfree",
       "family": "ubuntu",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/cachyos/cachyos-v3:latest",
       "build_number": 543
+    },
+    {
+      "name": "kali",
+      "official_image": "ghcr.io/ferret-linux/kali-otr:rolling",
+      "family": "kali",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-17T02:49:28Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 639285271,
+          "disk_size": 1743175479
+        },
+        "arm64": {
+          "compressed_size": 617536236,
+          "disk_size": 1749129524
+        }
+      },
+      "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
+      "build_number": 651
     }
   ]
 }
