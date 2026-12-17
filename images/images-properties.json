@@ -101,26 +101,6 @@
       "build_number": 87
     },
     {
-      "name": "slackware",
-      "official_image": "ghcr.io/ferret-linux/slackware-otr:stable",
-      "family": "slackware",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-16T16:30:29Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1346438314,
-          "disk_size": 4351684953
-        }
-      },
-      "fallback_vendor_image": "docker.io/aclemons/slackware:latest",
-      "build_number": 520
-    },
-    {
       "name": "rocky",
       "official_image": "ghcr.io/ferret-linux/rocky-otr:stable",
       "family": "rocky",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
       "build_number": 88
+    },
+    {
+      "name": "slackware",
+      "official_image": "ghcr.io/ferret-linux/slackware-otr:stable",
+      "family": "slackware",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-17T00:05:52Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1346492871,
+          "disk_size": 4351753559
+        }
+      },
+      "fallback_vendor_image": "docker.io/aclemons/slackware:latest",
+      "build_number": 521
     }
   ]
 }
