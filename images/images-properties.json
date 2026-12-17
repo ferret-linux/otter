@@ -789,31 +789,6 @@
       "build_number": 661
     },
     {
-      "name": "debian-unstable-nonfree",
-      "official_image": "ghcr.io/ferret-linux/debian-otr:unstable-nonfree",
-      "family": "debian",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-17T12:32:44Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 674463325,
-          "disk_size": 1822922236
-        },
-        "arm64": {
-          "compressed_size": 636704371,
-          "disk_size": 1800710149
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:unstable",
-      "build_number": 94
-    },
-    {
       "name": "ubuntu",
       "official_image": "ghcr.io/ferret-linux/ubuntu-otr:stable",
       "family": "ubuntu",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/cachyos/cachyos-v3:latest",
       "build_number": 545
+    },
+    {
+      "name": "debian-unstable-nonfree",
+      "official_image": "ghcr.io/ferret-linux/debian-otr:unstable-nonfree",
+      "family": "debian",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-17T17:21:39Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 674650468,
+          "disk_size": 1823311866
+        },
+        "arm64": {
+          "compressed_size": 636836632,
+          "disk_size": 1801168394
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:unstable",
+      "build_number": 95
     }
   ]
 }
