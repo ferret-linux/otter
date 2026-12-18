@@ -86,30 +86,6 @@
       "build_number": 94
     },
     {
-      "name": "homebrew",
-      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
-      "family": "homebrew",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-18T12:21:31Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 840850530,
-          "disk_size": 2040089565
-        },
-        "arm64": {
-          "compressed_size": 799932320,
-          "disk_size": 1982038506
-        }
-      },
-      "build_number": 556
-    },
-    {
       "name": "devuan-testing",
       "official_image": "ghcr.io/ferret-linux/devuan-otr:testing",
       "family": "devuan",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "docker.io/devuan/devuan:stable",
       "build_number": 82
+    },
+    {
+      "name": "homebrew",
+      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
+      "family": "homebrew",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-18T20:15:09Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 840905664,
+          "disk_size": 2040135136
+        },
+        "arm64": {
+          "compressed_size": 799960019,
+          "disk_size": 1982066161
+        }
+      },
+      "build_number": 557
     }
   ]
 }
