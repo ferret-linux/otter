@@ -110,31 +110,6 @@
       "build_number": 556
     },
     {
-      "name": "rocky",
-      "official_image": "ghcr.io/ferret-linux/rocky-otr:stable",
-      "family": "rocky",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-18T12:29:34Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 510252438,
-          "disk_size": 1542499464
-        },
-        "arm64": {
-          "compressed_size": 495726492,
-          "disk_size": 1586616952
-        }
-      },
-      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
-      "build_number": 666
-    },
-    {
       "name": "devuan-testing",
       "official_image": "ghcr.io/ferret-linux/devuan-otr:testing",
       "family": "devuan",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:testing",
       "build_number": 673
+    },
+    {
+      "name": "rocky",
+      "official_image": "ghcr.io/ferret-linux/rocky-otr:stable",
+      "family": "rocky",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-18T20:03:23Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 510251544,
+          "disk_size": 1542499461
+        },
+        "arm64": {
+          "compressed_size": 495730831,
+          "disk_size": 1586616952
+        }
+      },
+      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
+      "build_number": 667
     }
   ]
 }
