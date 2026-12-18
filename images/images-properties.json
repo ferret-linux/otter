@@ -521,31 +521,6 @@
       "build_number": 651
     },
     {
-      "name": "void-musl",
-      "official_image": "ghcr.io/ferret-linux/void-otr:musl",
-      "family": "void",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-17T22:24:22Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 397537065,
-          "disk_size": 1137753271
-        },
-        "arm64": {
-          "compressed_size": 381202974,
-          "disk_size": 1110103735
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
-      "build_number": 650
-    },
-    {
       "name": "opensuse-tumbleweed",
       "official_image": "ghcr.io/ferret-linux/opensuse-otr:tumbleweed",
       "family": "opensuse",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:latest",
       "build_number": 94
+    },
+    {
+      "name": "void-musl",
+      "official_image": "ghcr.io/ferret-linux/void-otr:musl",
+      "family": "void",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-18T01:48:10Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 397538185,
+          "disk_size": 1137753271
+        },
+        "arm64": {
+          "compressed_size": 381204679,
+          "disk_size": 1110104244
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
+      "build_number": 651
     }
   ]
 }
