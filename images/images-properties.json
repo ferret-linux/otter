@@ -211,26 +211,6 @@
       "build_number": 91
     },
     {
-      "name": "artix",
-      "official_image": "ghcr.io/ferret-linux/artix-otr:openrc",
-      "family": "artix",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-17T23:08:19Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 744433734,
-          "disk_size": 2206639817
-        }
-      },
-      "fallback_vendor_image": "docker.io/artixlinux/artixlinux:base-openrc",
-      "build_number": 525
-    },
-    {
       "name": "blackarch",
       "official_image": "ghcr.io/ferret-linux/blackarch-otr:latest",
       "family": "blackarch",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/library/ubuntu:26.04",
       "build_number": 659
+    },
+    {
+      "name": "artix",
+      "official_image": "ghcr.io/ferret-linux/artix-otr:openrc",
+      "family": "artix",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-18T02:46:37Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 744279735,
+          "disk_size": 2205876423
+        }
+      },
+      "fallback_vendor_image": "docker.io/artixlinux/artixlinux:base-openrc",
+      "build_number": 526
     }
   ]
 }
