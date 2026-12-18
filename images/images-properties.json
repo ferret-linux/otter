@@ -156,31 +156,6 @@
       "build_number": 546
     },
     {
-      "name": "debian-testing",
-      "official_image": "ghcr.io/ferret-linux/debian-otr:testing",
-      "family": "debian",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-17T22:21:38Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 657471889,
-          "disk_size": 1768758152
-        },
-        "arm64": {
-          "compressed_size": 633381097,
-          "disk_size": 1798392216
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:testing",
-      "build_number": 670
-    },
-    {
       "name": "kali-edge",
       "official_image": "ghcr.io/ferret-linux/kali-otr:edge",
       "family": "kali",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "cgr.dev/chainguard/wolfi-base:latest",
       "build_number": 547
+    },
+    {
+      "name": "debian-testing",
+      "official_image": "ghcr.io/ferret-linux/debian-otr:testing",
+      "family": "debian",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-18T02:32:43Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 657475739,
+          "disk_size": 1768758156
+        },
+        "arm64": {
+          "compressed_size": 633383046,
+          "disk_size": 1798392217
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:testing",
+      "build_number": 671
     }
   ]
 }
