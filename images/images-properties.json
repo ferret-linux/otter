@@ -661,31 +661,6 @@
       "build_number": 75
     },
     {
-      "name": "debian-unstable",
-      "official_image": "ghcr.io/ferret-linux/debian-otr:unstable",
-      "family": "debian",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-17T23:13:41Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 661065080,
-          "disk_size": 1775596444
-        },
-        "arm64": {
-          "compressed_size": 636639141,
-          "disk_size": 1800690598
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:unstable",
-      "build_number": 667
-    },
-    {
       "name": "guix",
       "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
       "family": "guix",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:stable",
       "build_number": 673
+    },
+    {
+      "name": "debian-unstable",
+      "official_image": "ghcr.io/ferret-linux/debian-otr:unstable",
+      "family": "debian",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-18T02:20:35Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 661060471,
+          "disk_size": 1775596442
+        },
+        "arm64": {
+          "compressed_size": 636640800,
+          "disk_size": 1800690599
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:unstable",
+      "build_number": 668
     }
   ]
 }
