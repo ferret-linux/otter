@@ -86,30 +86,6 @@
       "build_number": 94
     },
     {
-      "name": "guix",
-      "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
-      "family": "guix",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-18T12:15:36Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1085768651,
-          "disk_size": 3419657410
-        },
-        "arm64": {
-          "compressed_size": 1046308527,
-          "disk_size": 3585314515
-        }
-      },
-      "build_number": 480
-    },
-    {
       "name": "homebrew",
       "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
       "family": "homebrew",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "docker.io/library/alpine:latest",
       "build_number": 666
+    },
+    {
+      "name": "guix",
+      "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
+      "family": "guix",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-18T19:45:11Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1085773443,
+          "disk_size": 3419657915
+        },
+        "arm64": {
+          "compressed_size": 1046306207,
+          "disk_size": 3585314517
+        }
+      },
+      "build_number": 481
     }
   ]
 }
