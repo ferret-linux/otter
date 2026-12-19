@@ -646,31 +646,6 @@
       "build_number": 661
     },
     {
-      "name": "void-glibc",
-      "official_image": "ghcr.io/ferret-linux/void-otr:glibc",
-      "family": "void",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-19T19:29:44Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 417970530,
-          "disk_size": 1197439200
-        },
-        "arm64": {
-          "compressed_size": 400045608,
-          "disk_size": 1175805666
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
-      "build_number": 656
-    },
-    {
       "name": "oracle-nonfree",
       "official_image": "ghcr.io/ferret-linux/oracle-otr:nonfree",
       "family": "oracle",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
       "build_number": 663
+    },
+    {
+      "name": "void-glibc",
+      "official_image": "ghcr.io/ferret-linux/void-otr:glibc",
+      "family": "void",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-19T22:51:42Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 417971665,
+          "disk_size": 1197439204
+        },
+        "arm64": {
+          "compressed_size": 400047854,
+          "disk_size": 1175805669
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
+      "build_number": 657
     }
   ]
 }
