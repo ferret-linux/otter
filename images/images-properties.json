@@ -870,31 +870,6 @@
       "build_number": 95
     },
     {
-      "name": "ubuntu-lts",
-      "official_image": "ghcr.io/ferret-linux/ubuntu-otr:lts",
-      "family": "ubuntu",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-19T03:29:52Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 625564533,
-          "disk_size": 1728058121
-        },
-        "arm64": {
-          "compressed_size": 601191752,
-          "disk_size": 1736065304
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/ubuntu:26.04",
-      "build_number": 663
-    },
-    {
       "name": "guix",
       "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
       "family": "guix",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
       "build_number": 626
+    },
+    {
+      "name": "ubuntu-lts",
+      "official_image": "ghcr.io/ferret-linux/ubuntu-otr:lts",
+      "family": "ubuntu",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-19T06:04:36Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 625562070,
+          "disk_size": 1728058123
+        },
+        "arm64": {
+          "compressed_size": 601192712,
+          "disk_size": 1736065303
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/ubuntu:26.04",
+      "build_number": 664
     }
   ]
 }
