@@ -576,30 +576,6 @@
       "build_number": 94
     },
     {
-      "name": "homebrew",
-      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
-      "family": "homebrew",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-18T23:13:16Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 840392196,
-          "disk_size": 2039636448
-        },
-        "arm64": {
-          "compressed_size": 800487124,
-          "disk_size": 1982566897
-        }
-      },
-      "build_number": 558
-    },
-    {
       "name": "ubuntu",
       "official_image": "ghcr.io/ferret-linux/ubuntu-otr:stable",
       "family": "ubuntu",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
       "build_number": 669
+    },
+    {
+      "name": "homebrew",
+      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
+      "family": "homebrew",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-19T03:12:20Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 829521793,
+          "disk_size": 2013432801
+        },
+        "arm64": {
+          "compressed_size": 790189476,
+          "disk_size": 1945068528
+        }
+      },
+      "build_number": 559
     }
   ]
 }
