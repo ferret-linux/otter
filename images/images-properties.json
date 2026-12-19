@@ -441,30 +441,6 @@
       "build_number": 628
     },
     {
-      "name": "homebrew",
-      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
-      "family": "homebrew",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-19T18:48:23Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 830408893,
-          "disk_size": 2015058915
-        },
-        "arm64": {
-          "compressed_size": 790008834,
-          "disk_size": 1945383918
-        }
-      },
-      "build_number": 562
-    },
-    {
       "name": "oracle-negativo17",
       "official_image": "ghcr.io/ferret-linux/oracle-otr:negativo17",
       "family": "oracle",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
       "build_number": 84
+    },
+    {
+      "name": "homebrew",
+      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
+      "family": "homebrew",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-19T22:45:26Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 830464156,
+          "disk_size": 2015098334
+        },
+        "arm64": {
+          "compressed_size": 790081405,
+          "disk_size": 1945455088
+        }
+      },
+      "build_number": 563
     }
   ]
 }
