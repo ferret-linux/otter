@@ -1189,31 +1189,6 @@
       "build_number": 98
     },
     {
-      "name": "fedora-rawhide",
-      "official_image": "ghcr.io/ferret-linux/fedora-otr:rawhide",
-      "family": "fedora",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-19T07:17:58Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 589256559,
-          "disk_size": 1746067673
-        },
-        "arm64": {
-          "compressed_size": 546082107,
-          "disk_size": 1684476133
-        }
-      },
-      "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
-      "build_number": 558
-    },
-    {
       "name": "debian-testing",
       "official_image": "ghcr.io/ferret-linux/debian-otr:testing",
       "family": "debian",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/alpine:latest",
       "build_number": 670
+    },
+    {
+      "name": "fedora-rawhide",
+      "official_image": "ghcr.io/ferret-linux/fedora-otr:rawhide",
+      "family": "fedora",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-19T13:00:59Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 589267420,
+          "disk_size": 1746094808
+        },
+        "arm64": {
+          "compressed_size": 546115074,
+          "disk_size": 1684520681
+        }
+      },
+      "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
+      "build_number": 559
     }
   ]
 }
