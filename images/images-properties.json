@@ -46,31 +46,6 @@
       "build_number": 527
     },
     {
-      "name": "gentoo",
-      "official_image": "ghcr.io/ferret-linux/gentoo-otr:stage3",
-      "family": "gentoo",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-19T07:26:33Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 2219584086,
-          "disk_size": 5592407316
-        },
-        "arm64": {
-          "compressed_size": 1674754985,
-          "disk_size": 4506590990
-        }
-      },
-      "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
-      "build_number": 599
-    },
-    {
       "name": "rhel",
       "official_image": "ghcr.io/ferret-linux/rhel-otr:stable",
       "family": "rhel",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
       "build_number": 99
+    },
+    {
+      "name": "gentoo",
+      "official_image": "ghcr.io/ferret-linux/gentoo-otr:stage3",
+      "family": "gentoo",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-19T14:20:59Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 2219570169,
+          "disk_size": 5592414480
+        },
+        "arm64": {
+          "compressed_size": 1674331882,
+          "disk_size": 4505448722
+        }
+      },
+      "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
+      "build_number": 600
     }
   ]
 }
