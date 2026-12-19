@@ -46,31 +46,6 @@
       "build_number": 665
     },
     {
-      "name": "gentoo",
-      "official_image": "ghcr.io/ferret-linux/gentoo-otr:stage3",
-      "family": "gentoo",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-19T18:57:03Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 2219693855,
-          "disk_size": 5592501011
-        },
-        "arm64": {
-          "compressed_size": 1674812972,
-          "disk_size": 4506405136
-        }
-      },
-      "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
-      "build_number": 601
-    },
-    {
       "name": "alpine-edge",
       "official_image": "ghcr.io/ferret-linux/alpine-otr:edge",
       "family": "alpine",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/aclemons/slackware:current",
       "build_number": 526
+    },
+    {
+      "name": "gentoo",
+      "official_image": "ghcr.io/ferret-linux/gentoo-otr:stage3",
+      "family": "gentoo",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-19T23:29:44Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 2219839724,
+          "disk_size": 5593382674
+        },
+        "arm64": {
+          "compressed_size": 1675191846,
+          "disk_size": 4507561744
+        }
+      },
+      "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
+      "build_number": 602
     }
   ]
 }
