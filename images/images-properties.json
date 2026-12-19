@@ -636,31 +636,6 @@
       "build_number": 99
     },
     {
-      "name": "gentoo",
-      "official_image": "ghcr.io/ferret-linux/gentoo-otr:stage3",
-      "family": "gentoo",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-19T14:20:59Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 2219570169,
-          "disk_size": 5592414480
-        },
-        "arm64": {
-          "compressed_size": 1674331882,
-          "disk_size": 4505448722
-        }
-      },
-      "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
-      "build_number": 600
-    },
-    {
       "name": "devuan-unstable-nonfree",
       "official_image": "ghcr.io/ferret-linux/devuan-otr:unstable-nonfree",
       "family": "devuan",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:stable",
       "build_number": 100
+    },
+    {
+      "name": "gentoo",
+      "official_image": "ghcr.io/ferret-linux/gentoo-otr:stage3",
+      "family": "gentoo",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-19T18:57:03Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 2219693855,
+          "disk_size": 5592501011
+        },
+        "arm64": {
+          "compressed_size": 1674812972,
+          "disk_size": 4506405136
+        }
+      },
+      "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
+      "build_number": 601
     }
   ]
 }
