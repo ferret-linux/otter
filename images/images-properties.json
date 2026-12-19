@@ -456,31 +456,6 @@
       "build_number": 671
     },
     {
-      "name": "oracle-negativo17",
-      "official_image": "ghcr.io/ferret-linux/oracle-otr:negativo17",
-      "family": "oracle",
-      "image_variant": "negativo17",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-19T13:58:30Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 631622345,
-          "disk_size": 1943522255
-        },
-        "arm64": {
-          "compressed_size": 593420628,
-          "disk_size": 1873297361
-        }
-      },
-      "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
-      "build_number": 98
-    },
-    {
       "name": "fedora-negativo17",
       "official_image": "ghcr.io/ferret-linux/fedora-otr:negativo17",
       "family": "fedora",
@@ -1427,6 +1402,31 @@
         }
       },
       "build_number": 562
+    },
+    {
+      "name": "oracle-negativo17",
+      "official_image": "ghcr.io/ferret-linux/oracle-otr:negativo17",
+      "family": "oracle",
+      "image_variant": "negativo17",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-19T18:51:54Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 632131886,
+          "disk_size": 1944742861
+        },
+        "arm64": {
+          "compressed_size": 593887700,
+          "disk_size": 1874218958
+        }
+      },
+      "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
+      "build_number": 99
     }
   ]
 }
