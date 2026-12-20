@@ -884,31 +884,6 @@
       "build_number": 611
     },
     {
-      "name": "alpine-edge",
-      "official_image": "ghcr.io/ferret-linux/alpine-otr:edge",
-      "family": "alpine",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-20T13:30:22Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 353514106,
-          "disk_size": 987428777
-        },
-        "arm64": {
-          "compressed_size": 350352226,
-          "disk_size": 1018777536
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/alpine:edge",
-      "build_number": 675
-    },
-    {
       "name": "kali-edge-nonfree",
       "official_image": "ghcr.io/ferret-linux/kali-otr:edge-nonfree",
       "family": "kali",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
       "build_number": 604
+    },
+    {
+      "name": "alpine-edge",
+      "official_image": "ghcr.io/ferret-linux/alpine-otr:edge",
+      "family": "alpine",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-20T17:22:16Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 353513908,
+          "disk_size": 987428779
+        },
+        "arm64": {
+          "compressed_size": 350352191,
+          "disk_size": 1018777537
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/alpine:edge",
+      "build_number": 676
     }
   ]
 }
