@@ -979,26 +979,6 @@
       "build_number": 666
     },
     {
-      "name": "artix",
-      "official_image": "ghcr.io/ferret-linux/artix-otr:openrc",
-      "family": "artix",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-20T06:53:00Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 754589161,
-          "disk_size": 2231487684
-        }
-      },
-      "fallback_vendor_image": "docker.io/artixlinux/artixlinux:base-openrc",
-      "build_number": 535
-    },
-    {
       "name": "debian-testing-nonfree",
       "official_image": "ghcr.io/ferret-linux/debian-otr:testing-nonfree",
       "family": "debian",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "quay.io/centos/centos:stream10",
       "build_number": 102
+    },
+    {
+      "name": "artix",
+      "official_image": "ghcr.io/ferret-linux/artix-otr:openrc",
+      "family": "artix",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-20T12:50:15Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 754590567,
+          "disk_size": 2231488198
+        }
+      },
+      "fallback_vendor_image": "docker.io/artixlinux/artixlinux:base-openrc",
+      "build_number": 536
     }
   ]
 }
