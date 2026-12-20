@@ -619,31 +619,6 @@
       "build_number": 563
     },
     {
-      "name": "rhel",
-      "official_image": "ghcr.io/ferret-linux/rhel-otr:stable",
-      "family": "rhel",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-20T06:34:56Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 399738323,
-          "disk_size": 1321446542
-        },
-        "arm64": {
-          "compressed_size": 357939420,
-          "disk_size": 1170081949
-        }
-      },
-      "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest",
-      "build_number": 678
-    },
-    {
       "name": "alma-nonfree",
       "official_image": "ghcr.io/ferret-linux/alma-otr:nonfree",
       "family": "alma",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:latest",
       "build_number": 112
+    },
+    {
+      "name": "rhel",
+      "official_image": "ghcr.io/ferret-linux/rhel-otr:stable",
+      "family": "rhel",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-20T13:02:54Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 399741971,
+          "disk_size": 1321446542
+        },
+        "arm64": {
+          "compressed_size": 357939787,
+          "disk_size": 1170081946
+        }
+      },
+      "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest",
+      "build_number": 679
     }
   ]
 }
