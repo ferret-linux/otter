@@ -141,30 +141,6 @@
       "build_number": 680
     },
     {
-      "name": "homebrew",
-      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
-      "family": "homebrew",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-20T05:30:14Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 839812976,
-          "disk_size": 2039065570
-        },
-        "arm64": {
-          "compressed_size": 800239680,
-          "disk_size": 1967003632
-        }
-      },
-      "build_number": 564
-    },
-    {
       "name": "kali-edge-nonfree",
       "official_image": "ghcr.io/ferret-linux/kali-otr:edge-nonfree",
       "family": "kali",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest",
       "build_number": 679
+    },
+    {
+      "name": "homebrew",
+      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
+      "family": "homebrew",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-20T13:04:23Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 840337546,
+          "disk_size": 2039617510
+        },
+        "arm64": {
+          "compressed_size": 799810656,
+          "disk_size": 1966572529
+        }
+      },
+      "build_number": 565
     }
   ]
 }
