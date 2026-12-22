@@ -71,26 +71,6 @@
       "build_number": 671
     },
     {
-      "name": "devuan-unstable",
-      "official_image": "ghcr.io/ferret-linux/devuan-otr:unstable",
-      "family": "devuan",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-21T17:23:55Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 643345320,
-          "disk_size": 1740693456
-        }
-      },
-      "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
-      "build_number": 661
-    },
-    {
       "name": "chimera",
       "official_image": "ghcr.io/ferret-linux/chimera-otr:latest",
       "family": "chimera",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/library/almalinux:latest",
       "build_number": 679
+    },
+    {
+      "name": "devuan-unstable",
+      "official_image": "ghcr.io/ferret-linux/devuan-otr:unstable",
+      "family": "devuan",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-22T00:40:20Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 643421624,
+          "disk_size": 1740930512
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
+      "build_number": 662
     }
   ]
 }
