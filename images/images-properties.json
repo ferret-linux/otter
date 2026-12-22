@@ -186,31 +186,6 @@
       "build_number": 104
     },
     {
-      "name": "fedora-nonfree",
-      "official_image": "ghcr.io/ferret-linux/fedora-otr:nonfree",
-      "family": "fedora",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-21T17:50:16Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 731281796,
-          "disk_size": 2176389844
-        },
-        "arm64": {
-          "compressed_size": 674228211,
-          "disk_size": 2064439008
-        }
-      },
-      "fallback_vendor_image": "quay.io/fedora/fedora:latest",
-      "build_number": 108
-    },
-    {
       "name": "alpine",
       "official_image": "ghcr.io/ferret-linux/alpine-otr:latest",
       "family": "alpine",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:stable",
       "build_number": 108
+    },
+    {
+      "name": "fedora-nonfree",
+      "official_image": "ghcr.io/ferret-linux/fedora-otr:nonfree",
+      "family": "fedora",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-22T00:44:53Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 731280763,
+          "disk_size": 2176391378
+        },
+        "arm64": {
+          "compressed_size": 674225039,
+          "disk_size": 2064440543
+        }
+      },
+      "fallback_vendor_image": "quay.io/fedora/fedora:latest",
+      "build_number": 109
     }
   ]
 }
