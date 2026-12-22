@@ -51,30 +51,6 @@
       "build_number": 108
     },
     {
-      "name": "homebrew",
-      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
-      "family": "homebrew",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-22T02:49:32Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 840791461,
-          "disk_size": 2040384992
-        },
-        "arm64": {
-          "compressed_size": 800754800,
-          "disk_size": 1967833582
-        }
-      },
-      "build_number": 571
-    },
-    {
       "name": "slackware-current",
       "official_image": "ghcr.io/ferret-linux/slackware-otr:current",
       "family": "slackware",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
       "build_number": 115
+    },
+    {
+      "name": "homebrew",
+      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
+      "family": "homebrew",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-22T11:03:23Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 840824081,
+          "disk_size": 2040422372
+        },
+        "arm64": {
+          "compressed_size": 800786994,
+          "disk_size": 1967872493
+        }
+      },
+      "build_number": 572
     }
   ]
 }
