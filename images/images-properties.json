@@ -91,31 +91,6 @@
       "build_number": 664
     },
     {
-      "name": "gentoo",
-      "official_image": "ghcr.io/ferret-linux/gentoo-otr:stage3",
-      "family": "gentoo",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-22T11:05:38Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 2114008089,
-          "disk_size": 5268992271
-        },
-        "arm64": {
-          "compressed_size": 1639071861,
-          "disk_size": 4277334803
-        }
-      },
-      "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
-      "build_number": 611
-    },
-    {
       "name": "centos-negativo17",
       "official_image": "ghcr.io/ferret-linux/centos-otr:negativo17",
       "family": "centos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/cachyos/cachyos-v3:latest",
       "build_number": 565
+    },
+    {
+      "name": "gentoo",
+      "official_image": "ghcr.io/ferret-linux/gentoo-otr:stage3",
+      "family": "gentoo",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-22T18:12:05Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 2114898387,
+          "disk_size": 5269206291
+        },
+        "arm64": {
+          "compressed_size": 1638695187,
+          "disk_size": 4276324624
+        }
+      },
+      "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
+      "build_number": 612
     }
   ]
 }
