@@ -71,26 +71,6 @@
       "build_number": 109
     },
     {
-      "name": "devuan-unstable",
-      "official_image": "ghcr.io/ferret-linux/devuan-otr:unstable",
-      "family": "devuan",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-22T11:01:07Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 643460898,
-          "disk_size": 1741019602
-        }
-      },
-      "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
-      "build_number": 664
-    },
-    {
       "name": "centos-negativo17",
       "official_image": "ghcr.io/ferret-linux/centos-otr:negativo17",
       "family": "centos",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "quay.io/centos/centos:stream10",
       "build_number": 680
+    },
+    {
+      "name": "devuan-unstable",
+      "official_image": "ghcr.io/ferret-linux/devuan-otr:unstable",
+      "family": "devuan",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-22T20:40:18Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 643452799,
+          "disk_size": 1741033421
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
+      "build_number": 665
     }
   ]
 }
