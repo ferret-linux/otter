@@ -306,31 +306,6 @@
       "build_number": 575
     },
     {
-      "name": "centos-negativo17",
-      "official_image": "ghcr.io/ferret-linux/centos-otr:negativo17",
-      "family": "centos",
-      "image_variant": "negativo17",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-23T17:47:14Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 627899776,
-          "disk_size": 1948184953
-        },
-        "arm64": {
-          "compressed_size": 587982843,
-          "disk_size": 1856477047
-        }
-      },
-      "fallback_vendor_image": "quay.io/centos/centos:stream10",
-      "build_number": 113
-    },
-    {
       "name": "alma-nonfree",
       "official_image": "ghcr.io/ferret-linux/alma-otr:nonfree",
       "family": "alma",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/kalilinux/kali-bleeding-edge:latest",
       "build_number": 675
+    },
+    {
+      "name": "centos-negativo17",
+      "official_image": "ghcr.io/ferret-linux/centos-otr:negativo17",
+      "family": "centos",
+      "image_variant": "negativo17",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-23T21:31:32Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 627901483,
+          "disk_size": 1948186487
+        },
+        "arm64": {
+          "compressed_size": 587978552,
+          "disk_size": 1856473976
+        }
+      },
+      "fallback_vendor_image": "quay.io/centos/centos:stream10",
+      "build_number": 114
     }
   ]
 }
