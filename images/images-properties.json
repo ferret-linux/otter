@@ -51,31 +51,6 @@
       "build_number": 116
     },
     {
-      "name": "centos-negativo17",
-      "official_image": "ghcr.io/ferret-linux/centos-otr:negativo17",
-      "family": "centos",
-      "image_variant": "negativo17",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-24T12:08:31Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 627900744,
-          "disk_size": 1948184941
-        },
-        "arm64": {
-          "compressed_size": 587979296,
-          "disk_size": 1856475514
-        }
-      },
-      "fallback_vendor_image": "quay.io/centos/centos:stream10",
-      "build_number": 116
-    },
-    {
       "name": "guix",
       "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
       "family": "guix",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
       "build_number": 118
+    },
+    {
+      "name": "centos-negativo17",
+      "official_image": "ghcr.io/ferret-linux/centos-otr:negativo17",
+      "family": "centos",
+      "image_variant": "negativo17",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-24T19:27:26Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 627898820,
+          "disk_size": 1948184948
+        },
+        "arm64": {
+          "compressed_size": 587980328,
+          "disk_size": 1856477045
+        }
+      },
+      "fallback_vendor_image": "quay.io/centos/centos:stream10",
+      "build_number": 117
     }
   ]
 }
