@@ -71,31 +71,6 @@
       "build_number": 681
     },
     {
-      "name": "ubuntu",
-      "official_image": "ghcr.io/ferret-linux/ubuntu-otr:stable",
-      "family": "ubuntu",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-24T02:32:04Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 636100902,
-          "disk_size": 1754023229
-        },
-        "arm64": {
-          "compressed_size": 611752082,
-          "disk_size": 1758631238
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/ubuntu:latest",
-      "build_number": 686
-    },
-    {
       "name": "chimera",
       "official_image": "ghcr.io/ferret-linux/chimera-otr:latest",
       "family": "chimera",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
       "build_number": 646
+    },
+    {
+      "name": "ubuntu",
+      "official_image": "ghcr.io/ferret-linux/ubuntu-otr:stable",
+      "family": "ubuntu",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-24T12:42:53Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 636100979,
+          "disk_size": 1754023226
+        },
+        "arm64": {
+          "compressed_size": 611752808,
+          "disk_size": 1758631243
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/ubuntu:latest",
+      "build_number": 687
     }
   ]
 }
