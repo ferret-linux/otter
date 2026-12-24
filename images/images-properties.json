@@ -606,26 +606,6 @@
       "build_number": 678
     },
     {
-      "name": "blackarch",
-      "official_image": "ghcr.io/ferret-linux/blackarch-otr:latest",
-      "family": "blackarch",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-24T18:52:33Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1316187511,
-          "disk_size": 3900124387
-        }
-      },
-      "fallback_vendor_image": "docker.io/blackarchlinux/blackarch:latest",
-      "build_number": 641
-    },
-    {
       "name": "rocky",
       "official_image": "ghcr.io/ferret-linux/rocky-otr:stable",
       "family": "rocky",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/kalilinux/kali-bleeding-edge:latest",
       "build_number": 120
+    },
+    {
+      "name": "blackarch",
+      "official_image": "ghcr.io/ferret-linux/blackarch-otr:latest",
+      "family": "blackarch",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-24T21:46:22Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1316192580,
+          "disk_size": 3900137699
+        }
+      },
+      "fallback_vendor_image": "docker.io/blackarchlinux/blackarch:latest",
+      "build_number": 642
     }
   ]
 }
