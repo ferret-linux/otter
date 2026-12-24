@@ -281,26 +281,6 @@
       "build_number": 572
     },
     {
-      "name": "devuan-nonfree",
-      "official_image": "ghcr.io/ferret-linux/devuan-otr:stable-nonfree",
-      "family": "devuan",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-24T18:28:48Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 622860125,
-          "disk_size": 1642589215
-        }
-      },
-      "fallback_vendor_image": "docker.io/devuan/devuan:stable",
-      "build_number": 106
-    },
-    {
       "name": "opensuse-tumbleweed",
       "official_image": "ghcr.io/ferret-linux/opensuse-otr:tumbleweed",
       "family": "opensuse",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/blackarchlinux/blackarch:latest",
       "build_number": 642
+    },
+    {
+      "name": "devuan-nonfree",
+      "official_image": "ghcr.io/ferret-linux/devuan-otr:stable-nonfree",
+      "family": "devuan",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-24T21:50:43Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 622860585,
+          "disk_size": 1642589214
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:stable",
+      "build_number": 107
     }
   ]
 }
