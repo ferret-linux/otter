@@ -96,26 +96,6 @@
       "build_number": 685
     },
     {
-      "name": "opensuse-tumbleweed-nonfree",
-      "official_image": "ghcr.io/ferret-linux/opensuse-otr:tumbleweed-nonfree",
-      "family": "opensuse",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-24T17:56:28Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 751768786,
-          "disk_size": 2099336530
-        }
-      },
-      "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest",
-      "build_number": 97
-    },
-    {
       "name": "debian-unstable",
       "official_image": "ghcr.io/ferret-linux/debian-otr:unstable",
       "family": "debian",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
       "build_number": 676
+    },
+    {
+      "name": "opensuse-tumbleweed-nonfree",
+      "official_image": "ghcr.io/ferret-linux/opensuse-otr:tumbleweed-nonfree",
+      "family": "opensuse",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-24T22:57:24Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 750200091,
+          "disk_size": 2093486415
+        }
+      },
+      "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest",
+      "build_number": 98
     }
   ]
 }
