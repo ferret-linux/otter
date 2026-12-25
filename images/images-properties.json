@@ -300,31 +300,6 @@
       "build_number": 699
     },
     {
-      "name": "void-glibc",
-      "official_image": "ghcr.io/ferret-linux/void-otr:glibc",
-      "family": "void",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-25T04:00:07Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 428352800,
-          "disk_size": 1222896353
-        },
-        "arm64": {
-          "compressed_size": 410230790,
-          "disk_size": 1197916902
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
-      "build_number": 677
-    },
-    {
       "name": "devuan-testing",
       "official_image": "ghcr.io/ferret-linux/devuan-otr:testing",
       "family": "devuan",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:stable",
       "build_number": 702
+    },
+    {
+      "name": "void-glibc",
+      "official_image": "ghcr.io/ferret-linux/void-otr:glibc",
+      "family": "void",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-25T14:09:48Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 428351364,
+          "disk_size": 1222896357
+        },
+        "arm64": {
+          "compressed_size": 410230543,
+          "disk_size": 1197916388
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
+      "build_number": 678
     }
   ]
 }
