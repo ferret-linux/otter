@@ -295,31 +295,6 @@
       "build_number": 692
     },
     {
-      "name": "alma-nonfree",
-      "official_image": "ghcr.io/ferret-linux/alma-otr:nonfree",
-      "family": "alma",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-25T03:37:53Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 626651948,
-          "disk_size": 1897882773
-        },
-        "arm64": {
-          "compressed_size": 572953729,
-          "disk_size": 1745502361
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/almalinux:latest",
-      "build_number": 119
-    },
-    {
       "name": "devuan",
       "official_image": "ghcr.io/ferret-linux/devuan-otr:stable",
       "family": "devuan",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
       "build_number": 684
+    },
+    {
+      "name": "alma-nonfree",
+      "official_image": "ghcr.io/ferret-linux/alma-otr:nonfree",
+      "family": "alma",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-25T13:51:09Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 626652765,
+          "disk_size": 1897885841
+        },
+        "arm64": {
+          "compressed_size": 572955859,
+          "disk_size": 1745503911
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/almalinux:latest",
+      "build_number": 120
     }
   ]
 }
