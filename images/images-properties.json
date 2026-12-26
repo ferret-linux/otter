@@ -819,31 +819,6 @@
       "build_number": 124
     },
     {
-      "name": "void-musl",
-      "official_image": "ghcr.io/ferret-linux/void-otr:musl",
-      "family": "void",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-26T00:03:48Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 408288269,
-          "disk_size": 1164590259
-        },
-        "arm64": {
-          "compressed_size": 391812373,
-          "disk_size": 1133328056
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
-      "build_number": 682
-    },
-    {
       "name": "centos-nonfree",
       "official_image": "ghcr.io/ferret-linux/centos-otr:nonfree",
       "family": "centos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/almalinux:latest",
       "build_number": 125
+    },
+    {
+      "name": "void-musl",
+      "official_image": "ghcr.io/ferret-linux/void-otr:musl",
+      "family": "void",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-26T03:46:53Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 408289508,
+          "disk_size": 1164590263
+        },
+        "arm64": {
+          "compressed_size": 391813581,
+          "disk_size": 1133328056
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
+      "build_number": 683
     }
   ]
 }
