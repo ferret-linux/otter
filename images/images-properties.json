@@ -681,31 +681,6 @@
       "build_number": 653
     },
     {
-      "name": "opensuse-tumbleweed",
-      "official_image": "ghcr.io/ferret-linux/opensuse-otr:tumbleweed",
-      "family": "opensuse",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-26T04:09:26Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 670421028,
-          "disk_size": 1870150325
-        },
-        "arm64": {
-          "compressed_size": 633138753,
-          "disk_size": 1837751489
-        }
-      },
-      "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest",
-      "build_number": 633
-    },
-    {
       "name": "devuan-testing-nonfree",
       "official_image": "ghcr.io/ferret-linux/devuan-otr:testing-nonfree",
       "family": "devuan",
@@ -1427,6 +1402,31 @@
         }
       },
       "build_number": 512
+    },
+    {
+      "name": "opensuse-tumbleweed",
+      "official_image": "ghcr.io/ferret-linux/opensuse-otr:tumbleweed",
+      "family": "opensuse",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-26T07:23:34Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 671472869,
+          "disk_size": 1873716404
+        },
+        "arm64": {
+          "compressed_size": 633134235,
+          "disk_size": 1837751494
+        }
+      },
+      "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest",
+      "build_number": 634
     }
   ]
 }
