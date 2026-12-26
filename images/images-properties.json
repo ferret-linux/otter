@@ -361,30 +361,6 @@
       "build_number": 683
     },
     {
-      "name": "guix",
-      "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
-      "family": "guix",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-26T03:48:58Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1085211821,
-          "disk_size": 3419084993
-        },
-        "arm64": {
-          "compressed_size": 1046138426,
-          "disk_size": 3569831121
-        }
-      },
-      "build_number": 511
-    },
-    {
       "name": "rocky-negativo17",
       "official_image": "ghcr.io/ferret-linux/rocky-otr:negativo17",
       "family": "rocky",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
       "build_number": 131
+    },
+    {
+      "name": "guix",
+      "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
+      "family": "guix",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-26T07:21:59Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1085212659,
+          "disk_size": 3419085505
+        },
+        "arm64": {
+          "compressed_size": 1046141766,
+          "disk_size": 3569830608
+        }
+      },
+      "build_number": 512
     }
   ]
 }
