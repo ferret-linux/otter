@@ -321,31 +321,6 @@
       "build_number": 649
     },
     {
-      "name": "rhel",
-      "official_image": "ghcr.io/ferret-linux/rhel-otr:stable",
-      "family": "rhel",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-26T14:14:09Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 401688004,
-          "disk_size": 1324176522
-        },
-        "arm64": {
-          "compressed_size": 360206438,
-          "disk_size": 1174684829
-        }
-      },
-      "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest",
-      "build_number": 701
-    },
-    {
       "name": "devuan-testing-nonfree",
       "official_image": "ghcr.io/ferret-linux/devuan-otr:testing-nonfree",
       "family": "devuan",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/centos/centos:stream10",
       "build_number": 124
+    },
+    {
+      "name": "rhel",
+      "official_image": "ghcr.io/ferret-linux/rhel-otr:stable",
+      "family": "rhel",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-26T18:11:22Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 401687844,
+          "disk_size": 1324176527
+        },
+        "arm64": {
+          "compressed_size": 360206495,
+          "disk_size": 1174684827
+        }
+      },
+      "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest",
+      "build_number": 702
     }
   ]
 }
