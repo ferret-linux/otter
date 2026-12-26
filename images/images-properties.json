@@ -336,31 +336,6 @@
       "build_number": 690
     },
     {
-      "name": "rocky-negativo17",
-      "official_image": "ghcr.io/ferret-linux/rocky-otr:negativo17",
-      "family": "rocky",
-      "image_variant": "negativo17",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-26T20:07:24Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 636523751,
-          "disk_size": 1944479906
-        },
-        "arm64": {
-          "compressed_size": 596948756,
-          "disk_size": 1882780343
-        }
-      },
-      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
-      "build_number": 127
-    },
-    {
       "name": "opensuse-tumbleweed",
       "official_image": "ghcr.io/ferret-linux/opensuse-otr:tumbleweed",
       "family": "opensuse",
@@ -1427,6 +1402,31 @@
         }
       },
       "build_number": 591
+    },
+    {
+      "name": "rocky-negativo17",
+      "official_image": "ghcr.io/ferret-linux/rocky-otr:negativo17",
+      "family": "rocky",
+      "image_variant": "negativo17",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-26T23:40:05Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 636525237,
+          "disk_size": 1944482981
+        },
+        "arm64": {
+          "compressed_size": 596949214,
+          "disk_size": 1882781879
+        }
+      },
+      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
+      "build_number": 128
     }
   ]
 }
