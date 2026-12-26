@@ -1269,31 +1269,6 @@
       "build_number": 127
     },
     {
-      "name": "wolfi",
-      "official_image": "ghcr.io/ferret-linux/wolfi-otr:latest",
-      "family": "wolfi",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-26T08:03:34Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 278972312,
-          "disk_size": 817007009
-        },
-        "arm64": {
-          "compressed_size": 267100679,
-          "disk_size": 807136671
-        }
-      },
-      "fallback_vendor_image": "cgr.dev/chainguard/wolfi-base:latest",
-      "build_number": 579
-    },
-    {
       "name": "alpine",
       "official_image": "ghcr.io/ferret-linux/alpine-otr:latest",
       "family": "alpine",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/ubuntu:26.04",
       "build_number": 693
+    },
+    {
+      "name": "wolfi",
+      "official_image": "ghcr.io/ferret-linux/wolfi-otr:latest",
+      "family": "wolfi",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-26T14:04:26Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 278984278,
+          "disk_size": 817006498
+        },
+        "arm64": {
+          "compressed_size": 267107999,
+          "disk_size": 807136158
+        }
+      },
+      "fallback_vendor_image": "cgr.dev/chainguard/wolfi-base:latest",
+      "build_number": 580
     }
   ]
 }
