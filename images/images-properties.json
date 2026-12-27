@@ -705,30 +705,6 @@
       "build_number": 565
     },
     {
-      "name": "homebrew",
-      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
-      "family": "homebrew",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-27T20:18:19Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 845713174,
-          "disk_size": 2045299682
-        },
-        "arm64": {
-          "compressed_size": 804654565,
-          "disk_size": 1971861483
-        }
-      },
-      "build_number": 594
-    },
-    {
       "name": "kali-edge",
       "official_image": "ghcr.io/ferret-linux/kali-otr:edge",
       "family": "kali",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:latest",
       "build_number": 704
+    },
+    {
+      "name": "homebrew",
+      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
+      "family": "homebrew",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-27T23:13:40Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 845804374,
+          "disk_size": 2045447133
+        },
+        "arm64": {
+          "compressed_size": 805779195,
+          "disk_size": 1972962284
+        }
+      },
+      "build_number": 595
     }
   ]
 }
