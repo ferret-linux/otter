@@ -655,30 +655,6 @@
       "build_number": 133
     },
     {
-      "name": "homebrew",
-      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
-      "family": "homebrew",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-26T23:39:07Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 843785569,
-          "disk_size": 2043394021
-        },
-        "arm64": {
-          "compressed_size": 803755237,
-          "disk_size": 1970909167
-        }
-      },
-      "build_number": 591
-    },
-    {
       "name": "rocky-negativo17",
       "official_image": "ghcr.io/ferret-linux/rocky-otr:negativo17",
       "family": "rocky",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
       "build_number": 590
+    },
+    {
+      "name": "homebrew",
+      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
+      "family": "homebrew",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-27T06:57:20Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 843826494,
+          "disk_size": 2043493858
+        },
+        "arm64": {
+          "compressed_size": 803304193,
+          "disk_size": 1970510319
+        }
+      },
+      "build_number": 592
     }
   ]
 }
