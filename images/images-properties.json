@@ -445,31 +445,6 @@
       "build_number": 687
     },
     {
-      "name": "debian-testing-nonfree",
-      "official_image": "ghcr.io/ferret-linux/debian-otr:testing-nonfree",
-      "family": "debian",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-26T23:32:19Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 685026904,
-          "disk_size": 1862143482
-        },
-        "arm64": {
-          "compressed_size": 649228343,
-          "disk_size": 1829844999
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:testing",
-      "build_number": 127
-    },
-    {
       "name": "alma-negativo17",
       "official_image": "ghcr.io/ferret-linux/alma-otr:negativo17",
       "family": "alma",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
       "build_number": 110
+    },
+    {
+      "name": "debian-testing-nonfree",
+      "official_image": "ghcr.io/ferret-linux/debian-otr:testing-nonfree",
+      "family": "debian",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-27T07:19:27Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 685199209,
+          "disk_size": 1862631928
+        },
+        "arm64": {
+          "compressed_size": 649396112,
+          "disk_size": 1830302214
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:testing",
+      "build_number": 128
     }
   ]
 }
