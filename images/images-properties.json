@@ -805,31 +805,6 @@
       "build_number": 132
     },
     {
-      "name": "debian-testing-nonfree",
-      "official_image": "ghcr.io/ferret-linux/debian-otr:testing-nonfree",
-      "family": "debian",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-27T20:30:51Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 685244960,
-          "disk_size": 1862745591
-        },
-        "arm64": {
-          "compressed_size": 649433832,
-          "disk_size": 1830476297
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:testing",
-      "build_number": 130
-    },
-    {
       "name": "devuan",
       "official_image": "ghcr.io/ferret-linux/devuan-otr:stable",
       "family": "devuan",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/alpine:edge",
       "build_number": 704
+    },
+    {
+      "name": "debian-testing-nonfree",
+      "official_image": "ghcr.io/ferret-linux/debian-otr:testing-nonfree",
+      "family": "debian",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-27T23:19:22Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 685245696,
+          "disk_size": 1862745588
+        },
+        "arm64": {
+          "compressed_size": 649435532,
+          "disk_size": 1830476295
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:testing",
+      "build_number": 131
     }
   ]
 }
