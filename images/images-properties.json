@@ -101,26 +101,6 @@
       "build_number": 702
     },
     {
-      "name": "opensuse-leap-nonfree",
-      "official_image": "ghcr.io/ferret-linux/opensuse-otr:leap-nonfree",
-      "family": "opensuse",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-28T08:41:50Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 544298343,
-          "disk_size": 1570332870
-        }
-      },
-      "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
-      "build_number": 114
-    },
-    {
       "name": "opensuse-tumbleweed-nonfree",
       "official_image": "ghcr.io/ferret-linux/opensuse-otr:tumbleweed-nonfree",
       "family": "opensuse",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
       "build_number": 135
+    },
+    {
+      "name": "opensuse-leap-nonfree",
+      "official_image": "ghcr.io/ferret-linux/opensuse-otr:leap-nonfree",
+      "family": "opensuse",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-28T19:08:14Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 544307632,
+          "disk_size": 1570324676
+        }
+      },
+      "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
+      "build_number": 115
     }
   ]
 }
