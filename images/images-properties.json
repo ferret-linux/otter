@@ -910,30 +910,6 @@
       "build_number": 693
     },
     {
-      "name": "guix",
-      "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
-      "family": "guix",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-28T09:39:42Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1085321295,
-          "disk_size": 3419255998
-        },
-        "arm64": {
-          "compressed_size": 1045693471,
-          "disk_size": 3569350352
-        }
-      },
-      "build_number": 520
-    },
-    {
       "name": "slackware-current",
       "official_image": "ghcr.io/ferret-linux/slackware-otr:current",
       "family": "slackware",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:stable",
       "build_number": 135
+    },
+    {
+      "name": "guix",
+      "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
+      "family": "guix",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-28T18:33:20Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1085210985,
+          "disk_size": 3419085499
+        },
+        "arm64": {
+          "compressed_size": 1046142884,
+          "disk_size": 3569830610
+        }
+      },
+      "build_number": 521
     }
   ]
 }
