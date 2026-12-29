@@ -140,31 +140,6 @@
       "build_number": 540
     },
     {
-      "name": "ubuntu",
-      "official_image": "ghcr.io/ferret-linux/ubuntu-otr:stable",
-      "family": "ubuntu",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-29T05:00:20Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 636105987,
-          "disk_size": 1754032445
-        },
-        "arm64": {
-          "compressed_size": 611765061,
-          "disk_size": 1758640970
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/ubuntu:latest",
-      "build_number": 706
-    },
-    {
       "name": "kali",
       "official_image": "ghcr.io/ferret-linux/kali-otr:rolling",
       "family": "kali",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:stable",
       "build_number": 138
+    },
+    {
+      "name": "ubuntu",
+      "official_image": "ghcr.io/ferret-linux/ubuntu-otr:stable",
+      "family": "ubuntu",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-29T11:24:08Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 636124385,
+          "disk_size": 1754039093
+        },
+        "arm64": {
+          "compressed_size": 611760450,
+          "disk_size": 1758641993
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/ubuntu:latest",
+      "build_number": 707
     }
   ]
 }
