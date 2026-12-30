@@ -146,31 +146,6 @@
       "build_number": 722
     },
     {
-      "name": "oracle",
-      "official_image": "ghcr.io/ferret-linux/oracle-otr:stable",
-      "family": "oracle",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-30T11:48:47Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 523182475,
-          "disk_size": 1585862553
-        },
-        "arm64": {
-          "compressed_size": 510255303,
-          "disk_size": 1605345176
-        }
-      },
-      "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
-      "build_number": 706
-    },
-    {
       "name": "debian-unstable-nonfree",
       "official_image": "ghcr.io/ferret-linux/debian-otr:unstable-nonfree",
       "family": "debian",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
       "build_number": 715
+    },
+    {
+      "name": "oracle",
+      "official_image": "ghcr.io/ferret-linux/oracle-otr:stable",
+      "family": "oracle",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-30T19:17:48Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 523180298,
+          "disk_size": 1585862547
+        },
+        "arm64": {
+          "compressed_size": 510255088,
+          "disk_size": 1605347219
+        }
+      },
+      "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
+      "build_number": 707
     }
   ]
 }
