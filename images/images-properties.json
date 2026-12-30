@@ -1,31 +1,6 @@
 {
   "images": [
     {
-      "name": "chimera",
-      "official_image": "ghcr.io/ferret-linux/chimera-otr:latest",
-      "family": "chimera",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-30T01:41:14Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 369385229,
-          "disk_size": 1044912596
-        },
-        "arm64": {
-          "compressed_size": 365882408,
-          "disk_size": 1012931551
-        }
-      },
-      "fallback_vendor_image": "docker.io/chimeralinux/chimera:latest",
-      "build_number": 689
-    },
-    {
       "name": "gentoo",
       "official_image": "ghcr.io/ferret-linux/gentoo-otr:stage3",
       "family": "gentoo",
@@ -1427,6 +1402,31 @@
         }
       },
       "build_number": 606
+    },
+    {
+      "name": "chimera",
+      "official_image": "ghcr.io/ferret-linux/chimera-otr:latest",
+      "family": "chimera",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-30T22:25:08Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 369389654,
+          "disk_size": 1044912592
+        },
+        "arm64": {
+          "compressed_size": 365884325,
+          "disk_size": 1012931553
+        }
+      },
+      "fallback_vendor_image": "docker.io/chimeralinux/chimera:latest",
+      "build_number": 690
     }
   ]
 }
