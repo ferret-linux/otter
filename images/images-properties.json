@@ -1044,31 +1044,6 @@
       "build_number": 712
     },
     {
-      "name": "rocky",
-      "official_image": "ghcr.io/ferret-linux/rocky-otr:stable",
-      "family": "rocky",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-30T03:22:20Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 528890334,
-          "disk_size": 1589119604
-        },
-        "arm64": {
-          "compressed_size": 513760639,
-          "disk_size": 1632625285
-        }
-      },
-      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
-      "build_number": 713
-    },
-    {
       "name": "fedora-rawhide",
       "official_image": "ghcr.io/ferret-linux/fedora-otr:rawhide",
       "family": "fedora",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
       "build_number": 140
+    },
+    {
+      "name": "rocky",
+      "official_image": "ghcr.io/ferret-linux/rocky-otr:stable",
+      "family": "rocky",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-30T11:54:35Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 528891801,
+          "disk_size": 1589121140
+        },
+        "arm64": {
+          "compressed_size": 513764310,
+          "disk_size": 1632626820
+        }
+      },
+      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
+      "build_number": 714
     }
   ]
 }
