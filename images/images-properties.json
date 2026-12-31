@@ -161,31 +161,6 @@
       "build_number": 704
     },
     {
-      "name": "opensuse-tumbleweed",
-      "official_image": "ghcr.io/reynard-linux/opensuse-otr:tumbleweed",
-      "family": "opensuse",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T17:44:32Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 670405449,
-          "disk_size": 1870214325
-        },
-        "arm64": {
-          "compressed_size": 632555937,
-          "disk_size": 1836703941
-        }
-      },
-      "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest",
-      "build_number": 655
-    },
-    {
       "name": "alma",
       "official_image": "ghcr.io/reynard-linux/alma-otr:stable",
       "family": "alma",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/almalinux:latest",
       "build_number": 146
+    },
+    {
+      "name": "opensuse-tumbleweed",
+      "official_image": "ghcr.io/reynard-linux/opensuse-otr:tumbleweed",
+      "family": "opensuse",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T18:56:23Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 670400721,
+          "disk_size": 1870232758
+        },
+        "arm64": {
+          "compressed_size": 632545807,
+          "disk_size": 1836705475
+        }
+      },
+      "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest",
+      "build_number": 656
     }
   ]
 }
