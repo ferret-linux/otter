@@ -356,31 +356,6 @@
       "build_number": 147
     },
     {
-      "name": "ubuntu-lts-nonfree",
-      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:lts-nonfree",
-      "family": "ubuntu",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T17:48:09Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 649077255,
-          "disk_size": 1788643286
-        },
-        "arm64": {
-          "compressed_size": 624634876,
-          "disk_size": 1794796007
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/ubuntu:26.04",
-      "build_number": 150
-    },
-    {
       "name": "alma",
       "official_image": "ghcr.io/reynard-linux/alma-otr:stable",
       "family": "alma",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest",
       "build_number": 718
+    },
+    {
+      "name": "ubuntu-lts-nonfree",
+      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:lts-nonfree",
+      "family": "ubuntu",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T18:46:49Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 649076982,
+          "disk_size": 1788644822
+        },
+        "arm64": {
+          "compressed_size": 624635890,
+          "disk_size": 1794798047
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/ubuntu:26.04",
+      "build_number": 151
     }
   ]
 }
