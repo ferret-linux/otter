@@ -604,31 +604,6 @@
       "build_number": 147
     },
     {
-      "name": "wolfi",
-      "official_image": "ghcr.io/reynard-linux/wolfi-otr:latest",
-      "family": "wolfi",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T13:27:04Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 279229088,
-          "disk_size": 817696672
-        },
-        "arm64": {
-          "compressed_size": 267427161,
-          "disk_size": 807910304
-        }
-      },
-      "fallback_vendor_image": "cgr.dev/chainguard/wolfi-base:latest",
-      "build_number": 599
-    },
-    {
       "name": "chimera",
       "official_image": "ghcr.io/reynard-linux/chimera-otr:latest",
       "family": "chimera",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/alpine:edge",
       "build_number": 718
+    },
+    {
+      "name": "wolfi",
+      "official_image": "ghcr.io/reynard-linux/wolfi-otr:latest",
+      "family": "wolfi",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T17:59:36Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 279229253,
+          "disk_size": 817696675
+        },
+        "arm64": {
+          "compressed_size": 267426336,
+          "disk_size": 807910303
+        }
+      },
+      "fallback_vendor_image": "cgr.dev/chainguard/wolfi-base:latest",
+      "build_number": 600
     }
   ]
 }
