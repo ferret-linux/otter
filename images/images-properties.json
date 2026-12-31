@@ -26,31 +26,6 @@
       "build_number": 694
     },
     {
-      "name": "void-glibc-nonfree",
-      "official_image": "ghcr.io/reynard-linux/void-otr:glibc-nonfree",
-      "family": "void",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T19:35:09Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 441043218,
-          "disk_size": 1255149377
-        },
-        "arm64": {
-          "compressed_size": 417559158,
-          "disk_size": 1224290114
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
-      "build_number": 152
-    },
-    {
       "name": "steamos",
       "official_image": "ghcr.io/reynard-linux/steamos-otr:latest",
       "family": "steamos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
       "build_number": 147
+    },
+    {
+      "name": "void-glibc-nonfree",
+      "official_image": "ghcr.io/reynard-linux/void-otr:glibc-nonfree",
+      "family": "void",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T23:17:26Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 441043538,
+          "disk_size": 1255149892
+        },
+        "arm64": {
+          "compressed_size": 417561573,
+          "disk_size": 1224290116
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
+      "build_number": 153
     }
   ]
 }
