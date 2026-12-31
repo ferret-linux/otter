@@ -315,30 +315,6 @@
       "build_number": 146
     },
     {
-      "name": "homebrew",
-      "official_image": "ghcr.io/reynard-linux/brew-otr:latest",
-      "family": "homebrew",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T13:14:19Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 847069350,
-          "disk_size": 2048272869
-        },
-        "arm64": {
-          "compressed_size": 807531749,
-          "disk_size": 1976281586
-        }
-      },
-      "build_number": 608
-    },
-    {
       "name": "blackarch",
       "official_image": "ghcr.io/reynard-linux/blackarch-otr:latest",
       "family": "blackarch",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "docker.io/chimeralinux/chimera:latest",
       "build_number": 693
+    },
+    {
+      "name": "homebrew",
+      "official_image": "ghcr.io/reynard-linux/brew-otr:latest",
+      "family": "homebrew",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T18:13:35Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 846927596,
+          "disk_size": 2048140260
+        },
+        "arm64": {
+          "compressed_size": 806414694,
+          "disk_size": 1975164398
+        }
+      },
+      "build_number": 609
     }
   ]
 }
