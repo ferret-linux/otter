@@ -96,31 +96,6 @@
       "build_number": 708
     },
     {
-      "name": "debian-testing-nonfree",
-      "official_image": "ghcr.io/reynard-linux/debian-otr:testing-nonfree",
-      "family": "debian",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T19:10:07Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 685221121,
-          "disk_size": 1852466674
-        },
-        "arm64": {
-          "compressed_size": 646369397,
-          "disk_size": 1823149062
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:testing",
-      "build_number": 146
-    },
-    {
       "name": "centos-negativo17",
       "official_image": "ghcr.io/reynard-linux/centos-otr:negativo17",
       "family": "centos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest",
       "build_number": 719
+    },
+    {
+      "name": "debian-testing-nonfree",
+      "official_image": "ghcr.io/reynard-linux/debian-otr:testing-nonfree",
+      "family": "debian",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T23:09:14Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 685218674,
+          "disk_size": 1852463094
+        },
+        "arm64": {
+          "compressed_size": 646367431,
+          "disk_size": 1823144965
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:testing",
+      "build_number": 147
     }
   ]
 }
