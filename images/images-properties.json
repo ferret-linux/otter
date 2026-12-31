@@ -554,31 +554,6 @@
       "build_number": 668
     },
     {
-      "name": "rocky-negativo17",
-      "official_image": "ghcr.io/reynard-linux/rocky-otr:negativo17",
-      "family": "rocky",
-      "image_variant": "negativo17",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T13:21:15Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 635342441,
-          "disk_size": 1942390961
-        },
-        "arm64": {
-          "compressed_size": 596116699,
-          "disk_size": 1880646843
-        }
-      },
-      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
-      "build_number": 145
-    },
-    {
       "name": "void-musl-nonfree",
       "official_image": "ghcr.io/reynard-linux/void-otr:musl-nonfree",
       "family": "void",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/almalinux:latest",
       "build_number": 718
+    },
+    {
+      "name": "rocky-negativo17",
+      "official_image": "ghcr.io/reynard-linux/rocky-otr:negativo17",
+      "family": "rocky",
+      "image_variant": "negativo17",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T17:51:13Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 635341019,
+          "disk_size": 1942387887
+        },
+        "arm64": {
+          "compressed_size": 596118339,
+          "disk_size": 1880646846
+        }
+      },
+      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
+      "build_number": 146
     }
   ]
 }
