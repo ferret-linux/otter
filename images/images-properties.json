@@ -141,31 +141,6 @@
       "build_number": 146
     },
     {
-      "name": "kali-nonfree",
-      "official_image": "ghcr.io/reynard-linux/kali-otr:rolling-nonfree",
-      "family": "kali",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T13:23:11Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 665607077,
-          "disk_size": 1817930145
-        },
-        "arm64": {
-          "compressed_size": 631160689,
-          "disk_size": 1774371232
-        }
-      },
-      "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
-      "build_number": 148
-    },
-    {
       "name": "opensuse-tumbleweed-nonfree",
       "official_image": "ghcr.io/reynard-linux/opensuse-otr:tumbleweed-nonfree",
       "family": "opensuse",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
       "build_number": 152
+    },
+    {
+      "name": "kali-nonfree",
+      "official_image": "ghcr.io/reynard-linux/kali-otr:rolling-nonfree",
+      "family": "kali",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T18:24:16Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 665606259,
+          "disk_size": 1817930148
+        },
+        "arm64": {
+          "compressed_size": 631160327,
+          "disk_size": 1774371234
+        }
+      },
+      "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
+      "build_number": 149
     }
   ]
 }
