@@ -76,26 +76,6 @@
       "build_number": 146
     },
     {
-      "name": "arch",
-      "official_image": "ghcr.io/reynard-linux/arch-otr:latest",
-      "family": "arch",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-31T19:01:24Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 817419719,
-          "disk_size": 2395969169
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/archlinux:latest",
-      "build_number": 708
-    },
-    {
       "name": "centos-negativo17",
       "official_image": "ghcr.io/reynard-linux/centos-otr:negativo17",
       "family": "centos",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:testing",
       "build_number": 147
+    },
+    {
+      "name": "arch",
+      "official_image": "ghcr.io/reynard-linux/arch-otr:latest",
+      "family": "arch",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-31T23:11:00Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 817427694,
+          "disk_size": 2395969167
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/archlinux:latest",
+      "build_number": 709
     }
   ]
 }
