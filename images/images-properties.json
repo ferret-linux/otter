@@ -26,30 +26,6 @@
       "build_number": 718
     },
     {
-      "name": "guix",
-      "official_image": "ghcr.io/reynard-linux/guix-otr:latest",
-      "family": "guix",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T12:23:58Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1085199648,
-          "disk_size": 3419090106
-        },
-        "arm64": {
-          "compressed_size": 1046131996,
-          "disk_size": 3569831118
-        }
-      },
-      "build_number": 532
-    },
-    {
       "name": "centos-nonfree",
       "official_image": "ghcr.io/reynard-linux/centos-otr:nonfree",
       "family": "centos",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:latest",
       "build_number": 718
+    },
+    {
+      "name": "guix",
+      "official_image": "ghcr.io/reynard-linux/guix-otr:latest",
+      "family": "guix",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T18:16:50Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1085200235,
+          "disk_size": 3419089602
+        },
+        "arm64": {
+          "compressed_size": 1046138715,
+          "disk_size": 3569831631
+        }
+      },
+      "build_number": 533
     }
   ]
 }
