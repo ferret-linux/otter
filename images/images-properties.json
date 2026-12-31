@@ -221,31 +221,6 @@
       "build_number": 146
     },
     {
-      "name": "alpine",
-      "official_image": "ghcr.io/reynard-linux/alpine-otr:latest",
-      "family": "alpine",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T19:11:17Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 351342148,
-          "disk_size": 984351148
-        },
-        "arm64": {
-          "compressed_size": 347669646,
-          "disk_size": 1015505345
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/alpine:latest",
-      "build_number": 719
-    },
-    {
       "name": "centos-negativo17",
       "official_image": "ghcr.io/reynard-linux/centos-otr:negativo17",
       "family": "centos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
       "build_number": 609
+    },
+    {
+      "name": "alpine",
+      "official_image": "ghcr.io/reynard-linux/alpine-otr:latest",
+      "family": "alpine",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T23:02:41Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 351343867,
+          "disk_size": 984351145
+        },
+        "arm64": {
+          "compressed_size": 347668459,
+          "disk_size": 1015505345
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/alpine:latest",
+      "build_number": 720
     }
   ]
 }
