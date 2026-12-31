@@ -794,26 +794,6 @@
       "build_number": 599
     },
     {
-      "name": "devuan",
-      "official_image": "ghcr.io/reynard-linux/devuan-otr:stable",
-      "family": "devuan",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-31T13:29:04Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 611127064,
-          "disk_size": 1599876533
-        }
-      },
-      "fallback_vendor_image": "docker.io/devuan/devuan:stable",
-      "build_number": 703
-    },
-    {
       "name": "chimera",
       "official_image": "ghcr.io/reynard-linux/chimera-otr:latest",
       "family": "chimera",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
       "build_number": 145
+    },
+    {
+      "name": "devuan",
+      "official_image": "ghcr.io/reynard-linux/devuan-otr:stable",
+      "family": "devuan",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-31T17:43:45Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 611128833,
+          "disk_size": 1599876533
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:stable",
+      "build_number": 704
     }
   ]
 }
