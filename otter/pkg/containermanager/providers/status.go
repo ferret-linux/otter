@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 // inspectStatus runs a status-only container inspect. Errors go through

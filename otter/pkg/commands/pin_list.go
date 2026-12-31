@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/ferret-linux/otter/pkg/ui"
+	"github.com/reynard-linux/otter/pkg/ui"
 )
 
 // PinListRow is one desktop launcher otter owns.

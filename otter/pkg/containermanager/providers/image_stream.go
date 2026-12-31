@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 // runImageStream runs an engine command with caller-owned stdin/stdout. It

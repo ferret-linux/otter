@@ -6,8 +6,8 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/oplock"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/oplock"
 )
 
 // ResolveState turns what otter can observe about a container into one of

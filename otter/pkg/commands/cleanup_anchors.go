@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/ferret-linux/otter/internal/userenv"
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/internal/userenv"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 const categoryAnchor = "anchor"

@@ -8,10 +8,10 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/ferret-linux/otter/pkg/commands"
-	"github.com/ferret-linux/otter/pkg/config"
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/containermanager/providers"
+	"github.com/reynard-linux/otter/pkg/commands"
+	"github.com/reynard-linux/otter/pkg/config"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager/providers"
 )
 
 func newListCommand(_ *config.Values) *cli.Command {

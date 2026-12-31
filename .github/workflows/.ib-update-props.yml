@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # This file is part of the otter project:
-#    https://github.com/ferret-linux/otter
+#    https://github.com/reynard-linux/otter
 # Copyright (C) 2026 otter contributors
 
 name: ib-update-props (internal)
@@ -79,11 +79,11 @@ jobs:
           enabled='${{ inputs.enabled }}'
           architecture='${{ inputs.arches }}'
 
-          official_image="ghcr.io/ferret-linux/${otr_name}:${otr_tag}"
+          official_image="ghcr.io/reynard-linux/${otr_name}:${otr_tag}"
           sizes="{}"
 
           for arch in $(echo "$architecture" | jq -r '.[]'); do
-            arch_image="ghcr.io/ferret-linux/${otr_name}:${otr_tag}-${arch}"
+            arch_image="ghcr.io/reynard-linux/${otr_name}:${otr_tag}-${arch}"
 
             # Pull the image so podman's on-disk (uncompressed) size is available.
             podman pull "$arch_image" 2>/dev/null || continue
@@ -133,7 +133,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          official_image="ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}"
+          official_image="ghcr.io/reynard-linux/${{ inputs.name }}:${{ inputs.tag }}"
 
           success=0
           for i in 1 2 3 4 5; do
@@ -153,7 +153,7 @@ jobs:
             jq --slurpfile entry /tmp/entry-numbered.json \
               --slurpfile catalog images/images.json \
               --arg official_image "$official_image" \
-              '($catalog[0] | map("ghcr.io/ferret-linux/" + .name + ":" + .tag)) as $valid
+              '($catalog[0] | map("ghcr.io/reynard-linux/" + .name + ":" + .tag)) as $valid
                | .images = (
                    [(.images // [])[]
                     | select(.official_image != $official_image)

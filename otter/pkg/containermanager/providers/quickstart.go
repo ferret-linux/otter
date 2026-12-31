@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/ferret-linux/otter/internal/userenv"
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/oplock"
+	"github.com/reynard-linux/otter/internal/userenv"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/oplock"
 )
 
 // ReadMarkers reads a container's marker files. Rootless nerdctl can only

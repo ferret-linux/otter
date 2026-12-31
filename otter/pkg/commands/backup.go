@@ -17,11 +17,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ferret-linux/otter/internal/userenv"
-	"github.com/ferret-linux/otter/pkg/backupfmt"
-	"github.com/ferret-linux/otter/pkg/config"
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/ui"
+	"github.com/reynard-linux/otter/internal/userenv"
+	"github.com/reynard-linux/otter/pkg/backupfmt"
+	"github.com/reynard-linux/otter/pkg/config"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/ui"
 )
 
 // BackupOptions controls one archive write.

@@ -16,7 +16,7 @@ func defaults() FileConfig {
 			Name: "my-container",
 		},
 		Images: ImagesConfig{
-			Default:                    "ghcr.io/ferret-linux/ubuntu-otr:lts",
+			Default:                    "ghcr.io/reynard-linux/ubuntu-otr:lts",
 			StalenessWarnThreshold:     5,
 			StalenessAutopullThreshold: 10,
 		},

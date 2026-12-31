@@ -1,7 +1,7 @@
 package registry
 
 const (
-	propertiesURL = "https://raw.githubusercontent.com/ferret-linux/otter/stable/images/images-properties.json"
+	propertiesURL = "https://raw.githubusercontent.com/reynard-linux/otter/stable/images/images-properties.json"
 
 	// ImageBuildKey is the OCI label baked into every official otter image,
 	// carrying a monotonically increasing build number (see images/*.Containerfile).
@@ -21,7 +21,7 @@ const (
 	VariantFree     = "free"
 	VariantNonfree  = "nonfree"
 	VariantNegativo = "negativo17"
-	OfficialPrefix  = "ghcr.io/ferret-linux/"
+	OfficialPrefix  = "ghcr.io/reynard-linux/"
 )
 
 const (

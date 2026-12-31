@@ -12,13 +12,13 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/urfave/cli/v3"
 
-	"github.com/ferret-linux/otter/pkg/commands"
-	"github.com/ferret-linux/otter/pkg/config"
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/containermanager/providers"
-	"github.com/ferret-linux/otter/pkg/registry"
-	"github.com/ferret-linux/otter/pkg/rootcheck"
-	"github.com/ferret-linux/otter/pkg/ui"
+	"github.com/reynard-linux/otter/pkg/commands"
+	"github.com/reynard-linux/otter/pkg/config"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager/providers"
+	"github.com/reynard-linux/otter/pkg/registry"
+	"github.com/reynard-linux/otter/pkg/rootcheck"
+	"github.com/reynard-linux/otter/pkg/ui"
 )
 
 type contextKey string

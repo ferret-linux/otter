@@ -10,7 +10,7 @@ import (
 	ucli "github.com/urfave/cli/v3"
 	"golang.org/x/term"
 
-	"github.com/ferret-linux/otter/pkg/ui"
+	"github.com/reynard-linux/otter/pkg/ui"
 )
 
 var defaultHelpPrinter = ucli.HelpPrinter //nolint:gochecknoglobals // overridden by init to hook urfave/cli help rendering

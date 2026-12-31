@@ -13,14 +13,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ferret-linux/otter/internal/userenv"
-	"github.com/ferret-linux/otter/pkg/config"
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/ephemeral"
-	"github.com/ferret-linux/otter/pkg/hoststate"
-	"github.com/ferret-linux/otter/pkg/manifest"
-	"github.com/ferret-linux/otter/pkg/rootcheck"
-	"github.com/ferret-linux/otter/pkg/ui"
+	"github.com/reynard-linux/otter/internal/userenv"
+	"github.com/reynard-linux/otter/pkg/config"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/ephemeral"
+	"github.com/reynard-linux/otter/pkg/hoststate"
+	"github.com/reynard-linux/otter/pkg/manifest"
+	"github.com/reynard-linux/otter/pkg/rootcheck"
+	"github.com/reynard-linux/otter/pkg/ui"
 )
 
 type AssembleOptions struct {

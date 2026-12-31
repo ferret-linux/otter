@@ -40,7 +40,7 @@ type ResolveResult struct {
 //
 // Rules:
 //   - short name found in props                  -> ours, full metadata
-//   - exact ghcr.io/ferret-linux official_image  -> ours, exact ref preserved
+//   - exact ghcr.io/reynard-linux official_image  -> ours, exact ref preserved
 //   - everything else (other full refs, clones,
 //     unknown or empty names)                    -> generic
 //

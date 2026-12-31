@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/registry"
-	"github.com/ferret-linux/otter/pkg/ui"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/registry"
+	"github.com/reynard-linux/otter/pkg/ui"
 )
 
 // blockingContainers returns the names of otter-managed containers (running

@@ -17,7 +17,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ferret-linux/otter/pkg/config"
+	"github.com/reynard-linux/otter/pkg/config"
 )
 
 // bindGOOS is the OS used to decide bind-mount propagation. It is a package

@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 // CloneHomeChoice is the home clone was asked for: a folder (--home), the

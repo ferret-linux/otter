@@ -28,7 +28,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 init="${1:-systemd}"
 case "$init" in
     systemd)
-        image=ghcr.io/ferret-linux/arch-otr:latest
+        image=ghcr.io/reynard-linux/arch-otr:latest
         boot_flags=(--systemd=always)
         ready='systemctl is-system-running --wait >/dev/null 2>&1; systemctl list-units >/dev/null'
         service() { printf 'otter-daemon@%s' "$1"; }
@@ -36,7 +36,7 @@ case "$init" in
         dev_log='journalctl -u otter-daemon@dev --no-pager'
         ;;
     openrc)
-        image=ghcr.io/ferret-linux/artix-otr:openrc
+        image=ghcr.io/reynard-linux/artix-otr:openrc
         boot_flags=()
         ready='test -e /run/openrc/softlevel'
         service() { printf 'otter-daemon.%s' "$1"; }
@@ -44,7 +44,7 @@ case "$init" in
         dev_log='' # logger, read by whichever syslog the host runs
         ;;
     runit)
-        image=ghcr.io/ferret-linux/void-otr:glibc
+        image=ghcr.io/reynard-linux/void-otr:glibc
         boot_flags=()
         ready='pgrep -x runsvdir >/dev/null'
         service() { printf 'otter-daemon.%s' "$1"; }
@@ -52,7 +52,7 @@ case "$init" in
         dev_log='cat /var/log/otter-daemon.dev/current'
         ;;
     dinit)
-        image=ghcr.io/ferret-linux/chimera-otr:latest
+        image=ghcr.io/reynard-linux/chimera-otr:latest
         boot_flags=()
         ready='dinitctl list >/dev/null'
         service() { printf 'otter-daemon.%s' "$1"; }

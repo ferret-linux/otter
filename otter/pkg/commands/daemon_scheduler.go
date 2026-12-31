@@ -5,8 +5,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/daemon"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/daemon"
 )
 
 // passEvery bounds the wait between a scope's passes: a session whose

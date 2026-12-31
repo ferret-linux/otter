@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/ferret-linux/otter/pkg/atomicfile"
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/atomicfile"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 // ErrRevoked is a session start refused because the host revoked its token.

@@ -13,8 +13,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"github.com/ferret-linux/otter/pkg/config"
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/config"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 
 	"github.com/charmbracelet/x/ansi"
 )

@@ -22,7 +22,7 @@ is the supported installation path at this time. You need Go 1.27.4 or newer,
 GNU Make, and a working Podman, Docker, or nerdctl installation.
 
 ```sh
-git clone https://github.com/ferret-linux/otter.git
+git clone https://github.com/reynard-linux/otter.git
 cd otter/otter
 make build
 ./bin/otter docs

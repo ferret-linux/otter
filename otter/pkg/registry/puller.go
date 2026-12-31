@@ -14,9 +14,9 @@ import (
 	"github.com/taigrr/bubbleterm"
 	"golang.org/x/term"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/ttyutil"
-	"github.com/ferret-linux/otter/pkg/ui"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/ttyutil"
+	"github.com/reynard-linux/otter/pkg/ui"
 )
 
 // scaledSize returns the box dimension (in cells) to use for a terminal

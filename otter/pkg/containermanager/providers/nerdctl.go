@@ -5,7 +5,7 @@ import (
 	"context"
 	"os/exec"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 type Nerdctl struct {

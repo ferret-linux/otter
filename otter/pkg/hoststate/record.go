@@ -11,9 +11,9 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/ferret-linux/otter/pkg/atomicfile"
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/ephemeral"
+	"github.com/reynard-linux/otter/pkg/atomicfile"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/ephemeral"
 )
 
 // maxRecordSize bounds how much of a record file is read: a record holding

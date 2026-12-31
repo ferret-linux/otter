@@ -2,7 +2,7 @@
 
 git clone this repository:
 
-`https://github.com/ferret-linux/otter`
+`https://github.com/reynard-linux/otter`
 
 Today we will be working on Otter. We will fix bugs, improve behaviour, add features, discuss implementation details, review code, and potentially redesign parts of the project.
 

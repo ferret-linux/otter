@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # This file is part of the otter project:
-#    https://github.com/ferret-linux/otter
+#    https://github.com/reynard-linux/otter
 # Copyright (C) 2026 otter contributors
 
 name: ib-verify (internal)
@@ -42,7 +42,7 @@ jobs:
         id: resolve
         run: |
           set -euo pipefail
-          ref="ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}"
+          ref="ghcr.io/reynard-linux/${{ inputs.name }}:${{ inputs.tag }}"
           success=0
           for i in 1 2 3; do
             if digest=$(skopeo inspect --format '{{.Digest}}' "docker://$ref" 2>/dev/null); then
@@ -53,14 +53,14 @@ jobs:
             sleep 15
           done
           [ "$success" -eq 1 ] || exit 1
-          echo "IMAGE_REF=ghcr.io/ferret-linux/${{ inputs.name }}@${digest}" >> "$GITHUB_ENV"
+          echo "IMAGE_REF=ghcr.io/reynard-linux/${{ inputs.name }}@${digest}" >> "$GITHUB_ENV"
 
       - name: Verify manifest signature
         run: |
           success=0
           for i in 1 2 3; do
             cosign verify \
-              --certificate-identity-regexp="https://github.com/ferret-linux/otter/.*" \
+              --certificate-identity-regexp="https://github.com/reynard-linux/otter/.*" \
               --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
               "$IMAGE_REF" && success=1 && break
             echo "Attempt $i/3 failed, retrying in 15s..."

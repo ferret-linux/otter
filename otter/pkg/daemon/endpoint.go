@@ -19,7 +19,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/ferret-linux/otter/pkg/atomicfile"
+	"github.com/reynard-linux/otter/pkg/atomicfile"
 )
 
 const (

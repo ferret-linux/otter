@@ -37,11 +37,11 @@ published image metadata.
 Published references use the form:
 
 ```text
-ghcr.io/ferret-linux/<name>:<tag>
+ghcr.io/reynard-linux/<name>:<tag>
 ```
 
 For example, the `ubuntu-otr` image's `stable` tag is
-`ghcr.io/ferret-linux/ubuntu-otr:stable`.
+`ghcr.io/reynard-linux/ubuntu-otr:stable`.
 
 ## Adding or changing an image
 

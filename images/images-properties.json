@@ -2,7 +2,7 @@
   "images": [
     {
       "name": "rocky",
-      "official_image": "ghcr.io/ferret-linux/rocky-otr:stable",
+      "official_image": "ghcr.io/reynard-linux/rocky-otr:stable",
       "family": "rocky",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -27,7 +27,7 @@
     },
     {
       "name": "devuan-testing-nonfree",
-      "official_image": "ghcr.io/ferret-linux/devuan-otr:testing-nonfree",
+      "official_image": "ghcr.io/reynard-linux/devuan-otr:testing-nonfree",
       "family": "devuan",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
@@ -47,7 +47,7 @@
     },
     {
       "name": "guix",
-      "official_image": "ghcr.io/ferret-linux/guix-otr:latest",
+      "official_image": "ghcr.io/reynard-linux/guix-otr:latest",
       "family": "guix",
       "image_variant": "free",
       "is_reliable_fallback": false,
@@ -71,7 +71,7 @@
     },
     {
       "name": "opensuse-tumbleweed",
-      "official_image": "ghcr.io/ferret-linux/opensuse-otr:tumbleweed",
+      "official_image": "ghcr.io/reynard-linux/opensuse-otr:tumbleweed",
       "family": "opensuse",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -96,7 +96,7 @@
     },
     {
       "name": "rhel",
-      "official_image": "ghcr.io/ferret-linux/rhel-otr:stable",
+      "official_image": "ghcr.io/reynard-linux/rhel-otr:stable",
       "family": "rhel",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -121,7 +121,7 @@
     },
     {
       "name": "debian-testing",
-      "official_image": "ghcr.io/ferret-linux/debian-otr:testing",
+      "official_image": "ghcr.io/reynard-linux/debian-otr:testing",
       "family": "debian",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -146,7 +146,7 @@
     },
     {
       "name": "oracle",
-      "official_image": "ghcr.io/ferret-linux/oracle-otr:stable",
+      "official_image": "ghcr.io/reynard-linux/oracle-otr:stable",
       "family": "oracle",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -171,7 +171,7 @@
     },
     {
       "name": "devuan-nonfree",
-      "official_image": "ghcr.io/ferret-linux/devuan-otr:stable-nonfree",
+      "official_image": "ghcr.io/reynard-linux/devuan-otr:stable-nonfree",
       "family": "devuan",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
@@ -191,7 +191,7 @@
     },
     {
       "name": "debian-testing-nonfree",
-      "official_image": "ghcr.io/ferret-linux/debian-otr:testing-nonfree",
+      "official_image": "ghcr.io/reynard-linux/debian-otr:testing-nonfree",
       "family": "debian",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
@@ -216,7 +216,7 @@
     },
     {
       "name": "ubuntu",
-      "official_image": "ghcr.io/ferret-linux/ubuntu-otr:stable",
+      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:stable",
       "family": "ubuntu",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -241,7 +241,7 @@
     },
     {
       "name": "ubuntu-lts-nonfree",
-      "official_image": "ghcr.io/ferret-linux/ubuntu-otr:lts-nonfree",
+      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:lts-nonfree",
       "family": "ubuntu",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
@@ -266,7 +266,7 @@
     },
     {
       "name": "centos-nonfree",
-      "official_image": "ghcr.io/ferret-linux/centos-otr:nonfree",
+      "official_image": "ghcr.io/reynard-linux/centos-otr:nonfree",
       "family": "centos",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
@@ -291,7 +291,7 @@
     },
     {
       "name": "artix",
-      "official_image": "ghcr.io/ferret-linux/artix-otr:openrc",
+      "official_image": "ghcr.io/reynard-linux/artix-otr:openrc",
       "family": "artix",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -311,7 +311,7 @@
     },
     {
       "name": "centos",
-      "official_image": "ghcr.io/ferret-linux/centos-otr:stable",
+      "official_image": "ghcr.io/reynard-linux/centos-otr:stable",
       "family": "centos",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -336,7 +336,7 @@
     },
     {
       "name": "fedora-rawhide",
-      "official_image": "ghcr.io/ferret-linux/fedora-otr:rawhide",
+      "official_image": "ghcr.io/reynard-linux/fedora-otr:rawhide",
       "family": "fedora",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -361,7 +361,7 @@
     },
     {
       "name": "devuan-testing",
-      "official_image": "ghcr.io/ferret-linux/devuan-otr:testing",
+      "official_image": "ghcr.io/reynard-linux/devuan-otr:testing",
       "family": "devuan",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -381,7 +381,7 @@
     },
     {
       "name": "void-glibc",
-      "official_image": "ghcr.io/ferret-linux/void-otr:glibc",
+      "official_image": "ghcr.io/reynard-linux/void-otr:glibc",
       "family": "void",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -406,7 +406,7 @@
     },
     {
       "name": "kali-edge",
-      "official_image": "ghcr.io/ferret-linux/kali-otr:edge",
+      "official_image": "ghcr.io/reynard-linux/kali-otr:edge",
       "family": "kali",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -431,7 +431,7 @@
     },
     {
       "name": "fedora-nonfree",
-      "official_image": "ghcr.io/ferret-linux/fedora-otr:nonfree",
+      "official_image": "ghcr.io/reynard-linux/fedora-otr:nonfree",
       "family": "fedora",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
@@ -456,7 +456,7 @@
     },
     {
       "name": "void-musl",
-      "official_image": "ghcr.io/ferret-linux/void-otr:musl",
+      "official_image": "ghcr.io/reynard-linux/void-otr:musl",
       "family": "void",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -481,7 +481,7 @@
     },
     {
       "name": "oracle-nonfree",
-      "official_image": "ghcr.io/ferret-linux/oracle-otr:nonfree",
+      "official_image": "ghcr.io/reynard-linux/oracle-otr:nonfree",
       "family": "oracle",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
@@ -506,7 +506,7 @@
     },
     {
       "name": "devuan-unstable",
-      "official_image": "ghcr.io/ferret-linux/devuan-otr:unstable",
+      "official_image": "ghcr.io/reynard-linux/devuan-otr:unstable",
       "family": "devuan",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -526,7 +526,7 @@
     },
     {
       "name": "kali",
-      "official_image": "ghcr.io/ferret-linux/kali-otr:rolling",
+      "official_image": "ghcr.io/reynard-linux/kali-otr:rolling",
       "family": "kali",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -551,7 +551,7 @@
     },
     {
       "name": "alma-nonfree",
-      "official_image": "ghcr.io/ferret-linux/alma-otr:nonfree",
+      "official_image": "ghcr.io/reynard-linux/alma-otr:nonfree",
       "family": "alma",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
@@ -576,7 +576,7 @@
     },
     {
       "name": "alpine-edge",
-      "official_image": "ghcr.io/ferret-linux/alpine-otr:edge",
+      "official_image": "ghcr.io/reynard-linux/alpine-otr:edge",
       "family": "alpine",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -601,7 +601,7 @@
     },
     {
       "name": "fedora",
-      "official_image": "ghcr.io/ferret-linux/fedora-otr:stable",
+      "official_image": "ghcr.io/reynard-linux/fedora-otr:stable",
       "family": "fedora",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -626,7 +626,7 @@
     },
     {
       "name": "void-glibc-nonfree",
-      "official_image": "ghcr.io/ferret-linux/void-otr:glibc-nonfree",
+      "official_image": "ghcr.io/reynard-linux/void-otr:glibc-nonfree",
       "family": "void",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
@@ -651,7 +651,7 @@
     },
     {
       "name": "alma-negativo17",
-      "official_image": "ghcr.io/ferret-linux/alma-otr:negativo17",
+      "official_image": "ghcr.io/reynard-linux/alma-otr:negativo17",
       "family": "alma",
       "image_variant": "negativo17",
       "is_reliable_fallback": true,
@@ -676,7 +676,7 @@
     },
     {
       "name": "amazonlinux",
-      "official_image": "ghcr.io/ferret-linux/amazon-otr:latest",
+      "official_image": "ghcr.io/reynard-linux/amazon-otr:latest",
       "family": "amazonlinux",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -701,7 +701,7 @@
     },
     {
       "name": "alpine",
-      "official_image": "ghcr.io/ferret-linux/alpine-otr:latest",
+      "official_image": "ghcr.io/reynard-linux/alpine-otr:latest",
       "family": "alpine",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -726,7 +726,7 @@
     },
     {
       "name": "devuan-unstable-nonfree",
-      "official_image": "ghcr.io/ferret-linux/devuan-otr:unstable-nonfree",
+      "official_image": "ghcr.io/reynard-linux/devuan-otr:unstable-nonfree",
       "family": "devuan",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
@@ -746,7 +746,7 @@
     },
     {
       "name": "homebrew",
-      "official_image": "ghcr.io/ferret-linux/brew-otr:latest",
+      "official_image": "ghcr.io/reynard-linux/brew-otr:latest",
       "family": "homebrew",
       "image_variant": "free",
       "is_reliable_fallback": false,
@@ -770,7 +770,7 @@
     },
     {
       "name": "debian-nonfree",
-      "official_image": "ghcr.io/ferret-linux/debian-otr:stable-nonfree",
+      "official_image": "ghcr.io/reynard-linux/debian-otr:stable-nonfree",
       "family": "debian",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
@@ -795,7 +795,7 @@
     },
     {
       "name": "opensuse-leap",
-      "official_image": "ghcr.io/ferret-linux/opensuse-otr:leap",
+      "official_image": "ghcr.io/reynard-linux/opensuse-otr:leap",
       "family": "opensuse",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -820,7 +820,7 @@
     },
     {
       "name": "centos-negativo17",
-      "official_image": "ghcr.io/ferret-linux/centos-otr:negativo17",
+      "official_image": "ghcr.io/reynard-linux/centos-otr:negativo17",
       "family": "centos",
       "image_variant": "negativo17",
       "is_reliable_fallback": true,
@@ -845,7 +845,7 @@
     },
     {
       "name": "fedora-rawhide-nonfree",
-      "official_image": "ghcr.io/ferret-linux/fedora-otr:rawhide-nonfree",
+      "official_image": "ghcr.io/reynard-linux/fedora-otr:rawhide-nonfree",
       "family": "fedora",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
@@ -870,7 +870,7 @@
     },
     {
       "name": "blackarch",
-      "official_image": "ghcr.io/ferret-linux/blackarch-otr:latest",
+      "official_image": "ghcr.io/reynard-linux/blackarch-otr:latest",
       "family": "blackarch",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -890,7 +890,7 @@
     },
     {
       "name": "rocky-negativo17",
-      "official_image": "ghcr.io/ferret-linux/rocky-otr:negativo17",
+      "official_image": "ghcr.io/reynard-linux/rocky-otr:negativo17",
       "family": "rocky",
       "image_variant": "negativo17",
       "is_reliable_fallback": true,
@@ -915,7 +915,7 @@
     },
     {
       "name": "void-musl-nonfree",
-      "official_image": "ghcr.io/ferret-linux/void-otr:musl-nonfree",
+      "official_image": "ghcr.io/reynard-linux/void-otr:musl-nonfree",
       "family": "void",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
@@ -940,7 +940,7 @@
     },
     {
       "name": "kali-nonfree",
-      "official_image": "ghcr.io/ferret-linux/kali-otr:rolling-nonfree",
+      "official_image": "ghcr.io/reynard-linux/kali-otr:rolling-nonfree",
       "family": "kali",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
@@ -965,7 +965,7 @@
     },
     {
       "name": "opensuse-tumbleweed-nonfree",
-      "official_image": "ghcr.io/ferret-linux/opensuse-otr:tumbleweed-nonfree",
+      "official_image": "ghcr.io/reynard-linux/opensuse-otr:tumbleweed-nonfree",
       "family": "opensuse",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
@@ -985,7 +985,7 @@
     },
     {
       "name": "debian-unstable-nonfree",
-      "official_image": "ghcr.io/ferret-linux/debian-otr:unstable-nonfree",
+      "official_image": "ghcr.io/reynard-linux/debian-otr:unstable-nonfree",
       "family": "debian",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
@@ -1010,7 +1010,7 @@
     },
     {
       "name": "wolfi",
-      "official_image": "ghcr.io/ferret-linux/wolfi-otr:latest",
+      "official_image": "ghcr.io/reynard-linux/wolfi-otr:latest",
       "family": "wolfi",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -1035,7 +1035,7 @@
     },
     {
       "name": "fedora-negativo17",
-      "official_image": "ghcr.io/ferret-linux/fedora-otr:negativo17",
+      "official_image": "ghcr.io/reynard-linux/fedora-otr:negativo17",
       "family": "fedora",
       "image_variant": "negativo17",
       "is_reliable_fallback": true,
@@ -1060,7 +1060,7 @@
     },
     {
       "name": "devuan",
-      "official_image": "ghcr.io/ferret-linux/devuan-otr:stable",
+      "official_image": "ghcr.io/reynard-linux/devuan-otr:stable",
       "family": "devuan",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -1080,7 +1080,7 @@
     },
     {
       "name": "ubuntu-nonfree",
-      "official_image": "ghcr.io/ferret-linux/ubuntu-otr:latest-nonfree",
+      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:latest-nonfree",
       "family": "ubuntu",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
@@ -1105,7 +1105,7 @@
     },
     {
       "name": "oracle-negativo17",
-      "official_image": "ghcr.io/ferret-linux/oracle-otr:negativo17",
+      "official_image": "ghcr.io/reynard-linux/oracle-otr:negativo17",
       "family": "oracle",
       "image_variant": "negativo17",
       "is_reliable_fallback": true,
@@ -1130,7 +1130,7 @@
     },
     {
       "name": "opensuse-leap-nonfree",
-      "official_image": "ghcr.io/ferret-linux/opensuse-otr:leap-nonfree",
+      "official_image": "ghcr.io/reynard-linux/opensuse-otr:leap-nonfree",
       "family": "opensuse",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
@@ -1150,7 +1150,7 @@
     },
     {
       "name": "chimera",
-      "official_image": "ghcr.io/ferret-linux/chimera-otr:latest",
+      "official_image": "ghcr.io/reynard-linux/chimera-otr:latest",
       "family": "chimera",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -1175,7 +1175,7 @@
     },
     {
       "name": "arch",
-      "official_image": "ghcr.io/ferret-linux/arch-otr:latest",
+      "official_image": "ghcr.io/reynard-linux/arch-otr:latest",
       "family": "arch",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -1195,7 +1195,7 @@
     },
     {
       "name": "rocky-nonfree",
-      "official_image": "ghcr.io/ferret-linux/rocky-otr:nonfree",
+      "official_image": "ghcr.io/reynard-linux/rocky-otr:nonfree",
       "family": "rocky",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
@@ -1220,7 +1220,7 @@
     },
     {
       "name": "ubuntu-lts",
-      "official_image": "ghcr.io/ferret-linux/ubuntu-otr:lts",
+      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:lts",
       "family": "ubuntu",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -1245,7 +1245,7 @@
     },
     {
       "name": "debian-unstable",
-      "official_image": "ghcr.io/ferret-linux/debian-otr:unstable",
+      "official_image": "ghcr.io/reynard-linux/debian-otr:unstable",
       "family": "debian",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -1270,7 +1270,7 @@
     },
     {
       "name": "alma",
-      "official_image": "ghcr.io/ferret-linux/alma-otr:stable",
+      "official_image": "ghcr.io/reynard-linux/alma-otr:stable",
       "family": "alma",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -1295,7 +1295,7 @@
     },
     {
       "name": "steamos",
-      "official_image": "ghcr.io/ferret-linux/steamos-otr:latest",
+      "official_image": "ghcr.io/reynard-linux/steamos-otr:latest",
       "family": "steamos",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -1315,7 +1315,7 @@
     },
     {
       "name": "debian",
-      "official_image": "ghcr.io/ferret-linux/debian-otr:stable",
+      "official_image": "ghcr.io/reynard-linux/debian-otr:stable",
       "family": "debian",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -1340,7 +1340,7 @@
     },
     {
       "name": "kali-edge-nonfree",
-      "official_image": "ghcr.io/ferret-linux/kali-otr:edge-nonfree",
+      "official_image": "ghcr.io/reynard-linux/kali-otr:edge-nonfree",
       "family": "kali",
       "image_variant": "nonfree",
       "is_reliable_fallback": true,
@@ -1365,7 +1365,7 @@
     },
     {
       "name": "slackware",
-      "official_image": "ghcr.io/ferret-linux/slackware-otr:stable",
+      "official_image": "ghcr.io/reynard-linux/slackware-otr:stable",
       "family": "slackware",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -1385,7 +1385,7 @@
     },
     {
       "name": "slackware-current",
-      "official_image": "ghcr.io/ferret-linux/slackware-otr:current",
+      "official_image": "ghcr.io/reynard-linux/slackware-otr:current",
       "family": "slackware",
       "image_variant": "free",
       "is_reliable_fallback": true,
@@ -1405,7 +1405,7 @@
     },
     {
       "name": "gentoo",
-      "official_image": "ghcr.io/ferret-linux/gentoo-otr:stage3",
+      "official_image": "ghcr.io/reynard-linux/gentoo-otr:stage3",
       "family": "gentoo",
       "image_variant": "free",
       "is_reliable_fallback": true,

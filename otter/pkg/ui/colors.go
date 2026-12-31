@@ -4,7 +4,7 @@ import (
 	"os"
 	"sync"
 
-	"github.com/ferret-linux/otter/pkg/ttyutil"
+	"github.com/reynard-linux/otter/pkg/ttyutil"
 )
 
 const (

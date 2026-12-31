@@ -10,7 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/table"
 
-	"github.com/ferret-linux/otter/pkg/ttyutil"
+	"github.com/reynard-linux/otter/pkg/ttyutil"
 )
 
 // themeColor returns c unless color is disabled, in which case it

@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # This file is part of the otter project:
-#    https://github.com/ferret-linux/otter
+#    https://github.com/reynard-linux/otter
 # Copyright (C) 2026 otter contributors
 #
 # Usage: bash tests/golang/check.sh
@@ -181,7 +181,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 func TestProviderMarkerUsesTargetHome(t *testing.T) {
@@ -394,7 +394,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 type danglingProbeManager struct {
@@ -433,7 +433,7 @@ func TestCleanupRemovesUntaggedOtterImage(t *testing.T) {
 			Labels: map[string]string{ImageBuildKey: "true"},
 		},
 	}
-	cleanupDanglingImage(context.Background(), manager, oldID, "ghcr.io/ferret-linux/alpine-otr:latest")
+	cleanupDanglingImage(context.Background(), manager, oldID, "ghcr.io/reynard-linux/alpine-otr:latest")
 	if len(manager.removed) != 1 || manager.removed[0] != oldID {
 		t.Fatalf("untagged otter image was not removed: %v", manager.removed)
 	}
@@ -501,7 +501,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/registry"
+	"github.com/reynard-linux/otter/pkg/registry"
 )
 
 func TestUnknownShortNameKeepsJSONStdoutClean(t *testing.T) {
@@ -996,7 +996,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/config"
+	"github.com/reynard-linux/otter/pkg/config"
 )
 
 func TestSettingsValidatorMatrix(t *testing.T) {
@@ -1142,7 +1142,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 type allManagersProbeManager struct {
@@ -1499,7 +1499,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 func TestProviderHostFsCreateArgvProbe(t *testing.T) {
@@ -3373,11 +3373,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ferret-linux/otter/pkg/commands"
-	"github.com/ferret-linux/otter/pkg/config"
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/containermanager/providers"
-	"github.com/ferret-linux/otter/pkg/ui"
+	"github.com/reynard-linux/otter/pkg/commands"
+	"github.com/reynard-linux/otter/pkg/config"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager/providers"
+	"github.com/reynard-linux/otter/pkg/ui"
 )
 
 func unsetRegistryPropertiesFile(t *testing.T) {
@@ -3621,8 +3621,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/backupfmt"
-	"github.com/ferret-linux/otter/pkg/commands"
+	"github.com/reynard-linux/otter/pkg/backupfmt"
+	"github.com/reynard-linux/otter/pkg/commands"
 )
 
 func unsetRegistryPropertiesFile(t *testing.T) {
@@ -3767,10 +3767,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/config"
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/backupfmt"
-	"github.com/ferret-linux/otter/pkg/hoststate"
+	"github.com/reynard-linux/otter/pkg/config"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/backupfmt"
+	"github.com/reynard-linux/otter/pkg/hoststate"
 )
 
 func unsetRegistryPropertiesFile(t *testing.T) {
@@ -5177,7 +5177,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 // An init's boot cleans /tmp, so an init container gets a private /tmp even
@@ -5448,7 +5448,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 // A fake engine: inspect reports a running init container until the
@@ -5717,7 +5717,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 func TestOplockProbe(t *testing.T) {
@@ -5759,7 +5759,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 // Two otter processes for one user can start with different runtime dirs (a
@@ -5799,7 +5799,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 // The release deletes the lock file, so the ops folder holds nothing once
@@ -5919,7 +5919,7 @@ package commands
 import (
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 func TestBrokenErrorProbe(t *testing.T) {
@@ -5951,7 +5951,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 type readyProbeManager struct {
@@ -6078,7 +6078,7 @@ func TestMarkerCodecProbe(t *testing.T) {
 	full := Markers{
 		Platform:        "linux/arm64",
 		Volumes:         []string{"/data/my dir:/mnt/x:ro", "vol:/v"},
-		OCIImage:        "ghcr.io/ferret-linux/ubuntu-otr:lts",
+		OCIImage:        "ghcr.io/reynard-linux/ubuntu-otr:lts",
 		ExtraPackages:   []string{"git", "vim-enhanced", "ñandú"},
 		PreInitHooks:    "echo 'a b'\nprintf \"%s\" x",
 		PostInitHooks:   "echo post",
@@ -6275,7 +6275,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 // Nesting comes from the context a Hold returns. Two flows in one process
@@ -6470,8 +6470,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/ephemeral"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/ephemeral"
 )
 
 func TestBoxRecordProbe(t *testing.T) {
@@ -6554,8 +6554,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/ephemeral"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/ephemeral"
 )
 
 func TestBoxSessionsProbe(t *testing.T) {
@@ -6794,7 +6794,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 // Every box carries its owner's UID and its creation token, which a
@@ -6862,7 +6862,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 func TestCreateCommandHomeAnchorProbe(t *testing.T) {
@@ -6998,7 +6998,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 func TestNerdctlQuickStartProbe(t *testing.T) {
@@ -7129,7 +7129,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 type recordProbeManager struct {
@@ -7162,7 +7162,7 @@ func TestReadCreateRecordProbe(t *testing.T) {
 	markers := containermanager.Markers{
 		Platform:        "linux/arm64",
 		Volumes:         []string{"/data/my dir:/mnt/x:ro", "vol:/v"},
-		OCIImage:        "ghcr.io/ferret-linux/ubuntu-otr:lts",
+		OCIImage:        "ghcr.io/reynard-linux/ubuntu-otr:lts",
 		ExtraPackages:   []string{"git", "vim"},
 		PreInitHooks:    "echo pre\necho 'two'",
 		PostInitHooks:   "echo post",
@@ -7203,7 +7203,7 @@ func TestReadCreateRecordProbe(t *testing.T) {
 		t.Fatalf("read the record: %v", err)
 	}
 	want := &CreateRecord{
-		Image:           "ghcr.io/ferret-linux/ubuntu-otr:lts",
+		Image:           "ghcr.io/reynard-linux/ubuntu-otr:lts",
 		Hostname:        "boxhost",
 		Platform:        "linux/arm64",
 		Shell:           "zsh",
@@ -7346,7 +7346,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 // A failed engine create leaves no home anchor behind.
@@ -7410,7 +7410,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 // nerdctl reports no status for a box that has never started. otter reads
@@ -7591,7 +7591,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 type homeMappingRecordManager struct {
@@ -7795,8 +7795,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/config"
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/config"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 type homeMappingCreateManager struct {
@@ -8384,7 +8384,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 type homeLayerEnterManager struct {
@@ -8453,7 +8453,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 func TestRemoveHomeThroughEngineProbe(t *testing.T) {
@@ -8553,7 +8553,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 type homeCleanupManager struct {
@@ -8658,7 +8658,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ferret-linux/otter/pkg/hoststate"
+	"github.com/reynard-linux/otter/pkg/hoststate"
 )
 
 // A session's helper passes its command's status on, records its start and
@@ -8756,7 +8756,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 func TestCreateCommandHelperBinaryProbe(t *testing.T) {
@@ -9025,8 +9025,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/hoststate"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/hoststate"
 )
 
 type lockRecordProbeManager struct {
@@ -9130,7 +9130,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 // The fake engine logs every call and answers inspect with a container that
@@ -9221,8 +9221,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/hoststate"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/hoststate"
 )
 
 type privateImageProbeManager struct {
@@ -9462,7 +9462,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 func TestCloneOptionsProbe(t *testing.T) {
@@ -9654,7 +9654,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 func TestCopyHomeProbe(t *testing.T) {
@@ -9794,7 +9794,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/backupfmt"
+	"github.com/reynard-linux/otter/pkg/backupfmt"
 )
 
 func TestExportRegenProbe(t *testing.T) {
@@ -9887,12 +9887,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ferret-linux/otter/pkg/config"
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/daemon"
-	"github.com/ferret-linux/otter/pkg/ephemeral"
-	"github.com/ferret-linux/otter/pkg/hoststate"
-	"github.com/ferret-linux/otter/pkg/ui"
+	"github.com/reynard-linux/otter/pkg/config"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/daemon"
+	"github.com/reynard-linux/otter/pkg/ephemeral"
+	"github.com/reynard-linux/otter/pkg/hoststate"
+	"github.com/reynard-linux/otter/pkg/ui"
 )
 
 type cloneProbeBox struct {
@@ -11027,10 +11027,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/config"
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/daemon"
-	"github.com/ferret-linux/otter/pkg/manifest"
+	"github.com/reynard-linux/otter/pkg/config"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/daemon"
+	"github.com/reynard-linux/otter/pkg/manifest"
 )
 
 // A manifest's ephemeral items need the user daemon, and the rootful ones
@@ -11169,7 +11169,7 @@ package commands
 import (
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/backupfmt"
+	"github.com/reynard-linux/otter/pkg/backupfmt"
 )
 
 // otter-export is not on a box's PATH (`otter export` reaches it), so otter
@@ -11195,7 +11195,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 // modify changes limits through the engine's update; the flags match the
@@ -11264,12 +11264,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/config"
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/daemon"
-	"github.com/ferret-linux/otter/pkg/ephemeral"
-	"github.com/ferret-linux/otter/pkg/hoststate"
-	"github.com/ferret-linux/otter/pkg/oplock"
+	"github.com/reynard-linux/otter/pkg/config"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/daemon"
+	"github.com/reynard-linux/otter/pkg/ephemeral"
+	"github.com/reynard-linux/otter/pkg/hoststate"
+	"github.com/reynard-linux/otter/pkg/oplock"
 )
 
 // holdUserDaemon holds the user daemon's folder until the test ends, as
@@ -11910,7 +11910,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 func TestEphemeralPolicyProbe(t *testing.T) {
@@ -12240,7 +12240,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/ferret-linux/otter/pkg/config"
+	"github.com/reynard-linux/otter/pkg/config"
 )
 
 // --initsystem and --unshare-all set the flags they imply only when on:
@@ -12289,11 +12289,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/daemon"
-	"github.com/ferret-linux/otter/pkg/ephemeral"
-	"github.com/ferret-linux/otter/pkg/hoststate"
-	"github.com/ferret-linux/otter/pkg/manifest"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/daemon"
+	"github.com/reynard-linux/otter/pkg/ephemeral"
+	"github.com/reynard-linux/otter/pkg/hoststate"
+	"github.com/reynard-linux/otter/pkg/manifest"
 )
 
 type sweepProbeBox struct {
@@ -13357,10 +13357,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/daemon"
-	"github.com/ferret-linux/otter/pkg/ephemeral"
-	"github.com/ferret-linux/otter/pkg/hoststate"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/daemon"
+	"github.com/reynard-linux/otter/pkg/ephemeral"
+	"github.com/reynard-linux/otter/pkg/hoststate"
 )
 
 // enterSignalProbeManager runs a session as the box's helper would: it
@@ -13662,8 +13662,8 @@ package commands
 import (
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/config"
-	"github.com/ferret-linux/otter/pkg/manifest"
+	"github.com/reynard-linux/otter/pkg/config"
+	"github.com/reynard-linux/otter/pkg/manifest"
 )
 
 func TestAssembleUsernsNoLimitOverrideProbe(t *testing.T) {
@@ -14155,10 +14155,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/daemon"
-	"github.com/ferret-linux/otter/pkg/ephemeral"
-	"github.com/ferret-linux/otter/pkg/hoststate"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/daemon"
+	"github.com/reynard-linux/otter/pkg/ephemeral"
+	"github.com/reynard-linux/otter/pkg/hoststate"
 )
 
 // daemonProbeManager is an engine whose boxes and events the probe sets.
@@ -15446,9 +15446,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/daemon"
-	"github.com/ferret-linux/otter/pkg/ui"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/daemon"
+	"github.com/reynard-linux/otter/pkg/ui"
 )
 
 // list and daemon watch draw a box's ID and an ephemeral box's name alike.

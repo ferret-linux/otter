@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/daemon"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/daemon"
 )
 
 // Scope timing.

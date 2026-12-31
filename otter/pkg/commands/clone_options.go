@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ferret-linux/otter/pkg/config"
+	"github.com/reynard-linux/otter/pkg/config"
 )
 
 // createOptionsFromRecord turns a container's record back into the create

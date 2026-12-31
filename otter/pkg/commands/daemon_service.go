@@ -13,11 +13,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ferret-linux/otter/internal/userenv"
-	"github.com/ferret-linux/otter/pkg/daemon"
-	"github.com/ferret-linux/otter/pkg/hoststate"
-	"github.com/ferret-linux/otter/pkg/services"
-	"github.com/ferret-linux/otter/pkg/ui"
+	"github.com/reynard-linux/otter/internal/userenv"
+	"github.com/reynard-linux/otter/pkg/daemon"
+	"github.com/reynard-linux/otter/pkg/hoststate"
+	"github.com/reynard-linux/otter/pkg/services"
+	"github.com/reynard-linux/otter/pkg/ui"
 )
 
 // DaemonServiceOptions are the options of otter daemon install and

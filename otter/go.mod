@@ -1,4 +1,4 @@
-module github.com/ferret-linux/otter
+module github.com/reynard-linux/otter
 
 go 1.27.4
 

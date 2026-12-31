@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ferret-linux/otter/pkg/daemon"
+	"github.com/reynard-linux/otter/pkg/daemon"
 )
 
 // executableCheck is how often a daemon looks for an upgrade replacing its

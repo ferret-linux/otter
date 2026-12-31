@@ -11,12 +11,12 @@ import (
 	"os"
 	"time"
 
-	"github.com/ferret-linux/otter/internal/userenv"
-	"github.com/ferret-linux/otter/pkg/config"
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/ephemeral"
-	"github.com/ferret-linux/otter/pkg/hoststate"
-	"github.com/ferret-linux/otter/pkg/ui"
+	"github.com/reynard-linux/otter/internal/userenv"
+	"github.com/reynard-linux/otter/pkg/config"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/ephemeral"
+	"github.com/reynard-linux/otter/pkg/hoststate"
+	"github.com/reynard-linux/otter/pkg/ui"
 )
 
 // DipOptions are otter dip's: a throwaway box, made, entered, and removed

@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/ferret-linux/otter/internal/userenv"
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/hoststate"
-	"github.com/ferret-linux/otter/pkg/oplock"
-	"github.com/ferret-linux/otter/pkg/ui"
+	"github.com/reynard-linux/otter/internal/userenv"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/hoststate"
+	"github.com/reynard-linux/otter/pkg/oplock"
+	"github.com/reynard-linux/otter/pkg/ui"
 )
 
 // errRecordOfAnotherBox is a host record whose creation token differs from

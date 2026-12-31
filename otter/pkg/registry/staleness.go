@@ -4,7 +4,7 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 // StalenessState describes how a locally pulled image compares to the

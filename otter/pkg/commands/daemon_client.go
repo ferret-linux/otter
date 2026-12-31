@@ -14,8 +14,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/ferret-linux/otter/pkg/daemon"
-	"github.com/ferret-linux/otter/pkg/ui"
+	"github.com/reynard-linux/otter/pkg/daemon"
+	"github.com/reynard-linux/otter/pkg/ui"
 )
 
 // ErrDaemonRequestFailed is returned after a daemon request's failure was

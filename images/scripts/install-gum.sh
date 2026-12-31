@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # This file is part of the otter project:
-#    https://github.com/ferret-linux/otter
+#    https://github.com/reynard-linux/otter
 # Copyright (C) 2026 otter contributors
 #
 # Usage: ./install-gum.sh

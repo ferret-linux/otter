@@ -131,7 +131,7 @@ skips `scripts/` and `hold/`, and anything nested).
     - `PreInitHooks: "echo 'a b'\nprintf \"%s\" x"`;
     - `ExtraPackages: {"git", "vim-enhanced", "ñandú"}`;
     - `Platform: "linux/arm64"`;
-    - `OCIImage: "ghcr.io/ferret-linux/ubuntu-otr:lts"`.
+    - `OCIImage: "ghcr.io/reynard-linux/ubuntu-otr:lts"`.
   - An all-empty `Markers` round-trips; each of its seven files is zero bytes.
   - `Files()` errors for `Volumes: {"a\nb"}` and for `ExtraPackages: {""}`.
   - `ParseMarkers` with `container.volumes` missing errors with a message

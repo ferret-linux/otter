@@ -9,7 +9,7 @@ import "strings"
 //
 // Examples:
 //
-//	ghcr.io/ferret-linux/alpine-otr:latest -> alpine-otr:latest
+//	ghcr.io/reynard-linux/alpine-otr:latest -> alpine-otr:latest
 //	docker.io/library/ubuntu:latest        -> ubuntu:latest
 //	quay.io/fedora/fedora:44               -> fedora:44
 //	alpine:latest                          -> alpine:latest

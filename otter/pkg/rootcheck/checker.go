@@ -9,8 +9,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/ferret-linux/otter/pkg/config"
-	"github.com/ferret-linux/otter/pkg/ui"
+	"github.com/reynard-linux/otter/pkg/config"
+	"github.com/reynard-linux/otter/pkg/ui"
 )
 
 // escalatorPreference is the single source of truth for autodetect order.

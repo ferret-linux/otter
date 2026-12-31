@@ -18,11 +18,11 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/ferret-linux/otter/internal/userenv"
-	"github.com/ferret-linux/otter/pkg/config"
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/containermanager/providers"
-	"github.com/ferret-linux/otter/pkg/registry"
+	"github.com/reynard-linux/otter/internal/userenv"
+	"github.com/reynard-linux/otter/pkg/config"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager/providers"
+	"github.com/reynard-linux/otter/pkg/registry"
 )
 
 var (

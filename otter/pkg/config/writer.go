@@ -9,7 +9,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/ferret-linux/otter/internal/userenv"
+	"github.com/reynard-linux/otter/internal/userenv"
 )
 
 // SaveFileConfig writes cfg to the user's own otter.conf

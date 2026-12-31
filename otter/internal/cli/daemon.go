@@ -10,13 +10,13 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/ferret-linux/otter/pkg/commands"
-	"github.com/ferret-linux/otter/pkg/config"
-	"github.com/ferret-linux/otter/pkg/containermanager/providers"
-	"github.com/ferret-linux/otter/pkg/daemon"
-	"github.com/ferret-linux/otter/pkg/rootcheck"
-	"github.com/ferret-linux/otter/pkg/services"
-	"github.com/ferret-linux/otter/pkg/ttyutil"
+	"github.com/reynard-linux/otter/pkg/commands"
+	"github.com/reynard-linux/otter/pkg/config"
+	"github.com/reynard-linux/otter/pkg/containermanager/providers"
+	"github.com/reynard-linux/otter/pkg/daemon"
+	"github.com/reynard-linux/otter/pkg/rootcheck"
+	"github.com/reynard-linux/otter/pkg/services"
+	"github.com/reynard-linux/otter/pkg/ttyutil"
 )
 
 // daemonNames are otter daemon's name and aliases.

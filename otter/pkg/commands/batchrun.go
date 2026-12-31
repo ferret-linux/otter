@@ -7,8 +7,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/ui"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/ui"
 )
 
 // resolveContainerNames implements the name-resolution shared by the batch

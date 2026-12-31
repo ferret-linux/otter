@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/ferret-linux/otter/internal/userenv"
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/oplock"
+	"github.com/reynard-linux/otter/internal/userenv"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/oplock"
 )
 
 // BrokenError is the one message otter gives for a broken container: its

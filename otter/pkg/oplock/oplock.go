@@ -26,7 +26,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 // maxOpLength bounds how much of a lock file is read back.

@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/ferret-linux/otter/pkg/backupfmt"
-	"github.com/ferret-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/backupfmt"
+	"github.com/reynard-linux/otter/pkg/containermanager"
 )
 
 // exportCommand is the otter-export command that makes record's export

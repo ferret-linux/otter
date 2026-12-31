@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # This file is part of the otter project:
-#    https://github.com/ferret-linux/otter
+#    https://github.com/reynard-linux/otter
 # Copyright (C) 2026 otter contributors
 
 name: ib-image-pipeline (internal)
@@ -54,7 +54,7 @@ jobs:
       - name: Compute Next Build Number
         id: compute
         run: |
-          official_image="ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}"
+          official_image="ghcr.io/reynard-linux/${{ inputs.name }}:${{ inputs.tag }}"
           current=$(jq -r --arg official_image "$official_image" \
             '((.images // []) | map(select(.official_image == $official_image)) | .[0].build_number) // 0' \
             images/images-properties.json)

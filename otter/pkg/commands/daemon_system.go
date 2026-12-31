@@ -10,8 +10,8 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/daemon"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/daemon"
 )
 
 // SystemDaemonOptions is what otter daemon run --system needs.

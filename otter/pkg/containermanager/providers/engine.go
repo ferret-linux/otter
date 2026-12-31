@@ -18,12 +18,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ferret-linux/otter/internal/insidecontainer"
-	"github.com/ferret-linux/otter/internal/userenv"
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/registry"
-	"github.com/ferret-linux/otter/pkg/ttyutil"
-	"github.com/ferret-linux/otter/pkg/ui"
+	"github.com/reynard-linux/otter/internal/insidecontainer"
+	"github.com/reynard-linux/otter/internal/userenv"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/registry"
+	"github.com/reynard-linux/otter/pkg/ttyutil"
+	"github.com/reynard-linux/otter/pkg/ui"
 )
 
 // engine holds what every provider needs to run its CLI and implements the

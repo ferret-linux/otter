@@ -7,8 +7,8 @@ import (
 	"maps"
 	"time"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/hoststate"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/hoststate"
 )
 
 // admissionTimeout is how long an admitted session may take to start

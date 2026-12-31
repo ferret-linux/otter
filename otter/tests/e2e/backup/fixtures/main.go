@@ -13,7 +13,7 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 
-	"github.com/ferret-linux/otter/pkg/backupfmt"
+	"github.com/reynard-linux/otter/pkg/backupfmt"
 )
 
 // footerTrailerLen is the fixed EOF trailer: two SHA-256 digests, the metadata

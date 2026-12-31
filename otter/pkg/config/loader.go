@@ -10,7 +10,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/ferret-linux/otter/internal/userenv"
+	"github.com/reynard-linux/otter/internal/userenv"
 )
 
 // LoadFileConfig loads and merges otter.conf from all four layered

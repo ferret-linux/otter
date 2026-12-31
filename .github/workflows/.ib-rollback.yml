@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # This file is part of the otter project:
-#    https://github.com/ferret-linux/otter
+#    https://github.com/reynard-linux/otter
 # Copyright (C) 2026 otter contributors
 
 name: ib-rollback (internal)
@@ -47,7 +47,7 @@ jobs:
         if: inputs.image_amd64_old_digest != ''
         run: |
           set -eu
-          ref="docker://ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}-amd64"
+          ref="docker://ghcr.io/reynard-linux/${{ inputs.name }}:${{ inputs.tag }}-amd64"
           digest="$(skopeo inspect --format '{{.Digest}}' "${ref}")"
           case "${digest}" in
             sha256:*) echo "digest=${digest}" >> "$GITHUB_OUTPUT" ;;
@@ -59,7 +59,7 @@ jobs:
         if: inputs.image_arm64_old_digest != ''
         run: |
           set -eu
-          ref="docker://ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}-arm64"
+          ref="docker://ghcr.io/reynard-linux/${{ inputs.name }}:${{ inputs.tag }}-arm64"
           digest="$(skopeo inspect --format '{{.Digest}}' "${ref}")"
           case "${digest}" in
             sha256:*) echo "digest=${digest}" >> "$GITHUB_OUTPUT" ;;
@@ -71,7 +71,7 @@ jobs:
         if: inputs.merge_old_digest != ''
         run: |
           set -eu
-          ref="docker://ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}"
+          ref="docker://ghcr.io/reynard-linux/${{ inputs.name }}:${{ inputs.tag }}"
           digest="$(skopeo inspect --format '{{.Digest}}' "${ref}")"
           case "${digest}" in
             sha256:*) echo "digest=${digest}" >> "$GITHUB_OUTPUT" ;;
@@ -103,7 +103,7 @@ jobs:
             esac
             [ "$broken" != "$old" ] || return 0
 
-            version_id=$(gh api "/orgs/ferret-linux/packages/container/${{ inputs.name }}/versions" \
+            version_id=$(gh api "/orgs/reynard-linux/packages/container/${{ inputs.name }}/versions" \
               --paginate | jq -r --arg digest "$broken" \
               '.[] | select(.name == $digest or .metadata.container.digest == $digest) | .id' \
               | sed -n '1p')
@@ -112,7 +112,7 @@ jobs:
               exit 1
             fi
             gh api --method DELETE \
-              "/orgs/ferret-linux/packages/container/${{ inputs.name }}/versions/${version_id}"
+              "/orgs/reynard-linux/packages/container/${{ inputs.name }}/versions/${version_id}"
           }
 
           delete_broken "-amd64" "$BROKEN_AMD64" "$OLD_AMD64"
@@ -122,20 +122,20 @@ jobs:
       - name: Rollback amd64 tag
         if: inputs.image_amd64_old_digest != ''
         run: |
-          podman pull ghcr.io/ferret-linux/${{ inputs.name }}@${{ inputs.image_amd64_old_digest }}
-          podman tag ghcr.io/ferret-linux/${{ inputs.name }}@${{ inputs.image_amd64_old_digest }} ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}-amd64
-          podman push ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}-amd64
+          podman pull ghcr.io/reynard-linux/${{ inputs.name }}@${{ inputs.image_amd64_old_digest }}
+          podman tag ghcr.io/reynard-linux/${{ inputs.name }}@${{ inputs.image_amd64_old_digest }} ghcr.io/reynard-linux/${{ inputs.name }}:${{ inputs.tag }}-amd64
+          podman push ghcr.io/reynard-linux/${{ inputs.name }}:${{ inputs.tag }}-amd64
 
       - name: Rollback arm64 tag
         if: inputs.image_arm64_old_digest != ''
         run: |
-          podman pull ghcr.io/ferret-linux/${{ inputs.name }}@${{ inputs.image_arm64_old_digest }}
-          podman tag ghcr.io/ferret-linux/${{ inputs.name }}@${{ inputs.image_arm64_old_digest }} ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}-arm64
-          podman push ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}-arm64
+          podman pull ghcr.io/reynard-linux/${{ inputs.name }}@${{ inputs.image_arm64_old_digest }}
+          podman tag ghcr.io/reynard-linux/${{ inputs.name }}@${{ inputs.image_arm64_old_digest }} ghcr.io/reynard-linux/${{ inputs.name }}:${{ inputs.tag }}-arm64
+          podman push ghcr.io/reynard-linux/${{ inputs.name }}:${{ inputs.tag }}-arm64
 
       - name: Rollback merged manifest tag
         if: inputs.merge_old_digest != ''
         run: |
-          podman pull ghcr.io/ferret-linux/${{ inputs.name }}@${{ inputs.merge_old_digest }}
-          podman tag ghcr.io/ferret-linux/${{ inputs.name }}@${{ inputs.merge_old_digest }} ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}
-          podman push ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}
+          podman pull ghcr.io/reynard-linux/${{ inputs.name }}@${{ inputs.merge_old_digest }}
+          podman tag ghcr.io/reynard-linux/${{ inputs.name }}@${{ inputs.merge_old_digest }} ghcr.io/reynard-linux/${{ inputs.name }}:${{ inputs.tag }}
+          podman push ghcr.io/reynard-linux/${{ inputs.name }}:${{ inputs.tag }}

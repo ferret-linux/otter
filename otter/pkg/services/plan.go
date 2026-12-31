@@ -13,7 +13,7 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/ferret-linux/otter/pkg/atomicfile"
+	"github.com/reynard-linux/otter/pkg/atomicfile"
 )
 
 // The kinds of step an install or uninstall takes.

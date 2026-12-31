@@ -9,8 +9,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ferret-linux/otter/pkg/containermanager"
-	"github.com/ferret-linux/otter/pkg/hoststate"
+	"github.com/reynard-linux/otter/pkg/containermanager"
+	"github.com/reynard-linux/otter/pkg/hoststate"
 )
 
 // Exit statuses of a session that never ran its command, as a shell's.

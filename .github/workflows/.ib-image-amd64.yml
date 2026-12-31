@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # This file is part of the otter project:
-#    https://github.com/ferret-linux/otter
+#    https://github.com/reynard-linux/otter
 # Copyright (C) 2026 otter contributors
 
 name: ib-image-amd64 (internal)
@@ -77,7 +77,7 @@ jobs:
       - name: Capture Old Digest
         id: old-digest
         run: |
-          digest=$(skopeo inspect --format '{{.Digest}}' docker://ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}-amd64 2>/dev/null || true)
+          digest=$(skopeo inspect --format '{{.Digest}}' docker://ghcr.io/reynard-linux/${{ inputs.name }}:${{ inputs.tag }}-amd64 2>/dev/null || true)
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
       - name: Build
@@ -98,7 +98,7 @@ jobs:
               --build-arg OTTER_BUILD_NUMBER=${{ inputs.build_number }} \
               --build-arg TAG=${{ inputs.tag }} \
               --file images/${{ inputs.containerfile }} \
-              --tag ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}-amd64 \
+              --tag ghcr.io/reynard-linux/${{ inputs.name }}:${{ inputs.tag }}-amd64 \
               .
           delay-seconds: "30"
           before-retry: podman system prune -af
@@ -119,12 +119,12 @@ jobs:
               --retry 3 \
               --compression-format=zstd:chunked \
               --compression-level=20 \
-              ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}-amd64
+              ghcr.io/reynard-linux/${{ inputs.name }}:${{ inputs.tag }}-amd64
 
       - name: Sign
         uses: ./.github/actions/retry
         with:
-          command: cosign sign --yes ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}-amd64
+          command: cosign sign --yes ghcr.io/reynard-linux/${{ inputs.name }}:${{ inputs.tag }}-amd64
           attempts: "5"
           delay-seconds: "45"
 
@@ -133,9 +133,9 @@ jobs:
         with:
           command: |
             cosign verify \
-              --certificate-identity-regexp="https://github.com/ferret-linux/otter/.*" \
+              --certificate-identity-regexp="https://github.com/reynard-linux/otter/.*" \
               --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
-              ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}-amd64
+              ghcr.io/reynard-linux/${{ inputs.name }}:${{ inputs.tag }}-amd64
 
       - name: Run arch-specific image
-        run: podman run --rm ghcr.io/ferret-linux/${{ inputs.name }}:${{ inputs.tag }}-amd64 echo ok
+        run: podman run --rm ghcr.io/reynard-linux/${{ inputs.name }}:${{ inputs.tag }}-amd64 echo ok
