@@ -51,31 +51,6 @@
       "build_number": 144
     },
     {
-      "name": "void-musl-nonfree",
-      "official_image": "ghcr.io/reynard-linux/void-otr:musl-nonfree",
-      "family": "void",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T18:10:20Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 408352407,
-          "disk_size": 1164723480
-        },
-        "arm64": {
-          "compressed_size": 391876776,
-          "disk_size": 1133452565
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
-      "build_number": 147
-    },
-    {
       "name": "ubuntu",
       "official_image": "ghcr.io/reynard-linux/ubuntu-otr:stable",
       "family": "ubuntu",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/centos/centos:stream10",
       "build_number": 146
+    },
+    {
+      "name": "void-musl-nonfree",
+      "official_image": "ghcr.io/reynard-linux/void-otr:musl-nonfree",
+      "family": "void",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T19:15:44Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 408350788,
+          "disk_size": 1164727571
+        },
+        "arm64": {
+          "compressed_size": 391862032,
+          "disk_size": 1133452567
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
+      "build_number": 148
     }
   ]
 }
