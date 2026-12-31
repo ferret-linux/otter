@@ -311,31 +311,6 @@
       "build_number": 601
     },
     {
-      "name": "debian",
-      "official_image": "ghcr.io/reynard-linux/debian-otr:stable",
-      "family": "debian",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T19:05:19Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 615677406,
-          "disk_size": 1611037559
-        },
-        "arm64": {
-          "compressed_size": 592113165,
-          "disk_size": 1594379143
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:stable",
-      "build_number": 728
-    },
-    {
       "name": "fedora-nonfree",
       "official_image": "ghcr.io/reynard-linux/fedora-otr:nonfree",
       "family": "fedora",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:latest",
       "build_number": 156
+    },
+    {
+      "name": "debian",
+      "official_image": "ghcr.io/reynard-linux/debian-otr:stable",
+      "family": "debian",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T22:49:45Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 615674899,
+          "disk_size": 1611037560
+        },
+        "arm64": {
+          "compressed_size": 592113034,
+          "disk_size": 1594379143
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:stable",
+      "build_number": 729
     }
   ]
 }
