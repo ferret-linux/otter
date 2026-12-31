@@ -181,31 +181,6 @@
       "build_number": 127
     },
     {
-      "name": "fedora-negativo17",
-      "official_image": "ghcr.io/reynard-linux/fedora-otr:negativo17",
-      "family": "fedora",
-      "image_variant": "negativo17",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T17:27:59Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 724618649,
-          "disk_size": 2172468980
-        },
-        "arm64": {
-          "compressed_size": 673124078,
-          "disk_size": 2082838792
-        }
-      },
-      "fallback_vendor_image": "quay.io/fedora/fedora:latest",
-      "build_number": 154
-    },
-    {
       "name": "devuan-nonfree",
       "official_image": "ghcr.io/reynard-linux/devuan-otr:stable-nonfree",
       "family": "devuan",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
       "build_number": 712
+    },
+    {
+      "name": "fedora-negativo17",
+      "official_image": "ghcr.io/reynard-linux/fedora-otr:negativo17",
+      "family": "fedora",
+      "image_variant": "negativo17",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T18:40:06Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 724619475,
+          "disk_size": 2172470520
+        },
+        "arm64": {
+          "compressed_size": 673126433,
+          "disk_size": 2082838789
+        }
+      },
+      "fallback_vendor_image": "quay.io/fedora/fedora:latest",
+      "build_number": 155
     }
   ]
 }
