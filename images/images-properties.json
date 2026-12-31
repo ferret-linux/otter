@@ -50,31 +50,6 @@
       "build_number": 532
     },
     {
-      "name": "ubuntu",
-      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:stable",
-      "family": "ubuntu",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T12:49:20Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 636279614,
-          "disk_size": 1754280763
-        },
-        "arm64": {
-          "compressed_size": 611943287,
-          "disk_size": 1758944587
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/ubuntu:latest",
-      "build_number": 714
-    },
-    {
       "name": "centos-nonfree",
       "official_image": "ghcr.io/reynard-linux/centos-otr:nonfree",
       "family": "centos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
       "build_number": 147
+    },
+    {
+      "name": "ubuntu",
+      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:stable",
+      "family": "ubuntu",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T18:11:27Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 636277326,
+          "disk_size": 1754280762
+        },
+        "arm64": {
+          "compressed_size": 611942869,
+          "disk_size": 1758944585
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/ubuntu:latest",
+      "build_number": 715
     }
   ]
 }
