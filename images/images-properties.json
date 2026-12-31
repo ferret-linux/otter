@@ -675,30 +675,6 @@
       "build_number": 719
     },
     {
-      "name": "guix",
-      "official_image": "ghcr.io/reynard-linux/guix-otr:latest",
-      "family": "guix",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T19:22:45Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1085199519,
-          "disk_size": 3419089595
-        },
-        "arm64": {
-          "compressed_size": 1046131712,
-          "disk_size": 3569831117
-        }
-      },
-      "build_number": 534
-    },
-    {
       "name": "rocky",
       "official_image": "ghcr.io/reynard-linux/rocky-otr:stable",
       "family": "rocky",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
       "build_number": 711
+    },
+    {
+      "name": "guix",
+      "official_image": "ghcr.io/reynard-linux/guix-otr:latest",
+      "family": "guix",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T22:35:57Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1085200248,
+          "disk_size": 3419089596
+        },
+        "arm64": {
+          "compressed_size": 1046136846,
+          "disk_size": 3569831121
+        }
+      },
+      "build_number": 535
     }
   ]
 }
