@@ -141,31 +141,6 @@
       "build_number": 702
     },
     {
-      "name": "void-musl",
-      "official_image": "ghcr.io/reynard-linux/void-otr:musl",
-      "family": "void",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T13:01:31Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 408288645,
-          "disk_size": 1164587191
-        },
-        "arm64": {
-          "compressed_size": 391823945,
-          "disk_size": 1133329076
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
-      "build_number": 704
-    },
-    {
       "name": "oracle-nonfree",
       "official_image": "ghcr.io/reynard-linux/oracle-otr:nonfree",
       "family": "oracle",
@@ -1427,6 +1402,31 @@
         }
       },
       "build_number": 533
+    },
+    {
+      "name": "void-musl",
+      "official_image": "ghcr.io/reynard-linux/void-otr:musl",
+      "family": "void",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T18:18:12Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 408343192,
+          "disk_size": 1164711094
+        },
+        "arm64": {
+          "compressed_size": 391870402,
+          "disk_size": 1133440695
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
+      "build_number": 705
     }
   ]
 }
