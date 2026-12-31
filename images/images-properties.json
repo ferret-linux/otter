@@ -1,31 +1,6 @@
 {
   "images": [
     {
-      "name": "ubuntu-nonfree",
-      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:latest-nonfree",
-      "family": "ubuntu",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T17:09:44Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 649075833,
-          "disk_size": 1788643335
-        },
-        "arm64": {
-          "compressed_size": 624634333,
-          "disk_size": 1794796055
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/ubuntu:latest",
-      "build_number": 144
-    },
-    {
       "name": "fedora-negativo17",
       "official_image": "ghcr.io/reynard-linux/fedora-otr:negativo17",
       "family": "fedora",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
       "build_number": 701
+    },
+    {
+      "name": "ubuntu-nonfree",
+      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:latest-nonfree",
+      "family": "ubuntu",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T22:31:30Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 649079223,
+          "disk_size": 1788643334
+        },
+        "arm64": {
+          "compressed_size": 624637628,
+          "disk_size": 1794796053
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/ubuntu:latest",
+      "build_number": 145
     }
   ]
 }
