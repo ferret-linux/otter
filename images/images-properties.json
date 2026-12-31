@@ -816,31 +816,6 @@
       "build_number": 694
     },
     {
-      "name": "ubuntu",
-      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:stable",
-      "family": "ubuntu",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T19:17:34Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 636278342,
-          "disk_size": 1754280761
-        },
-        "arm64": {
-          "compressed_size": 611942220,
-          "disk_size": 1758944585
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/ubuntu:latest",
-      "build_number": 716
-    },
-    {
       "name": "homebrew",
       "official_image": "ghcr.io/reynard-linux/brew-otr:latest",
       "family": "homebrew",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/alpine:edge",
       "build_number": 720
+    },
+    {
+      "name": "ubuntu",
+      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:stable",
+      "family": "ubuntu",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T21:59:51Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 636277530,
+          "disk_size": 1754280763
+        },
+        "arm64": {
+          "compressed_size": 611944793,
+          "disk_size": 1758944587
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/ubuntu:latest",
+      "build_number": 717
     }
   ]
 }
