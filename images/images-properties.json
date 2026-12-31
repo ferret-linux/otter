@@ -630,31 +630,6 @@
       "build_number": 720
     },
     {
-      "name": "void-glibc",
-      "official_image": "ghcr.io/reynard-linux/void-otr:glibc",
-      "family": "void",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T19:26:16Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 441026758,
-          "disk_size": 1255126243
-        },
-        "arm64": {
-          "compressed_size": 417548456,
-          "disk_size": 1224274658
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
-      "build_number": 704
-    },
-    {
       "name": "fedora-rawhide",
       "official_image": "ghcr.io/reynard-linux/fedora-otr:rawhide",
       "family": "fedora",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
       "build_number": 129
+    },
+    {
+      "name": "void-glibc",
+      "official_image": "ghcr.io/reynard-linux/void-otr:glibc",
+      "family": "void",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T22:41:28Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 441026092,
+          "disk_size": 1255126245
+        },
+        "arm64": {
+          "compressed_size": 417550835,
+          "disk_size": 1224275173
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
+      "build_number": 705
     }
   ]
 }
