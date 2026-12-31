@@ -365,31 +365,6 @@
       "build_number": 146
     },
     {
-      "name": "alpine",
-      "official_image": "ghcr.io/reynard-linux/alpine-otr:latest",
-      "family": "alpine",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T13:12:20Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 351344254,
-          "disk_size": 984351141
-        },
-        "arm64": {
-          "compressed_size": 347668780,
-          "disk_size": 1015505343
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/alpine:latest",
-      "build_number": 717
-    },
-    {
       "name": "homebrew",
       "official_image": "ghcr.io/reynard-linux/brew-otr:latest",
       "family": "homebrew",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/ubuntu:26.04",
       "build_number": 713
+    },
+    {
+      "name": "alpine",
+      "official_image": "ghcr.io/reynard-linux/alpine-otr:latest",
+      "family": "alpine",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T18:06:24Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 351344394,
+          "disk_size": 984351147
+        },
+        "arm64": {
+          "compressed_size": 347669024,
+          "disk_size": 1015505341
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/alpine:latest",
+      "build_number": 718
     }
   ]
 }
