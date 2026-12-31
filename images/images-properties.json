@@ -346,26 +346,6 @@
       "build_number": 150
     },
     {
-      "name": "devuan-testing",
-      "official_image": "ghcr.io/reynard-linux/devuan-otr:testing",
-      "family": "devuan",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-31T19:31:49Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 643306075,
-          "disk_size": 1741296062
-        }
-      },
-      "fallback_vendor_image": "docker.io/devuan/devuan:testing",
-      "build_number": 707
-    },
-    {
       "name": "void-glibc-nonfree",
       "official_image": "ghcr.io/reynard-linux/void-otr:glibc-nonfree",
       "family": "void",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "quay.io/centos/centos:stream10",
       "build_number": 717
+    },
+    {
+      "name": "devuan-testing",
+      "official_image": "ghcr.io/reynard-linux/devuan-otr:testing",
+      "family": "devuan",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-31T23:00:44Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 643300705,
+          "disk_size": 1741291966
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:testing",
+      "build_number": 708
     }
   ]
 }
