@@ -51,31 +51,6 @@
       "build_number": 144
     },
     {
-      "name": "rocky-nonfree",
-      "official_image": "ghcr.io/reynard-linux/rocky-otr:nonfree",
-      "family": "rocky",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T18:26:19Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 633602630,
-          "disk_size": 1928548482
-        },
-        "arm64": {
-          "compressed_size": 577638106,
-          "disk_size": 1780599441
-        }
-      },
-      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
-      "build_number": 146
-    },
-    {
       "name": "devuan-testing",
       "official_image": "ghcr.io/reynard-linux/devuan-otr:testing",
       "family": "devuan",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
       "build_number": 150
+    },
+    {
+      "name": "rocky-nonfree",
+      "official_image": "ghcr.io/reynard-linux/rocky-otr:nonfree",
+      "family": "rocky",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T19:30:40Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 633606326,
+          "disk_size": 1928550014
+        },
+        "arm64": {
+          "compressed_size": 577638298,
+          "disk_size": 1780596371
+        }
+      },
+      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
+      "build_number": 147
     }
   ]
 }
