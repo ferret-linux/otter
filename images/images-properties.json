@@ -146,26 +146,6 @@
       "build_number": 600
     },
     {
-      "name": "slackware",
-      "official_image": "ghcr.io/reynard-linux/slackware-otr:stable",
-      "family": "slackware",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-31T19:42:16Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1357123589,
-          "disk_size": 4378510174
-        }
-      },
-      "fallback_vendor_image": "docker.io/aclemons/slackware:latest",
-      "build_number": 556
-    },
-    {
       "name": "slackware-current",
       "official_image": "ghcr.io/reynard-linux/slackware-otr:current",
       "family": "slackware",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/kalilinux/kali-bleeding-edge:latest",
       "build_number": 149
+    },
+    {
+      "name": "slackware",
+      "official_image": "ghcr.io/reynard-linux/slackware-otr:stable",
+      "family": "slackware",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-31T23:12:56Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1357122142,
+          "disk_size": 4378510169
+        }
+      },
+      "fallback_vendor_image": "docker.io/aclemons/slackware:latest",
+      "build_number": 557
     }
   ]
 }
