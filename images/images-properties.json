@@ -581,30 +581,6 @@
       "build_number": 694
     },
     {
-      "name": "homebrew",
-      "official_image": "ghcr.io/reynard-linux/brew-otr:latest",
-      "family": "homebrew",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T19:18:33Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 846975262,
-          "disk_size": 2048160228
-        },
-        "arm64": {
-          "compressed_size": 806950646,
-          "disk_size": 1975669743
-        }
-      },
-      "build_number": 610
-    },
-    {
       "name": "rocky",
       "official_image": "ghcr.io/reynard-linux/rocky-otr:stable",
       "family": "rocky",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
       "build_number": 705
+    },
+    {
+      "name": "homebrew",
+      "official_image": "ghcr.io/reynard-linux/brew-otr:latest",
+      "family": "homebrew",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T22:42:42Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 847086030,
+          "disk_size": 2048308195
+        },
+        "arm64": {
+          "compressed_size": 807063444,
+          "disk_size": 1975818217
+        }
+      },
+      "build_number": 611
     }
   ]
 }
