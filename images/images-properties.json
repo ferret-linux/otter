@@ -101,31 +101,6 @@
       "build_number": 146
     },
     {
-      "name": "alma-nonfree",
-      "official_image": "ghcr.io/reynard-linux/alma-otr:nonfree",
-      "family": "alma",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T18:55:26Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 626669004,
-          "disk_size": 1897913489
-        },
-        "arm64": {
-          "compressed_size": 572943197,
-          "disk_size": 1745484968
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/almalinux:latest",
-      "build_number": 146
-    },
-    {
       "name": "opensuse-tumbleweed",
       "official_image": "ghcr.io/reynard-linux/opensuse-otr:tumbleweed",
       "family": "opensuse",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
       "build_number": 151
+    },
+    {
+      "name": "alma-nonfree",
+      "official_image": "ghcr.io/reynard-linux/alma-otr:nonfree",
+      "family": "alma",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T23:04:53Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 626671993,
+          "disk_size": 1897915025
+        },
+        "arm64": {
+          "compressed_size": 572944643,
+          "disk_size": 1745483427
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/almalinux:latest",
+      "build_number": 147
     }
   ]
 }
