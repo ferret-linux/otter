@@ -101,31 +101,6 @@
       "build_number": 715
     },
     {
-      "name": "centos-negativo17",
-      "official_image": "ghcr.io/ferret-linux/centos-otr:negativo17",
-      "family": "centos",
-      "image_variant": "negativo17",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-30T22:20:11Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 627913916,
-          "disk_size": 1948197235
-        },
-        "arm64": {
-          "compressed_size": 587959689,
-          "disk_size": 1856467319
-        }
-      },
-      "fallback_vendor_image": "quay.io/centos/centos:stream10",
-      "build_number": 142
-    },
-    {
       "name": "chimera",
       "official_image": "ghcr.io/ferret-linux/chimera-otr:latest",
       "family": "chimera",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
       "build_number": 150
+    },
+    {
+      "name": "centos-negativo17",
+      "official_image": "ghcr.io/ferret-linux/centos-otr:negativo17",
+      "family": "centos",
+      "image_variant": "negativo17",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T03:27:25Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 627943692,
+          "disk_size": 1948247412
+        },
+        "arm64": {
+          "compressed_size": 587975987,
+          "disk_size": 1856460149
+        }
+      },
+      "fallback_vendor_image": "quay.io/centos/centos:stream10",
+      "build_number": 143
     }
   ]
 }
