@@ -604,31 +604,6 @@
       "build_number": 145
     },
     {
-      "name": "ubuntu-lts",
-      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:lts",
-      "family": "ubuntu",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T13:35:51Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 636279421,
-          "disk_size": 1754280712
-        },
-        "arm64": {
-          "compressed_size": 611940325,
-          "disk_size": 1758944539
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/ubuntu:26.04",
-      "build_number": 712
-    },
-    {
       "name": "debian-unstable",
       "official_image": "ghcr.io/reynard-linux/debian-otr:unstable",
       "family": "debian",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:testing",
       "build_number": 145
+    },
+    {
+      "name": "ubuntu-lts",
+      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:lts",
+      "family": "ubuntu",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T18:04:25Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 636280805,
+          "disk_size": 1754280714
+        },
+        "arm64": {
+          "compressed_size": 611940324,
+          "disk_size": 1758944539
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/ubuntu:26.04",
+      "build_number": 713
     }
   ]
 }
