@@ -451,31 +451,6 @@
       "build_number": 673
     },
     {
-      "name": "debian-testing",
-      "official_image": "ghcr.io/ferret-linux/debian-otr:testing",
-      "family": "debian",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T03:08:34Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 671579970,
-          "disk_size": 1804637578
-        },
-        "arm64": {
-          "compressed_size": 646156590,
-          "disk_size": 1822721434
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:testing",
-      "build_number": 723
-    },
-    {
       "name": "oracle",
       "official_image": "ghcr.io/ferret-linux/oracle-otr:stable",
       "family": "oracle",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest",
       "build_number": 716
+    },
+    {
+      "name": "debian-testing",
+      "official_image": "ghcr.io/ferret-linux/debian-otr:testing",
+      "family": "debian",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T12:31:05Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 671587175,
+          "disk_size": 1804637579
+        },
+        "arm64": {
+          "compressed_size": 646147702,
+          "disk_size": 1822721433
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:testing",
+      "build_number": 724
     }
   ]
 }
