@@ -71,26 +71,6 @@
       "build_number": 146
     },
     {
-      "name": "opensuse-tumbleweed-nonfree",
-      "official_image": "ghcr.io/reynard-linux/opensuse-otr:tumbleweed-nonfree",
-      "family": "opensuse",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-31T13:24:39Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 750120533,
-          "disk_size": 2093630305
-        }
-      },
-      "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest",
-      "build_number": 121
-    },
-    {
       "name": "debian-unstable-nonfree",
       "official_image": "ghcr.io/reynard-linux/debian-otr:unstable-nonfree",
       "family": "debian",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "quay.io/centos/centos:stream10",
       "build_number": 143
+    },
+    {
+      "name": "opensuse-tumbleweed-nonfree",
+      "official_image": "ghcr.io/reynard-linux/opensuse-otr:tumbleweed-nonfree",
+      "family": "opensuse",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-31T18:29:42Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 750145657,
+          "disk_size": 2093635421
+        }
+      },
+      "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest",
+      "build_number": 122
     }
   ]
 }
