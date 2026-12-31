@@ -340,26 +340,6 @@
       "build_number": 151
     },
     {
-      "name": "devuan-unstable",
-      "official_image": "ghcr.io/reynard-linux/devuan-otr:unstable",
-      "family": "devuan",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-31T13:04:10Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 647530225,
-          "disk_size": 1752025554
-        }
-      },
-      "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
-      "build_number": 698
-    },
-    {
       "name": "alpine-edge",
       "official_image": "ghcr.io/reynard-linux/alpine-otr:edge",
       "family": "alpine",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
       "build_number": 146
+    },
+    {
+      "name": "devuan-unstable",
+      "official_image": "ghcr.io/reynard-linux/devuan-otr:unstable",
+      "family": "devuan",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-31T17:52:34Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 647531206,
+          "disk_size": 1752025551
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
+      "build_number": 699
     }
   ]
 }
