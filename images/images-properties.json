@@ -101,26 +101,6 @@
       "build_number": 155
     },
     {
-      "name": "slackware-current",
-      "official_image": "ghcr.io/reynard-linux/slackware-otr:current",
-      "family": "slackware",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2026-12-31T18:41:37Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1553115907,
-          "disk_size": 5818301818
-        }
-      },
-      "fallback_vendor_image": "docker.io/aclemons/slackware:current",
-      "build_number": 549
-    },
-    {
       "name": "devuan-unstable-nonfree",
       "official_image": "ghcr.io/reynard-linux/devuan-otr:unstable-nonfree",
       "family": "devuan",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/aclemons/slackware:latest",
       "build_number": 556
+    },
+    {
+      "name": "slackware-current",
+      "official_image": "ghcr.io/reynard-linux/slackware-otr:current",
+      "family": "slackware",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2026-12-31T19:43:22Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1553112198,
+          "disk_size": 5818301821
+        }
+      },
+      "fallback_vendor_image": "docker.io/aclemons/slackware:current",
+      "build_number": 550
     }
   ]
 }
