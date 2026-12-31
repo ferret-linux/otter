@@ -799,31 +799,6 @@
       "build_number": 717
     },
     {
-      "name": "alma",
-      "official_image": "ghcr.io/reynard-linux/alma-otr:stable",
-      "family": "alma",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T13:38:23Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 517792689,
-          "disk_size": 1550091393
-        },
-        "arm64": {
-          "compressed_size": 504561642,
-          "disk_size": 1576443025
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/almalinux:latest",
-      "build_number": 717
-    },
-    {
       "name": "steamos",
       "official_image": "ghcr.io/reynard-linux/steamos-otr:latest",
       "family": "steamos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest",
       "build_number": 717
+    },
+    {
+      "name": "alma",
+      "official_image": "ghcr.io/reynard-linux/alma-otr:stable",
+      "family": "alma",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T17:50:09Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 517792616,
+          "disk_size": 1550092923
+        },
+        "arm64": {
+          "compressed_size": 504564006,
+          "disk_size": 1576439952
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/almalinux:latest",
+      "build_number": 718
     }
   ]
 }
