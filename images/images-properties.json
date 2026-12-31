@@ -1,31 +1,6 @@
 {
   "images": [
     {
-      "name": "debian-unstable-nonfree",
-      "official_image": "ghcr.io/reynard-linux/debian-otr:unstable-nonfree",
-      "family": "debian",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T13:25:33Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 698782051,
-          "disk_size": 1888733192
-        },
-        "arm64": {
-          "compressed_size": 659273516,
-          "disk_size": 1859851798
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:unstable",
-      "build_number": 147
-    },
-    {
       "name": "steamos",
       "official_image": "ghcr.io/reynard-linux/steamos-otr:latest",
       "family": "steamos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/almalinux:latest",
       "build_number": 147
+    },
+    {
+      "name": "debian-unstable-nonfree",
+      "official_image": "ghcr.io/reynard-linux/debian-otr:unstable-nonfree",
+      "family": "debian",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T18:34:47Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 698778946,
+          "disk_size": 1888733192
+        },
+        "arm64": {
+          "compressed_size": 659270466,
+          "disk_size": 1859851799
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:unstable",
+      "build_number": 148
     }
   ]
 }
