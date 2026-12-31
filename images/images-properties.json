@@ -26,31 +26,6 @@
       "build_number": 155
     },
     {
-      "name": "debian-testing",
-      "official_image": "ghcr.io/reynard-linux/debian-otr:testing",
-      "family": "debian",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T18:43:49Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 671611633,
-          "disk_size": 1804705162
-        },
-        "arm64": {
-          "compressed_size": 646163142,
-          "disk_size": 1822722969
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:testing",
-      "build_number": 726
-    },
-    {
       "name": "devuan-testing-nonfree",
       "official_image": "ghcr.io/reynard-linux/devuan-otr:testing-nonfree",
       "family": "devuan",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/ubuntu:latest",
       "build_number": 145
+    },
+    {
+      "name": "debian-testing",
+      "official_image": "ghcr.io/reynard-linux/debian-otr:testing",
+      "family": "debian",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2026-12-31T22:32:34Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 671607988,
+          "disk_size": 1804701064
+        },
+        "arm64": {
+          "compressed_size": 646154338,
+          "disk_size": 1822718874
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:testing",
+      "build_number": 727
     }
   ]
 }
