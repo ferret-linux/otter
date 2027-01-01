@@ -51,26 +51,6 @@
       "build_number": 149
     },
     {
-      "name": "steamos",
-      "official_image": "ghcr.io/reynard-linux/steamos-otr:latest",
-      "family": "steamos",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-01T03:21:58Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 3609321125,
-          "disk_size": 9104062386
-        }
-      },
-      "fallback_vendor_image": "docker.io/cachyos/cachyos-v3:latest",
-      "build_number": 602
-    },
-    {
       "name": "chimera",
       "official_image": "ghcr.io/reynard-linux/chimera-otr:latest",
       "family": "chimera",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "cgr.dev/chainguard/wolfi-base:latest",
       "build_number": 604
+    },
+    {
+      "name": "steamos",
+      "official_image": "ghcr.io/reynard-linux/steamos-otr:latest",
+      "family": "steamos",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-01T15:01:38Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 3609723114,
+          "disk_size": 9104861105
+        }
+      },
+      "fallback_vendor_image": "docker.io/cachyos/cachyos-v3:latest",
+      "build_number": 603
     }
   ]
 }
