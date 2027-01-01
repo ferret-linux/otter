@@ -1,31 +1,6 @@
 {
   "images": [
     {
-      "name": "kali",
-      "official_image": "ghcr.io/reynard-linux/kali-otr:rolling",
-      "family": "kali",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T14:08:57Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 652278085,
-          "disk_size": 1771049782
-        },
-        "arm64": {
-          "compressed_size": 630988890,
-          "disk_size": 1774434101
-        }
-      },
-      "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
-      "build_number": 713
-    },
-    {
       "name": "devuan-unstable-nonfree",
       "official_image": "ghcr.io/reynard-linux/devuan-otr:unstable-nonfree",
       "family": "devuan",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
       "build_number": 716
+    },
+    {
+      "name": "kali",
+      "official_image": "ghcr.io/reynard-linux/kali-otr:rolling",
+      "family": "kali",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T19:56:59Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 652273367,
+          "disk_size": 1771049788
+        },
+        "arm64": {
+          "compressed_size": 630992024,
+          "disk_size": 1774434105
+        }
+      },
+      "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
+      "build_number": 714
     }
   ]
 }
