@@ -286,31 +286,6 @@
       "build_number": 132
     },
     {
-      "name": "fedora-negativo17",
-      "official_image": "ghcr.io/reynard-linux/fedora-otr:negativo17",
-      "family": "fedora",
-      "image_variant": "negativo17",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T14:16:26Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 724617489,
-          "disk_size": 2172532474
-        },
-        "arm64": {
-          "compressed_size": 673156460,
-          "disk_size": 2082885896
-        }
-      },
-      "fallback_vendor_image": "quay.io/fedora/fedora:latest",
-      "build_number": 158
-    },
-    {
       "name": "centos",
       "official_image": "ghcr.io/reynard-linux/centos-otr:stable",
       "family": "centos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/devuan/devuan:stable",
       "build_number": 709
+    },
+    {
+      "name": "fedora-negativo17",
+      "official_image": "ghcr.io/reynard-linux/fedora-otr:negativo17",
+      "family": "fedora",
+      "image_variant": "negativo17",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T19:16:01Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 724618339,
+          "disk_size": 2172532470
+        },
+        "arm64": {
+          "compressed_size": 673157830,
+          "disk_size": 2082885892
+        }
+      },
+      "fallback_vendor_image": "quay.io/fedora/fedora:latest",
+      "build_number": 159
     }
   ]
 }
