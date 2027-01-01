@@ -41,30 +41,6 @@
       "build_number": 711
     },
     {
-      "name": "homebrew",
-      "official_image": "ghcr.io/reynard-linux/brew-otr:latest",
-      "family": "homebrew",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T14:21:52Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 848354293,
-          "disk_size": 2049575905
-        },
-        "arm64": {
-          "compressed_size": 808822913,
-          "disk_size": 1977572847
-        }
-      },
-      "build_number": 613
-    },
-    {
       "name": "fedora-rawhide",
       "official_image": "ghcr.io/reynard-linux/fedora-otr:rawhide",
       "family": "fedora",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
       "build_number": 710
+    },
+    {
+      "name": "homebrew",
+      "official_image": "ghcr.io/reynard-linux/brew-otr:latest",
+      "family": "homebrew",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T20:08:04Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 849697127,
+          "disk_size": 2050920928
+        },
+        "arm64": {
+          "compressed_size": 809634427,
+          "disk_size": 1978375148
+        }
+      },
+      "build_number": 614
     }
   ]
 }
