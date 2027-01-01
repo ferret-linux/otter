@@ -46,31 +46,6 @@
       "build_number": 126
     },
     {
-      "name": "void-glibc",
-      "official_image": "ghcr.io/reynard-linux/void-otr:glibc",
-      "family": "void",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T14:06:18Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 421448228,
-          "disk_size": 1205311202
-        },
-        "arm64": {
-          "compressed_size": 403352710,
-          "disk_size": 1181695714
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
-      "build_number": 707
-    },
-    {
       "name": "kali",
       "official_image": "ghcr.io/reynard-linux/kali-otr:rolling",
       "family": "kali",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
       "build_number": 704
+    },
+    {
+      "name": "void-glibc",
+      "official_image": "ghcr.io/reynard-linux/void-otr:glibc",
+      "family": "void",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T19:43:37Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 421486260,
+          "disk_size": 1205349086
+        },
+        "arm64": {
+          "compressed_size": 403372960,
+          "disk_size": 1181715174
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
+      "build_number": 708
     }
   ]
 }
