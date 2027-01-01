@@ -261,31 +261,6 @@
       "build_number": 671
     },
     {
-      "name": "kali",
-      "official_image": "ghcr.io/reynard-linux/kali-otr:rolling",
-      "family": "kali",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T22:35:03Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 651990455,
-          "disk_size": 1770169657
-        },
-        "arm64": {
-          "compressed_size": 630953610,
-          "disk_size": 1773947190
-        }
-      },
-      "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
-      "build_number": 711
-    },
-    {
       "name": "guix",
       "official_image": "ghcr.io/reynard-linux/guix-otr:latest",
       "family": "guix",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
       "build_number": 149
+    },
+    {
+      "name": "kali",
+      "official_image": "ghcr.io/reynard-linux/kali-otr:rolling",
+      "family": "kali",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T03:11:37Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 652040050,
+          "disk_size": 1770358064
+        },
+        "arm64": {
+          "compressed_size": 630813424,
+          "disk_size": 1773951289
+        }
+      },
+      "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
+      "build_number": 712
     }
   ]
 }
