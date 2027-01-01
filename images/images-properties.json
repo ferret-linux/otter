@@ -526,31 +526,6 @@
       "build_number": 722
     },
     {
-      "name": "void-glibc-nonfree",
-      "official_image": "ghcr.io/reynard-linux/void-otr:glibc-nonfree",
-      "family": "void",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T03:48:37Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 441039243,
-          "disk_size": 1255149892
-        },
-        "arm64": {
-          "compressed_size": 417567257,
-          "disk_size": 1224290111
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
-      "build_number": 154
-    },
-    {
       "name": "wolfi",
       "official_image": "ghcr.io/reynard-linux/wolfi-otr:latest",
       "family": "wolfi",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:unstable",
       "build_number": 722
+    },
+    {
+      "name": "void-glibc-nonfree",
+      "official_image": "ghcr.io/reynard-linux/void-otr:glibc-nonfree",
+      "family": "void",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T14:41:34Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 421474599,
+          "disk_size": 1205340484
+        },
+        "arm64": {
+          "compressed_size": 403362100,
+          "disk_size": 1181711166
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
+      "build_number": 155
     }
   ]
 }
