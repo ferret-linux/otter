@@ -101,31 +101,6 @@
       "build_number": 613
     },
     {
-      "name": "debian-nonfree",
-      "official_image": "ghcr.io/reynard-linux/debian-otr:stable-nonfree",
-      "family": "debian",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T19:21:49Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 627410423,
-          "disk_size": 1653764071
-        },
-        "arm64": {
-          "compressed_size": 592310482,
-          "disk_size": 1594806773
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:stable",
-      "build_number": 152
-    },
-    {
       "name": "guix",
       "official_image": "ghcr.io/reynard-linux/guix-otr:latest",
       "family": "guix",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/kalilinux/kali-bleeding-edge:latest",
       "build_number": 712
+    },
+    {
+      "name": "debian-nonfree",
+      "official_image": "ghcr.io/reynard-linux/debian-otr:stable-nonfree",
+      "family": "debian",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T23:54:01Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 627413852,
+          "disk_size": 1653764072
+        },
+        "arm64": {
+          "compressed_size": 592310868,
+          "disk_size": 1594806768
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:stable",
+      "build_number": 153
     }
   ]
 }
