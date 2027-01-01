@@ -1,31 +1,6 @@
 {
   "images": [
     {
-      "name": "rocky-negativo17",
-      "official_image": "ghcr.io/reynard-linux/rocky-otr:negativo17",
-      "family": "rocky",
-      "image_variant": "negativo17",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T02:58:34Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 635340600,
-          "disk_size": 1942389414
-        },
-        "arm64": {
-          "compressed_size": 596119227,
-          "disk_size": 1880651452
-        }
-      },
-      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
-      "build_number": 149
-    },
-    {
       "name": "chimera",
       "official_image": "ghcr.io/reynard-linux/chimera-otr:latest",
       "family": "chimera",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:stable",
       "build_number": 732
+    },
+    {
+      "name": "rocky-negativo17",
+      "official_image": "ghcr.io/reynard-linux/rocky-otr:negativo17",
+      "family": "rocky",
+      "image_variant": "negativo17",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T19:31:26Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 635344100,
+          "disk_size": 1942387886
+        },
+        "arm64": {
+          "compressed_size": 596118729,
+          "disk_size": 1880648380
+        }
+      },
+      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
+      "build_number": 150
     }
   ]
 }
