@@ -846,26 +846,6 @@
       "build_number": 150
     },
     {
-      "name": "devuan-testing-nonfree",
-      "official_image": "ghcr.io/reynard-linux/devuan-otr:testing-nonfree",
-      "family": "devuan",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-01T03:54:39Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 656915411,
-          "disk_size": 1789053484
-        }
-      },
-      "fallback_vendor_image": "docker.io/devuan/devuan:testing",
-      "build_number": 137
-    },
-    {
       "name": "void-musl-nonfree",
       "official_image": "ghcr.io/reynard-linux/void-otr:musl-nonfree",
       "family": "void",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
       "build_number": 156
+    },
+    {
+      "name": "devuan-testing-nonfree",
+      "official_image": "ghcr.io/reynard-linux/devuan-otr:testing-nonfree",
+      "family": "devuan",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-01T14:26:04Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 656923299,
+          "disk_size": 1789074477
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:testing",
+      "build_number": 138
     }
   ]
 }
