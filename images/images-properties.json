@@ -964,31 +964,6 @@
       "build_number": 149
     },
     {
-      "name": "opensuse-leap",
-      "official_image": "ghcr.io/reynard-linux/opensuse-otr:leap",
-      "family": "opensuse",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T14:55:02Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 455674838,
-          "disk_size": 1321048094
-        },
-        "arm64": {
-          "compressed_size": 436171560,
-          "disk_size": 1300450334
-        }
-      },
-      "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
-      "build_number": 679
-    },
-    {
       "name": "centos-nonfree",
       "official_image": "ghcr.io/reynard-linux/centos-otr:nonfree",
       "family": "centos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/amazonlinux:latest",
       "build_number": 613
+    },
+    {
+      "name": "opensuse-leap",
+      "official_image": "ghcr.io/reynard-linux/opensuse-otr:leap",
+      "family": "opensuse",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T19:20:31Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 455687683,
+          "disk_size": 1321049118
+        },
+        "arm64": {
+          "compressed_size": 436181063,
+          "disk_size": 1300450841
+        }
+      },
+      "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
+      "build_number": 680
     }
   ]
 }
