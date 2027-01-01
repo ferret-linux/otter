@@ -1179,31 +1179,6 @@
       "build_number": 721
     },
     {
-      "name": "ubuntu-lts-nonfree",
-      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:lts-nonfree",
-      "family": "ubuntu",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T03:58:26Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 649078388,
-          "disk_size": 1788643287
-        },
-        "arm64": {
-          "compressed_size": 624638657,
-          "disk_size": 1794796007
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/ubuntu:26.04",
-      "build_number": 153
-    },
-    {
       "name": "opensuse-leap-nonfree",
       "official_image": "ghcr.io/reynard-linux/opensuse-otr:leap-nonfree",
       "family": "opensuse",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:latest",
       "build_number": 722
+    },
+    {
+      "name": "ubuntu-lts-nonfree",
+      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:lts-nonfree",
+      "family": "ubuntu",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T14:11:52Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 649080976,
+          "disk_size": 1788643288
+        },
+        "arm64": {
+          "compressed_size": 624634221,
+          "disk_size": 1794796003
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/ubuntu:26.04",
+      "build_number": 154
     }
   ]
 }
