@@ -140,31 +140,6 @@
       "build_number": 709
     },
     {
-      "name": "debian-testing-nonfree",
-      "official_image": "ghcr.io/reynard-linux/debian-otr:testing-nonfree",
-      "family": "debian",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T14:49:14Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 685227140,
-          "disk_size": 1852484085
-        },
-        "arm64": {
-          "compressed_size": 646371840,
-          "disk_size": 1823222277
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:testing",
-      "build_number": 149
-    },
-    {
       "name": "oracle-negativo17",
       "official_image": "ghcr.io/reynard-linux/oracle-otr:negativo17",
       "family": "oracle",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "cgr.dev/chainguard/wolfi-base:latest",
       "build_number": 605
+    },
+    {
+      "name": "debian-testing-nonfree",
+      "official_image": "ghcr.io/reynard-linux/debian-otr:testing-nonfree",
+      "family": "debian",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T20:03:58Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 685227015,
+          "disk_size": 1852484086
+        },
+        "arm64": {
+          "compressed_size": 646374762,
+          "disk_size": 1823222279
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:testing",
+      "build_number": 150
     }
   ]
 }
