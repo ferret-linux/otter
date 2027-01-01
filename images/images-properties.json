@@ -371,31 +371,6 @@
       "build_number": 602
     },
     {
-      "name": "opensuse-tumbleweed",
-      "official_image": "ghcr.io/reynard-linux/opensuse-otr:tumbleweed",
-      "family": "opensuse",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T23:07:07Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 670333808,
-          "disk_size": 1870247092
-        },
-        "arm64": {
-          "compressed_size": 632543622,
-          "disk_size": 1836707524
-        }
-      },
-      "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest",
-      "build_number": 657
-    },
-    {
       "name": "rhel",
       "official_image": "ghcr.io/reynard-linux/rhel-otr:stable",
       "family": "rhel",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:stable",
       "build_number": 150
+    },
+    {
+      "name": "opensuse-tumbleweed",
+      "official_image": "ghcr.io/reynard-linux/opensuse-otr:tumbleweed",
+      "family": "opensuse",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T03:41:19Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 670395585,
+          "disk_size": 1870214323
+        },
+        "arm64": {
+          "compressed_size": 632642184,
+          "disk_size": 1836708549
+        }
+      },
+      "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest",
+      "build_number": 658
     }
   ]
 }
