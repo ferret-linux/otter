@@ -1030,31 +1030,6 @@
       "build_number": 660
     },
     {
-      "name": "alma-nonfree",
-      "official_image": "ghcr.io/reynard-linux/alma-otr:nonfree",
-      "family": "alma",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T20:02:16Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 626673732,
-          "disk_size": 1897913490
-        },
-        "arm64": {
-          "compressed_size": 572942489,
-          "disk_size": 1745483429
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/almalinux:latest",
-      "build_number": 150
-    },
-    {
       "name": "wolfi",
       "official_image": "ghcr.io/reynard-linux/wolfi-otr:latest",
       "family": "wolfi",
@@ -1426,6 +1401,31 @@
         }
       },
       "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
+      "build_number": 151
+    },
+    {
+      "name": "alma-nonfree",
+      "official_image": "ghcr.io/reynard-linux/alma-otr:nonfree",
+      "family": "alma",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T22:58:12Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 626672219,
+          "disk_size": 1897913487
+        },
+        "arm64": {
+          "compressed_size": 572944882,
+          "disk_size": 1745483430
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/almalinux:latest",
       "build_number": 151
     }
   ]
