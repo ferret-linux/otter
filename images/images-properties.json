@@ -310,31 +310,6 @@
       "build_number": 603
     },
     {
-      "name": "void-musl-nonfree",
-      "official_image": "ghcr.io/reynard-linux/void-otr:musl-nonfree",
-      "family": "void",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T15:03:25Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 401648779,
-          "disk_size": 1148388115
-        },
-        "arm64": {
-          "compressed_size": 384889010,
-          "disk_size": 1117111059
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
-      "build_number": 151
-    },
-    {
       "name": "opensuse-tumbleweed",
       "official_image": "ghcr.io/reynard-linux/opensuse-otr:tumbleweed",
       "family": "opensuse",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
       "build_number": 714
+    },
+    {
+      "name": "void-musl-nonfree",
+      "official_image": "ghcr.io/reynard-linux/void-otr:musl-nonfree",
+      "family": "void",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T19:58:14Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 401657278,
+          "disk_size": 1148396823
+        },
+        "arm64": {
+          "compressed_size": 384908849,
+          "disk_size": 1117130519
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
+      "build_number": 152
     }
   ]
 }
