@@ -655,26 +655,6 @@
       "build_number": 711
     },
     {
-      "name": "opensuse-leap-nonfree",
-      "official_image": "ghcr.io/reynard-linux/opensuse-otr:leap-nonfree",
-      "family": "opensuse",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-01T19:54:44Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 545152113,
-          "disk_size": 1572708550
-        }
-      },
-      "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
-      "build_number": 132
-    },
-    {
       "name": "kali",
       "official_image": "ghcr.io/reynard-linux/kali-otr:rolling",
       "family": "kali",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
       "build_number": 613
+    },
+    {
+      "name": "opensuse-leap-nonfree",
+      "official_image": "ghcr.io/reynard-linux/opensuse-otr:leap-nonfree",
+      "family": "opensuse",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-01T23:27:29Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 545146974,
+          "disk_size": 1572710597
+        }
+      },
+      "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
+      "build_number": 133
     }
   ]
 }
