@@ -465,31 +465,6 @@
       "build_number": 696
     },
     {
-      "name": "oracle-nonfree",
-      "official_image": "ghcr.io/reynard-linux/oracle-otr:nonfree",
-      "family": "oracle",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T19:47:07Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 632602460,
-          "disk_size": 1935403427
-        },
-        "arm64": {
-          "compressed_size": 578728364,
-          "disk_size": 1774692772
-        }
-      },
-      "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
-      "build_number": 157
-    },
-    {
       "name": "alpine",
       "official_image": "ghcr.io/reynard-linux/alpine-otr:latest",
       "family": "alpine",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
       "build_number": 715
+    },
+    {
+      "name": "oracle-nonfree",
+      "official_image": "ghcr.io/reynard-linux/oracle-otr:nonfree",
+      "family": "oracle",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T23:33:36Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 632599143,
+          "disk_size": 1935401382
+        },
+        "arm64": {
+          "compressed_size": 578727746,
+          "disk_size": 1774692775
+        }
+      },
+      "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
+      "build_number": 158
     }
   ]
 }
