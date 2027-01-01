@@ -1,26 +1,6 @@
 {
   "images": [
     {
-      "name": "devuan-unstable-nonfree",
-      "official_image": "ghcr.io/reynard-linux/devuan-otr:unstable-nonfree",
-      "family": "devuan",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-01T14:14:36Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 661159759,
-          "disk_size": 1799991357
-        }
-      },
-      "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
-      "build_number": 132
-    },
-    {
       "name": "arch",
       "official_image": "ghcr.io/reynard-linux/arch-otr:latest",
       "family": "arch",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
       "build_number": 612
+    },
+    {
+      "name": "devuan-unstable-nonfree",
+      "official_image": "ghcr.io/reynard-linux/devuan-otr:unstable-nonfree",
+      "family": "devuan",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-01T20:10:21Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 661158800,
+          "disk_size": 1799991356
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
+      "build_number": 133
     }
   ]
 }
