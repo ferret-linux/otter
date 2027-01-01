@@ -370,26 +370,6 @@
       "build_number": 708
     },
     {
-      "name": "blackarch",
-      "official_image": "ghcr.io/reynard-linux/blackarch-otr:latest",
-      "family": "blackarch",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-01T19:44:22Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1321177907,
-          "disk_size": 3899129570
-        }
-      },
-      "fallback_vendor_image": "docker.io/blackarchlinux/blackarch:latest",
-      "build_number": 674
-    },
-    {
       "name": "chimera",
       "official_image": "ghcr.io/reynard-linux/chimera-otr:latest",
       "family": "chimera",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/library/almalinux:latest",
       "build_number": 153
+    },
+    {
+      "name": "blackarch",
+      "official_image": "ghcr.io/reynard-linux/blackarch-otr:latest",
+      "family": "blackarch",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-01T23:38:07Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1321875543,
+          "disk_size": 3900529893
+        }
+      },
+      "fallback_vendor_image": "docker.io/blackarchlinux/blackarch:latest",
+      "build_number": 675
     }
   ]
 }
