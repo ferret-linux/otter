@@ -1,31 +1,6 @@
 {
   "images": [
     {
-      "name": "chimera",
-      "official_image": "ghcr.io/reynard-linux/chimera-otr:latest",
-      "family": "chimera",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T19:16:40Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 369384471,
-          "disk_size": 1044914126
-        },
-        "arm64": {
-          "compressed_size": 365886226,
-          "disk_size": 1012933601
-        }
-      },
-      "fallback_vendor_image": "docker.io/chimeralinux/chimera:latest",
-      "build_number": 694
-    },
-    {
       "name": "alpine-edge",
       "official_image": "ghcr.io/reynard-linux/alpine-otr:edge",
       "family": "alpine",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
       "build_number": 148
+    },
+    {
+      "name": "chimera",
+      "official_image": "ghcr.io/reynard-linux/chimera-otr:latest",
+      "family": "chimera",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T03:31:21Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 369388170,
+          "disk_size": 1044914128
+        },
+        "arm64": {
+          "compressed_size": 365887399,
+          "disk_size": 1012933598
+        }
+      },
+      "fallback_vendor_image": "docker.io/chimeralinux/chimera:latest",
+      "build_number": 695
     }
   ]
 }
