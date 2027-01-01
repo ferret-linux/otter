@@ -790,31 +790,6 @@
       "build_number": 714
     },
     {
-      "name": "void-musl-nonfree",
-      "official_image": "ghcr.io/reynard-linux/void-otr:musl-nonfree",
-      "family": "void",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T19:58:14Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 401657278,
-          "disk_size": 1148396823
-        },
-        "arm64": {
-          "compressed_size": 384908849,
-          "disk_size": 1117130519
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
-      "build_number": 152
-    },
-    {
       "name": "centos-nonfree",
       "official_image": "ghcr.io/reynard-linux/centos-otr:nonfree",
       "family": "centos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/cachyos/cachyos-v3:latest",
       "build_number": 605
+    },
+    {
+      "name": "void-musl-nonfree",
+      "official_image": "ghcr.io/reynard-linux/void-otr:musl-nonfree",
+      "family": "void",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T23:18:29Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 401658842,
+          "disk_size": 1148396820
+        },
+        "arm64": {
+          "compressed_size": 384909512,
+          "disk_size": 1117130519
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
+      "build_number": 153
     }
   ]
 }
