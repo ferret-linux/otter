@@ -250,31 +250,6 @@
       "build_number": 730
     },
     {
-      "name": "fedora-nonfree",
-      "official_image": "ghcr.io/reynard-linux/fedora-otr:nonfree",
-      "family": "fedora",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T19:41:39Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 733510675,
-          "disk_size": 2182782676
-        },
-        "arm64": {
-          "compressed_size": 676673345,
-          "disk_size": 2070584030
-        }
-      },
-      "fallback_vendor_image": "quay.io/fedora/fedora:latest",
-      "build_number": 153
-    },
-    {
       "name": "chimera",
       "official_image": "ghcr.io/reynard-linux/chimera-otr:latest",
       "family": "chimera",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
       "build_number": 155
+    },
+    {
+      "name": "fedora-nonfree",
+      "official_image": "ghcr.io/reynard-linux/fedora-otr:nonfree",
+      "family": "fedora",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T23:47:46Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 733508288,
+          "disk_size": 2182782670
+        },
+        "arm64": {
+          "compressed_size": 676671853,
+          "disk_size": 2070584030
+        }
+      },
+      "fallback_vendor_image": "quay.io/fedora/fedora:latest",
+      "build_number": 154
     }
   ]
 }
