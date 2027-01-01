@@ -276,31 +276,6 @@
       "build_number": 708
     },
     {
-      "name": "alpine",
-      "official_image": "ghcr.io/reynard-linux/alpine-otr:latest",
-      "family": "alpine",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T23:02:41Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 351343867,
-          "disk_size": 984351145
-        },
-        "arm64": {
-          "compressed_size": 347668459,
-          "disk_size": 1015505345
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/alpine:latest",
-      "build_number": 720
-    },
-    {
       "name": "wolfi",
       "official_image": "ghcr.io/reynard-linux/wolfi-otr:latest",
       "family": "wolfi",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:stable",
       "build_number": 730
+    },
+    {
+      "name": "alpine",
+      "official_image": "ghcr.io/reynard-linux/alpine-otr:latest",
+      "family": "alpine",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T03:44:34Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 351344393,
+          "disk_size": 984351144
+        },
+        "arm64": {
+          "compressed_size": 347670727,
+          "disk_size": 1015505344
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/alpine:latest",
+      "build_number": 721
     }
   ]
 }
