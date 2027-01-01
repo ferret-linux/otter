@@ -821,31 +821,6 @@
       "build_number": 150
     },
     {
-      "name": "alpine-edge",
-      "official_image": "ghcr.io/reynard-linux/alpine-otr:edge",
-      "family": "alpine",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T03:57:26Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 358476417,
-          "disk_size": 998616487
-        },
-        "arm64": {
-          "compressed_size": 351133995,
-          "disk_size": 1022044611
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/alpine:edge",
-      "build_number": 721
-    },
-    {
       "name": "opensuse-leap-nonfree",
       "official_image": "ghcr.io/reynard-linux/opensuse-otr:leap-nonfree",
       "family": "opensuse",
@@ -1426,6 +1401,31 @@
         }
       },
       "fallback_vendor_image": "docker.io/library/alpine:latest",
+      "build_number": 722
+    },
+    {
+      "name": "alpine-edge",
+      "official_image": "ghcr.io/reynard-linux/alpine-otr:edge",
+      "family": "alpine",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T14:29:41Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 358477708,
+          "disk_size": 998616490
+        },
+        "arm64": {
+          "compressed_size": 351134054,
+          "disk_size": 1022044612
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/alpine:edge",
       "build_number": 722
     }
   ]
