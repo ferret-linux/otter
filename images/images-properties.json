@@ -1204,26 +1204,6 @@
       "build_number": 612
     },
     {
-      "name": "arch",
-      "official_image": "ghcr.io/reynard-linux/arch-otr:latest",
-      "family": "arch",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-01T20:11:03Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 817776360,
-          "disk_size": 2396666512
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/archlinux:latest",
-      "build_number": 712
-    },
-    {
       "name": "kali-nonfree",
       "official_image": "ghcr.io/reynard-linux/kali-otr:rolling-nonfree",
       "family": "kali",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
       "build_number": 134
+    },
+    {
+      "name": "arch",
+      "official_image": "ghcr.io/reynard-linux/arch-otr:latest",
+      "family": "arch",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-01T23:01:34Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 817794325,
+          "disk_size": 2396702862
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/archlinux:latest",
+      "build_number": 713
     }
   ]
 }
