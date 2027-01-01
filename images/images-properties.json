@@ -126,31 +126,6 @@
       "build_number": 720
     },
     {
-      "name": "rocky-negativo17",
-      "official_image": "ghcr.io/reynard-linux/rocky-otr:negativo17",
-      "family": "rocky",
-      "image_variant": "negativo17",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2026-12-31T22:11:26Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 635342357,
-          "disk_size": 1942387887
-        },
-        "arm64": {
-          "compressed_size": 596120335,
-          "disk_size": 1880649917
-        }
-      },
-      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
-      "build_number": 148
-    },
-    {
       "name": "ubuntu-lts",
       "official_image": "ghcr.io/reynard-linux/ubuntu-otr:lts",
       "family": "ubuntu",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
       "build_number": 155
+    },
+    {
+      "name": "rocky-negativo17",
+      "official_image": "ghcr.io/reynard-linux/rocky-otr:negativo17",
+      "family": "rocky",
+      "image_variant": "negativo17",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T02:58:34Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 635340600,
+          "disk_size": 1942389414
+        },
+        "arm64": {
+          "compressed_size": 596119227,
+          "disk_size": 1880651452
+        }
+      },
+      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
+      "build_number": 149
     }
   ]
 }
