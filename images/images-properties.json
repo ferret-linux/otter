@@ -146,31 +146,6 @@
       "build_number": 722
     },
     {
-      "name": "void-musl-nonfree",
-      "official_image": "ghcr.io/reynard-linux/void-otr:musl-nonfree",
-      "family": "void",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T03:55:18Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 408353556,
-          "disk_size": 1164732182
-        },
-        "arm64": {
-          "compressed_size": 391858394,
-          "disk_size": 1133453075
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
-      "build_number": 150
-    },
-    {
       "name": "slackware-current",
       "official_image": "ghcr.io/reynard-linux/slackware-otr:current",
       "family": "slackware",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/cachyos/cachyos-v3:latest",
       "build_number": 603
+    },
+    {
+      "name": "void-musl-nonfree",
+      "official_image": "ghcr.io/reynard-linux/void-otr:musl-nonfree",
+      "family": "void",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T15:03:25Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 401648779,
+          "disk_size": 1148388115
+        },
+        "arm64": {
+          "compressed_size": 384889010,
+          "disk_size": 1117111059
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
+      "build_number": 151
     }
   ]
 }
