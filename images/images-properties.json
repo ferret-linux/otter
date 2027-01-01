@@ -840,31 +840,6 @@
       "build_number": 152
     },
     {
-      "name": "void-musl",
-      "official_image": "ghcr.io/reynard-linux/void-otr:musl",
-      "family": "void",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T20:07:15Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 401650780,
-          "disk_size": 1148384439
-        },
-        "arm64": {
-          "compressed_size": 384900722,
-          "disk_size": 1117118648
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
-      "build_number": 710
-    },
-    {
       "name": "homebrew",
       "official_image": "ghcr.io/reynard-linux/brew-otr:latest",
       "family": "homebrew",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:stable",
       "build_number": 733
+    },
+    {
+      "name": "void-musl",
+      "official_image": "ghcr.io/reynard-linux/void-otr:musl",
+      "family": "void",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T23:21:59Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 401648325,
+          "disk_size": 1148384438
+        },
+        "arm64": {
+          "compressed_size": 384901271,
+          "disk_size": 1117118645
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
+      "build_number": 711
     }
   ]
 }
