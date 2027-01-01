@@ -76,31 +76,6 @@
       "build_number": 149
     },
     {
-      "name": "debian-unstable",
-      "official_image": "ghcr.io/reynard-linux/debian-otr:unstable",
-      "family": "debian",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T03:04:41Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 685169521,
-          "disk_size": 1841178005
-        },
-        "arm64": {
-          "compressed_size": 659068157,
-          "disk_size": 1859426729
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:unstable",
-      "build_number": 721
-    },
-    {
       "name": "kali-edge",
       "official_image": "ghcr.io/reynard-linux/kali-otr:edge",
       "family": "kali",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/devuan/devuan:testing",
       "build_number": 710
+    },
+    {
+      "name": "debian-unstable",
+      "official_image": "ghcr.io/reynard-linux/debian-otr:unstable",
+      "family": "debian",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T14:40:26Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 685174955,
+          "disk_size": 1841183640
+        },
+        "arm64": {
+          "compressed_size": 659070868,
+          "disk_size": 1859428265
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:unstable",
+      "build_number": 722
     }
   ]
 }
