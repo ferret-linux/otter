@@ -215,31 +215,6 @@
       "build_number": 153
     },
     {
-      "name": "wolfi",
-      "official_image": "ghcr.io/reynard-linux/wolfi-otr:latest",
-      "family": "wolfi",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T15:00:49Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 279244842,
-          "disk_size": 817709982
-        },
-        "arm64": {
-          "compressed_size": 267414568,
-          "disk_size": 807916447
-        }
-      },
-      "fallback_vendor_image": "cgr.dev/chainguard/wolfi-base:latest",
-      "build_number": 604
-    },
-    {
       "name": "steamos",
       "official_image": "ghcr.io/reynard-linux/steamos-otr:latest",
       "family": "steamos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/almalinux:latest",
       "build_number": 150
+    },
+    {
+      "name": "wolfi",
+      "official_image": "ghcr.io/reynard-linux/wolfi-otr:latest",
+      "family": "wolfi",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T20:03:29Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 279244411,
+          "disk_size": 817709986
+        },
+        "arm64": {
+          "compressed_size": 267415004,
+          "disk_size": 807916446
+        }
+      },
+      "fallback_vendor_image": "cgr.dev/chainguard/wolfi-base:latest",
+      "build_number": 605
     }
   ]
 }
