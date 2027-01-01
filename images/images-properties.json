@@ -96,31 +96,6 @@
       "build_number": 137
     },
     {
-      "name": "fedora-rawhide-nonfree",
-      "official_image": "ghcr.io/reynard-linux/fedora-otr:rawhide-nonfree",
-      "family": "fedora",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T03:17:57Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 739982468,
-          "disk_size": 2198345024
-        },
-        "arm64": {
-          "compressed_size": 682840086,
-          "disk_size": 2087247696
-        }
-      },
-      "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
-      "build_number": 150
-    },
-    {
       "name": "steamos",
       "official_image": "ghcr.io/reynard-linux/steamos-otr:latest",
       "family": "steamos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/centos/centos:stream10",
       "build_number": 147
+    },
+    {
+      "name": "fedora-rawhide-nonfree",
+      "official_image": "ghcr.io/reynard-linux/fedora-otr:rawhide-nonfree",
+      "family": "fedora",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T14:57:21Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 739976210,
+          "disk_size": 2198349634
+        },
+        "arm64": {
+          "compressed_size": 682837682,
+          "disk_size": 2087249740
+        }
+      },
+      "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
+      "build_number": 151
     }
   ]
 }
