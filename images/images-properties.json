@@ -101,31 +101,6 @@
       "build_number": 722
     },
     {
-      "name": "gentoo",
-      "official_image": "ghcr.io/reynard-linux/gentoo-otr:stage3",
-      "family": "gentoo",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T04:02:38Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 2238781425,
-          "disk_size": 5649027341
-        },
-        "arm64": {
-          "compressed_size": 1752934368,
-          "disk_size": 4644550416
-        }
-      },
-      "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
-      "build_number": 643
-    },
-    {
       "name": "amazonlinux",
       "official_image": "ghcr.io/reynard-linux/amazon-otr:latest",
       "family": "amazonlinux",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/aclemons/slackware:current",
       "build_number": 553
+    },
+    {
+      "name": "gentoo",
+      "official_image": "ghcr.io/reynard-linux/gentoo-otr:stage3",
+      "family": "gentoo",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-01T15:21:34Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 2229200159,
+          "disk_size": 5616798991
+        },
+        "arm64": {
+          "compressed_size": 1778538904,
+          "disk_size": 4694099214
+        }
+      },
+      "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
+      "build_number": 644
     }
   ]
 }
