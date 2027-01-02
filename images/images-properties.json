@@ -976,26 +976,6 @@
       "build_number": 589
     },
     {
-      "name": "opensuse-leap-nonfree",
-      "official_image": "ghcr.io/reynard-linux/opensuse-otr:leap-nonfree",
-      "family": "opensuse",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-02T15:11:12Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 545390378,
-          "disk_size": 1573028551
-        }
-      },
-      "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
-      "build_number": 136
-    },
-    {
       "name": "rocky",
       "official_image": "ghcr.io/reynard-linux/rocky-otr:stable",
       "family": "rocky",
@@ -1427,6 +1407,26 @@
         }
       },
       "build_number": 619
+    },
+    {
+      "name": "opensuse-leap-nonfree",
+      "official_image": "ghcr.io/reynard-linux/opensuse-otr:leap-nonfree",
+      "family": "opensuse",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-02T19:09:52Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 545356700,
+          "disk_size": 1573035210
+        }
+      },
+      "fallback_vendor_image": "registry.opensuse.org/opensuse/leap:latest",
+      "build_number": 137
     }
   ]
 }
