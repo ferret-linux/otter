@@ -360,31 +360,6 @@
       "build_number": 153
     },
     {
-      "name": "centos",
-      "official_image": "ghcr.io/reynard-linux/centos-otr:stable",
-      "family": "centos",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T07:47:10Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 514626556,
-          "disk_size": 1582165821
-        },
-        "arm64": {
-          "compressed_size": 500341020,
-          "disk_size": 1586979643
-        }
-      },
-      "fallback_vendor_image": "quay.io/centos/centos:stream10",
-      "build_number": 723
-    },
-    {
       "name": "chimera",
       "official_image": "ghcr.io/reynard-linux/chimera-otr:latest",
       "family": "chimera",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
       "build_number": 137
+    },
+    {
+      "name": "centos",
+      "official_image": "ghcr.io/reynard-linux/centos-otr:stable",
+      "family": "centos",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T14:19:40Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 514816061,
+          "disk_size": 1582485309
+        },
+        "arm64": {
+          "compressed_size": 500553715,
+          "disk_size": 1587213629
+        }
+      },
+      "fallback_vendor_image": "quay.io/centos/centos:stream10",
+      "build_number": 724
     }
   ]
 }
