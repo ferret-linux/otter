@@ -41,26 +41,6 @@
       "build_number": 715
     },
     {
-      "name": "steamos",
-      "official_image": "ghcr.io/reynard-linux/steamos-otr:latest",
-      "family": "steamos",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-02T14:53:41Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 3621179969,
-          "disk_size": 9148757428
-        }
-      },
-      "fallback_vendor_image": "docker.io/cachyos/cachyos-v3:latest",
-      "build_number": 608
-    },
-    {
       "name": "slackware-current",
       "official_image": "ghcr.io/reynard-linux/slackware-otr:current",
       "family": "slackware",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:latest",
       "build_number": 728
+    },
+    {
+      "name": "steamos",
+      "official_image": "ghcr.io/reynard-linux/steamos-otr:latest",
+      "family": "steamos",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-02T19:54:10Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 3621177162,
+          "disk_size": 9148770741
+        }
+      },
+      "fallback_vendor_image": "docker.io/cachyos/cachyos-v3:latest",
+      "build_number": 609
     }
   ]
 }
