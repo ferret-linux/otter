@@ -41,26 +41,6 @@
       "build_number": 715
     },
     {
-      "name": "blackarch",
-      "official_image": "ghcr.io/reynard-linux/blackarch-otr:latest",
-      "family": "blackarch",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-02T14:52:50Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1322110658,
-          "disk_size": 3900923619
-        }
-      },
-      "fallback_vendor_image": "docker.io/blackarchlinux/blackarch:latest",
-      "build_number": 678
-    },
-    {
       "name": "steamos",
       "official_image": "ghcr.io/reynard-linux/steamos-otr:latest",
       "family": "steamos",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/library/almalinux:latest",
       "build_number": 155
+    },
+    {
+      "name": "blackarch",
+      "official_image": "ghcr.io/reynard-linux/blackarch-otr:latest",
+      "family": "blackarch",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-02T19:49:46Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1322122551,
+          "disk_size": 3900955363
+        }
+      },
+      "fallback_vendor_image": "docker.io/blackarchlinux/blackarch:latest",
+      "build_number": 679
     }
   ]
 }
