@@ -26,26 +26,6 @@
       "build_number": 719
     },
     {
-      "name": "slackware",
-      "official_image": "ghcr.io/reynard-linux/slackware-otr:stable",
-      "family": "slackware",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-02T08:29:00Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1357201895,
-          "disk_size": 4378532701
-        }
-      },
-      "fallback_vendor_image": "docker.io/aclemons/slackware:latest",
-      "build_number": 563
-    },
-    {
       "name": "gentoo",
       "official_image": "ghcr.io/reynard-linux/gentoo-otr:stage3",
       "family": "gentoo",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
       "build_number": 712
+    },
+    {
+      "name": "slackware",
+      "official_image": "ghcr.io/reynard-linux/slackware-otr:stable",
+      "family": "slackware",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-02T15:26:07Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1357390785,
+          "disk_size": 4378850657
+        }
+      },
+      "fallback_vendor_image": "docker.io/aclemons/slackware:latest",
+      "build_number": 564
     }
   ]
 }
