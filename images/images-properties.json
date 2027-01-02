@@ -1,31 +1,6 @@
 {
   "images": [
     {
-      "name": "gentoo",
-      "official_image": "ghcr.io/reynard-linux/gentoo-otr:stage3",
-      "family": "gentoo",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T04:54:49Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 2229891457,
-          "disk_size": 5619195663
-        },
-        "arm64": {
-          "compressed_size": 1714849086,
-          "disk_size": 4592026896
-        }
-      },
-      "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
-      "build_number": 647
-    },
-    {
       "name": "devuan-testing-nonfree",
       "official_image": "ghcr.io/reynard-linux/devuan-otr:testing-nonfree",
       "family": "devuan",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/aclemons/slackware:latest",
       "build_number": 563
+    },
+    {
+      "name": "gentoo",
+      "official_image": "ghcr.io/reynard-linux/gentoo-otr:stage3",
+      "family": "gentoo",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T08:30:09Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 2230437582,
+          "disk_size": 5620361486
+        },
+        "arm64": {
+          "compressed_size": 1715549989,
+          "disk_size": 4593376531
+        }
+      },
+      "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
+      "build_number": 648
     }
   ]
 }
