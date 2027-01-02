@@ -314,31 +314,6 @@
       "build_number": 160
     },
     {
-      "name": "rhel",
-      "official_image": "ghcr.io/reynard-linux/rhel-otr:stable",
-      "family": "rhel",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T08:09:53Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 401688118,
-          "disk_size": 1324176525
-        },
-        "arm64": {
-          "compressed_size": 360207080,
-          "disk_size": 1174684829
-        }
-      },
-      "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest",
-      "build_number": 722
-    },
-    {
       "name": "void-glibc",
       "official_image": "ghcr.io/reynard-linux/void-otr:glibc",
       "family": "void",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/devuan/devuan:stable",
       "build_number": 143
+    },
+    {
+      "name": "rhel",
+      "official_image": "ghcr.io/reynard-linux/rhel-otr:stable",
+      "family": "rhel",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T15:04:17Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 401878013,
+          "disk_size": 1324494481
+        },
+        "arm64": {
+          "compressed_size": 360418287,
+          "disk_size": 1174917276
+        }
+      },
+      "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest",
+      "build_number": 723
     }
   ]
 }
