@@ -441,26 +441,6 @@
       "build_number": 159
     },
     {
-      "name": "arch",
-      "official_image": "ghcr.io/reynard-linux/arch-otr:latest",
-      "family": "arch",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-02T14:51:09Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 817999645,
-          "disk_size": 2397022354
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/archlinux:latest",
-      "build_number": 716
-    },
-    {
       "name": "void-musl",
       "official_image": "ghcr.io/reynard-linux/void-otr:musl",
       "family": "void",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
       "build_number": 157
+    },
+    {
+      "name": "arch",
+      "official_image": "ghcr.io/reynard-linux/arch-otr:latest",
+      "family": "arch",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-02T19:18:43Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 817995720,
+          "disk_size": 2397023371
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/archlinux:latest",
+      "build_number": 717
     }
   ]
 }
