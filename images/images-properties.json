@@ -360,26 +360,6 @@
       "build_number": 606
     },
     {
-      "name": "devuan",
-      "official_image": "ghcr.io/reynard-linux/devuan-otr:stable",
-      "family": "devuan",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-01T23:31:14Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 611130610,
-          "disk_size": 1599876530
-        }
-      },
-      "fallback_vendor_image": "docker.io/devuan/devuan:stable",
-      "build_number": 710
-    },
-    {
       "name": "kali",
       "official_image": "ghcr.io/reynard-linux/kali-otr:rolling",
       "family": "kali",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:testing",
       "build_number": 152
+    },
+    {
+      "name": "devuan",
+      "official_image": "ghcr.io/reynard-linux/devuan-otr:stable",
+      "family": "devuan",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-02T04:20:14Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 611129750,
+          "disk_size": 1599876531
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:stable",
+      "build_number": 711
     }
   ]
 }
