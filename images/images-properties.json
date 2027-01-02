@@ -260,31 +260,6 @@
       "build_number": 712
     },
     {
-      "name": "ubuntu",
-      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:stable",
-      "family": "ubuntu",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T07:54:54Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 636280785,
-          "disk_size": 1754280763
-        },
-        "arm64": {
-          "compressed_size": 611946476,
-          "disk_size": 1758944585
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/ubuntu:latest",
-      "build_number": 723
-    },
-    {
       "name": "opensuse-tumbleweed-nonfree",
       "official_image": "ghcr.io/reynard-linux/opensuse-otr:tumbleweed-nonfree",
       "family": "opensuse",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/alpine:latest",
       "build_number": 727
+    },
+    {
+      "name": "ubuntu",
+      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:stable",
+      "family": "ubuntu",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T14:57:28Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 636468063,
+          "disk_size": 1754598717
+        },
+        "arm64": {
+          "compressed_size": 612154232,
+          "disk_size": 1759177031
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/ubuntu:latest",
+      "build_number": 724
     }
   ]
 }
