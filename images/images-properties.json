@@ -689,31 +689,6 @@
       "build_number": 722
     },
     {
-      "name": "kali-edge-nonfree",
-      "official_image": "ghcr.io/reynard-linux/kali-otr:edge-nonfree",
-      "family": "kali",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T08:10:42Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 665891975,
-          "disk_size": 1818814997
-        },
-        "arm64": {
-          "compressed_size": 631195655,
-          "disk_size": 1774862869
-        }
-      },
-      "fallback_vendor_image": "docker.io/kalilinux/kali-bleeding-edge:latest",
-      "build_number": 155
-    },
-    {
       "name": "void-glibc",
       "official_image": "ghcr.io/reynard-linux/void-otr:glibc",
       "family": "void",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/chimeralinux/chimera:latest",
       "build_number": 700
+    },
+    {
+      "name": "kali-edge-nonfree",
+      "official_image": "ghcr.io/reynard-linux/kali-otr:edge-nonfree",
+      "family": "kali",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T14:43:24Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 666081147,
+          "disk_size": 1819132952
+        },
+        "arm64": {
+          "compressed_size": 631406920,
+          "disk_size": 1775095316
+        }
+      },
+      "fallback_vendor_image": "docker.io/kalilinux/kali-bleeding-edge:latest",
+      "build_number": 156
     }
   ]
 }
