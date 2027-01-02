@@ -416,31 +416,6 @@
       "build_number": 158
     },
     {
-      "name": "void-musl",
-      "official_image": "ghcr.io/reynard-linux/void-otr:musl",
-      "family": "void",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T04:46:18Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 401658550,
-          "disk_size": 1148394677
-        },
-        "arm64": {
-          "compressed_size": 384909471,
-          "disk_size": 1117126840
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
-      "build_number": 712
-    },
-    {
       "name": "artix",
       "official_image": "ghcr.io/reynard-linux/artix-otr:openrc",
       "family": "artix",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
       "build_number": 155
+    },
+    {
+      "name": "void-musl",
+      "official_image": "ghcr.io/reynard-linux/void-otr:musl",
+      "family": "void",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T08:05:12Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 401665100,
+          "disk_size": 1148402361
+        },
+        "arm64": {
+          "compressed_size": 384908978,
+          "disk_size": 1117126840
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-musl-full:latest",
+      "build_number": 713
     }
   ]
 }
