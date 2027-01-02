@@ -765,31 +765,6 @@
       "build_number": 158
     },
     {
-      "name": "centos",
-      "official_image": "ghcr.io/reynard-linux/centos-otr:stable",
-      "family": "centos",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T04:43:02Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 514626028,
-          "disk_size": 1582165823
-        },
-        "arm64": {
-          "compressed_size": 500341299,
-          "disk_size": 1586979643
-        }
-      },
-      "fallback_vendor_image": "quay.io/centos/centos:stream10",
-      "build_number": 722
-    },
-    {
       "name": "fedora-rawhide-nonfree",
       "official_image": "ghcr.io/reynard-linux/fedora-otr:rawhide-nonfree",
       "family": "fedora",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
       "build_number": 153
+    },
+    {
+      "name": "centos",
+      "official_image": "ghcr.io/reynard-linux/centos-otr:stable",
+      "family": "centos",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T07:47:10Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 514626556,
+          "disk_size": 1582165821
+        },
+        "arm64": {
+          "compressed_size": 500341020,
+          "disk_size": 1586979643
+        }
+      },
+      "fallback_vendor_image": "quay.io/centos/centos:stream10",
+      "build_number": 723
     }
   ]
 }
