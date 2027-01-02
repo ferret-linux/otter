@@ -51,26 +51,6 @@
       "build_number": 684
     },
     {
-      "name": "devuan-unstable-nonfree",
-      "official_image": "ghcr.io/reynard-linux/devuan-otr:unstable-nonfree",
-      "family": "devuan",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-02T14:18:35Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 661356427,
-          "disk_size": 1800334907
-        }
-      },
-      "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
-      "build_number": 137
-    },
-    {
       "name": "centos",
       "official_image": "ghcr.io/reynard-linux/centos-otr:stable",
       "family": "centos",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/kalilinux/kali-bleeding-edge:latest",
       "build_number": 716
+    },
+    {
+      "name": "devuan-unstable-nonfree",
+      "official_image": "ghcr.io/reynard-linux/devuan-otr:unstable-nonfree",
+      "family": "devuan",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-02T18:56:53Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 661360606,
+          "disk_size": 1800343617
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
+      "build_number": 138
     }
   ]
 }
