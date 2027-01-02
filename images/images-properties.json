@@ -976,26 +976,6 @@
       "build_number": 154
     },
     {
-      "name": "opensuse-tumbleweed-nonfree",
-      "official_image": "ghcr.io/reynard-linux/opensuse-otr:tumbleweed-nonfree",
-      "family": "opensuse",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-02T15:16:23Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 750334964,
-          "disk_size": 2093930852
-        }
-      },
-      "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest",
-      "build_number": 131
-    },
-    {
       "name": "fedora-negativo17",
       "official_image": "ghcr.io/reynard-linux/fedora-otr:negativo17",
       "family": "fedora",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
       "build_number": 155
+    },
+    {
+      "name": "opensuse-tumbleweed-nonfree",
+      "official_image": "ghcr.io/reynard-linux/opensuse-otr:tumbleweed-nonfree",
+      "family": "opensuse",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-02T19:14:15Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 750362327,
+          "disk_size": 2093928288
+        }
+      },
+      "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest",
+      "build_number": 132
     }
   ]
 }
