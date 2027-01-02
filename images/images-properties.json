@@ -416,31 +416,6 @@
       "build_number": 723
     },
     {
-      "name": "oracle-nonfree",
-      "official_image": "ghcr.io/reynard-linux/oracle-otr:nonfree",
-      "family": "oracle",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T15:08:05Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 632793314,
-          "disk_size": 1935721383
-        },
-        "arm64": {
-          "compressed_size": 578937261,
-          "disk_size": 1774923175
-        }
-      },
-      "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
-      "build_number": 161
-    },
-    {
       "name": "artix",
       "official_image": "ghcr.io/reynard-linux/artix-otr:openrc",
       "family": "artix",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/ubuntu:latest",
       "build_number": 725
+    },
+    {
+      "name": "oracle-nonfree",
+      "official_image": "ghcr.io/reynard-linux/oracle-otr:nonfree",
+      "family": "oracle",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T19:37:58Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 632793611,
+          "disk_size": 1935721386
+        },
+        "arm64": {
+          "compressed_size": 578939993,
+          "disk_size": 1774925225
+        }
+      },
+      "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
+      "build_number": 162
     }
   ]
 }
