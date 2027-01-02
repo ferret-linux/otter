@@ -1084,31 +1084,6 @@
       "build_number": 726
     },
     {
-      "name": "fedora-nonfree",
-      "official_image": "ghcr.io/reynard-linux/fedora-otr:nonfree",
-      "family": "fedora",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T08:25:00Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 733782949,
-          "disk_size": 2183482068
-        },
-        "arm64": {
-          "compressed_size": 676908291,
-          "disk_size": 2071272673
-        }
-      },
-      "fallback_vendor_image": "quay.io/fedora/fedora:latest",
-      "build_number": 156
-    },
-    {
       "name": "steamos",
       "official_image": "ghcr.io/reynard-linux/steamos-otr:latest",
       "family": "steamos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/devuan/devuan:testing",
       "build_number": 715
+    },
+    {
+      "name": "fedora-nonfree",
+      "official_image": "ghcr.io/reynard-linux/fedora-otr:nonfree",
+      "family": "fedora",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T14:32:58Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 733972551,
+          "disk_size": 2183800020
+        },
+        "arm64": {
+          "compressed_size": 677116766,
+          "disk_size": 2071503584
+        }
+      },
+      "fallback_vendor_image": "quay.io/fedora/fedora:latest",
+      "build_number": 157
     }
   ]
 }
