@@ -145,30 +145,6 @@
       "build_number": 130
     },
     {
-      "name": "homebrew",
-      "official_image": "ghcr.io/reynard-linux/brew-otr:latest",
-      "family": "homebrew",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T07:57:14Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 847885102,
-          "disk_size": 2049149920
-        },
-        "arm64": {
-          "compressed_size": 808330964,
-          "disk_size": 1977139692
-        }
-      },
-      "build_number": 617
-    },
-    {
       "name": "centos-nonfree",
       "official_image": "ghcr.io/reynard-linux/centos-otr:nonfree",
       "family": "centos",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
       "build_number": 154
+    },
+    {
+      "name": "homebrew",
+      "official_image": "ghcr.io/reynard-linux/brew-otr:latest",
+      "family": "homebrew",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T15:15:04Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 849047162,
+          "disk_size": 2050424291
+        },
+        "arm64": {
+          "compressed_size": 809037539,
+          "disk_size": 1977848299
+        }
+      },
+      "build_number": 618
     }
   ]
 }
