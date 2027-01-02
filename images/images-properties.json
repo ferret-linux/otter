@@ -51,31 +51,6 @@
       "build_number": 724
     },
     {
-      "name": "centos-negativo17",
-      "official_image": "ghcr.io/reynard-linux/centos-otr:negativo17",
-      "family": "centos",
-      "image_variant": "negativo17",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T14:24:26Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 628133577,
-          "disk_size": 1948565368
-        },
-        "arm64": {
-          "compressed_size": 588187760,
-          "disk_size": 1856692598
-        }
-      },
-      "fallback_vendor_image": "quay.io/centos/centos:stream10",
-      "build_number": 154
-    },
-    {
       "name": "devuan-testing-nonfree",
       "official_image": "ghcr.io/reynard-linux/devuan-otr:testing-nonfree",
       "family": "devuan",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/ubuntu:26.04",
       "build_number": 160
+    },
+    {
+      "name": "centos-negativo17",
+      "official_image": "ghcr.io/reynard-linux/centos-otr:negativo17",
+      "family": "centos",
+      "image_variant": "negativo17",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T19:40:11Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 628131917,
+          "disk_size": 1948563835
+        },
+        "arm64": {
+          "compressed_size": 588186832,
+          "disk_size": 1856691064
+        }
+      },
+      "fallback_vendor_image": "quay.io/centos/centos:stream10",
+      "build_number": 155
     }
   ]
 }
