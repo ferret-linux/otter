@@ -26,31 +26,6 @@
       "build_number": 725
     },
     {
-      "name": "ubuntu-nonfree",
-      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:latest-nonfree",
-      "family": "ubuntu",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T04:05:18Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 649077164,
-          "disk_size": 1788644360
-        },
-        "arm64": {
-          "compressed_size": 624634037,
-          "disk_size": 1794796567
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/ubuntu:latest",
-      "build_number": 150
-    },
-    {
       "name": "debian-nonfree",
       "official_image": "ghcr.io/reynard-linux/debian-otr:stable-nonfree",
       "family": "debian",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/kalilinux/kali-bleeding-edge:latest",
       "build_number": 714
+    },
+    {
+      "name": "ubuntu-nonfree",
+      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:latest-nonfree",
+      "family": "ubuntu",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T08:13:09Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 645602915,
+          "disk_size": 1782702596
+        },
+        "arm64": {
+          "compressed_size": 621156885,
+          "disk_size": 1788853269
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/ubuntu:latest",
+      "build_number": 151
     }
   ]
 }
