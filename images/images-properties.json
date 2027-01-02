@@ -216,31 +216,6 @@
       "build_number": 152
     },
     {
-      "name": "debian-unstable-nonfree",
-      "official_image": "ghcr.io/reynard-linux/debian-otr:unstable-nonfree",
-      "family": "debian",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T14:40:34Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 698987890,
-          "disk_size": 1889285130
-        },
-        "arm64": {
-          "compressed_size": 659490599,
-          "disk_size": 1860103192
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:unstable",
-      "build_number": 157
-    },
-    {
       "name": "alma",
       "official_image": "ghcr.io/reynard-linux/alma-otr:stable",
       "family": "alma",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/alpine:edge",
       "build_number": 728
+    },
+    {
+      "name": "debian-unstable-nonfree",
+      "official_image": "ghcr.io/reynard-linux/debian-otr:unstable-nonfree",
+      "family": "debian",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T19:25:02Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 698990594,
+          "disk_size": 1889292812
+        },
+        "arm64": {
+          "compressed_size": 659491346,
+          "disk_size": 1860102682
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:unstable",
+      "build_number": 158
     }
   ]
 }
