@@ -491,31 +491,6 @@
       "build_number": 723
     },
     {
-      "name": "debian-unstable",
-      "official_image": "ghcr.io/reynard-linux/debian-otr:unstable",
-      "family": "debian",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T15:06:59Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 685368622,
-          "disk_size": 1841527199
-        },
-        "arm64": {
-          "compressed_size": 659288523,
-          "disk_size": 1859677096
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:unstable",
-      "build_number": 727
-    },
-    {
       "name": "oracle-nonfree",
       "official_image": "ghcr.io/reynard-linux/oracle-otr:nonfree",
       "family": "oracle",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
       "build_number": 159
+    },
+    {
+      "name": "debian-unstable",
+      "official_image": "ghcr.io/reynard-linux/debian-otr:unstable",
+      "family": "debian",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T19:34:06Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 685376162,
+          "disk_size": 1841534876
+        },
+        "arm64": {
+          "compressed_size": 659295745,
+          "disk_size": 1859676586
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:unstable",
+      "build_number": 728
     }
   ]
 }
