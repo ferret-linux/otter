@@ -265,31 +265,6 @@
       "build_number": 715
     },
     {
-      "name": "ubuntu-lts-nonfree",
-      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:lts-nonfree",
-      "family": "ubuntu",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T23:34:30Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 649076375,
-          "disk_size": 1788643288
-        },
-        "arm64": {
-          "compressed_size": 624633216,
-          "disk_size": 1794797030
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/ubuntu:26.04",
-      "build_number": 156
-    },
-    {
       "name": "void-glibc-nonfree",
       "official_image": "ghcr.io/reynard-linux/void-otr:glibc-nonfree",
       "family": "void",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
       "build_number": 152
+    },
+    {
+      "name": "ubuntu-lts-nonfree",
+      "official_image": "ghcr.io/reynard-linux/ubuntu-otr:lts-nonfree",
+      "family": "ubuntu",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T04:36:55Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 649078620,
+          "disk_size": 1788644308
+        },
+        "arm64": {
+          "compressed_size": 624636508,
+          "disk_size": 1794801635
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/ubuntu:26.04",
+      "build_number": 157
     }
   ]
 }
