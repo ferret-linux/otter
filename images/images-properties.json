@@ -216,30 +216,6 @@
       "build_number": 711
     },
     {
-      "name": "homebrew",
-      "official_image": "ghcr.io/reynard-linux/brew-otr:latest",
-      "family": "homebrew",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T23:24:44Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 847734414,
-          "disk_size": 2048979429
-        },
-        "arm64": {
-          "compressed_size": 808248576,
-          "disk_size": 1977009137
-        }
-      },
-      "build_number": 615
-    },
-    {
       "name": "kali",
       "official_image": "ghcr.io/reynard-linux/kali-otr:rolling",
       "family": "kali",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "docker.io/library/ubuntu:26.04",
       "build_number": 157
+    },
+    {
+      "name": "homebrew",
+      "official_image": "ghcr.io/reynard-linux/brew-otr:latest",
+      "family": "homebrew",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T04:38:01Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 848360481,
+          "disk_size": 2049592287
+        },
+        "arm64": {
+          "compressed_size": 808327446,
+          "disk_size": 1977122801
+        }
+      },
+      "build_number": 616
     }
   ]
 }
