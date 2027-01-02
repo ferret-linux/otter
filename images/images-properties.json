@@ -1029,31 +1029,6 @@
       "build_number": 726
     },
     {
-      "name": "debian-nonfree",
-      "official_image": "ghcr.io/reynard-linux/debian-otr:stable-nonfree",
-      "family": "debian",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T08:17:32Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 627409699,
-          "disk_size": 1653764073
-        },
-        "arm64": {
-          "compressed_size": 592312800,
-          "disk_size": 1594806773
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:stable",
-      "build_number": 155
-    },
-    {
       "name": "artix",
       "official_image": "ghcr.io/reynard-linux/artix-otr:openrc",
       "family": "artix",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/centos/centos:stream10",
       "build_number": 154
+    },
+    {
+      "name": "debian-nonfree",
+      "official_image": "ghcr.io/reynard-linux/debian-otr:stable-nonfree",
+      "family": "debian",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T14:25:29Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 627607420,
+          "disk_size": 1654082538
+        },
+        "arm64": {
+          "compressed_size": 592516897,
+          "disk_size": 1595039736
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:stable",
+      "build_number": 156
     }
   ]
 }
