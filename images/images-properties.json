@@ -1046,30 +1046,6 @@
       "build_number": 154
     },
     {
-      "name": "homebrew",
-      "official_image": "ghcr.io/reynard-linux/brew-otr:latest",
-      "family": "homebrew",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T15:15:04Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 849047162,
-          "disk_size": 2050424291
-        },
-        "arm64": {
-          "compressed_size": 809037539,
-          "disk_size": 1977848299
-        }
-      },
-      "build_number": 618
-    },
-    {
       "name": "opensuse-tumbleweed-nonfree",
       "official_image": "ghcr.io/reynard-linux/opensuse-otr:tumbleweed-nonfree",
       "family": "opensuse",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
       "build_number": 155
+    },
+    {
+      "name": "homebrew",
+      "official_image": "ghcr.io/reynard-linux/brew-otr:latest",
+      "family": "homebrew",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T19:08:20Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 849730531,
+          "disk_size": 2051264487
+        },
+        "arm64": {
+          "compressed_size": 810244008,
+          "disk_size": 1979204592
+        }
+      },
+      "build_number": 619
     }
   ]
 }
