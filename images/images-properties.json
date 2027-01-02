@@ -241,30 +241,6 @@
       "build_number": 682
     },
     {
-      "name": "guix",
-      "official_image": "ghcr.io/reynard-linux/guix-otr:latest",
-      "family": "guix",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T04:02:28Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1085199672,
-          "disk_size": 3419089598
-        },
-        "arm64": {
-          "compressed_size": 1046132547,
-          "disk_size": 3569831117
-        }
-      },
-      "build_number": 540
-    },
-    {
       "name": "devuan-nonfree",
       "official_image": "ghcr.io/reynard-linux/devuan-otr:stable-nonfree",
       "family": "devuan",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "docker.io/library/amazonlinux:latest",
       "build_number": 616
+    },
+    {
+      "name": "guix",
+      "official_image": "ghcr.io/reynard-linux/guix-otr:latest",
+      "family": "guix",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T07:26:47Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1085201187,
+          "disk_size": 3419089599
+        },
+        "arm64": {
+          "compressed_size": 1046139404,
+          "disk_size": 3569831634
+        }
+      },
+      "build_number": 541
     }
   ]
 }
