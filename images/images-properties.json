@@ -1,31 +1,6 @@
 {
   "images": [
     {
-      "name": "amazonlinux",
-      "official_image": "ghcr.io/reynard-linux/amazon-otr:latest",
-      "family": "amazonlinux",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T07:24:59Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 622984049,
-          "disk_size": 1891378031
-        },
-        "arm64": {
-          "compressed_size": 585886801,
-          "disk_size": 2077194618
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/amazonlinux:latest",
-      "build_number": 616
-    },
-    {
       "name": "debian-testing",
       "official_image": "ghcr.io/reynard-linux/debian-otr:testing",
       "family": "debian",
@@ -1427,6 +1402,31 @@
         }
       },
       "build_number": 542
+    },
+    {
+      "name": "amazonlinux",
+      "official_image": "ghcr.io/reynard-linux/amazon-otr:latest",
+      "family": "amazonlinux",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T15:20:45Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 623174262,
+          "disk_size": 1891695984
+        },
+        "arm64": {
+          "compressed_size": 586100900,
+          "disk_size": 2077427075
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/amazonlinux:latest",
+      "build_number": 617
     }
   ]
 }
