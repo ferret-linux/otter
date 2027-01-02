@@ -691,26 +691,6 @@
       "build_number": 725
     },
     {
-      "name": "blackarch",
-      "official_image": "ghcr.io/reynard-linux/blackarch-otr:latest",
-      "family": "blackarch",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-02T04:34:58Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1321900814,
-          "disk_size": 3900551909
-        }
-      },
-      "fallback_vendor_image": "docker.io/blackarchlinux/blackarch:latest",
-      "build_number": 676
-    },
-    {
       "name": "rocky-negativo17",
       "official_image": "ghcr.io/reynard-linux/rocky-otr:negativo17",
       "family": "rocky",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/library/alpine:edge",
       "build_number": 726
+    },
+    {
+      "name": "blackarch",
+      "official_image": "ghcr.io/reynard-linux/blackarch-otr:latest",
+      "family": "blackarch",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-02T07:43:59Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1321904543,
+          "disk_size": 3900583140
+        }
+      },
+      "fallback_vendor_image": "docker.io/blackarchlinux/blackarch:latest",
+      "build_number": 677
     }
   ]
 }
