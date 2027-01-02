@@ -669,26 +669,6 @@
       "build_number": 726
     },
     {
-      "name": "slackware-current",
-      "official_image": "ghcr.io/reynard-linux/slackware-otr:current",
-      "family": "slackware",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-02T08:27:46Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1553143438,
-          "disk_size": 5818337149
-        }
-      },
-      "fallback_vendor_image": "docker.io/aclemons/slackware:current",
-      "build_number": 557
-    },
-    {
       "name": "slackware",
       "official_image": "ghcr.io/reynard-linux/slackware-otr:stable",
       "family": "slackware",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/cachyos/cachyos-v3:latest",
       "build_number": 608
+    },
+    {
+      "name": "slackware-current",
+      "official_image": "ghcr.io/reynard-linux/slackware-otr:current",
+      "family": "slackware",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-02T14:55:08Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1553332889,
+          "disk_size": 5818659707
+        }
+      },
+      "fallback_vendor_image": "docker.io/aclemons/slackware:current",
+      "build_number": 558
     }
   ]
 }
