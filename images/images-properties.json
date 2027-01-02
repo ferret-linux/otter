@@ -436,31 +436,6 @@
       "build_number": 727
     },
     {
-      "name": "chimera",
-      "official_image": "ghcr.io/reynard-linux/chimera-otr:latest",
-      "family": "chimera",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T14:42:48Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 369576213,
-          "disk_size": 1045232085
-        },
-        "arm64": {
-          "compressed_size": 366098338,
-          "disk_size": 1013166047
-        }
-      },
-      "fallback_vendor_image": "docker.io/chimeralinux/chimera:latest",
-      "build_number": 700
-    },
-    {
       "name": "kali-edge-nonfree",
       "official_image": "ghcr.io/reynard-linux/kali-otr:edge-nonfree",
       "family": "kali",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
       "build_number": 649
+    },
+    {
+      "name": "chimera",
+      "official_image": "ghcr.io/reynard-linux/chimera-otr:latest",
+      "family": "chimera",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T18:53:35Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 369576597,
+          "disk_size": 1045232081
+        },
+        "arm64": {
+          "compressed_size": 366099512,
+          "disk_size": 1013166050
+        }
+      },
+      "fallback_vendor_image": "docker.io/chimeralinux/chimera:latest",
+      "build_number": 701
     }
   ]
 }
