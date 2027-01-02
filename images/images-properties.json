@@ -121,26 +121,6 @@
       "build_number": 158
     },
     {
-      "name": "artix",
-      "official_image": "ghcr.io/reynard-linux/artix-otr:openrc",
-      "family": "artix",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-02T04:49:08Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 750399102,
-          "disk_size": 2220032184
-        }
-      },
-      "fallback_vendor_image": "docker.io/artixlinux/artixlinux:base-openrc",
-      "build_number": 587
-    },
-    {
       "name": "slackware-current",
       "official_image": "ghcr.io/reynard-linux/slackware-otr:current",
       "family": "slackware",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:stable",
       "build_number": 155
+    },
+    {
+      "name": "artix",
+      "official_image": "ghcr.io/reynard-linux/artix-otr:openrc",
+      "family": "artix",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-02T08:18:43Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 750402783,
+          "disk_size": 2220036791
+        }
+      },
+      "fallback_vendor_image": "docker.io/artixlinux/artixlinux:base-openrc",
+      "build_number": 588
     }
   ]
 }
