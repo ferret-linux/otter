@@ -491,31 +491,6 @@
       "build_number": 723
     },
     {
-      "name": "kali-nonfree",
-      "official_image": "ghcr.io/reynard-linux/kali-otr:rolling-nonfree",
-      "family": "kali",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T15:04:57Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 666077083,
-          "disk_size": 1819128226
-        },
-        "arm64": {
-          "compressed_size": 631406156,
-          "disk_size": 1775090594
-        }
-      },
-      "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
-      "build_number": 158
-    },
-    {
       "name": "debian-unstable",
       "official_image": "ghcr.io/reynard-linux/debian-otr:unstable",
       "family": "debian",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:rawhide",
       "build_number": 157
+    },
+    {
+      "name": "kali-nonfree",
+      "official_image": "ghcr.io/reynard-linux/kali-otr:rolling-nonfree",
+      "family": "kali",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T19:33:02Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 666082266,
+          "disk_size": 1819128227
+        },
+        "arm64": {
+          "compressed_size": 631407654,
+          "disk_size": 1775090593
+        }
+      },
+      "fallback_vendor_image": "docker.io/kalilinux/kali-rolling:latest",
+      "build_number": 159
     }
   ]
 }
