@@ -935,26 +935,6 @@
       "build_number": 616
     },
     {
-      "name": "devuan-unstable",
-      "official_image": "ghcr.io/reynard-linux/devuan-otr:unstable",
-      "family": "devuan",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-02T04:38:58Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 647548931,
-          "disk_size": 1752259536
-        }
-      },
-      "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
-      "build_number": 706
-    },
-    {
       "name": "oracle-negativo17",
       "official_image": "ghcr.io/reynard-linux/oracle-otr:negativo17",
       "family": "oracle",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:testing",
       "build_number": 733
+    },
+    {
+      "name": "devuan-unstable",
+      "official_image": "ghcr.io/reynard-linux/devuan-otr:unstable",
+      "family": "devuan",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-02T07:34:00Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 647548611,
+          "disk_size": 1752259537
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
+      "build_number": 707
     }
   ]
 }
