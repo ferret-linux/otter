@@ -450,31 +450,6 @@
       "build_number": 561
     },
     {
-      "name": "rocky-nonfree",
-      "official_image": "ghcr.io/reynard-linux/rocky-otr:nonfree",
-      "family": "rocky",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T23:59:06Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 633607308,
-          "disk_size": 1928551555
-        },
-        "arm64": {
-          "compressed_size": 577637648,
-          "disk_size": 1780599438
-        }
-      },
-      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
-      "build_number": 151
-    },
-    {
       "name": "slackware-current",
       "official_image": "ghcr.io/reynard-linux/slackware-otr:current",
       "family": "slackware",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:unstable",
       "build_number": 725
+    },
+    {
+      "name": "rocky-nonfree",
+      "official_image": "ghcr.io/reynard-linux/rocky-otr:nonfree",
+      "family": "rocky",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T04:33:22Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 633608669,
+          "disk_size": 1928548484
+        },
+        "arm64": {
+          "compressed_size": 577633997,
+          "disk_size": 1780597906
+        }
+      },
+      "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
+      "build_number": 152
     }
   ]
 }
