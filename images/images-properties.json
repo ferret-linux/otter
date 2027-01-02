@@ -1,31 +1,6 @@
 {
   "images": [
     {
-      "name": "debian-testing",
-      "official_image": "ghcr.io/reynard-linux/debian-otr:testing",
-      "family": "debian",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T07:32:16Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 671753336,
-          "disk_size": 1804964742
-        },
-        "arm64": {
-          "compressed_size": 646181040,
-          "disk_size": 1822799770
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/debian:testing",
-      "build_number": 733
-    },
-    {
       "name": "oracle",
       "official_image": "ghcr.io/reynard-linux/oracle-otr:stable",
       "family": "oracle",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/amazonlinux:latest",
       "build_number": 617
+    },
+    {
+      "name": "debian-testing",
+      "official_image": "ghcr.io/reynard-linux/debian-otr:testing",
+      "family": "debian",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T15:22:07Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 672103117,
+          "disk_size": 1805569933
+        },
+        "arm64": {
+          "compressed_size": 646539815,
+          "disk_size": 1823339929
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/debian:testing",
+      "build_number": 734
     }
   ]
 }
