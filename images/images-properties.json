@@ -126,31 +126,6 @@
       "build_number": 708
     },
     {
-      "name": "fedora",
-      "official_image": "ghcr.io/reynard-linux/fedora-otr:stable",
-      "family": "fedora",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T15:02:30Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 595332951,
-          "disk_size": 1759391941
-        },
-        "arm64": {
-          "compressed_size": 552603001,
-          "disk_size": 1693946067
-        }
-      },
-      "fallback_vendor_image": "quay.io/fedora/fedora:latest",
-      "build_number": 727
-    },
-    {
       "name": "artix",
       "official_image": "ghcr.io/reynard-linux/artix-otr:openrc",
       "family": "artix",
@@ -1427,6 +1402,31 @@
         }
       },
       "build_number": 543
+    },
+    {
+      "name": "fedora",
+      "official_image": "ghcr.io/reynard-linux/fedora-otr:stable",
+      "family": "fedora",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T19:53:09Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 595334371,
+          "disk_size": 1759391941
+        },
+        "arm64": {
+          "compressed_size": 552603035,
+          "disk_size": 1693947598
+        }
+      },
+      "fallback_vendor_image": "quay.io/fedora/fedora:latest",
+      "build_number": 728
     }
   ]
 }
