@@ -349,26 +349,6 @@
       "build_number": 617
     },
     {
-      "name": "arch",
-      "official_image": "ghcr.io/reynard-linux/arch-otr:latest",
-      "family": "arch",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-02T07:58:11Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 817797579,
-          "disk_size": 2396701839
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/archlinux:latest",
-      "build_number": 715
-    },
-    {
       "name": "devuan-nonfree",
       "official_image": "ghcr.io/reynard-linux/devuan-otr:stable-nonfree",
       "family": "devuan",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/library/ubuntu:26.04",
       "build_number": 159
+    },
+    {
+      "name": "arch",
+      "official_image": "ghcr.io/reynard-linux/arch-otr:latest",
+      "family": "arch",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-02T14:51:09Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 817999645,
+          "disk_size": 2397022354
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/archlinux:latest",
+      "build_number": 716
     }
   ]
 }
