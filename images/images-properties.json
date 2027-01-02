@@ -1046,31 +1046,6 @@
       "build_number": 154
     },
     {
-      "name": "oracle-negativo17",
-      "official_image": "ghcr.io/reynard-linux/oracle-otr:negativo17",
-      "family": "oracle",
-      "image_variant": "negativo17",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T15:14:02Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 634861018,
-          "disk_size": 1949396938
-        },
-        "arm64": {
-          "compressed_size": 596975549,
-          "disk_size": 1874866642
-        }
-      },
-      "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
-      "build_number": 154
-    },
-    {
       "name": "homebrew",
       "official_image": "ghcr.io/reynard-linux/brew-otr:latest",
       "family": "homebrew",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
       "build_number": 161
+    },
+    {
+      "name": "oracle-negativo17",
+      "official_image": "ghcr.io/reynard-linux/oracle-otr:negativo17",
+      "family": "oracle",
+      "image_variant": "negativo17",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T19:03:31Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 634859852,
+          "disk_size": 1949396947
+        },
+        "arm64": {
+          "compressed_size": 596978830,
+          "disk_size": 1874866639
+        }
+      },
+      "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
+      "build_number": 155
     }
   ]
 }
