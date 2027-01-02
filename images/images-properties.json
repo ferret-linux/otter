@@ -196,30 +196,6 @@
       "build_number": 163
     },
     {
-      "name": "guix",
-      "official_image": "ghcr.io/reynard-linux/guix-otr:latest",
-      "family": "guix",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T15:19:33Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1085392527,
-          "disk_size": 3419407553
-        },
-        "arm64": {
-          "compressed_size": 1046343318,
-          "disk_size": 3570063570
-        }
-      },
-      "build_number": 542
-    },
-    {
       "name": "slackware",
       "official_image": "ghcr.io/reynard-linux/slackware-otr:stable",
       "family": "slackware",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
       "build_number": 728
+    },
+    {
+      "name": "guix",
+      "official_image": "ghcr.io/reynard-linux/guix-otr:latest",
+      "family": "guix",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T19:51:42Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1085398602,
+          "disk_size": 3419408064
+        },
+        "arm64": {
+          "compressed_size": 1046348144,
+          "disk_size": 3570064076
+        }
+      },
+      "build_number": 543
     }
   ]
 }
