@@ -1,26 +1,6 @@
 {
   "images": [
     {
-      "name": "devuan-testing-nonfree",
-      "official_image": "ghcr.io/reynard-linux/devuan-otr:testing-nonfree",
-      "family": "devuan",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-02T14:27:13Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 657412093,
-          "disk_size": 1789922351
-        }
-      },
-      "fallback_vendor_image": "docker.io/devuan/devuan:testing",
-      "build_number": 143
-    },
-    {
       "name": "slackware-current",
       "official_image": "ghcr.io/reynard-linux/slackware-otr:current",
       "family": "slackware",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/devuan/devuan:testing",
       "build_number": 716
+    },
+    {
+      "name": "devuan-testing-nonfree",
+      "official_image": "ghcr.io/reynard-linux/devuan-otr:testing-nonfree",
+      "family": "devuan",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-02T20:00:38Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 657436856,
+          "disk_size": 1789927472
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:testing",
+      "build_number": 144
     }
   ]
 }
