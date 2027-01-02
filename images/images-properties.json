@@ -26,31 +26,6 @@
       "build_number": 721
     },
     {
-      "name": "gentoo",
-      "official_image": "ghcr.io/reynard-linux/gentoo-otr:stage3",
-      "family": "gentoo",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T00:04:49Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 2230014785,
-          "disk_size": 5619320078
-        },
-        "arm64": {
-          "compressed_size": 1715070807,
-          "disk_size": 4592372498
-        }
-      },
-      "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
-      "build_number": 646
-    },
-    {
       "name": "alpine",
       "official_image": "ghcr.io/reynard-linux/alpine-otr:latest",
       "family": "alpine",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:latest",
       "build_number": 155
+    },
+    {
+      "name": "gentoo",
+      "official_image": "ghcr.io/reynard-linux/gentoo-otr:stage3",
+      "family": "gentoo",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T04:54:49Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 2229891457,
+          "disk_size": 5619195663
+        },
+        "arm64": {
+          "compressed_size": 1714849086,
+          "disk_size": 4592026896
+        }
+      },
+      "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
+      "build_number": 647
     }
   ]
 }
