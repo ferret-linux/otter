@@ -26,31 +26,6 @@
       "build_number": 721
     },
     {
-      "name": "gentoo",
-      "official_image": "ghcr.io/reynard-linux/gentoo-otr:stage3",
-      "family": "gentoo",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T20:14:25Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 2230090381,
-          "disk_size": 5619442959
-        },
-        "arm64": {
-          "compressed_size": 1715034057,
-          "disk_size": 4592252687
-        }
-      },
-      "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
-      "build_number": 645
-    },
-    {
       "name": "centos",
       "official_image": "ghcr.io/reynard-linux/centos-otr:stable",
       "family": "centos",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/aclemons/slackware:current",
       "build_number": 555
+    },
+    {
+      "name": "gentoo",
+      "official_image": "ghcr.io/reynard-linux/gentoo-otr:stage3",
+      "family": "gentoo",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T00:04:49Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 2230014785,
+          "disk_size": 5619320078
+        },
+        "arm64": {
+          "compressed_size": 1715070807,
+          "disk_size": 4592372498
+        }
+      },
+      "fallback_vendor_image": "docker.io/gentoo/stage3:latest",
+      "build_number": 646
     }
   ]
 }
