@@ -196,31 +196,6 @@
       "build_number": 715
     },
     {
-      "name": "void-glibc-nonfree",
-      "official_image": "ghcr.io/reynard-linux/void-otr:glibc-nonfree",
-      "family": "void",
-      "image_variant": "nonfree",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T23:38:56Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 421546704,
-          "disk_size": 1205416770
-        },
-        "arm64": {
-          "compressed_size": 403379329,
-          "disk_size": 1181730628
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
-      "build_number": 157
-    },
-    {
       "name": "devuan-testing-nonfree",
       "official_image": "ghcr.io/reynard-linux/devuan-otr:testing-nonfree",
       "family": "devuan",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "container-registry.oracle.com/os/oraclelinux:10",
       "build_number": 152
+    },
+    {
+      "name": "void-glibc-nonfree",
+      "official_image": "ghcr.io/reynard-linux/void-otr:glibc-nonfree",
+      "family": "void",
+      "image_variant": "nonfree",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T04:40:42Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 421605425,
+          "disk_size": 1205474117
+        },
+        "arm64": {
+          "compressed_size": 403394030,
+          "disk_size": 1181741381
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
+      "build_number": 158
     }
   ]
 }
