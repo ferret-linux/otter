@@ -51,30 +51,6 @@
       "build_number": 613
     },
     {
-      "name": "guix",
-      "official_image": "ghcr.io/reynard-linux/guix-otr:latest",
-      "family": "guix",
-      "image_variant": "free",
-      "is_reliable_fallback": false,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T19:26:28Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 1085203310,
-          "disk_size": 3419090110
-        },
-        "arm64": {
-          "compressed_size": 1046135004,
-          "disk_size": 3569831631
-        }
-      },
-      "build_number": 538
-    },
-    {
       "name": "chimera",
       "official_image": "ghcr.io/reynard-linux/chimera-otr:latest",
       "family": "chimera",
@@ -1427,6 +1403,30 @@
       },
       "fallback_vendor_image": "docker.io/rockylinux/rockylinux:10-ubi-init",
       "build_number": 151
+    },
+    {
+      "name": "guix",
+      "official_image": "ghcr.io/reynard-linux/guix-otr:latest",
+      "family": "guix",
+      "image_variant": "free",
+      "is_reliable_fallback": false,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T00:00:11Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 1085200936,
+          "disk_size": 3419090110
+        },
+        "arm64": {
+          "compressed_size": 1046133152,
+          "disk_size": 3569831626
+        }
+      },
+      "build_number": 539
     }
   ]
 }
