@@ -291,31 +291,6 @@
       "build_number": 727
     },
     {
-      "name": "wolfi",
-      "official_image": "ghcr.io/reynard-linux/wolfi-otr:latest",
-      "family": "wolfi",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T14:44:29Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 279436398,
-          "disk_size": 818024865
-        },
-        "arm64": {
-          "compressed_size": 267634056,
-          "disk_size": 808141211
-        }
-      },
-      "fallback_vendor_image": "cgr.dev/chainguard/wolfi-base:latest",
-      "build_number": 609
-    },
-    {
       "name": "alma",
       "official_image": "ghcr.io/reynard-linux/alma-otr:stable",
       "family": "alma",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/amazonlinux:latest",
       "build_number": 618
+    },
+    {
+      "name": "wolfi",
+      "official_image": "ghcr.io/reynard-linux/wolfi-otr:latest",
+      "family": "wolfi",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T19:22:17Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 279435772,
+          "disk_size": 818024868
+        },
+        "arm64": {
+          "compressed_size": 267634302,
+          "disk_size": 808141215
+        }
+      },
+      "fallback_vendor_image": "cgr.dev/chainguard/wolfi-base:latest",
+      "build_number": 610
     }
   ]
 }
