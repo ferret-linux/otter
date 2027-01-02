@@ -196,31 +196,6 @@
       "build_number": 727
     },
     {
-      "name": "rhel",
-      "official_image": "ghcr.io/reynard-linux/rhel-otr:stable",
-      "family": "rhel",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T15:04:17Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 401878013,
-          "disk_size": 1324494481
-        },
-        "arm64": {
-          "compressed_size": 360418287,
-          "disk_size": 1174917276
-        }
-      },
-      "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest",
-      "build_number": 723
-    },
-    {
       "name": "artix",
       "official_image": "ghcr.io/reynard-linux/artix-otr:openrc",
       "family": "artix",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest",
       "build_number": 665
+    },
+    {
+      "name": "rhel",
+      "official_image": "ghcr.io/reynard-linux/rhel-otr:stable",
+      "family": "rhel",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T19:47:09Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 401877933,
+          "disk_size": 1324494480
+        },
+        "arm64": {
+          "compressed_size": 360418331,
+          "disk_size": 1174917277
+        }
+      },
+      "fallback_vendor_image": "registry.access.redhat.com/ubi10/ubi-init:latest",
+      "build_number": 724
     }
   ]
 }
