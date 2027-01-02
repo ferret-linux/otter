@@ -716,26 +716,6 @@
       "build_number": 708
     },
     {
-      "name": "devuan",
-      "official_image": "ghcr.io/reynard-linux/devuan-otr:stable",
-      "family": "devuan",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-02T15:01:42Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 611320735,
-          "disk_size": 1600195000
-        }
-      },
-      "fallback_vendor_image": "docker.io/devuan/devuan:stable",
-      "build_number": 713
-    },
-    {
       "name": "fedora",
       "official_image": "ghcr.io/reynard-linux/fedora-otr:stable",
       "family": "fedora",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
       "build_number": 713
+    },
+    {
+      "name": "devuan",
+      "official_image": "ghcr.io/reynard-linux/devuan-otr:stable",
+      "family": "devuan",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-02T19:15:35Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 611321576,
+          "disk_size": 1600194998
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:stable",
+      "build_number": 714
     }
   ]
 }
