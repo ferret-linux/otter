@@ -195,31 +195,6 @@
       "build_number": 717
     },
     {
-      "name": "alpine-edge",
-      "official_image": "ghcr.io/reynard-linux/alpine-otr:edge",
-      "family": "alpine",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T07:43:12Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 358474741,
-          "disk_size": 998616492
-        },
-        "arm64": {
-          "compressed_size": 351134820,
-          "disk_size": 1022044611
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/alpine:edge",
-      "build_number": 726
-    },
-    {
       "name": "blackarch",
       "official_image": "ghcr.io/reynard-linux/blackarch-otr:latest",
       "family": "blackarch",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "docker.io/library/debian:unstable",
       "build_number": 157
+    },
+    {
+      "name": "alpine-edge",
+      "official_image": "ghcr.io/reynard-linux/alpine-otr:edge",
+      "family": "alpine",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T14:42:01Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 359077879,
+          "disk_size": 999700398
+        },
+        "arm64": {
+          "compressed_size": 351443072,
+          "disk_size": 1022604226
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/alpine:edge",
+      "build_number": 727
     }
   ]
 }
