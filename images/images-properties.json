@@ -86,26 +86,6 @@
       "build_number": 156
     },
     {
-      "name": "devuan-unstable",
-      "official_image": "ghcr.io/reynard-linux/devuan-otr:unstable",
-      "family": "devuan",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-02T15:00:58Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 647738869,
-          "disk_size": 1752577490
-        }
-      },
-      "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
-      "build_number": 708
-    },
-    {
       "name": "slackware",
       "official_image": "ghcr.io/reynard-linux/slackware-otr:stable",
       "family": "slackware",
@@ -1427,6 +1407,26 @@
       },
       "fallback_vendor_image": "docker.io/artixlinux/artixlinux:base-openrc",
       "build_number": 590
+    },
+    {
+      "name": "devuan-unstable",
+      "official_image": "ghcr.io/reynard-linux/devuan-otr:unstable",
+      "family": "devuan",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-02T19:57:35Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 647742574,
+          "disk_size": 1752586195
+        }
+      },
+      "fallback_vendor_image": "docker.io/devuan/devuan:unstable",
+      "build_number": 709
     }
   ]
 }
