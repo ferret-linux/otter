@@ -236,31 +236,6 @@
       "build_number": 153
     },
     {
-      "name": "opensuse-tumbleweed",
-      "official_image": "ghcr.io/reynard-linux/opensuse-otr:tumbleweed",
-      "family": "opensuse",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-01T23:19:32Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 670697993,
-          "disk_size": 1871269041
-        },
-        "arm64": {
-          "compressed_size": 633136345,
-          "disk_size": 1837724356
-        }
-      },
-      "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest",
-      "build_number": 661
-    },
-    {
       "name": "void-musl",
       "official_image": "ghcr.io/reynard-linux/void-otr:musl",
       "family": "void",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "quay.io/fedora/fedora:latest",
       "build_number": 161
+    },
+    {
+      "name": "opensuse-tumbleweed",
+      "official_image": "ghcr.io/reynard-linux/opensuse-otr:tumbleweed",
+      "family": "opensuse",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T04:25:03Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 671475801,
+          "disk_size": 1874797745
+        },
+        "arm64": {
+          "compressed_size": 632531819,
+          "disk_size": 1836709063
+        }
+      },
+      "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest",
+      "build_number": 662
     }
   ]
 }
