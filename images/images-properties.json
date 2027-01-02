@@ -1075,31 +1075,6 @@
       "build_number": 617
     },
     {
-      "name": "void-glibc",
-      "official_image": "ghcr.io/reynard-linux/void-otr:glibc",
-      "family": "void",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64",
-        "arm64"
-      ],
-      "built_at": "2027-01-02T15:24:59Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 421889984,
-          "disk_size": 1205881062
-        },
-        "arm64": {
-          "compressed_size": 403671279,
-          "disk_size": 1182035173
-        }
-      },
-      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
-      "build_number": 712
-    },
-    {
       "name": "slackware",
       "official_image": "ghcr.io/reynard-linux/slackware-otr:stable",
       "family": "slackware",
@@ -1427,6 +1402,31 @@
       },
       "fallback_vendor_image": "registry.opensuse.org/opensuse/tumbleweed:latest",
       "build_number": 132
+    },
+    {
+      "name": "void-glibc",
+      "official_image": "ghcr.io/reynard-linux/void-otr:glibc",
+      "family": "void",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "built_at": "2027-01-02T19:14:52Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 421968473,
+          "disk_size": 1205960933
+        },
+        "arm64": {
+          "compressed_size": 403711991,
+          "disk_size": 1182076126
+        }
+      },
+      "fallback_vendor_image": "ghcr.io/void-linux/void-glibc-full:latest",
+      "build_number": 713
     }
   ]
 }
