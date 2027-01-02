@@ -386,26 +386,6 @@
       "build_number": 156
     },
     {
-      "name": "arch",
-      "official_image": "ghcr.io/reynard-linux/arch-otr:latest",
-      "family": "arch",
-      "image_variant": "free",
-      "is_reliable_fallback": true,
-      "enabled": true,
-      "architecture": [
-        "amd64"
-      ],
-      "built_at": "2027-01-02T04:29:00Z",
-      "sizes": {
-        "amd64": {
-          "compressed_size": 817799821,
-          "disk_size": 2396703886
-        }
-      },
-      "fallback_vendor_image": "docker.io/library/archlinux:latest",
-      "build_number": 714
-    },
-    {
       "name": "fedora-rawhide",
       "official_image": "ghcr.io/reynard-linux/fedora-otr:rawhide",
       "family": "fedora",
@@ -1427,6 +1407,26 @@
         }
       },
       "build_number": 617
+    },
+    {
+      "name": "arch",
+      "official_image": "ghcr.io/reynard-linux/arch-otr:latest",
+      "family": "arch",
+      "image_variant": "free",
+      "is_reliable_fallback": true,
+      "enabled": true,
+      "architecture": [
+        "amd64"
+      ],
+      "built_at": "2027-01-02T07:58:11Z",
+      "sizes": {
+        "amd64": {
+          "compressed_size": 817797579,
+          "disk_size": 2396701839
+        }
+      },
+      "fallback_vendor_image": "docker.io/library/archlinux:latest",
+      "build_number": 715
     }
   ]
 }
